@@ -12,7 +12,7 @@
 - **Problème** des masques/filtres table par table : il faut configurer chaque table, les nouvelles tables ne sont pas couvertes, et le propriétaire de la table peut retirer la protection (`DROP MASK`).
 - **Solution** : décrire la donnée par des **attributs** (tags), écrire la règle **une fois** au niveau haut ; « When a securable object has the attributes targeted by a policy, that policy takes effect automatically. »
 - Databricks présente ABAC comme **l'approche recommandée** pour un filtrage/masquage cohérent sur de nombreuses tables ; la logique de policy est aussi évaluée plus efficacement que des UDF par table.
-- **Statut** (fin 2026) : policies row filter / column mask et governed tags **GA** (annonce du blog Databricks du 13 mai 2026). **Beta** : policies au niveau **metastore**, **DENY policies**, **attributs d'identité** (et de contexte). Les **GRANT policies** sont GA pour les modèles et services IA (août 2026), Beta pour agent services et skills.
+- **Statut** (fin 2026) : policies row filter / column mask et governed tags **GA** (notes de version : governed tags le 2 avril 2026, ABAC le 28 avril 2026 ; annonce commune sur le blog Databricks le 13 mai 2026). **Beta** : policies au niveau **metastore**, **DENY policies**, **attributs d'identité** (et de contexte). Les **GRANT policies** sont GA pour les modèles et services IA (août 2026), Beta pour agent services et skills.
 
 ## Governed tags
 ### Définition

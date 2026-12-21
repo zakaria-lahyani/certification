@@ -136,7 +136,7 @@ ALTER TABLE main.sales.payments ALTER COLUMN credit_card_number DROP MASK;
 ### 5. ABAC (Attribute-Based Access Control)
 - **Problème** : un masque posé table par table ne passe pas à l'échelle, rate les tables futures, et le propriétaire de la table peut l'enlever.
 - **Solution** : des **governed tags** (niveau compte, valeurs contrôlées) sur tables et colonnes + une **policy** créée **une fois** sur un catalog, un schema ou une table, appliquée à tous les descendants tagués, **y compris futurs**.
-- **Statut fin 2026** : policies row filter / column mask et governed tags **GA depuis mai 2026** ; policies au niveau metastore, DENY policies et attributs d'identité en Beta.
+- **Statut fin 2026** : policies row filter / column mask et governed tags **GA depuis avril 2026** (annonce commune le 13 mai 2026) ; policies au niveau metastore, DENY policies et attributs d'identité en Beta.
 
 ```sql
 ALTER TABLE prod.customers.people ALTER COLUMN ssn SET TAGS ('pii' = 'ssn');   -- governed tag
