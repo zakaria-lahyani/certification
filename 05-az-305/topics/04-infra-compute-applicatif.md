@@ -3,6 +3,16 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences toujours **« as of April 17, 2026 »** (page mise à jour le 30/11/2026, aucun changement sur ce domaine). Objectifs couverts ici : *Design compute solutions* (5 puces) + *Design an application architecture* (6 puces).
 
+## Fiches détaillées par sujet
+- [Choisir le compute](04-infra-compute-applicatif/01-compute.md) — arbre de décision Azure, VM, AKS, Container Apps, ACI, App Service et leurs critères de choix
+- [Solutions à base de VM](04-infra-compute-applicatif/02-vm.md) — familles et modèles d'achat, Spot VMs, VMSS Flexible, Dedicated Host, Azure VMware Solution, Trusted Launch / confidential VMs
+- [Serverless : Functions et Logic Apps](04-infra-compute-applicatif/03-serverless.md) — plans Functions (Flex Consumption, Premium, Dedicated), Durable Functions, Logic Apps Consumption vs Standard
+- [Traitement batch](04-infra-compute-applicatif/04-batch.md) — Azure Batch (pools, Spot, HPC), Container Apps jobs, jobs Databricks Spark
+- [Messagerie et architecture événementielle](04-infra-compute-applicatif/05-messagerie.md) — Service Bus, Storage Queue, Event Grid, Event Hubs : tiers, limites et choix
+- [Intégration d'API et cache](04-infra-compute-applicatif/06-api-cache.md) — tiers API Management (multi-région, VNet), Azure Managed Redis, cache Front Door
+- [Gestion de la configuration applicative](04-infra-compute-applicatif/07-configuration.md) — App Configuration (labels, snapshots, feature flags, tiers), Key Vault references
+- [Solutions de déploiement automatisé](04-infra-compute-applicatif/08-deploiement.md) — Bicep, template specs, deployment stacks, slots, révisions Container Apps, CI/CD OIDC
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Spécifier le compute selon la charge — l'arbre de décision Azure (en tableau)
@@ -192,7 +202,7 @@ Règle : **ordre, doublons, transactions, pub/sub, dead-letter, > 64 KB** → Se
 | | **Basic** (custom/system/partner topics, domains) | **Standard** (namespaces) |
 |---|---|---|
 | Débit | ≤ 5 MB/s | ≤ 40 MB/s en entrée, 80 MB/s en sortie, **autoscale** des TU |
-| Livraison | **Push** : webhooks, Functions, Service Bus, Storage Queue, Event Hubs, Relay | **Pull HTTP** (plusieurs consommateurs), push vers Event Hubs |
+| Livraison | **Push** : webhooks, Functions, Service Bus, Storage Queue, Event Hubs, Relay | **Pull HTTP** (plusieurs consommateurs), push vers Event Hubs et webhooks |
 | **Événements système Azure** (blob créé, ressource modifiée), partenaires | **Oui** | Non |
 | **MQTT** v3.1.1/v5 (IoT bidirectionnel) | Non | **Oui** |
 | Rétention max | 1 jour (puis dead-letter vers Blob) | **7 jours** |
@@ -257,7 +267,7 @@ Rappel : **Event = notification légère** (le producteur ne s'attend à rien), 
 | Pipelines CI/CD | **GitHub Actions** ou **Azure Pipelines** (connexion OIDC/workload identity federation) | — |
 | Déploiement sans interruption App Service / Functions | **Deployment slots** (swap, rollback) | — |
 | Canary / blue-green conteneurs | **Container Apps revisions** (traffic splitting) ou stratégies AKS | — |
-| Environnements de dev/test en libre-service, conformes, à durée limitée | **Azure Deployment Environments** | Abonnement libre : pas de garde-fous |
+| Environnements de dev/test en libre-service, conformes, à durée limitée | **Azure Deployment Environments** (retrait le **22/02/2027** → modèles Bicep/ARM, Azure Verified Modules et pipelines) | Abonnement libre : pas de garde-fous |
 | GitOps sur AKS / Arc | **Flux** (extension GitOps) | — |
 
 ### 12. Mot-clé de contrainte → réponse (ce demi-domaine)

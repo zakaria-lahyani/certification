@@ -3,6 +3,15 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences toujours « as of April 17, 2026 » (page mise à jour le 30/11/2026, seul changement : profil d'audience, mineur). Rien ne change pour ce domaine. Nouveau : le practice assessment officiel passe sur AI Skills Navigator (aka.ms/AZ305-PA) ; l'ancien sur Learn n'est plus mis à jour.
 
+## Fiches détaillées par sujet
+- [Logs : collecte, routage et rétention](01-identite-gouvernance-monitoring/01-logs.md) — activity log, resource logs, diagnostic settings, destinations, plans Analytics/Basic/Auxiliary, topologie des workspaces, AMA et DCR
+- [Monitoring : Azure Monitor, Application Insights, Sentinel](01-identite-gouvernance-monitoring/02-monitoring.md) — types d'alertes, action groups, alert processing rules, insights, APM OpenTelemetry, SIEM/SOAR Sentinel
+- [Authentification](01-identite-gouvernance-monitoring/03-authentification.md) — security defaults, Conditional Access, ID Protection, passkeys, PHS/PTA/AD FS, Easy Auth
+- [Identités](01-identite-gouvernance-monitoring/04-identites.md) — B2B collaboration et direct connect, External ID, Cloud Sync vs Connect Sync, cross-tenant sync, workload identity federation
+- [Autorisation](01-identite-gouvernance-monitoring/05-autorisation.md) — RBAC et limites, délégation par conditions, PIM, managed identities, application proxy, Private Access, Entra Domain Services
+- [Secrets, certificats et clés](01-identite-gouvernance-monitoring/06-secrets.md) — Key Vault Standard/Premium, Managed HSM, Cloud HSM, RBAC vs access policies, soft delete et purge protection, rotation
+- [Gouvernance](01-identite-gouvernance-monitoring/07-gouvernance.md) — management groups et landing zones, tags, Policy, locks et deployment stacks, Defender for Cloud, access reviews, access packages, licences
+
 ## Ce qu'il faut maîtriser
 
 Le guide officiel découpe ce domaine en 11 compétences, toutes formulées « Recommend… » :
@@ -149,7 +158,7 @@ Types d'alertes : **metric alert** (quasi temps réel, seuils, dimensions) · **
 | **Références inter-forêts** (ex. manager dans une autre forêt), réconciliation | **Connect Sync** |
 | Configurer PTA ou AD FS depuis l'outil de synchro, **device writeback** | **Connect Sync** (avec Cloud Sync, PTA/AD FS se gèrent à part) |
 
-À jour 2026 : Cloud Sync supporte **PHS**, **password writeback**, **attributs Exchange hybrid**, **Seamless SSO** et la **synchro des appareils pour le hybrid join**. Les vieux examens blancs disent le contraire : se fier à la doc. (à vérifier) La doc évoque une « échéance de migration notifiée » de Connect Sync vers Cloud Sync : relire la page de comparaison avant l'examen.
+À jour 2026 : Cloud Sync supporte **PHS**, **password writeback**, **attributs Exchange hybrid**, **Seamless SSO** et la **synchro des appareils pour le hybrid join**. Les vieux examens blancs disent le contraire : se fier à la doc. La doc évoque une « échéance de migration notifiée » de Connect Sync vers Cloud Sync (avec possibilité de demander un délai) : relire la page de comparaison avant l'examen.
 
 ### 5. Autorisation sur les ressources Azure
 
@@ -193,7 +202,7 @@ Attention : changer le groupe d'une managed identity peut prendre **des heures**
 | Contrôle total du domaine (Domain Admins, schéma, trusts complexes) | **AD DS sur VM Azure** (sous-abonnement Identity des landing zones) | Domain Services ne donne pas Domain/Enterprise Admin |
 | Gérer des serveurs on-prem avec RBAC, Policy, Defender, managed identity | **Azure Arc** | — |
 
-Domain Services et trusts : forêts trusts **sortants à sens unique** vers l'AD on-prem (jusqu'à 5), entrants et **bidirectionnels en préversion** ; SKU Enterprise ou Premium (à vérifier pour la liste des SKU).
+Domain Services et trusts : forêts trusts **sortants à sens unique** vers l'AD on-prem (jusqu'à 5), entrants et **bidirectionnels en préversion** ; SKU **Enterprise minimum** (Enterprise ou Premium ; pas Standard).
 
 ### 7. Secrets, certificats et clés
 
@@ -254,7 +263,7 @@ Règles de conception :
 | Secure score, recommandations, **MCSB**, inventaire, workflow automation, gratuit | **Foundational CSPM** (gratuit, activé d'office) | — |
 | **Regulatory compliance assessments** au-delà de MCSB (ISO 27001, PCI DSS…), **attack path analysis**, cloud security explorer, agentless VM scanning, DSPM (données sensibles), governance rules | **Defender CSPM** (payant, facturé par VM / compte Storage / serveur SQL…) ; Defender for Servers P1/P2 inclut aussi la regulatory compliance assessment pour les machines | Foundational : MCSB seulement, pas d'attack path |
 | EDR serveurs (**Defender for Endpoint** inclus), scan de vulnérabilités avec agent, activable **par ressource** | **Defender for Servers Plan 1** | — |
-| + **JIT VM access**, **file integrity monitoring**, scan **agentless** (vulnérabilités, secrets, malware), network map, **500 MB d'ingestion Log Analytics gratuite** (par machine et par jour, à vérifier), baseline OS (machine configuration) | **Defender for Servers Plan 2** (activable par abonnement seulement, désactivable par ressource) | P1 : ni JIT, ni FIM, ni agentless |
+| + **JIT VM access**, **file integrity monitoring**, scan **agentless** (vulnérabilités, secrets, malware), network map, **500 MB d'ingestion Log Analytics gratuite** (par machine et par jour, mutualisés sur toutes les machines de l'abonnement), baseline OS (machine configuration) | **Defender for Servers Plan 2** (activable par abonnement seulement, désactivable par ressource) | P1 : ni JIT, ni FIM, ni agentless |
 | Serveurs on-prem / AWS / GCP | Defender for Servers + **Azure Arc** (connecteurs multicloud) | — |
 
 Defender for Servers n'utilise plus MMA/AMA pour la plupart des fonctions (agentless + MDE) ; AMA reste utilisé pour l'avantage d'ingestion de 500 MB. Essai de 30 jours non prolongeable.

@@ -118,11 +118,15 @@ Chaque question cache une **contrainte prioritaire**. Repère-la avant de lire l
 ## Fiches par topic
 > Chaque fiche a été validée contre Microsoft Learn (déc. 2026 ; guide d'étude mis à jour le 30 nov. 2026, compétences inchangées depuis le 17 avril 2026). Elle contient : ce qu'il faut maîtriser (tableaux « exigence → service → pourquoi pas les autres » et « mot-clé → réponse »), une mind map, des cheat codes, les pièges, un **exercice d'architecture** corrigé au format étude de cas, 12 questions au format Microsoft avec explications, un auto-test et les sources.
 
-- [01 — Identité, gouvernance et monitoring](topics/01-identite-gouvernance-monitoring.md)
-- [02 — Stockage des données](topics/02-stockage-donnees.md)
-- [03 — Continuité d'activité](topics/03-continuite.md)
-- [04 — Infrastructure : compute et architecture applicative](topics/04-infra-compute-applicatif.md)
-- [05 — Infrastructure : migrations et réseau](topics/05-infra-migration-reseau.md)
+**Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/03-continuite/01-objectifs.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (exigences → service recommandé et pourquoi, SKU et limites chiffrées, SLA composites calculés, arbres de décision), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 36 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
+
+| Topic | Fiches détaillées |
+|---|---|
+| [01 — Identité, gouvernance et monitoring](topics/01-identite-gouvernance-monitoring.md) | 7 : logs, monitoring, authentification, identités, autorisation, secrets, gouvernance |
+| [02 — Stockage des données](topics/02-stockage-donnees.md) | 8 : relationnel, tiers SQL, protection SQL, Cosmos DB, non structuré, protection des blobs, redondance, intégration et analyse |
+| [03 — Continuité d'activité](topics/03-continuite.md) | 6 : objectifs RPO/RTO/SLA, Site Recovery, Azure Backup, bases de données, non structuré, HA |
+| [04 — Infrastructure : compute et architecture applicative](topics/04-infra-compute-applicatif.md) | 8 : compute, VM, serverless, Batch, messagerie, API et cache, configuration, déploiement |
+| [05 — Infrastructure : migrations et réseau](topics/05-infra-migration-reseau.md) | 7 : CAF, Azure Migrate/Catalyst, bases, fichiers, connectivité, sécurité réseau, load balancing |
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 50 questions selon les pondérations officielles, avec 2 études de cas, des séries oui/non et des associations exigence → service ; corrigé et explications sourcées

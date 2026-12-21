@@ -1,6 +1,16 @@
 # Stockage des données — 20–25 %
 > AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Relationnel](02-stockage-donnees/01-relationnel.md) — SQL Database vs Managed Instance vs SQL sur VM, elastic pools, scalabilité et sharding, PostgreSQL/MySQL
+- [Tiers SQL](02-stockage-donnees/02-tiers-sql.md) — DTU vs vCore, AHB et réservations, General Purpose / Business Critical / Hyperscale, serverless
+- [Protection SQL](02-stockage-donnees/03-protection-sql.md) — TDE et CMK, Always Encrypted et enclaves, DDM, RLS, ledger, audit, Defender
+- [Cosmos DB](02-stockage-donnees/04-cosmos-db.md) — API, cinq niveaux de cohérence, provisioned/autoscale/serverless, partitionnement, multi-tenant
+- [Non structuré](02-stockage-donnees/05-non-structure.md) — Blob, ADLS Gen2, Azure Files et File Sync, NetApp Files, disques, tiers d'accès et réhydratation
+- [Protection blobs](02-stockage-donnees/06-protection-blobs.md) — soft delete, versioning, PITR, WORM locked et legal hold, object replication, Azure Backup
+- [Redondance](02-stockage-donnees/07-redondance.md) — LRS/ZRS/GRS/GZRS et RA, Archive et Smart tier, failover, conversion, redondance par service
+- [Intégration analyse](02-stockage-donnees/08-integration-analyse.md) — Data Factory et IR, Event Hubs/IoT Hub, Stream Analytics, Fabric, Databricks, Data Explorer
+
 ## Ce qu'il faut maîtriser
 
 > Guide d'étude vérifié le 20/12/2026 : « Skills measured as of April 17, 2026 » (page mise à jour le 30/11/2026, pas de nouvelle version des compétences). Domaine 2 = 3 blocs : **relationnel** (4 puces), **semi-structuré / non structuré** (4 puces), **intégration de données** (2 puces).
@@ -60,7 +70,7 @@
 | Latence IO | 5–10 ms | 1–2 ms | 1–2 ms sur la partie « chaude » |
 | HA | 1 réplica + nœuds de secours | **4 nœuds** (1 primaire + 3 secondaires, type Always On) | **0 à 4** réplicas HA (au choix) |
 | Lecture | Pas de read scale-out | **1 réplica lisible gratuit** | Réplicas HA lisibles + jusqu'à **30 named replicas** (compute indépendant) + géo-réplicas |
-| In-Memory OLTP | Non | Oui | Partiel (pas de tables mémoire durables) |
+| In-Memory OLTP | Non | Oui | Partiel (types de tables et variables mémoire ; pas de tables mémoire, durables ou non) |
 | Coût | Référence | ≈ **2,7×** GP (3 réplicas en plus) | Pas de licence SQL ; stockage facturé à l'alloué |
 | Serverless | Oui | **Non** | Oui (auto-pause en **preview**) |
 | Sauvegardes | PITR 1–35 j (7 par défaut), LTR 10 ans | Idem | Snapshots quasi instantanés, restore en minutes |
@@ -172,7 +182,7 @@ Compte **mono-région** : RPO < 240 min quel que soit le niveau. Latence < 10 ms
 | **Archive** | **180 j** | **heures**, hors ligne | Conformité, archives ; réhydratation standard **jusqu'à 15 h**, haute priorité souvent **< 1 h** (< 10 GB) ; 10 GiB/h max par compte en haute priorité |
 
 - **Lifecycle management** : Hot → Cool → Cold → Archive → suppression ; ne **réhydrate pas** depuis Archive.
-- **Smart tier** : déplace automatiquement entre Hot/Cool/Cold selon l'usage (statut GA à vérifier). **Turbo tier** : SSD, en preview.
+- **Smart tier** : déplace automatiquement entre Hot/Cool/Cold selon l'usage (GA ; comptes ZRS/GZRS/RA-GZRS seulement). **Turbo tier** : SSD, en preview.
 - **Archive non supporté en ZRS / GZRS / RA-GZRS** ; Archive impossible comme tier par défaut du compte.
 - Supprimer avant la durée minimale → **early deletion fee** au prorata.
 

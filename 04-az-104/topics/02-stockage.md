@@ -286,7 +286,7 @@ azcopy set-properties 'https://monsa.blob.core.windows.net/raw/old/*' --block-bl
 **Cycle de vie (lifecycle management)**
 - Une politique JSON par compte, **100 règles max**, réécrite en entier à chaque modification. GPv2, premium block blob (sans tiering), Blob Storage legacy. Ignore `$logs` et `$web`.
 - Filtres (ET logique) : `blobTypes` (**obligatoire** : `blockBlob`, `appendBlob`), `prefixMatch` (**commence par le nom du conteneur**, 10 max, sans joker), `blobIndexMatch` (tags, 10 max).
-- Actions sur `baseBlob`, `snapshot`, `version` : `tierToCool`, `tierToCold`, `tierToArchive`, `tierToHot` (absente de la page de structure 2026, à vérifier), `enableAutoTierToHotFromCool` (avec le dernier accès seulement), `delete`.
+- Actions sur `baseBlob`, `snapshot`, `version` : `tierToCool`, `tierToCold`, `tierToArchive`, `enableAutoTierToHotFromCool` (seul moyen de remonter en Hot : il n'existe pas d'action `tierToHot`) (avec le dernier accès seulement), `delete`.
 - Conditions : `daysAfterModificationGreaterThan`, `daysAfterCreationGreaterThan` (versions et snapshots), `daysAfterLastAccessTimeGreaterThan` (exige l'**access time tracking**), `daysAfterLastTierChangeGreaterThan` (pour `tierToArchive`).
 - Plusieurs actions applicables au même blob : la **moins chère** gagne (delete < archive < cool).
 - Une modification met **jusqu'à 24 h** avant la première exécution ; ensuite la politique tourne périodiquement (« une fois par jour » dans les anciennes versions de la doc). Une suppression par lifecycle reste soft-deleted si le soft delete est actif.

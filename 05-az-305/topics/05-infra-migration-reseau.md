@@ -1,6 +1,15 @@
 # Infrastructure : migrations et réseau — partie du domaine 30–35 %
 > AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Cloud Adoption Framework et stratégies de migration](05-infra-migration-reseau/01-caf.md) — domaines de la fondation CAF, scénarios, rationalisation (Retire/Retain/Replace/Migrate), Rehost/Replatform/Refactor, Well-Architected Framework
+- [Azure Migrate (Azure Catalyst)](05-infra-migration-reseau/02-azure-migrate.md) — appliance et découverte, dependency analysis agentless, business case, assessments, migration vers IaaS, App Service ou AVS
+- [Migration des bases de données](05-infra-migration-reseau/03-bases.md) — choix de la cible, online/offline, MI link, DMS, LRS, réplication transactionnelle, objets à scripter, PostgreSQL
+- [Migration des données non structurées](05-infra-migration-reseau/04-fichiers.md) — Storage Mover, AzCopy, Data Box, File Sync, calcul du temps de transfert
+- [Connectivité : Internet, on-premises et performance](05-infra-migration-reseau/05-connectivite.md) — NAT Gateway, VPN Gateway, ExpressRoute, Virtual WAN, topologies, DNS hybride, performance réseau
+- [Sécurité réseau](05-infra-migration-reseau/06-securite.md) — NSG/ASG, Azure Firewall Basic/Standard/Premium, WAF, private endpoint vs service endpoint, Network Security Perimeter, DDoS
+- [Load balancing](05-infra-migration-reseau/07-load-balancing.md) — Front Door, Application Gateway, Load Balancer (Global, Gateway), Traffic Manager, arbre de décision et combinaisons
+
 ## Ce qu'il faut maîtriser
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026**, inchangées. « Design migrations » = 5 objectifs (CAF, évaluation, IaaS/PaaS, bases, données non structurées). « Design network solutions » = 5 objectifs (Internet, on-prem, performance, sécurité, load balancing).
@@ -58,7 +67,7 @@ Réflexes : « le plus rapide, sans toucher au code » → **Rehost** ; « rédu
 - **Assessments** : préparation, **dimensionnement** (basé sur l'usage réel ou « as on-premises ») et coût pour **Azure VM**, **Azure SQL** (SQL Database, Managed Instance, SQL Server on VM), **web apps** (App Service, AKS), **Azure VMware Solution**.
 - **Dependency analysis** : **agentless** (via l'appliance, VMware/Hyper-V/physique) ou **agent-based** → regrouper les serveurs qui doivent migrer **dans la même vague**.
 - **SQL Server activé par Azure Arc** : évaluation de migration et recommandation de SKU directement dans le portail.
-- **Data Migration Assistant (DMA)** est **retiré** (date annoncée : juillet 2025, à vérifier) → évaluation via Azure Migrate ou Azure Arc.
+- **Data Migration Assistant (DMA)** est **retiré depuis le 16 juillet 2025** → évaluation via Azure Migrate ou Azure Arc.
 
 ### Migrer vers IaaS ou PaaS
 

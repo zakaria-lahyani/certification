@@ -3,6 +3,15 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026**, inchangées (page mise à jour le 30/11/2026, change log « Minor » sur le seul profil d'audience). Domaine 3 = 4 bullets « backup and disaster recovery » + 3 bullets « high availability ».
 
+## Fiches détaillées par sujet
+
+- [Objectifs de continuité : RPO, RTO, SLA composite](03-continuite/01-objectifs.md) — RPO/RTO, HA vs DR vs sauvegarde, modèles multi-région, cinq calculs de SLA composite pas à pas, paires de régions, FMA et exercices de DR
+- [Azure Site Recovery](03-continuite/02-site-recovery.md) — A2A (cache, points de récupération, matrice), zone-to-zone, appliance modernisée VMware, Hyper-V, recovery plans, test failover, SLA, ASR vs Backup
+- [Azure Backup](03-continuite/03-azure-backup.md) — Recovery Services vault vs Backup vault, Standard vs Enhanced, Disk Backup, soft delete, immutable vault, MUA, CRR, MARS/MABS/DPM
+- [Sauvegarde et reprise des bases de données](03-continuite/04-bases-de-donnees.md) — PITR, LTR, failover groups et listeners, active geo-replication, geo-restore, PostgreSQL, Cosmos DB continuous vs periodic
+- [Protection des données non structurées](03-continuite/05-non-structure.md) — soft delete, versioning, PITR de blobs, operational vs vaulted, ADLS et Azure Files, redondance ≠ sauvegarde, immutabilité, failover client
+- [Haute disponibilité](03-continuite/06-ha.md) — VMs et zones, VMSS Flexible, App Service zone-redundant, SQL zone-redundant, Cosmos DB multi-région, RA-GZRS, routage global
+
 ## Ce qu'il faut maîtriser
 
 ### Les notions qui pilotent tout (Well-Architected, pilier Reliability)
