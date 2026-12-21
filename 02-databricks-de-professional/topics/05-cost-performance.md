@@ -3,6 +3,15 @@
 
 Environ 9 questions. C'est la section où les examens blancs d'avant oct. 2026 induisent le plus en erreur (ZORDER, partitionnement, `OPTIMIZE` manuel, `CACHE SELECT`).
 
+## Fiches détaillées par sujet
+- [Ce que la plateforme fait à ta place](05-cost-performance/01-plateforme.md) — tables managées UC, `SET MANAGED`, Predictive Optimization (opérations, héritage, exclusions, table système), `CLUSTER BY AUTO`
+- [Layout et data skipping](05-cost-performance/02-layout.md) — liquid clustering vu côté requêtes, seuils de partitionnement, stats sur 32 colonnes, taille de fichiers et auto compaction
+- [Écritures : deletion vectors et row-level concurrency](05-cost-performance/03-ecritures.md) — DV et petits `MERGE`, versions DBR, `REORG ... APPLY (PURGE)` puis `VACUUM`, conflits et isolation
+- [Traitement incrémental : CDF et skipChangeCommits](05-cost-performance/04-incremental.md) — activation, `table_changes`, preimage/postimage, stream CDF + `MERGE`, `skipChangeCommits`, CDF automatique
+- [Caches](05-cost-performance/05-cache.md) — disk cache (ex-Delta cache), cache Spark et cache serverless, caches de résultats des SQL warehouses, `CACHE SELECT` ignoré
+- [Query profile](05-cost-performance/06-query-profile.md) — accès et droits, pruning du scan, broadcast vs sort-merge, AQE, shuffle, spill, skew, performance insights
+- [Leviers de coût](05-cost-performance/07-couts.md) — serverless standard vs performance optimized, job compute, auto-termination, spot, pools, policies, SQL warehouses, `system.billing.usage`
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Ce que la plateforme fait à ta place (objectif 1)
@@ -165,7 +174,7 @@ SELECT * FROM table_changes('main.silver.customers', '2027-03-01 00:00:00');
 - En **batch**, la version de départ est obligatoire. En **streaming** sans point de départ, le premier run renvoie le snapshot courant en `insert`, puis les changements.
 - Lisible seulement **à partir de l'activation**, et dans la limite de la rétention : `VACUUM` supprime les fichiers de changements (`_change_data`), le reste suit la rétention du log. Le CDF n'est **pas** un historique permanent : pour archiver, écrire le flux dans une table.
 - Pas de lecture CDF sur un intervalle contenant un changement de schéma **non additif** (rename, drop, changement de type) : découper l'intervalle.
-- Pas de lecture CDF sur une table avec **row filter / column mask** (ABAC compris), sauf pour les principaux exemptés.
+- CDF **automatique** : pas de lecture sur une table avec **row filter / column mask** (ABAC compris), sauf pour les principaux exemptés (limite documentée pour le CDF automatique uniquement).
 - Coût : léger surcoût de stockage (fichiers de changements). Les insert-only et les suppressions de partitions entières n'écrivent pas de fichiers : le CDF est calculé depuis le log.
 - Nouveauté : un **CDF automatique** (DBR 19+, tables UC avec row tracking) calcule les changements à la lecture, sans propriété par table. Le guide d'examen parle du CDF classique : réponse attendue = `delta.enableChangeDataFeed`.
 

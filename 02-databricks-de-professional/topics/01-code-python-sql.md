@@ -3,6 +3,17 @@
 
 Section la plus lourde : ~14 questions sur 60. Priorité absolue. Fiche validée contre la doc Databricks / Spark de déc. 2026.
 
+## Fiches détaillées par sujet
+- [Bundles](01-code-python-sql/01-bundles.md) — structure de projet, `databricks.yml`, resources, artifacts / wheel, targets et presets, variables
+- [Dépendances](01-code-python-sql/02-dependances.md) — où déclarer les libs, environment version, wheels en volume, sdist natives, PySpark, diagnostic des échecs
+- [UDF](01-code-python-sql/03-udf.md) — natif vs SQL UDF vs Pandas UDF vs Python UDF, fonctions UC Python (`ENVIRONMENT`, batch), limites serverless
+- [Pipelines](01-code-python-sql/04-pipelines.md) — API `dp`, Auto Loader et évolution de schéma, ST vs MV, refresh policy, AUTO CDC SCD 1/2, exploitation
+- [Choix moteur](01-code-python-sql/05-choix-moteur.md) — Lakeflow SDP vs Structured Streaming, `transformWithState`, contraintes qui tranchent
+- [Jobs](01-code-python-sql/06-jobs.md) — If/else, For each, Run if, task values, UI / CLI / API / bundle, triggers, réglages de job
+- [Compute](01-code-python-sql/07-compute.md) — serverless vs classic, performance mode, high memory, auto-optimisation, usage policies
+- [Tests](01-code-python-sql/08-tests.md) — `assertDataFrameEqual`, `assertSchemaEqual`, `DataFrame.transform`, pytest, Databricks Connect, intégration
+- [Streaming avec état](01-code-python-sql/09-streaming-etat.md) — watermarks, output modes, `foreachBatch` idempotent, checkpoints, triggers
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Structure de projet pour Declarative Automation Bundles (ex-DABs)
@@ -186,7 +197,7 @@ Version complète (expectations, AUTO CDC) : voir le Lab, étape 2.
 |---|---|---|
 | **Pipeline mode** (`"continuous"`) | `false` = **triggered** (**défaut**) / `true` = continuous | Triggered : traite ce qui est là au démarrage puis **s'arrête** (flows en `AvailableNow`), cible 10 min → quotidien, compute payé le temps de l'update. Continuous : tourne **jusqu'à l'arrêt manuel**, latence ~10 s à quelques minutes, compute **toujours allumé** (plus cher) |
 | `pipelines.trigger.interval` | Défauts : **5 s** (requêtes streaming), **1 min** (requêtes complètes sur sources Delta), **10 min** (sources pas toutes Delta) | **Continuous seulement** (sans effet en triggered). À régler **par table** plutôt que sur tout le pipeline |
-| Real-time mode | `"pipelines.trigger": "RealTime"` | Latence de l'ordre de la milliseconde, option distincte du mode continu |
+| Real-time mode | `"continuous": true` + `"pipelines.trigger": "RealTime"` | Latence de l'ordre de la milliseconde, s'active **en plus** du mode continu |
 | Pipeline continu orchestré | Job **continuous** qui lance le pipeline | Le job **écrase** le *pipeline mode* : laisser le pipeline en triggered |
 | Comportement « debug » | *Run now* manuel / ad hoc (pipeline non continu) | Réutilise le cluster (**2 h** par défaut, `pipelines.clusterShutdown.delay`), **retries désactivés** |
 | Comportement « production » | Updates lancés par **Job**, **API**, ou pipeline continu | Restart du cluster sur erreurs récupérables, retries, cluster **arrêté dès la fin** du run |

@@ -3,6 +3,13 @@
 
 ~6 questions. Deux réflexes : **le bon outil de diagnostic pour le bon symptôme**, et **bundles pour déployer**. Les bases (Spark UI, statuts de run, codes d'erreur cluster, anatomie d'un bundle, variables, modes, CLI, Git folders) sont dans les fiches Associate : [05 — CI/CD](../../01-databricks-de-associate/topics/05-cicd.md) et [06 — Troubleshooting](../../01-databricks-de-associate/topics/06-troubleshooting-optimization.md). Cette fiche va **plus loin** : scénarios, repair en profondeur, bundles Python avec wheel, `generate` / `bind`, Git folder de prod.
 
+## Fiches détaillées par sujet
+- [Diagnostic](08-debugging-deploying/01-diagnostic.md) — quel outil pour quel symptôme : Spark UI (skew, spill, executors), driver logs, event log du compute, log delivery, query profile, tables système, event log du pipeline
+- [Erreurs](08-debugging-deploying/02-erreurs.md) — OOM driver / executor, permissions et `run_as`, schema mismatch, checkpoint incompatible, conflits d'écriture Delta, idempotence
+- [Repair run](08-debugging-deploying/03-repair-run.md) — tâches relancées, surcharge des job parameters, contraintes, API `runs/repair` et `latest_repair_id`, CLI `repair-run`, alternatives (Run now, retries)
+- [Bundles](08-debugging-deploying/04-bundles.md) — validate / plan / deploy / run / destroy, modes development / production, état et lock, migration vers le moteur direct, generate + bind, `run_as`, CI OIDC / M2M, erreurs de déploiement
+- [Git folders](08-debugging-deploying/05-git-folders.md) — flux admin / user / merge, Git folder de prod en Can Run, `repos update` branche / tag, jobs à source Git, bundles recommandés
+
 ## Ce qu'il faut maîtriser
 
 **Objectifs officiels :**
@@ -14,7 +21,7 @@
 ### 1. Sources de diagnostic : laquelle pour quelle question ?
 | Source | Ce qu'elle montre | Compute | Rétention / accès |
 |---|---|---|---|
-| **Spark UI** — Jobs / Stages / Executors / SQL / Structured Streaming | Un run précis : stage le plus long, skew (Max ≫ Median), spill, GC, executors perdus, plan physique, input rate vs processing rate | **Classique uniquement** | Onglet du compute ou lien depuis *Task run details*. Après un restart, la Spark UI montre le nouveau cluster |
+| **Spark UI** — Jobs / Stages / Executors / SQL / Structured Streaming | Un run précis : stage le plus long, skew (Max ≥ 1,5 × 75e percentile), spill, GC, executors perdus, plan physique, input rate vs processing rate | **Classique uniquement** | Onglet du compute ou lien depuis *Task run details*. Après un restart, la Spark UI montre le nouveau cluster |
 | **Driver logs** — stdout, stderr, log4j | `print`, stack traces Python/JVM, `OutOfMemoryError`, erreurs de librairie | Classique | Onglet *Driver logs* du compute |
 | **Compute event log** | Cycle de vie : création, resize, autoscaling, perte de spot, **raison de terminaison** | Classique | **60 jours**, export CSV (10 000 lignes max) |
 | **Cluster log delivery** | Driver, workers et events **persistés** dans `<dest>/<cluster-id>/…`, y compris `init_scripts` | Classique (all-purpose **et** job) | Livraison toutes les **5 min**. Destination recommandée : **Volume UC** (S3/ADLS possible, DBFS = legacy) |
@@ -53,7 +60,7 @@ WHERE query_source.job_info.job_id = '123456' AND execution_status = 'FAILED';
 | 1 tâche à 20 min, médiane à 20 s | Stage → Summary Metrics | **Skew** | Join : AQE skew join, broadcast. `groupBy` : salting |
 | `ModuleNotFoundError`, *ResolutionImpossible* | Sortie de la tâche, onglet Libraries | Lib absente de l'environnement, conflit de versions | Déclarer et épingler la lib dans l'**environment** de la tâche serverless, `libraries` de la tâche ou du bundle |
 | `PERMISSION_DENIED`, *User does not have USE SCHEMA / SELECT…* | Message d'erreur, identité **Run as** du job | Le `run_as` (souvent un SP) n'a pas les droits UC | `GRANT` au SP (`USE CATALOG`, `USE SCHEMA`, `SELECT`/`MODIFY`), pas au développeur |
-| `DELTA_FAILED_TO_MERGE_FIELDS`, *A schema mismatch detected when writing* | Message d'erreur | Colonne ajoutée ou type changé à la source | `mergeSchema` / évolution de schéma explicite, `CAST`, ou corriger la source |
+| `DELTA_METADATA_MISMATCH` (*A schema mismatch detected when writing*), `DELTA_FAILED_TO_MERGE_FIELDS` (type incompatible) | Message d'erreur | Colonne ajoutée ou type changé à la source | `mergeSchema` / évolution de schéma explicite, `CAST`, ou corriger la source |
 | Stream qui ne redémarre pas après un changement de code | Driver logs, message de démarrage | Changement **interdit** avec le même checkpoint : clés de `groupBy`, clés de dédup, type de jointure stream-stream, schéma d'état, source ou sink changés | **Nouveau checkpoint** (le stream repart de zéro : prévoir le backfill). Autorisé : ajouter un filtre, changer le trigger ou un rate limit |
 | `ConcurrentAppendException` | Message d'erreur, `DESCRIBE HISTORY` | Une autre écriture a ajouté des fichiers que l'opération a lus | Conditions **disjointes** (prédicat de partition explicite dans le `MERGE`), row-level concurrency |
 | `ConcurrentDeleteReadException` / `ConcurrentDeleteDeleteException` | Idem | Fichiers lus / supprimés réécrits par un autre `MERGE`/`UPDATE`/`DELETE` ou une compaction | Idem, retry **sur l'opération qui lit** (`MERGE`, `UPDATE`, `DELETE`) |
@@ -210,7 +217,7 @@ resources:
 **Identités : déploiement vs exécution**
 - Identité de **déploiement** = celle qui lance le CLI (en CI : un SP en OAuth M2M ou fédération).
 - Identité d'**exécution** = `run_as` (`user_name` ou `service_principal_name` ; `group_name` seulement au niveau d'un job ou pipeline). Si elle diffère de l'identité de déploiement, seuls **jobs et pipelines** sont supportés. Pas de `run_as` pour les model serving endpoints.
-- Un non-admin ne peut mettre que **son propre email** en `user_name`. Pour `service_principal_name`, il faut le rôle `servicePrincipal/user` sur le SP.
+- Un non-admin ne peut mettre que **son propre email** en `user_name`. Pour `service_principal_name`, il faut déployer avec ce SP ou avoir **CAN_USE** sur le SP.
 - `permissions` (top-level ou target) : `CAN_VIEW`, `CAN_RUN`, `CAN_MANAGE` sur toutes les ressources.
 
 **Targets multi-workspaces**
@@ -739,7 +746,7 @@ resources:
 <details><summary>Réponse</summary>Un bundle <code>databricks.yml</code> avec une cible par environnement (workspace, variables, <code>run_as</code>) et des surcharges, déployé par <code>databricks bundle deploy -t &lt;target&gt;</code> depuis la CI avec un service principal.</details>
 
 3. One Spark task runs 40 minutes while others take 30 seconds. What is it and where do you see it?
-<details><summary>Réponse</summary>Du skew (partition déséquilibrée), visible dans la Spark UI, page Stages, Summary Metrics : Max ≫ Median. Sur serverless : insight <code>DATA_SKEW</code> du query profile.</details>
+<details><summary>Réponse</summary>Du skew (partition déséquilibrée), visible dans la Spark UI, page Stages, Summary Metrics : Max ≫ 75e percentile. Sur serverless : insight <code>DATA_SKEW</code> du query profile.</details>
 
 4. What does mode: development change on deployed jobs?
 <details><summary>Réponse</summary>Préfixe <code>[dev &lt;short_name&gt;]</code> et tag dev, schedules et triggers en pause, runs concurrents autorisés, pipelines en mode développement, <code>--cluster-id</code> autorisé, deployment lock désactivé.</details>

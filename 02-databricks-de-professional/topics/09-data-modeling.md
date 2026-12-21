@@ -3,6 +3,15 @@
 
 ~3 questions. Deux thèmes : **organisation physique des tables** (layout) et **modèle dimensionnel** avec materialized views et **Metric Views**. Vérifié sur docs.databricks.com en décembre 2026. Le détail de Liquid Clustering, Predictive Optimization et deletion vectors est dans la fiche 05.
 
+## Fiches détaillées par sujet
+- [Partitionnement](09-data-modeling/01-partitionnement.md) — grain et faible cardinalité, seuils 1 To / 100 To, 1 Go par partition, incompatibilité liquid, migration `REPLACE PARTITIONED BY`
+- [Liquid Clustering](09-data-modeling/02-liquid-clustering.md) — clés de filtre et FK, 4 clés max, `CLUSTER BY AUTO`, `OPTIMIZE FULL`, clustering à l'écriture, versions DBR
+- [Compaction](09-data-modeling/03-compaction.md) — auto compaction `auto`, optimized writes, Predictive Optimization (tables managées), autotuning 256 Mo à 1 Go
+- [Iceberg](09-data-modeling/04-iceberg.md) — tables Iceberg managées `USING ICEBERG`, liquid seulement, v2/v3 et deletion vectors, Iceberg reads (UniForm), tables étrangères, pipelines
+- [Modèle en étoile](09-data-modeling/05-etoile.md) — faits étroits au grain fin, dimensions MV / SCD 2 via AUTO CDC, `IDENTITY` BIGINT, PK/FK informatives et `RELY`
+- [Materialized views](09-data-modeling/06-materialized-views.md) — pré-calcul stocké, refresh incrémental serverless, row tracking, `REFRESH POLICY`, planification, limites
+- [Metric views](09-data-modeling/07-metric-views.md) — YAML (`version`, `source`, joins), fields et measures, `MEASURE()`, pas de `SELECT *`, bloc `materialization` relaxed
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Layout des tables Delta / Iceberg : les 3 leviers
@@ -31,7 +40,7 @@
 - `CLUSTER BY AUTO` : Predictive Optimization choisit et fait évoluer les clés selon les requêtes (table managée UC).
 - Changer les clés : `ALTER TABLE t CLUSTER BY (...)` → **les données existantes ne sont pas réécrites**. `OPTIMIZE FULL` (DBR 16.0+) reclusterise l'existant. `CLUSTER BY NONE` désactive.
 - `OPTIMIZE` est **incrémental** sur une table liquid : il ne reclusterise que ce qui en a besoin.
-- Migrer une table partitionnée : `ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY (...)` (syntaxe récente, vérifie ton runtime).
+- Migrer une table partitionnée : `ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY (...)` (DBR 18.1+).
 
 #### Compaction : des fichiers de taille équilibrée
 | Mécanisme | Ce qu'il fait | Réglage |
@@ -115,7 +124,7 @@ GROUP BY ALL;
 | Refresh | `REFRESH MATERIALIZED VIEW` (synchrone, `ASYNC` possible), `SCHEDULE EVERY n HOUR(S)/DAY(S)/WEEK(S)` ou `CRON`, `TRIGGER ON UPDATE` (dès que la source change, ≤ 10 sources, au plus une fois par minute) |
 | Incrémental | **Serverless obligatoire**. Sources Delta avec **row tracking** (deletion vectors recommandés), ou Iceberg managé, MV, streaming tables |
 | Casse l'incrémental | `current_timestamp()` / `current_date()` hors `WHERE` (dans le `SELECT`, une jointure ou un agrégat), CTE récursive, `SUM`/`AVG` sur `FLOAT`/`DOUBLE` (caster en `DECIMAL`), sources volumes ou catalogs étrangers |
-| `REFRESH POLICY` | `AUTO` (défaut, modèle de coût), `INCREMENTAL` (échoue si la requête n'est pas éligible), `INCREMENTAL STRICT` (échoue s'il ne peut pas être incrémental), `FULL` |
+| `REFRESH POLICY` | `AUTO` (défaut, modèle de coût), `INCREMENTAL` (échoue à la création si la requête n'est pas éligible ; au refresh, repli en complet si l'incrémental est indisponible), `INCREMENTAL STRICT` (échoue s'il ne peut pas être incrémental), `FULL` |
 | Vérifier | `EXPLAIN CREATE MATERIALIZED VIEW` avant ; event log `planning_information` après (`ROW_BASED`… ou full recompute) |
 | Layout | `CLUSTER BY` ou `CLUSTER BY AUTO` (pas avec `PARTITIONED BY`) ; PK/FK informatives possibles |
 | Droits | Créer : `CREATE MATERIALIZED VIEW` sur le schema + `SELECT` sur les sources. Rafraîchir : propriétaire, ou `SELECT` + `REFRESH` |
@@ -123,7 +132,7 @@ GROUP BY ALL;
 
 ### 4. Metric Views Unity Catalog
 - Objet UC qui définit **une fois** les **dimensions** (fields) et les **mesures** métier. Le même chiffre partout : SQL, notebooks, dashboards, Genie, alertes, outils BI (Power BI, Tableau…).
-- Gouverné comme une vue : grants, lineage, commentaires, tags, certification.
+- Gouverné comme une vue : grants, commentaires, tags (lineage et certification : à vérifier, la doc AWS et la doc Azure divergent sur le lineage).
 - Différence avec une vue classique : une vue **fige** les regroupements à la création ; une metric view laisse grouper **à la requête** par n'importe quel field, et recalcule correctement les **ratios non additifs** à chaque grain.
 
 ```sql

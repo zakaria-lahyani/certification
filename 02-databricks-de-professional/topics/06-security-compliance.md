@@ -4,6 +4,14 @@
 ~5 questions. Mot-clé de la section : **à l'échelle**. Une règle centrale bat toujours une modification table par table. Vérifié sur docs.databricks.com en décembre 2026.
 Les bases (privilèges UC, row filters, column masks, syntaxe ABAC, DENY absent d'UC) sont dans la fiche Associate : [07 — Governance & Security](../../01-databricks-de-associate/topics/07-governance-security.md). Ici, on va plus loin : scénarios, ressources du workspace, anonymisation, pipelines conformes, purge RGPD.
 
+## Fiches détaillées par sujet
+- [Moindre privilège sur les objets Unity Catalog](06-security-compliance/01-moindre-privilege-uc.md) — les trois clés de lecture, niveau du grant, groupes de compte et SP, propriété par un groupe, `MANAGE` sans données, workspace binding
+- [ACL des ressources du workspace](06-security-compliance/02-acl-workspace.md) — matrices jobs, pipelines, compute, SQL warehouses, secret scopes (et secrets UC), tokens ; run-as service principal
+- [ABAC : row filters et column masks à l'échelle](06-security-compliance/03-abac.md) — syntaxe `CREATE POLICY`, `WHEN` vs `MATCH COLUMNS`, `EXCEPT` du pipeline, compute 16.4+, quotas, conflits
+- [Anonymisation et pseudonymisation](06-security-compliance/04-anonymisation.md) — hachage salé / HMAC, tokenisation et vault, suppression, généralisation et k-anonymity, chiffrement, masquer ≠ anonymiser
+- [Pipeline conforme : détecter et masquer les PII](06-security-compliance/05-pipeline-pii.md) — data classification, auto-tagging `class.*`, `ai_mask`, transformation en silver (batch et streaming), audit
+- [Purge RGPD et rétention](06-security-compliance/06-purge-rgpd.md) — `MERGE`/`DELETE`, `REORG ... APPLY (PURGE)`, `VACUUM` et rétentions, CDF, streams aval et `skipChangeCommits`, Auto-TTL
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Moindre privilège sur les objets Unity Catalog
@@ -34,7 +42,7 @@ GRANT USE SCHEMA, SELECT ON SCHEMA prod.gold TO `analysts`;
 SHOW GRANTS `analysts` ON SCHEMA prod.gold;
 ```
 - **Isoler le brut sensible** : un schéma (ou catalogue) `prod.bronze_pii` sans aucun grant aux analystes, éventuellement limité à certains workspaces (**workspace bindings**).
-- Pas de `DENY` dans UC : pour restreindre, ne pas accorder, `REVOKE` au bon niveau, ou filtrer / masquer.
+- Pas de `DENY` sur les données dans UC : pour restreindre, ne pas accorder, `REVOKE` au bon niveau, ou filtrer / masquer. (Seule exception : les ABAC DENY policies, Beta, qui ne refusent que `MANAGE ACCESS CONTROL`.)
 
 ### 2. ACL des ressources du workspace
 | Ressource | Niveaux (doc déc. 2026) | Ce qu'il faut retenir |
@@ -75,7 +83,7 @@ databricks secrets list-acls pii-keys
 | **ABAC** | **Policy** liée à des **governed tags**, posée sur catalogue / schéma / table | **Des centaines de tables, y compris futures** |
 
 - Poser un filtre/masque sur une table existante : **propriétaire** ou `MANAGE` **+** `SELECT`, et `EXECUTE` sur la fonction.
-- Les fonctions tournent avec les **droits du définisseur**, sauf les fonctions de contexte (`current_user()`, `is_account_group_member()`) évaluées pour **l'appelant**. Une UDF de masque peut donc lire une table de référence que l'appelant ne voit pas.
+- Les fonctions tournent avec les **droits du définisseur**, sauf les fonctions de contexte (`session_user()` / son alias déprécié `current_user()`, `is_account_group_member()`) évaluées pour **l'appelant**. Une UDF de masque peut donc lire une table de référence que l'appelant ne voit pas.
 - Limites : pas sur une **vue**, pas de **time travel** (masques/filtres de table), pas de **clone**, pas d'accès par chemin, pas de partage OpenSharing pour un masque de table.
 
 ### 4. ABAC avec governed tags (GA depuis le 13 mai 2026)
@@ -281,7 +289,7 @@ mindmap
 - **`ALTER COLUMN ... SET MASK` sur chaque table** pour des centaines de tables : pas à l'échelle, ne couvre pas les tables futures, et le propriétaire peut faire `DROP MASK`.
 - **Vues dynamiques dupliquant chaque table** : ancienne approche, l'accès à la table source contourne tout.
 - **Row filter pour masquer une colonne** : un row filter cache des lignes, un column mask transforme une valeur.
-- **`DENY` dans UC** : n'existe pas (hive_metastore seulement).
+- **`DENY` dans UC** : n'existe pas pour les données (hive_metastore seulement) ; les ABAC DENY policies (Beta) ne visent que `MANAGE ACCESS CONTROL`.
 - **CAN MANAGE pour une équipe d'astreinte** : trop large → CAN MANAGE RUN.
 - **Donner un job à un groupe en IS OWNER** : impossible ; owner = utilisateur ou service principal.
 - **`ALL PRIVILEGES` au service principal du pipeline** : contraire au moindre privilège (et n'inclut même pas `MANAGE`).

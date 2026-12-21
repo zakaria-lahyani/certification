@@ -3,6 +3,14 @@
 
 ~7 questions sur 60. Les bases (jointures, unions, dédoublonnage `row_number`, `explode`, expectations simples) sont dans la fiche Associate [03 — Transformation & Modeling](../../01-databricks-de-associate/topics/03-transformation-modeling.md) : relis-la si besoin. Ici, on va plus loin : **cadres de fenêtre, stratégies de jointure, agrégations multi-niveaux, VARIANT, fonctions IA, quarantaine**. Les questions Pro sont des **scénarios** : « quelle est la meilleure approche ? » ou « que renvoie ce code ? ».
 
+## Fiches détaillées par sujet
+- [Les fonctions de fenêtre](03-data-manipulation/01-fenetres.md) — ranking sans cadre, cadre implicite `RANGE`, `ROWS` vs `RANGE`, piège `last_value`, `QUALIFY`, sessionisation (lag / flag / sum, `session_window`)
+- [Les jointures avancées et leurs stratégies](03-data-manipulation/02-jointures.md) — semi / anti / `NOT IN`, hints et plans physiques, AQE et skew, range join et bin size, pattern as-of, jointures en streaming
+- [Les agrégations avancées et les fonctions d'ordre supérieur](03-data-manipulation/03-agregations.md) — `ROLLUP` / `CUBE` / `GROUPING SETS`, `grouping_id`, `PIVOT` / `UNPIVOT`, `max_by`, `transform` / `filter` / `aggregate`, générateurs
+- [Le type VARIANT](03-data-manipulation/04-variant.md) — `try_parse_json`, chemins sensibles à la casse, `variant_get` / `try_variant_get`, `variant_explode`, restrictions, shredding
+- [Les fonctions IA dans un pipeline](03-data-manipulation/05-fonctions-ia.md) — `ai_query` et ses paramètres, `failOnError`, `ai_classify` / `ai_extract` / `ai_mask` (versions), prérequis, streaming table et coûts
+- [Les expectations : warn, drop, fail et quarantaine](03-data-manipulation/06-expectations.md) — actions et métriques, MV de validation, règles en table, quarantaine, event log, contraintes Delta
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Fonctions de fenêtre (Spark SQL et PySpark)
@@ -216,7 +224,7 @@ df.select(F.variant_get("payload", "$.user.id", "bigint").alias("user_id"))
 | `ai_translate` | `(content, to_lang)` | STRING |
 | `ai_fix_grammar`, `ai_gen(prompt)`, `ai_similarity(a, b)` | — | STRING / score |
 | `ai_parse_document` | `(content [, map('version','2.0')])` | Fichier **BINARY** (`read_files(..., format => 'binaryFile')`, PDF/images/DOCX/PPTX, ≤ 500 pages, ≤ 100 Mo, DBR 17.3+) → VARIANT, souvent suivi de `ai_extract` |
-- Sans `options`, `ai_classify` / `ai_extract` / `ai_mask` retombent en **v1.0** : fixe `version` explicitement en production.
+- Sans `version` : `ai_mask` tourne en **v1.0** ; `ai_classify` / `ai_extract` déduisent la version des types d'entrée (repli **v1.0**) : fixe `version` explicitement en production.
 
 **Prérequis et bonnes pratiques batch**
 - **Pas disponible sur un SQL warehouse Classic** (Pro ou Serverless, ou compute DBR 15.4 LTS+ ; passage annoncé à 17.3 LTS ; 18.2+ recommandé). Workspace dans une **région** supportant Model Serving.

@@ -3,6 +3,13 @@
 
 ~6 questions. Réflexe : **une donnée gouvernée et requêtable en SQL** (table système, event log publié dans UC) bat toujours un export, un log téléchargé, la Spark UI ou un PDF.
 
+## Fiches détaillées par sujet
+- [Tables système](04-monitoring-alerting/01-tables-systeme.md) — accès, latence, billing × list_prices et usage policies, compute, audit et lineage, timelines Lakeflow, query history, streaming
+- [REST API, CLI et SDK](04-monitoring-alerting/02-api-cli-sdk.md) — runs/list et runs/get, get-output du run de tâche, `status` vs `state`, vocabulaire des états, événements et updates de pipelines
+- [Event log des pipelines](04-monitoring-alerting/03-event-log.md) — TVF `event_log()`, publication dans UC, `pipeline_events`, `flow_progress.data_quality`, `update_progress`, `user_action`, event hooks
+- [Alertes SQL](04-monitoring-alerting/04-alertes-sql.md) — requête, condition, planning, états, run-as, 7 signaux, metric views, anomaly detection et data profiling, tâche d'alerte + If/else
+- [Jobs UI](04-monitoring-alerting/05-jobs-ui.md) — matrix view et onglet Runs (60 jours), Timeline, phases de durée, Metrics streaming, health rules, notifications, timeout
+
 ## Ce qu'il faut maîtriser
 
 ### 0. Besoin de monitoring → outil
@@ -30,7 +37,7 @@
 **Accès et fonctionnement**
 - Exigent **Unity Catalog** (au moins un workspace UC). Elles sont lisibles depuis n'importe quel workspace UC et contiennent les données de **tous les workspaces du compte dans la même région**. Les tables *globales* (billing, `workspaces_latest`…) couvrent toutes les régions.
 - Par défaut, **seuls les account admins** y ont accès. Un metastore admin qui n'est pas account admin n'y a **pas** accès.
-- Pour accorder l'accès, il faut être account admin **et** metastore admin, ou avoir `MANAGE` sur le catalogue `system` ou sur le schéma. Le lecteur a besoin de `USE CATALOG` sur `system`, `USE SCHEMA` sur le schéma et `SELECT` sur la table ou le schéma.
+- Pour accorder l'accès, il faut être account admin **et**, en plus, metastore admin ou titulaire de `MANAGE` sur le catalogue `system` ou sur le schéma. Le lecteur a besoin de `USE CATALOG` sur `system`, `USE SCHEMA` sur le schéma et `SELECT` sur la table ou le schéma.
 - Vues **`*_by_principal`** (ex. `system.compute_by_principal.warehouses`) : chaque utilisateur ne voit que les lignes de ses objets (ex. **CAN MONITOR** ou plus sur le warehouse). Elles demandent DBR 19+ sur du compute compatible ABAC.
 - **Pas de temps réel** : billing arrive en général sous **12 h**, `query.history`, `warehouse_events` et les évaluations d'alertes sous **1 h**.
 - On peut les lire en streaming (DBR 16.4+), avec `skipChangeCommits = true`. Le `VACUUM` y est de 7 jours : un stream qui prend plus de 7 jours de retard casse.
@@ -287,7 +294,7 @@ GROUP BY ALL;
 - Elle exige une alerte SQL **nouvelle version** (pas de legacy), **CAN RUN** sur l'alerte et un SQL warehouse **serverless ou pro**.
 - Champs : alerte, warehouse (sinon celui de l'alerte), *subscribers* (sinon ceux de l'alerte), paramètres (ex. `{{job.parameters.date}}`), seuil de durée, retries.
 - La tâche est **Succeeded dès que l'évaluation a réussi, que la condition soit déclenchée ou non**. Elle n'échoue que sur une **erreur** d'évaluation (requête invalide, warehouse injoignable).
-- Donc : pour brancher sur « déclenchée / non déclenchée », on utilise une tâche **If/else** sur la sortie de l'alerte. Les dépendances *Run if* ne servent que pour les échecs. (à vérifier) : la référence `{{tasks.<alert_task>.output.alert_state}}` vient d'un billet de blog Databricks, pas de la page de référence.
+- Donc : pour brancher sur « déclenchée / non déclenchée », on utilise une tâche **If/else** sur la sortie de l'alerte. Les dépendances *Run if* ne servent que pour les échecs. Référence : `{{tasks.<alert_task>.output.alert_state}}` (valeurs `UNKNOWN`, `OK`, `TRIGGERED`, page des dynamic value references).
 - La tâche évalue l'alerte **indépendamment** de son propre planning, qui n'est pas modifié.
 - Dans un bundle, c'est la tâche *alert (v2)*.
 
@@ -475,7 +482,7 @@ SELECT count(*) AS bad FROM workspace.lab04.orders_raw WHERE amount <= 0;
    Condition : `bad` > 0. Planning : quotidien. Destination : ton email. Cliquer **Test condition**. 👉 **Attendu** : *TRIGGERED*.
 8. Créer le notebook `lab04_task` (`import time; time.sleep(int(dbutils.widgets.get("sleep")))`, widget `sleep`, défaut 0), puis un job `lab04_job` :
    - tâche `check` de type **SQL alert** → `lab04_bad_amounts` (warehouse serverless) ;
-   - tâche `branch` de type **If/else** après `check`. Choisir la sortie de l'alerte dans le sélecteur de valeurs dynamiques, condition `== "TRIGGERED"` (à vérifier : nom exact de la sortie) ;
+   - tâche `branch` de type **If/else** après `check`. Choisir la sortie de l'alerte dans le sélecteur de valeurs dynamiques, condition `{{tasks.check.output.alert_state}} == "TRIGGERED"` ;
    - tâche `quarantine` (notebook, `sleep=0`) sur la branche **true**, tâche `publish` (notebook, `sleep=90`) sur la branche **false**.
 9. Dans le job → *Duration and streaming backlog thresholds*, ajouter une **expected duration** de 60 s, puis une notification *Duration warning* et *Failure* vers ton email.
 10. **Run now**. 👉 **Attendu** : `check` = **Succeeded** alors que l'alerte est *TRIGGERED*, `quarantine` tourne, `publish` = *Excluded*. Corriger la donnée (`UPDATE workspace.lab04.orders_raw SET amount = 1 WHERE amount <= 0`), relancer : l'autre branche tourne, et un email *duration warning* arrive (90 s > 60 s) sans que le run soit arrêté.

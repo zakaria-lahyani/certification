@@ -3,6 +3,14 @@
 
 ~3 questions. Deux objectifs seulement : **métadonnées pour trouver** (tags, commentaires) et **héritage des permissions**. Vérifié sur docs.databricks.com en décembre 2026. Les GRANT de base, ABAC et les masques sont dans la fiche 06 et dans la fiche Associate 07.
 
+## Fiches détaillées par sujet
+- [Commentaires](07-governance/01-commentaires.md) — `COMMENT ON` (versions DBR), droits par objet (`MODIFY`, propriétaire, `MANAGE`), commentaires IA, `information_schema`, commentaires dans le code
+- [Tags](07-governance/02-tags.md) — clé/valeur, `APPLY TAG` + `USE`, deux syntaxes SQL, limites 50 / 1 000 / 256, héritage sauf colonnes, vues `*_tags`, recherche par tag
+- [Governed tags](07-governance/03-governed-tags.md) — tag policy au niveau compte, valeurs autorisées, `CREATE` / `MANAGE` / `ASSIGN`, SQL `CREATE GOVERNED TAG`, lien ABAC, certification, system tags, automatisation
+- [Découverte](07-governance/04-decouverte.md) — `BROWSE` sur catalog, demandes d'accès, recherche, Discover et domaines, lineage (UI et tables système)
+- [Héritage](07-governance/05-heritage.md) — catalog → schema → objet, objets futurs, metastore non hérité, pas de `DENY` (sauf DENY policies Beta), `REVOKE` et `SHOW GRANTS`, workspace binding, vues
+- [Propriété](07-governance/06-propriete.md) — créateur propriétaire, propriété non héritée, `MANAGE` hérité sans données, règles de transfert, groupes et service principals
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Hiérarchie Unity Catalog
@@ -72,7 +80,7 @@ Hors namespace : storage credentials, external locations, connections, shares, r
 - Un privilège accordé sur un **catalog** ou un **schema** s'applique à **tous les objets enfants, actuels et futurs**.
 - **Metastore** : les privilèges accordés à ce niveau **ne sont pas hérités** (seule exception : `READ METADATA`). Le catalog est le plus haut niveau d'héritage.
 - `USE CATALOG` et `USE SCHEMA` restent obligatoires pour atteindre un objet (`USE SCHEMA` peut être hérité d'un grant sur le catalog).
-- **Pas de `DENY` dans UC.** On ne retire pas au niveau enfant un droit hérité du parent.
+- **Pas de `DENY` sur les privilèges de données dans UC.** On ne retire pas au niveau enfant un droit hérité du parent. Seule exception (Beta) : les DENY policies ABAC, qui ne refusent que `MANAGE ACCESS CONTROL`.
 - **`REVOKE` réussit même si rien n'avait été accordé** : sur une table, il ne touche pas au droit hérité du schema ou du catalog, ni à celui reçu via un groupe.
 - `SHOW GRANTS ON TABLE t` affiche aussi les droits hérités ; la colonne **`objectType`** indique où le droit est posé (`CATALOG`, `SCHEMA`, `TABLE`).
 - Exécuter `SHOW GRANTS` : propriétaire, admin, `MANAGE` ou `READ METADATA` sur l'objet ; sinon on ne voit que ses propres droits.
@@ -121,7 +129,7 @@ Hors namespace : storage credentials, external locations, connections, shares, r
 | Inclus dans `ALL PRIVILEGES` | Sans objet | **Non** |
 
 - Le créateur d'un objet en est propriétaire. Le propriétaire d'un **catalog** ou d'un **schema** peut **gérer** les objets enfants (accorder des droits, transférer leur propriété) sans en être propriétaire.
-- Transfert : ``ALTER TABLE t OWNER TO `data-eng` ``. Possible pour le propriétaire actuel, le propriétaire du conteneur, un admin du metastore ou un détenteur de `MANAGE`.
+- Transfert : ``ALTER TABLE t OWNER TO `data-eng` ``. Possible pour le propriétaire actuel, le propriétaire du conteneur, un admin du metastore ou un détenteur de `MANAGE`. Vue, fonction, modèle : seul un admin du metastore transfère vers n'importe qui ; les autres seulement vers eux-mêmes ou un groupe dont ils sont membres.
 - Bonne pratique : propriété à un **groupe** ou à un **service principal**, pour éviter les objets orphelins quand quelqu'un part.
 
 ### 8. Métadonnées dans le code

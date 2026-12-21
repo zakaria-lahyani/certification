@@ -3,6 +3,15 @@
 
 ~7 questions. L'examen teste surtout **« quel outil pour quelle source et quelle contrainte »** (CDC, confidentialité, zéro copie, gouvernance). Les bases (Auto Loader, `COPY INTO`, vocabulaire Lakeflow Connect) sont dans la [fiche Associate 02](../../01-databricks-de-associate/topics/02-ingestion-loading.md) : ici on va plus loin.
 
+## Fiches détaillées par sujet
+- [Formats de données et de tables](02-ingestion-acquisition/01-formats.md) — Delta source (`skipChangeCommits`), CDF, `binaryFile`, Iceberg (REST catalog, Iceberg reads), JSON/CSV/VARIANT, Auto Loader niveau Pro
+- [Bus de messages](02-ingestion-acquisition/02-message-buses.md) — Kafka/Event Hubs (options, `value` binaire, auth, service credential), Kinesis, Pub/Sub, `read_kafka`, écriture vers Kafka
+- [Pipelines CDC incrémentaux](02-ingestion-acquisition/03-cdc-pipelines.md) — AUTO CDC (SCD 1/2, bitemporal), FROM SNAPSHOT, tables Iceberg de pipeline et leurs limites, Iceberg reads V3
+- [Lakeflow Connect pour bases relationnelles](02-ingestion-acquisition/04-lakeflow-connect.md) — gateway vs integrated CDC, prérequis SQL Server / MySQL / PostgreSQL, SCD, schéma, query-based
+- [OpenSharing (ex-Delta Sharing)](02-ingestion-acquisition/05-opensharing.md) — D2D vs D2O, shares, recipients, token et OIDC federation, `GRANT SELECT ON SHARE`, limites
+- [Clean Rooms](02-ingestion-acquisition/06-clean-rooms.md) — prérequis, assets, approbation des notebooks, runner, output tables 30 jours, privilèges, quotas
+- [Lakehouse Federation](02-ingestion-acquisition/07-federation.md) — query vs catalog federation, connexion et secrets, `CREATE FOREIGN CATALOG`, privilèges, pushdown, limites
+
 ## Ce qu'il faut maîtriser
 
 ### Arbre de décision : quel outil ?
@@ -145,7 +154,7 @@ TRACK HISTORY ON * EXCEPT (last_login);   -- SCD2 : n'historise pas ce champ
 - Staging purgé automatiquement après **30 jours**. Destination : **streaming tables** (Delta). Max **250 tables** par pipeline.
 - SCD type 1 par défaut, **SCD type 2** supporté (`__START_AT`, `__END_AT`).
 - Évolution de schéma : ajout/suppression de colonnes OK. **Changement de type non supporté**, renommage = full refresh (SQL Server, PostgreSQL) ou « nouvelle colonne + colonne supprimée » (MySQL).
-- Auth : **basic (user/password)** uniquement pour ces 3 connecteurs.
+- Auth : **basic (user/password)** pour MySQL et PostgreSQL ; SQL Server accepte aussi **OAuth U2M / M2M**.
 - Réseau : tout chemin qui permet à la gateway de joindre la base (VPN, ExpressRoute, peering, endpoint public), y compris **cross-cloud**. Pas en Free Edition.
 
 **Prérequis côté source (vérifiés)**
@@ -183,10 +192,10 @@ REVOKE SELECT ON SHARE sales_share FROM RECIPIENT partner_db;
 ### Clean Rooms
 - Environnement **central géré par Databricks** (serverless isolé, cloud/région au choix). **Aucun** collaborateur n'y est admin.
 - Prérequis : **chaque** collaborateur a un workspace Databricks avec **UC + serverless + OpenSharing** activés. Une organisation sans Databricks **ne peut pas** rejoindre.
-- **10 collaborateurs max** (créateur inclus). Cross-cloud et cross-region possibles. Limite de clean rooms par metastore (5 selon la doc, à vérifier selon le cloud).
+- **10 collaborateurs max** (créateur inclus). Cross-cloud et cross-region possibles. Limite : **100 clean rooms par metastore** (quota fixe).
 - Assets : tables (**Delta ou Iceberg managée** ; pas d'external tables Parquet/CSV/JSON), vues, volumes, notebooks. Partagés vers la clean room via OpenSharing.
 - Confidentialité : les autres voient **noms et types de colonnes**, jamais les données.
-- **Notebooks** : chaque notebook doit être **approuvé par les autres collaborateurs** avant exécution (modèle « no trust »), y compris le tien. Seule la dernière version tourne. Lancer le notebook d'un autre = l'approuver implicitement.
+- **Notebooks** : chaque notebook doit être **approuvé par tous les collaborateurs sauf celui qui l'a déposé** avant exécution (modèle « no trust »), y compris le tien. Seule la dernière version tourne. Seul le **runner désigné** par l'uploader peut le lancer ; l'auto-approbation est le défaut quand on est le runner désigné du notebook d'un autre.
 - **Output tables** : tables **lecture seule** produites par un notebook, lisibles par le collaborateur dans son workspace, conservées **30 jours**.
 - Privilèges : `CREATE CLEAN ROOM` (ou metastore admin) pour créer, **uniquement depuis Catalog Explorer**. `MODIFY CLEAN ROOM` pour ajouter des assets, `EXECUTE CLEAN ROOM TASK` pour lancer un notebook. Invitation par le **clean room sharing identifier** (global metastore ID + workspace ID + email du contact).
 - Audit : `system.access.clean_room_events` et logs d'audit (service `clean-room`).
@@ -293,7 +302,7 @@ mindmap
 - **Lire un Delta mis à jour en streaming sans option** : échec. `ignoreChanges` est déprécié → `skipChangeCommits` ou CDF.
 - **AUTO CDC vers une streaming table `USING ICEBERG`**, ou `PARTITIONED BY` sur une table Iceberg de pipeline : non supporté.
 - **Activer Iceberg reads (`IcebergCompatV2`) sur une MV ou streaming table** : refusé, utiliser `IcebergCompatV3` / `pipelines.externalMetadata.enabled`.
-- **Penser qu'un client Iceberg externe peut écrire dans une table de pipeline** : lecture seule (les tables Iceberg managées *hors pipeline* acceptent les écritures externes).
+- **Penser qu'un client Iceberg externe peut écrire dans une table de pipeline exposée par Iceberg reads (Delta + `IcebergCompatV3`) ou dans une MV Iceberg** : lecture seule (une streaming table **Iceberg managée** de pipeline, elle, accepte lectures et écritures externes via Iceberg REST).
 - **SQL Server sans PK avec Change Tracking** : CT exige une PK, il faut activer CDC sur ces tables.
 - **MySQL avec `binlog_format = STATEMENT` ou `MIXED`** ou derrière RDS Proxy : non supporté.
 - **PostgreSQL sans `REPLICA IDENTITY FULL`** sur une table sans PK, ou `max_slot_wal_keep_size = -1` : risque de disque saturé par le WAL si la gateway s'arrête.

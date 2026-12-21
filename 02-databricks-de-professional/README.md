@@ -103,15 +103,19 @@
 ## Fiches par topic
 Chaque fiche contient : ce qu'il faut maîtriser, mind map, cheat codes, pièges, **lab guidé**, **questions d'entraînement** (en anglais, explications en français), auto-test et sources officielles.
 
-- [01 — Developing Code for Data Processing (23 %)](topics/01-code-python-sql.md)
-- [02 — Data Ingestion & Acquisition (12 %)](topics/02-ingestion-acquisition.md)
-- [03 — Data Manipulation (12 %)](topics/03-data-manipulation.md)
-- [04 — Monitoring & Alerting (10 %)](topics/04-monitoring-alerting.md)
-- [05 — Cost & Performance (15 %)](topics/05-cost-performance.md)
-- [06 — Security & Compliance (8 %)](topics/06-security-compliance.md)
-- [07 — Data Governance (5 %)](topics/07-governance.md)
-- [08 — Debugging & Deploying (10 %)](topics/08-debugging-deploying.md)
-- [09 — Data Modeling (5 %)](topics/09-data-modeling.md)
+**Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/09-data-modeling/02-liquid-clustering.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (syntaxe, défauts, limites, versions DBR, exemples SQL/PySpark/YAML), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 58 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
+
+| Topic | Fiches détaillées |
+|---|---|
+| [01 — Developing Code for Data Processing (23 %)](topics/01-code-python-sql.md) | 9 : bundles, dépendances, UDF, pipelines, choix moteur, jobs, compute, tests, streaming avec état |
+| [02 — Data Ingestion & Acquisition (12 %)](topics/02-ingestion-acquisition.md) | 7 : formats, message buses, CDC, Lakeflow Connect, OpenSharing, Clean Rooms, Federation |
+| [03 — Data Manipulation (12 %)](topics/03-data-manipulation.md) | 6 : fenêtres, jointures, agrégations, VARIANT, fonctions IA, expectations |
+| [04 — Monitoring & Alerting (10 %)](topics/04-monitoring-alerting.md) | 5 : tables système, API/CLI/SDK, event log, alertes SQL, Jobs UI |
+| [05 — Cost & Performance (15 %)](topics/05-cost-performance.md) | 7 : plateforme, layout, écritures, incrémental, cache, query profile, coûts |
+| [06 — Security & Compliance (8 %)](topics/06-security-compliance.md) | 6 : moindre privilège UC, ACL workspace, ABAC, anonymisation, pipeline PII, purge RGPD |
+| [07 — Data Governance (5 %)](topics/07-governance.md) | 6 : commentaires, tags, governed tags, découverte, héritage, propriété |
+| [08 — Debugging & Deploying (10 %)](topics/08-debugging-deploying.md) | 5 : diagnostic, erreurs, repair run, bundles, Git folders |
+| [09 — Data Modeling (5 %)](topics/09-data-modeling.md) | 7 : partitionnement, liquid clustering, compaction, Iceberg, étoile, materialized views, metric views |
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 60 questions réparties selon les pondérations officielles, avec corrigé et explications sourcées
