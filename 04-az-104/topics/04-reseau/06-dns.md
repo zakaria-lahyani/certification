@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « DNS » de la mind map de [04 — Réseau virtuel](../04-reseau.md). Domaine officiel : **Implement and manage virtual networking (15–20 %)** — *Configure name resolution and load balancing* (Configure Azure DNS).
 
 ## L'essentiel en 5 lignes
-- **Zone publique** Azure DNS : héberge un domaine (Azure DNS **ne vend pas** de domaines) ; la **délégation** consiste à recopier les **4 serveurs NS** de la zone chez le registrar (ou dans la zone parente pour une sous-zone).
-- **Alias record** (A, AAAA, CNAME) : pointe vers une **ressource Azure** (IP publique, Traffic Manager, CDN, Front Door, autre record set) et suit ses changements ; seul moyen de viser une ressource Azure à l'**apex** (pas de CNAME à l'apex).
-- **Zone privée** : résolution dans les VNets **liés** (*virtual network link*), même non appairés ; **autoregistration** des VM vers **une seule** zone par VNet, sans PTR.
-- **DNS fourni par Azure** (`168.63.129.16`) : noms d'hôte des VM **du même VNet** seulement ; un DNS custom doit **transférer** vers `168.63.129.16` ; DNS de la **NIC** prioritaire sur celui du VNet ; renouveler le bail DHCP après changement.
-- Hybride : **Azure DNS Private Resolver** (inbound endpoint pour l'on-prem → Azure, outbound endpoint + ruleset pour Azure → on-prem).
+- Azure DNS **héberge** des zones : **publiques** pour Internet (après délégation), **privées** pour les VNets liés ; il ne vend aucun domaine.
+- **Délégation** : recopier les **4 serveurs NS** de la zone chez le registrar, ou un record NS dans la zone parente pour une sous-zone.
+- **Alias record** (A, AAAA, CNAME) : vise une ressource Azure et suit ses changements ; seul moyen de pointer l'**apex** (CNAME interdit à l'apex).
+- **Zone privée** : résolue par les VNets **liés**, même non appairés ; **autoregistration** des VM vers **une seule** zone par VNet, sans PTR.
+- DNS Azure (`168.63.129.16`) : un seul VNet ; un DNS custom lui transfère ; DNS de NIC prioritaire ; hybride : **Private Resolver**.
 
 ## Zones publiques et enregistrements
 ### Zone publique
@@ -17,6 +17,7 @@
 - Limites par défaut : **250 zones publiques** par abonnement, **10 000 record sets** par zone, **20 records** par record set.
 
 ### Types d'enregistrements
+
 | Type | Usage | Remarque |
 |---|---|---|
 | A / AAAA | Nom → IPv4 / IPv6 | |
@@ -48,7 +49,7 @@ New-AzDnsRecordSet -Name www -RecordType A -ZoneName contoso.com -ResourceGroupN
 ```
 - Rôle intégré dédié : **DNS Zone Contributor** (gérer les zones publiques sans droits réseau plus larges) ; pour les zones privées : **Private DNS Zone Contributor** ([01 — Azure RBAC](../01-identites-gouvernance/02-azure-rbac.md)).
 
-## Délégation quatre NS
+## Délégation : les quatre serveurs NS
 ### Domaine acheté chez un registrar tiers
 1. Créer la zone publique `contoso.com` dans Azure DNS.
 2. Lire les **4 serveurs NS** attribués (`ns1-0x.azure-dns.com`, `ns2-0x.azure-dns.net`, `ns3-0x.azure-dns.org`, `ns4-0x.azure-dns.info`).
@@ -63,9 +64,9 @@ az network dns zone create -g rg-dns -n app.contoso.com
 az network dns record-set ns add-record -g rg-dns -z contoso.com -n app -d ns1-03.azure-dns.com
 nslookup -type=SOA app.contoso.com
 ```
-- Variante : `az network dns zone create --parent-name contoso.com` crée la délégation automatiquement si la zone parente est dans Azure DNS (à vérifier).
+- Variante : `az network dns zone create -n app.contoso.com -p contoso.com` (`--parent-name`) crée aussi la délégation NS dans la zone parente (même abonnement et RG, sinon ID complet de la zone parente).
 
-## Alias record apex
+## Alias records et apex du domaine
 ### Principe
 - Propriété d'un record set **A, AAAA ou CNAME** qui référence une **ressource Azure** au lieu d'une valeur fixe ; le record se **met à jour** si l'IP de la ressource change.
 - Cibles possibles :
@@ -91,10 +92,10 @@ az network dns record-set a create -g rg-dns -z contoso.com -n "@" --target-reso
 - Reverse DNS (PTR) limité au VNet.
 - Limites : 1 000 zones privées par abonnement, 25 000 record sets par zone, **1 000 liens VNet** par zone, **100 liens avec autoregistration** par zone, un VNet lié à **1 000 zones** au plus.
 
-### Autoregistration une zone
+### Autoregistration : une seule zone par VNet
 - Sur un lien avec `--registration-enabled true`, Azure crée un enregistrement **A** pour la **NIC principale** (IP primaire) de chaque **VM** du VNet.
 - **VM uniquement** (pas d'ILB, pas de private endpoint, pas d'autres ressources).
-- Enregistrement **supprimé** quand la VM est **supprimée** (la doc indique aussi à l'arrêt de la VM).
+- Enregistrement **supprimé** quand la VM est **supprimée ou arrêtée**.
 - Un VNet ne peut avoir l'autoregistration que vers **une seule** zone privée ; il peut être lié **en résolution seule** à d'autres zones ; une zone peut avoir l'autoregistration depuis plusieurs VNets (100 max).
 - **Pas de PTR** créé par l'autoregistration.
 ```bash
@@ -107,6 +108,7 @@ az network private-dns record-set a add-record -g rg-dns -z contoso.internal -n 
 ```
 
 ## Serveurs DNS du VNet et résolution fournie par Azure
+
 | Option (VNet > *DNS servers*) | Ce qu'elle résout | À retenir |
 |---|---|---|
 | **Default (Azure-provided)** | Noms d'hôte des VM **du même VNet** (suffixe `internal.cloudapp.net`) + noms publics + zones privées liées | Aucune config ; portée **un seul VNet** ; pas d'enregistrements manuels ; pas de WINS/NetBIOS ; suffixe non modifiable ; IP `168.63.129.16` |
@@ -124,6 +126,7 @@ az network nic update -g rg-net -n nic-vm1 --dns-servers 10.0.0.4
 ```
 
 ### Résoudre entre VNets et avec l'on-prem
+
 | Scénario | Solution recommandée |
 |---|---|
 | VM ↔ VM dans le même VNet | DNS fourni par Azure |
@@ -141,6 +144,7 @@ az network nic update -g rg-net -n nic-vm1 --dns-servers 10.0.0.4
 - Ordre de résolution dans un VNet : DNS custom du VNet → zones privées liées → règles du ruleset → résolution récursive Azure.
 
 ## Commandes à reconnaître
+
 | Commande | Ce qu'elle fait |
 |---|---|
 | `az network dns zone create -n contoso.com` | Zone **publique** (lire ensuite `nameServers`) |
@@ -154,6 +158,7 @@ az network nic update -g rg-net -n nic-vm1 --dns-servers 10.0.0.4
 | `nslookup -type=SOA contoso.com` | Vérifier que la délégation pointe vers Azure DNS |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réponse |
 |---|---|
 | Héberger `contoso.com` acheté ailleurs | Zone publique + **délégation** des 4 NS chez le registrar |
@@ -250,6 +255,7 @@ De **/28 à /24**, délégué à `Microsoft.Network/dnsResolvers`.
 - https://learn.microsoft.com/en-us/azure/dns/dns-alias — alias records, cibles, apex, dangling DNS
 - https://learn.microsoft.com/en-us/azure/dns/dns-domain-delegation — délégation, NS, autoritaire
 - https://learn.microsoft.com/en-us/azure/dns/delegate-subdomain — délégation d'une sous-zone
+- https://learn.microsoft.com/en-us/cli/azure/network/dns/zone — `az network dns zone create --parent-name` (délégation dans la zone parente)
 - https://learn.microsoft.com/en-us/azure/dns/private-dns-overview — zones privées, liens, split-horizon, résolution entre VNets liés
 - https://learn.microsoft.com/en-us/azure/dns/private-dns-autoregistration — autoregistration, VM seulement, une zone par VNet, pas de PTR
 - https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances — DNS Azure, DNS custom, 168.63.129.16, NIC vs VNet, renouvellement du bail

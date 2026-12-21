@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Routage UDR » de la mind map de [04 — Réseau virtuel](../04-reseau.md). Domaine officiel : **Implement and manage virtual networking (15–20 %)** — *Configure and manage virtual networks in Azure* (Configure user-defined network routes ; Troubleshoot network connectivity).
 
 ## L'essentiel en 5 lignes
-- Azure crée des **routes système** pour chaque sous-réseau (espace du VNet → `Virtual network`, `0.0.0.0/0 → Internet`, plages privées → `None`) ; une **route table** (UDR, *user-defined route*) les complète ou les remplace.
-- Une route table s'associe à **0, 1 ou plusieurs sous-réseaux** de la **même région et du même abonnement** que la table, **jamais à une NIC** ; un sous-réseau a **au plus une** table.
-- Sélection : **préfixe le plus long** d'abord ; à préfixe égal **UDR > BGP > système** (sauf routes système VNet / peering / service endpoint, qui gardent la priorité).
-- Next hops UDR : `VirtualAppliance` (IP obligatoire), `VirtualNetworkGateway` (**VPN gateway seulement**), `VnetLocal`, `Internet`, `None` ; jamais `VNetPeering` ni `VirtualNetworkServiceEndpoint`.
-- Une NVA exige l'**IP forwarding sur la NIC Azure et dans l'OS**, et doit être dans **un autre sous-réseau** que les VM qu'elle filtre.
+- Azure choisit le **préfixe le plus long**, puis à préfixe égal **UDR > BGP > système** ; une UDR détourne ou bloque un chemin.
+- Routes système de chaque sous-réseau : espace du VNet → `Virtual network`, `0.0.0.0/0` → `Internet`, plages privées non utilisées → `None`.
+- Une route table s'associe à 0, 1 ou plusieurs **sous-réseaux** (même région, même abonnement), **jamais à une NIC** ; une table maximum par sous-réseau.
+- Next hops UDR : `VirtualAppliance` (IP obligatoire), `VirtualNetworkGateway` (**VPN seulement**), `VnetLocal`, `Internet`, `None` ; jamais `VNetPeering` ni `VirtualNetworkServiceEndpoint`.
+- Une NVA exige l'**IP forwarding sur la NIC Azure et dans l'OS**, et un sous-réseau **différent** de celui des VM qu'elle filtre.
 
 ## Routes système
 ### Routes par défaut de chaque sous-réseau
+
 | Source | Préfixe | Next hop |
 |---|---|---|
 | Default | Espace(s) d'adresses du VNet | **Virtual network** |
@@ -25,6 +26,7 @@
 - Quand on ajoute une UDR `0.0.0.0/0` (vers NVA ou passerelle), Azure **retire** les routes système `None` des plages privées pour ce sous-réseau (exemple officiel de la doc UDR) ; le trafic vers ces plages suit alors la nouvelle route par défaut.
 
 ### Routes système optionnelles
+
 | Type | Créée quand | Next hop |
 |---|---|---|
 | **VNet peering** | Un peering est établi ([02 — Peering](02-peering.md)) | `VNetPeering` (portail : *VNet peering*) |
@@ -40,7 +42,7 @@
 - **Jamais à une NIC**.
 - Impossible de **supprimer** une table encore associée à un sous-réseau : la dissocier d'abord.
 - Un préfixe ne peut apparaître **qu'une fois** dans une table ; un préfixe peut en revanche être **inclus** dans un autre (10.0.0.0/16 et 10.0.1.0/24).
-- Limites : la doc UDR indique **400 UDR par table** par défaut (jusqu'à **1 000** via les *routing configurations* d'AVNM) ; la page des limites d'abonnement indique **1 000 routes par table** et **600 tables** par région et abonnement (à vérifier : divergence entre les deux pages).
+- Limites : **400 UDR par table** par défaut, **1 000** avec les *routing configurations* d'AVNM (doc UDR) ; **600 tables** par région et abonnement (page des limites).
 
 ### Créer, associer, vérifier
 ```bash
@@ -78,10 +80,11 @@ resource rt 'Microsoft.Network/routeTables@2024-05-01' = {
 }
 ```
 
-### Permissions
+### Permissions (approfondissement)
 - Rôle **Network Contributor**, ou rôle custom avec : `Microsoft.Network/routeTables/read|write|delete`, `Microsoft.Network/routeTables/join/action` (associer à un sous-réseau), `Microsoft.Network/routeTables/routes/read|write|delete`, `Microsoft.Network/networkInterfaces/effectiveRouteTable/action` (routes effectives), `Microsoft.Network/networkWatchers/nextHop/action` (next hop).
 
 ## Types de next hop
+
 | Next hop (portail) | Valeur CLI | Usage | Piège |
 |---|---|---|---|
 | Virtual appliance | `VirtualAppliance` | NVA, Azure Firewall, **ILB** devant des NVA | `--next-hop-ip-address` obligatoire ; IP joignable **directement** (même VNet ou VNet appairé), pas via une passerelle ExpressRoute ni un hub Virtual WAN |
@@ -91,7 +94,7 @@ resource rt 'Microsoft.Network/routeTables@2024-05-01' = {
 | None | `None` | **Jeter** le trafic (blackhole) | |
 | *(impossible en UDR)* | `VNetPeering`, `VirtualNetworkServiceEndpoint` | Créées par Azure | |
 
-### ECMP vers plusieurs appliances (preview)
+### ECMP vers plusieurs appliances, preview (approfondissement)
 - Next hop `VirtualApplianceEcmp` : **public preview**, 2 à 16 IP de NVA dans une seule route, avec inscription de la feature `Microsoft.Network/AllowEcmpInRoute`.
 - Alternative GA : un **ILB Standard HA ports** devant les NVA ([07 — Load Balancer](07-load-balancer.md)).
 
@@ -100,12 +103,12 @@ resource rt 'Microsoft.Network/routeTables@2024-05-01' = {
 - **25 routes à service tag** max par table.
 - À préfixe identique, ordre de préférence : préfixe IP explicite > tag régional (ex. `Storage.WestEurope`) > tag global > `AzureCloud.<region>` > `AzureCloud`.
 
-## Préfixe le plus long
+## Règle 1 : le préfixe le plus long gagne
 - Azure compare l'IP de destination à toutes les routes de la table effective et retient le **préfixe le plus long** (le plus précis), quelle que soit l'origine de la route.
 - Exemple : destination `10.0.0.5`, routes `10.0.0.0/16` et `10.0.0.0/24` : la **/24** gagne.
 - `0.0.0.0/0` est le moins précis : il ne s'applique que si rien d'autre ne correspond.
 
-## UDR puis BGP puis système
+## Règle 2 : à préfixe égal, UDR puis BGP puis système
 - À préfixe **identique**, la source décide : **User (UDR) > Virtual network gateway (BGP) > Default (système)**.
 - Exceptions importantes :
   - Les routes système **Virtual network**, **VNet peering** et **VirtualNetworkServiceEndpoint** restent préférées même si BGP annonce un préfixe **plus précis** (on ne détourne pas le trafic interne par BGP).
@@ -140,7 +143,7 @@ Routes : `10.0.0.0/16 Virtual network`, `10.20.0.0/16 Virtual network gateway (B
 - **Ne jamais désactiver la propagation sur le `GatewaySubnet`** : la passerelle cesse de fonctionner.
 - Variante preview : *disable peering route propagation* (`disablePeeringRoute`) pour les routes de peering ([02 — Peering](02-peering.md)).
 
-## IP forwarding NIC et OS
+## IP forwarding : sur la NIC et dans l'OS
 - Par défaut, Azure **jette** tout paquet reçu par une NIC si l'IP de destination n'est pas celle de la NIC (anti-spoofing).
 - Une NVA (pare-feu, routeur) doit :
   1. Avoir **IP forwarding activé sur la NIC Azure** (`az network nic update --ip-forwarding true` ; portail : *NIC → IP configurations → IP forwarding*).
@@ -160,6 +163,7 @@ az network nic show -g rg-net -n nic-nva --query enableIPForwarding
 - Ne **pas** mettre de `0.0.0.0/0` dans une table associée au `GatewaySubnet`.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Configuration |
 |---|---|
 | Forcer spoke → spoke via le firewall du hub | UDR dans chaque spoke vers l'IP du firewall + *Allow forwarded traffic* |
@@ -249,11 +253,14 @@ Azure les **retire** du sous-réseau ; le trafic vers ces plages suit la nouvell
 Qu'elle est **remplacée** par une autre route de même préfixe et de priorité supérieure (par exemple une UDR qui remplace la route système 0/0).
 </details>
 
+## Points non confirmés
+- Nombre de routes par table : la page des limites d'abonnement affiche **1 000 UDR par table** sans condition, alors que la doc UDR donne **400 par défaut** et 1 000 seulement avec AVNM. Pour l'examen, retenir 400 par défaut.
+
 ## Sources
 - https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview — routes système et optionnelles, plages None, next hops, ECMP (preview), service tags, sélection des routes, 0.0.0.0/0, propagation, exemple officiel
 - https://learn.microsoft.com/en-us/azure/virtual-network/manage-route-table — même région et même abonnement que la table, suppression d'une table associée, commandes, permissions
 - https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-network-interface — activation de l'IP forwarding sur la NIC
 - https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-about-vpn-gateway-settings — pas d'UDR 0.0.0.0/0 ni de propagation désactivée sur le GatewaySubnet
-- https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits — 600 tables, 1 000 routes par table, 25 routes à service tag
+- https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits — 600 tables, 1 000 routes par table (sans mention d'AVNM), 25 routes à service tag
 - https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-next-hop-overview — next hop
 - https://learn.microsoft.com/en-us/azure/network-watcher/connection-troubleshoot-overview — issue types UDRLoop, IPForwardingNotEnabled

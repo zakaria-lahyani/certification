@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Compte » de la mind map de [02 — Stockage](../02-stockage.md). Domaine officiel : **Implement and manage storage (15–20 %)**, sous-domaine **Configure and manage storage accounts** (create and configure storage accounts, storage redundancy, object replication, storage account encryption, Azure Storage Explorer and AzCopy).
 
 ## L'essentiel en 5 lignes
-- Quatre types de comptes : **Standard GPv2** (`StorageV2`, tous services, 6 redondances, le défaut), **Premium block blobs** (`BlockBlobStorage`), **Premium file shares** (`FileStorage`), **Premium page blobs** ; type, performance et **infrastructure encryption** ne se changent pas après création ; nom 3–24 minuscules et chiffres, unique dans Azure.
-- Redondance : **LRS** (3 copies, 1 datacenter, 11 neuf), **ZRS** (3 zones, 12 neuf), **GRS / GZRS** (+ copie asynchrone en région pairée, 16 neuf), préfixe **RA-** = lecture sur `<nom>-secondary` ; géo/RA = **changement de SKU**, zones = **conversion** (sous 72 h, sans SLA).
-- Failover client : **planned** (pas de perte, géo conservé) ou **unplanned** (perte après la *Last Sync Time*, compte **LRS** ensuite) ; moins d'1 h en général.
-- **Object replication** : copie asynchrone de **block blobs** entre conteneurs ; versioning **des deux côtés** + change feed **sur la source** ; pas de HNS, pas d'Archive ; politique créée sur la destination ; 2 destinations max par source.
-- Chiffrement **SSE AES-256** toujours actif et gratuit ; clés **Microsoft-managed** (défaut) ou **customer-managed** (Key Vault / Managed HSM via managed identity) ; double chiffrement = **infrastructure encryption** à la création ; **AzCopy v10** et **Storage Explorer** pour déplacer et gérer les données.
+- Le principe : type, performance, région et double chiffrement se fixent à la création ; redondance, clés et niveau par défaut restent réglables ensuite.
+- Redondance : **LRS** (un datacenter), **ZRS** (trois zones), **GRS / GZRS** (+ région pairée) ; le préfixe **RA-** permet de lire le secondaire sans failover.
+- Géo ou RA = **changement de SKU** immédiat ; zones = **conversion** (démarre sous 72 h, sans SLA) ; autre région = migration manuelle.
+- **Object replication** copie des block blobs entre comptes : versioning des deux côtés, change feed sur la source, ni HNS ni Archive.
+- Chiffrement **AES-256** toujours actif ; clés Microsoft ou client (Key Vault) ; **AzCopy** copie ou synchronise, **Storage Explorer** gère les données graphiquement.
 
 ## Créer et configurer un compte
 
@@ -17,9 +17,9 @@
 | **Standard general-purpose v2** (`StorageV2`, `Standard_*`) | Blob (et ADLS Gen2), Files, Queue, Table | LRS, ZRS, GRS, RA-GRS, GZRS, RA-GZRS | Le défaut, la plupart des scénarios |
 | **Premium block blobs** (`BlockBlobStorage`, `Premium_*`) | Block et append blobs | LRS, ZRS | Faible latence, transactions nombreuses |
 | **Premium file shares** (`FileStorage`) | Azure Files SMB **et NFS** | LRS, ZRS (SSD) | Partages d'entreprise haute performance |
-| **Premium page blobs** (`StorageV2`, `Premium_LRS`) | Page blobs | LRS | Disques non managés, page blobs |
+| **Premium page blobs** (`StorageV2`, `Premium_LRS`) | Page blobs | **LRS** | Disques non managés, page blobs |
 
-- La page de présentation des comptes indique LRS/ZRS pour les premium page blobs, mais les pages de création et de redondance indiquent **LRS seulement** : retiens LRS.
+- **Premium page blobs = LRS seulement** : c'est la seule option que liste la page de référence sur la redondance, et la conversion de zone ne les accepte pas.
 - Azure Files **HDD provisioned v2** utilise aussi un compte `FileStorage` (SKU `StandardV2_LRS/ZRS/GRS/GZRS`) ; les partages HDD **pay-as-you-go** sont dans un compte GPv2. Détails dans [Données](03-donnees.md).
 - **Legacy** : GPv1 et *Blob Storage* se mettent à niveau vers GPv2 (**irréversible**, sans coupure) ; les comptes classiques (ASM) sont retirés depuis le 31/08/2024.
 
@@ -44,17 +44,17 @@
 | Basics | *Performance* | **Standard** ; Premium → choisir block blobs, file shares ou page blobs |
 | Basics | *Redundancy* + *Make read access to data available…* | La case transforme GRS/GZRS en **RA-** |
 | Basics | *Geo priority replication* | Option des comptes GRS/GZRS (voir plus bas) |
-| Advanced | *Require secure transfer for REST API operations* | **Activé** (HTTPS seulement) |
+| Advanced | *Require secure transfer for REST API operations* | **Activé** (HTTPS seulement ; vaut aussi pour SMB/NFS, sauf réglage *Encryption in transit* propre à Azure Files) |
 | Advanced | *Allow enabling anonymous access on individual containers* | À laisser **désactivé** (anonyme interdit par défaut) |
 | Advanced | *Enable storage account key access* | **Activé** ; décocher = Entra uniquement |
-| Advanced | *Default to Microsoft Entra authorization in the Azure portal* | Décoché ; coché = le portail tente Entra d'abord |
+| Advanced | *Default to Microsoft Entra authorization in the Azure portal* | Décoché ; coché = le portail tente Entra d'abord, et retombe sur la clé si l'utilisateur n'a pas de rôle data |
 | Advanced | *Minimum TLS version* | **TLS 1.2** |
-| Advanced | *Permitted scope for copy operations* (preview) | **From any storage account** ; restreignable au même tenant (`AAD`) ou aux comptes avec private endpoint (`PrivateLink`) |
+| Advanced | *Permitted scope for copy operations* (preview) | **From any storage account** ; restreignable au même tenant (`AAD`) ou aux comptes avec private endpoint sur le même VNet (`PrivateLink`) |
 | Advanced | *Enable hierarchical namespace*, SFTP, NFSv3 | Décochés ; NFSv3 exige HNS |
 | Advanced | *Allow cross-tenant replication* | Décoché (object replication cross-tenant interdite) |
 | Advanced | *Access tier* | **Hot** (ou Cool, Cold ; jamais Archive) |
 | Networking | *Network access* | Public depuis tous les réseaux ; voir [Accès](01-acces.md) |
-| Networking | *Network routing* | **Microsoft network routing** ; *Internet routing* = sortie au POP le plus proche |
+| Networking | *Network routing* | **Microsoft network routing** ; *Internet routing* = sortie au POP le plus proche, moins cher |
 | Data protection | Soft delete blobs / conteneurs / partages, versioning, change feed, PITR | 7 jours recommandés ; PITR active versioning + soft delete + change feed |
 | Encryption | *Encryption type* | **Microsoft-managed keys (MMK)** |
 | Encryption | *Enable support for customer-managed keys* | *Blobs and files only* ; *All service types* pour Queue/Table (choix définitif) |
@@ -93,7 +93,7 @@ Déploiement de modèles, modules et `what-if` : voir [ARM et Bicep](../03-compu
 
 ## Redondance
 
-### LRS ZRS GRS GZRS
+### Les quatre options : LRS, ZRS, GRS, GZRS
 
 | Option | Copies | Survit à | Durabilité annuelle (min) |
 |---|---|---|---|
@@ -108,7 +108,7 @@ Déploiement de modèles, modules et `what-if` : voir [ARM et Bicep](../03-compu
 - Azure Files : **jamais de RA** (RA-GRS/RA-GZRS facturés comme GRS/GZRS sans lecture secondaire) ; partages SSD en LRS/ZRS ; NFS HDD (preview) en LRS.
 - Ordre de prix croissant : LRS < ZRS < GRS < RA-GRS < GZRS < RA-GZRS.
 
-### RA lecture secondaire
+### Le préfixe RA- : lire dans la région secondaire
 - **RA-GRS / RA-GZRS** : lecture permanente sur `https://<nom>-secondary.blob.core.windows.net` (mêmes clés), sans attendre un failover. SLA de lecture **99,99 %** (Hot) contre 99,9 % sans RA.
 - Sans RA, le secondaire n'est accessible qu'**après failover**.
 - Retirer le RA : facturé en RA-* encore **30 jours**.
@@ -118,7 +118,7 @@ az storage account show -g rg -n monsa --expand geoReplicationStats \
   --query "{lst:geoReplicationStats.lastSyncTime, status:geoReplicationStats.status}"
 ```
 
-### Geo priority replication
+### Geo priority replication (approfondissement)
 - Option des comptes **GRS/GZRS** (case *Geo priority replication (Blob only)*) : priorise la réplication géo des block blobs, avec un SLA : **LST ≤ 15 min pendant 99,0 %** du mois. Exclusions : append/page blobs utilisés dans les 30 derniers jours, débit > 35 Gbit/s, etc.
 - Facturée au Go depuis le 01/01/2026 ; désactivée automatiquement par un failover **non planifié**. Peu probable à l'examen.
 
@@ -126,7 +126,7 @@ az storage account show -g rg -n monsa --expand geoReplicationStats \
 az storage account update -g rg -n monsa --enable-blob-geo-priority-replication true
 ```
 
-### Conversion ou SKU
+### Changer la redondance : SKU ou conversion
 
 | Changement | Méthode | Délai / impact |
 |---|---|---|
@@ -149,7 +149,7 @@ Set-AzStorageAccount -ResourceGroupName rg -Name monsa -SkuName Standard_GRS
 Start-AzStorageAccountMigration -ResourceGroupName rg -AccountName monsa -TargetSku Standard_ZRS -AsJob
 ```
 
-### Failover
+### Failover du compte
 
 | Type | Quand | Perte de données | Redondance après |
 |---|---|---|---|
@@ -158,7 +158,7 @@ Start-AzStorageAccountMigration -ResourceGroupName rg -AccountName monsa -Target
 | **Microsoft-managed failover** | Désastre sur toute la région | Oui | Ne pas en faire un PRA |
 
 - Durée habituelle : **moins d'1 h**. DNS des endpoints basculé automatiquement ; HNS supporté.
-- Non supporté : Azure File Sync, premium block blobs, comptes avec **NFSv3**, comptes source ou destination d'**object replication** (la page des fonctionnalités nuance : planned non supporté, unplanned supporté, à vérifier). Planned failover non supporté avec change feed ou point-in-time restore ; après failover, le premier point de restauration PITR repart de zéro.
+- Non supporté : Azure File Sync, premium block blobs, comptes avec **NFSv3**. **Planned** failover non supporté avec **object replication**, change feed ou point-in-time restore. Après un failover, le premier point de restauration PITR repart de la fin du failover.
 
 ```bash
 az storage account failover -g rg -n monsa --failover-type Planned --yes
@@ -170,7 +170,7 @@ Invoke-AzStorageAccountFailover -ResourceGroupName rg -Name monsa -FailoverType 
 
 ## Object replication
 
-### Versioning des deux côtés et change feed source
+### Prérequis et limites
 - Copie **asynchrone de block blobs** d'un conteneur source vers un conteneur destination, dans la même région ou non, autre abonnement possible, autre tenant seulement si `AllowCrossTenantReplication = true` (false par défaut depuis le 15/12/2023).
 - Prérequis :
   - **blob versioning** activé sur la **source et la destination** ;
@@ -185,7 +185,7 @@ az storage account blob-service-properties update -g rg --account-name src --ena
 az storage account blob-service-properties update -g rg --account-name dst --enable-versioning true
 ```
 
-### Politique, règles et comportement
+### Politique, règles et comportement de la destination
 - Politique créée **d'abord sur la destination** (`policyId: default`, `ruleId` vide), qui renvoie les ID ; on applique ensuite la même politique (mêmes ID) sur la source. ID de ressource complets exigés si le cross-tenant est interdit.
 - Limites : une source → **2 destinations** max ; un compte destination de **2 politiques** max ; **une politique par paire** de comptes ; **1 000 règles** par politique ; une règle = une paire de conteneurs.
 - Par défaut seuls les **nouveaux** blobs sont copiés ; option *copy over* pour l'existant (`minCreationTime`, `1601-01-01T00:00:00Z` = tout). Filtre `prefixMatch`.
@@ -202,7 +202,7 @@ az storage account or-policy show -g rg --account-name dst --policy-id <id> \
 
 ## Chiffrement
 
-### MMK ou CMK
+### Clés gérées par Microsoft ou par le client
 - **Storage Service Encryption (SSE)** : AES-256, conforme FIPS 140-2, **toujours actif**, **non désactivable**, gratuit, pour tous les niveaux (Archive compris), la région secondaire et les métadonnées.
 
 | Option de clé | Où est la clé | Services | Rotation |
@@ -225,7 +225,7 @@ az storage account update -g rg -n monsa --encryption-key-source Microsoft.Keyva
   --identity-type UserAssigned --user-identity-id <uami-id> --key-vault-user-identity-id <uami-id>
 ```
 
-### Infrastructure à la création
+### Double chiffrement : infrastructure encryption
 - **Infrastructure encryption** = deuxième couche AES-256 au niveau infrastructure, clé **toujours Microsoft**, algorithme et clé distincts. Pour la conformité (double chiffrement).
 - **Uniquement à la création** du compte, jamais activable ni désactivable ensuite. Comptes GPv2, premium block blob, premium page blob. Aussi possible par encryption scope, à sa création.
 
@@ -244,10 +244,10 @@ az storage container create --account-name monsa -n clienta --default-encryption
   --prevent-encryption-scope-override true --auth-mode login
 ```
 
-## AzCopy et Explorer
+## Outils de transfert : AzCopy et Storage Explorer
 
 ### AzCopy v10
-- **v10 seule version supportée** ; Windows, Linux, macOS, image Docker ; préinstallé dans Cloud Shell (à vérifier sur la page actuelle). Au-delà de 1 To à migrer, Microsoft oriente vers **Azure Storage Mover**.
+- **v10 seule version supportée** ; Windows, Linux, macOS, image Docker ; **préinstallé dans Cloud Shell**. Au-delà de 1 To à migrer, Microsoft oriente vers **Azure Storage Mover**.
 - Sources/destinations : Blob, ADLS Gen2, Files (blob ↔ fichier supporté), import depuis **Amazon S3** et Google Cloud Storage (preview). Entre comptes, copie **serveur à serveur**.
 - Commandes : `copy`, `sync`, `remove`, `make`, `list`, `set-properties`, `jobs` (`list`, `show`, `resume`, `clean`, `remove`), `login` / `logout`, `bench`, `env`. **Pas de commande de renommage**. Télémétrie depuis 10.34.0 (`--disable-telemetry=true`).
 - `copy` transfère tout ; `sync` compare (date de modification) et ne transfère que les différences, avec suppression à la destination si `--delete-destination=true`.
@@ -274,7 +274,8 @@ azcopy jobs list ; azcopy jobs resume <job-id>
   - accès public anonyme (blob) ;
   - émulateurs **Azurite** et Azure Storage Emulator.
 - Gère blobs, ADLS Gen2 (ACL), partages, files d'attente, tables ; génère des **account SAS et service SAS**, gère stored access policies, niveaux d'accès, snapshots.
-- Entra pour les **partages de fichiers** : la doc se contredit (tableau « oui », page Shared Key « non supporté ») (à vérifier). Avec Shared Key désactivé, les partages ne s'ouvrent pas par clé.
+- **Partages de fichiers : pas d'Entra ID dans Storage Explorer** (RBAC supporté pour comptes, blobs, ADLS, files d'attente et tables seulement). Il faut un rôle qui liste les clés, ou un SAS. Avec Shared Key désactivé, les partages ne s'ouvrent donc plus.
+- Storage Explorer utilise par défaut les clés quand il peut les lire ; option *Disable Usage of Keys* dans les paramètres. Méthodes d'authentification comparées : [Accès](01-acces.md#outils--quelle-méthode-dauthentification-).
 
 Pour la gestion des coûts liés aux transactions et à l'egress de ces outils, voir [Coûts](../01-identites-gouvernance/04-couts.md).
 
@@ -387,6 +388,10 @@ Uniquement à la création du compte (ou d'un encryption scope) ; jamais ensuite
 250 par défaut avec endpoints standard, jusqu'à 1 000 par demande de quota.
 </details>
 
+## Points non confirmés
+- **Unplanned failover avec object replication** : la page *Disaster recovery* dit à la fois « customer-managed failover isn't supported for either the source or the destination account » (liste) et « Object Replication : unplanned failover supported » (tableau). Seul le planned failover est exclu sans ambiguïté.
+- **ZRS pour premium page blobs** : la page *Storage account overview* l'affiche, la page *Data redundancy* (référence, mise à jour le 01/12/2026) ne garde que LRS. La fiche retient LRS.
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-104 — compétences du sous-domaine *Configure and manage storage accounts*
 - https://learn.microsoft.com/en-us/azure/storage/common/storage-account-overview — types de comptes, nommage, endpoints, legacy
@@ -406,3 +411,5 @@ Uniquement à la création du compte (ou d'un encryption scope) ; jamais ensuite
 - https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-v10 — AzCopy v10, commandes, Storage Mover
 - https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-authorize-user-identity — rôles requis, AZCOPY_AUTO_LOGIN_TYPE
 - https://learn.microsoft.com/en-us/azure/storage/storage-explorer/vs-azure-tools-storage-manage-with-storage-explorer — OS supportés, modes de connexion
+- https://learn.microsoft.com/en-us/azure/storage/common/storage-explorer-security — RBAC supporté sauf pour les partages de fichiers, option *Disable Usage of Keys*
+- https://learn.microsoft.com/en-us/azure/cloud-shell/features — AzCopy préinstallé dans Cloud Shell

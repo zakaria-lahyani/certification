@@ -4,11 +4,11 @@
 
 ## L'essentiel en 5 lignes
 
-- Un utilisateur est **Member** (interne ou synchronisé depuis AD DS) ou **Guest** (B2B) ; supprimé, il reste restaurable **30 jours** avec ses propriétés et licences, puis disparaît de façon irréversible.
-- Groupes **Security** (users, devices, service principals, groupes imbriqués) vs **Microsoft 365** (users seulement) ; la membership **dynamique** exige **Entra ID P1** pour chaque membre unique, et la règle **device** n'existe qu'en Security.
-- Les licences s'attribuent désormais dans le **Microsoft 365 admin center** (ou Graph) ; le **group-based licensing** ignore les **groupes imbriqués**, et l'attribution directe échoue sans **usage location**.
-- B2B : l'invité (`userType = Guest`, UPN avec `#EXT#`) s'authentifie chez **son** fournisseur d'identité ; les *External collaboration settings* règlent qui invite (rôle **Guest Inviter**) et quels domaines sont autorisés ou refusés.
-- SSPR : *None / Selected (un seul groupe) / All*, **1 ou 2 méthodes** ; les admins subissent la stratégie **two-gate** (2 méthodes, pas de questions de sécurité) ; le **writeback** vers AD DS exige Entra Connect ou Cloud Sync et **P1/P2** ou Microsoft 365 Business Premium.
+- Entra ID est l'annuaire : il gère les personnes (users, groupes, licences, invités, mots de passe) avec des **rôles Entra**, jamais des rôles Azure.
+- Utilisateur **Member** ou **Guest** ; supprimé, il reste restaurable **30 jours** avec ses licences, puis disparaît définitivement, même pour le support.
+- Groupe **Security** (devices, imbrication) ou **Microsoft 365** (users seulement) ; membership **dynamique** = **Entra ID P1** par membre, règle device en Security seulement.
+- Licences dans le **Microsoft 365 admin center** ; le group-based licensing ignore les **groupes imbriqués** ; l'attribution directe exige un **usage location**.
+- B2B : **Guest Inviter** et listes de domaines ; SSPR : **un seul groupe**, admins en **two-gate**, writeback = Entra Connect/Cloud Sync + **P1**.
 
 ## Utilisateurs
 
@@ -171,12 +171,12 @@ New-MgGroup -DisplayName "grp-sales-dyn" -MailEnabled:$false -MailNickname "grp-
 | Édition | Ce qu'elle apporte (vu à l'examen) |
 |---|---|
 | Free | Users, groupes assigned, SSPR *change* pour les users cloud, security defaults, rôles Entra intégrés |
-| **P1** | Groupes dynamiques, group-based licensing (à vérifier), Conditional Access, SSPR *reset* et **writeback**, rôles Entra personnalisés, administrative units (pour les admins d'AU) |
+| **P1** | Groupes dynamiques, Conditional Access, SSPR *reset* et **writeback**, rôles Entra personnalisés, administrative units (pour les admins d'AU) |
 | **P2** | P1 + **PIM**, **ID Protection** (risques), access reviews de base |
 | **Microsoft Entra ID Governance** | Lifecycle Workflows, access reviews et entitlement management avancés, PIM |
 | **Microsoft Entra Suite** | Exige P1 : Private Access, Internet Access, ID Governance, ID Protection, Verified ID premium |
 
-- P1 est inclus dans Microsoft 365 E3/E5, F1/F3, EMS E3 et Microsoft 365 Business Premium ; P2 dans Microsoft 365 E5 et EMS E5.
+- P1 est inclus dans Microsoft 365 E3, E5, E7, F1, F3, EMS E3 et Microsoft 365 Business Premium ; P2 dans Microsoft 365 E5, E7 et EMS E5.
 - Rôles Entra personnalisés : P1 pour chaque utilisateur qui a une attribution custom ; les rôles intégrés sont gratuits.
 - Administrative units : P1 pour l'admin de l'AU, Free pour les membres (P1 pour les membres si l'AU est dynamique).
 - Si la licence Conditional Access expire, les stratégies restent actives mais ne sont plus modifiables.
@@ -197,7 +197,6 @@ Set-MgGroupLicense -GroupId "<groupId>" -AddLicenses @{SkuId = $sku.SkuId} -Remo
 
 - Groupes **Security**, **mail-enabled security** ou **Microsoft 365**.
 - Rôle : **License Administrator**, **User Administrator** ou **Groups Administrator**.
-- Prérequis de licence : P1 ou une offre qui l'inclut (Microsoft 365 E3, Business Premium ; Office 365 E3/A3) pour chaque utilisateur qui en bénéficie (à vérifier : la page Microsoft 365 actuelle ne mentionne plus ce prérequis).
 - **Imbrication non supportée** : seuls les membres **directs** du groupe reçoivent la licence.
 - Un utilisateur sans usage location **hérite de celle du tenant**.
 - Limites du portail : 20 groupes sélectionnés à la fois ; *Reprocess* sur 20 utilisateurs max à la fois ; listes d'utilisateurs affichées par 999.
@@ -382,6 +381,10 @@ Avec deux méthodes, sans questions de sécurité (stratégie two-gate des admin
 
 Microsoft Entra Connect ou Cloud Sync, et une licence Entra ID P1/P2 ou Microsoft 365 Business Premium.
 </details>
+
+## Points non confirmés
+
+- Prérequis de licence du group-based licensing : l'ancienne page Entra *What is group-based licensing* exigeait, pour chaque utilisateur qui en bénéficie, Entra ID P1 ou une offre qui l'inclut (Microsoft 365 E3, Business Premium ; Office 365 E3/A3 citées aussi). La page officielle actuelle (Microsoft 365 admin center, décembre 2026) et la page *Microsoft Entra licensing* ne mentionnent plus ce prérequis. Si une question d'examen l'évoque, P1 est la réponse la plus probable.
 
 ## Sources
 

@@ -4,11 +4,11 @@
 
 ## L'essentiel en 5 lignes
 
-- **Deux magasins de données** : les **métriques** (séries numériques légères, quasi temps réel, conservées **93 jours**) et les **logs** (enregistrements riches dans un **Log Analytics workspace**, interrogés en **KQL**, rétention configurable jusqu'à 12 ans).
-- Les **métriques de plateforme** sont collectées automatiquement et gratuitement ; les **resource logs** (plan de données) ne sont **jamais** collectés par défaut : il faut un **diagnostic setting** par ressource (Log Analytics, Storage, Event Hubs, partenaire).
-- L'**Activity log** (plan de contrôle : création, modification, suppression) existe sans configuration, gardé **90 jours** ; on l'exporte par un diagnostic setting **au niveau abonnement** pour le garder plus longtemps ou l'interroger en KQL (table `AzureActivity`).
-- Le **guest OS** d'une VM (compteurs de performance, événements Windows, Syslog) passe par l'**Azure Monitor Agent (AMA)** piloté par une **Data Collection Rule (DCR)** ; l'ancien Log Analytics agent (MMA/OMS) est retiré depuis **août 2024**.
-- RBAC : **Monitoring Reader** lit (métriques, alertes, diagnostic settings, Activity log) ; **Monitoring Contributor** configure (diagnostic settings, alertes) ; la rétention d'un workspace se règle avec **Log Analytics Contributor**.
+- **Principe :** deux magasins. Les **métriques** : chiffres légers, quasi temps réel, gardés **93 jours**. Les **logs** : enregistrements riches, requêtés en **KQL**.
+- Les métriques de plateforme arrivent seules et gratuitement ; les **resource logs** n'existent que si un **diagnostic setting** les envoie quelque part.
+- L'**Activity log** (qui a créé, modifié, supprimé) est gratuit **90 jours** ; un diagnostic setting d'**abonnement** l'exporte vers la table `AzureActivity`.
+- Le système invité d'une VM (perfs, événements, Syslog) se collecte avec l'agent **AMA** piloté par une **DCR** ; l'ancien agent MMA est retiré.
+- Workspace : **30 jours** par défaut, **2 ans** en analytics, **12 ans** au total ; **Monitoring Reader** lit, **Monitoring Contributor** configure.
 
 ## Métriques (Metrics) : 93 jours et agrégation
 
@@ -37,6 +37,8 @@
 | **Average** | Sum / Count | Jamais stockée, **recalculée** pour chaque granularité |
 | **Min** | Plus petite valeur | Repère les creux |
 | **Max** | Plus grande valeur | Repère les pics que Average lisse |
+
+- Le portail présélectionne l'agrégation par défaut de chaque métrique et masque celles qui n'ont pas de sens pour elle.
 
 ### Granularité (time grain) et plage de temps
 
@@ -77,6 +79,7 @@ Un **diagnostic setting** dit, pour une ressource, quelles **catégories** de lo
 | Destinations par setting | **une de chaque type** (1 workspace, 1 storage, 1 event hub, 1 partenaire) |
 | Destination | Doit **exister avant** la création du setting |
 | Abonnement de la destination | Peut être différent si l'identité a les droits (Lighthouse pour un autre tenant) |
+| Région du workspace | Libre : un workspace peut recevoir les logs d'une ressource d'une autre région (seuls Storage et Event Hubs doivent être dans la même région) |
 | Délai d'arrivée | Données en général sous **90 minutes** ; vérifier après **24 h** si rien n'arrive |
 | Ressource supprimée ou renommée | Supprimer d'abord ses diagnostic settings (sinon réassociés si une ressource du même nom est recréée) |
 
@@ -176,7 +179,7 @@ az monitor activity-log list --resource-group rg-app --offset 14d \
 
 En PowerShell, `Get-AzActivityLog -ResourceGroupName rg-app -StartTime (Get-Date).AddDays(-7)` lit les événements. La cmdlet `New-AzDiagnosticSetting` ne crée pas le setting de l'Activity log ; en PowerShell on passe par un **template ARM** ou l'API REST.
 
-## AMA et DCR : collecter le guest OS
+## AMA et DCR : collecter les données de l'OS invité
 
 ### Azure Monitor Agent (AMA)
 
@@ -256,20 +259,21 @@ resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 
 ### Plans de table (table plans)
 
-| Plan | Ingestion | Requêtes | Alertes | Insights | Analytics retention |
+| Plan | Ingestion | Requêtes | Alertes | Insights | Fenêtre de requête directe |
 |---|---|---|---|---|---|
-| **Analytics** (défaut) | Prix standard | Incluses | Toutes | Oui | 30 j par défaut, jusqu'à 2 ans |
-| **Basic** | Réduit | Facturées au volume scanné | Simple log alerts seulement | Non | 30 jours |
-| **Auxiliary / Lake** | Minimal | Plus lentes, facturées | Aucune | Non | 30 jours (à vérifier) |
+| **Analytics** (défaut) | Prix standard | Incluses | Toutes | Oui | Analytics retention : 30 j par défaut, jusqu'à 2 ans |
+| **Basic** | Réduit | Facturées au volume scanné | Simple log alerts seulement | Non | **30 jours fixes**, ensuite search job |
+| **Auxiliary / Lake** | Minimal | Plus lentes, facturées | Aucune | Non | Toute la rétention totale |
 
 - Changement de plan limité à **une fois par semaine** par table.
-- Rétention totale jusqu'à 12 ans quel que soit le plan.
+- Rétention totale jusqu'à 12 ans quel que soit le plan ; Basic et Auxiliary n'ont qu'une rétention totale (30 jours par défaut).
 - Passer une table d'Analytics vers Auxiliary **coupe les alertes** qui l'utilisent.
 
 ### KQL à connaître
 
 ```kusto
 // Machines qui n'envoient plus de heartbeat depuis 15 minutes
+// (AMA envoie un heartbeat par minute ; 15 min laissent une marge pour la latence d'ingestion)
 Heartbeat
 | summarize LastSeen = max(TimeGenerated) by Computer
 | where LastSeen < ago(15m)
@@ -287,7 +291,32 @@ AzureActivity
 | where OperationNameValue =~ "Microsoft.Compute/virtualMachines/delete"
 | where ActivityStatusValue =~ "Success"
 | project TimeGenerated, Caller, ResourceGroup, _ResourceId
+
+// Refus 403 sur un compte de stockage (diagnostic setting blob, mode resource-specific)
+StorageBlobLogs
+| where TimeGenerated > ago(1d) and StatusCode == 403
+| summarize Requests = count() by CallerIpAddress, OperationName, AuthenticationType
+
+// Échecs de connexion Entra (diagnostic setting Entra ID → workspace)
+SigninLogs
+| where ResultType != "0"
+| summarize Failures = count() by UserPrincipalName, ResultDescription
+| top 10 by Failures desc
+
+// Erreurs Windows les plus fréquentes
+Event
+| where EventLevelName == "Error" and TimeGenerated > ago(24h)
+| summarize count() by Computer, Source
+| top 10 by count_ desc
+
+// Volume ingéré par table sur 30 jours (coûts Log Analytics)
+Usage
+| where TimeGenerated > ago(30d) and IsBillable == true
+| summarize GB = sum(Quantity) / 1024 by DataType
+| order by GB desc
 ```
+
+Tables à connaître : `Heartbeat`, `Perf`, `InsightsMetrics`, `Event` (Windows), `Syslog` (Linux), `AzureActivity`, `AzureDiagnostics`, `AzureMetrics`, `StorageBlobLogs`, `SigninLogs`, `Usage`. Pour les jobs de sauvegarde (`AddonAzureBackupJobs`) : voir [Rapports et alertes backup](07-rapports-alertes-backup.md).
 
 | Opérateur | Rôle |
 |---|---|
@@ -317,7 +346,7 @@ Invoke-AzOperationalInsightsQuery -WorkspaceId $wsGuid `
 | Rôle | Peut | Ne peut pas |
 |---|---|---|
 | **Monitoring Reader** | Voir métriques, alertes, diagnostic settings, autoscale ; requêter Activity log et Log Analytics | Créer ou modifier |
-| **Monitoring Contributor** | Tout Reader + créer diagnostic settings, règles d'alerte, action groups, recherches enregistrées, dashboards privés, tests web | Lire les logs déposés dans un storage ou un event hub |
+| **Monitoring Contributor** | Tout Reader + créer diagnostic settings, règles d'alerte, action groups, recherches enregistrées, dashboards privés, tests web ; lister les clés du workspace | Lire les logs déposés dans un storage ou un event hub |
 | **Log Analytics Reader** | Lire et requêter le workspace | Modifier le workspace |
 | **Log Analytics Contributor** | Configurer le workspace (rétention, sources, solutions) | — |
 
@@ -428,7 +457,7 @@ Monitoring Contributor (avec ListKeys sur la destination si c'est un storage ou 
 10. Une table passe en plan Basic. Quelles conséquences ?
 <details><summary>Réponse</summary>
 
-Ingestion moins chère, requêtes facturées, 30 jours de rétention interactive, uniquement des simple log search alerts, pas d'insights.
+Ingestion moins chère, requêtes facturées, requêtes directes sur 30 jours fixes (au-delà : search job), uniquement des simple log search alerts, pas d'insights.
 </details>
 
 ## Sources
@@ -440,7 +469,8 @@ Ingestion moins chère, requêtes facturées, 30 jours de rétention interactive
 - https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings — destinations, 5 settings, Standard storage même région, category groups, délais
 - https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log — contenu, 90 jours, export, AzureActivity, CLI et PowerShell
 - https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-overview — AMA, DCR, sources de données, retrait du Log Analytics agent
-- https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure — rétention 30 jours, 2 ans, 12 ans, commandes de table
+- https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure — rétention 30 jours, 2 ans, 12 ans, Basic 30 jours de requête, Auxiliary requêtable sur toute la rétention, commandes de table
+- https://learn.microsoft.com/en-us/azure/azure-monitor/vm/monitor-virtual-machine-alerts — heartbeat AMA chaque minute, latence d'ingestion, alerte métrique Heartbeat recommandée pour l'absence de données
 - https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-platform-logs — plans de table Analytics, Basic, Auxiliary / Lake
 - https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/roles-permissions-security — Monitoring Reader / Contributor, ListKeys
 - https://learn.microsoft.com/en-us/cli/azure/monitor/diagnostic-settings — syntaxe `az monitor diagnostic-settings create`

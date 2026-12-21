@@ -4,7 +4,7 @@
 > Les séries oui/non et l'étude de cas : ne pas revenir en arrière, comme à l'examen.
 > Reporter le score par domaine dans [suivi.md](suivi.md).
 
-*Basé sur les compétences mesurées au 17 avril 2026 (guide d'étude vérifié le 20/12/2026, toujours en vigueur). Une question à choix multiple ou à remettre dans l'ordre ne rapporte le point que si la réponse est entièrement juste.*
+*Basé sur les compétences mesurées au 17 avril 2026 (guide d'étude vérifié le 20/12/2026, toujours en vigueur). Une question à choix multiple ou à remettre dans l'ordre ne rapporte le point que si la réponse est entièrement juste. Les dates de retrait citées dans les explications sont regroupées dans la table [Retraits et renommages](fiche-synthese.md#retraits-et-renommages) de la fiche de synthèse.*
 
 ## Questions
 
@@ -673,7 +673,7 @@ https://learn.microsoft.com/en-us/entra/identity/authentication/concept-sspr-lic
 
 ### Q5 — D
 **Deny** bloque toute création ou mise à jour non conforme. Les ressources existantes ne sont ni modifiées ni supprimées : elles apparaissent simplement comme non conformes dans le tableau de conformité. A (Audit) signale sans rien bloquer. B : Modify sert aux tags et à quelques propriétés modifiables, pas à changer la taille d'une VM, et une remédiation modifierait les VM existantes. C déploie une ressource associée ; il ne bloque rien.
-https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-deny
+https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-basics
 
 ### Q6 — B
 Les verrous ne s'appliquent qu'au **plan de contrôle** (management.azure.com). Écrire un blob avec une identité Entra est une opération du plan de données : elle reste permise. A : démarrer ou redémarrer une VM est une requête POST, bloquée par ReadOnly. C : listKeys est un POST, lui aussi bloqué. D : créer un conteneur par le plan de contrôle est bloqué.
@@ -704,7 +704,7 @@ Le niveau **Archive** n'est pris en charge que sur les comptes LRS, GRS et RA-GR
 https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview
 
 ### Q13 — A
-Le **service endpoint** ne consomme aucune IP privée et ne coûte rien. Le pare-feu du compte limite ensuite l'accès aux sous-réseaux autorisés, et le reste d'internet est refusé. Un private endpoint aurait consommé une IP et coûté plus cher. B ne protège pas st1 contre les autres clients d'internet. C : une SAS ne bloque pas l'accès réseau. D désactive l'authentification par clé ; ça n'a rien d'un filtrage réseau.
+Le **service endpoint** ne consomme aucune IP privée et ne coûte rien. Le pare-feu du compte limite ensuite l'accès aux sous-réseaux autorisés, et le reste d'internet est refusé. Un private endpoint aurait consommé une IP et coûté plus cher. (Un compte accepte jusqu'à 400 virtual network rules.) B ne protège pas st1 contre les autres clients d'internet. C : une SAS ne bloque pas l'accès réseau. D désactive l'authentification par clé ; ça n'a rien d'un filtrage réseau.
 https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security
 
 ### Q14 — C
@@ -772,7 +772,7 @@ Le nom public `st1.blob.core.windows.net` est un CNAME vers `st1.privatelink.blo
 https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-dns
 
 ### Q30 — A
-Le client natif (`az network bastion rdp/ssh`) exige le SKU **Standard** ou supérieur, et Standard est le moins cher qui le propose. Bastion se déploie dans un sous-réseau nommé exactement `AzureBastionSubnet`, en /26 ou plus grand. B : Basic ne propose pas le client natif. C : Developer ne gère ni le client natif ni les VNet appairés. D : /29 est trop petit.
+Le client natif (`az network bastion rdp/ssh`) exige le SKU **Standard** ou supérieur, et Standard est le moins cher qui le propose. Bastion se déploie dans un sous-réseau nommé exactement `AzureBastionSubnet`, en /26 ou plus grand. Standard est d'ailleurs le SKU par défaut de *Deploy Bastion* (portail) et de `az network bastion create` sans `--sku`. B : Basic ne propose pas le client natif. C : Developer ne gère ni le client natif ni les VNet appairés. D : /29 est trop petit.
 https://learn.microsoft.com/en-us/azure/bastion/bastion-sku-comparison
 
 ### Q31 — B
@@ -785,7 +785,7 @@ https://learn.microsoft.com/en-us/azure/load-balancer/skus
 
 ### Q33 — C
 Un VNet ne peut avoir l'enregistrement automatique activé que sur **une seule zone privée** (sa zone d'enregistrement), même s'il peut être lié à de nombreuses zones pour la résolution. A échoue pour cette raison. B : un Private Resolver sert à la résolution hybride, il n'enregistre aucun enregistrement. D : le peering n'apporte pas l'enregistrement automatique.
-https://learn.microsoft.com/en-us/azure/dns/private-dns-virtual-network-links
+https://learn.microsoft.com/en-us/azure/dns/private-dns-autoregistration
 
 ### Q34 — B
 **Recovery Services vault** : VM Azure, Azure Files, SQL ou SAP HANA dans une VM, MARS/MABS. **Backup vault** : disques managés, blobs, PostgreSQL, AKS… Comme tout est dans la même région (un coffre protège les ressources de sa région), il faut un Recovery Services vault pour VM1 et share1, et un Backup vault pour Disk2 et les blobs, soit 2 coffres.
@@ -800,19 +800,19 @@ Une **alert processing rule** de type *Suppress notifications*, avec une planifi
 https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-processing-rules
 
 ### Q37 — D
-`summarize max(TimeGenerated) by Computer` donne le dernier heartbeat de chaque machine. `< ago(15m)` garde celles dont le dernier signal date de **plus** de 15 minutes. `>` ferait l'inverse : il garderait les machines saines. `extend` et `project` ne permettent pas d'agréger `by Computer`.
+`summarize max(TimeGenerated) by Computer` donne le dernier heartbeat de chaque machine. `< ago(15m)` garde celles dont le dernier signal date de **plus** de 15 minutes. `>` ferait l'inverse : il garderait les machines saines. `extend` et `project` ne permettent pas d'agréger `by Computer`. Si cette requête alimente une log search alert, la fenêtre d'évaluation doit être plus longue que le seuil de 15 min, sinon la machine muette n'apparaît plus dans les résultats (Microsoft recommande plutôt une metric alert sur Heartbeat).
 https://learn.microsoft.com/en-us/kusto/query/summarize-operator
 
 ### Q38 — B, E
 L'**Azure Monitor Agent** (AMA) collecte les données invitées selon une **data collection rule** (DCR), gérée de façon centralisée et associée aux VM. A : l'agent Log Analytics (MMA) a été retiré le 31 août 2024. C : un paramètre de diagnostic sur la ressource VM ne collecte pas les journaux de l'OS invité. D sert au dépannage du démarrage.
-https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-migration
+https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-overview
 
 ### Q39 — C
 **IP flow verify** teste un 5-tuple (IP et ports source et destination, protocole) et renvoie Allow ou Deny avec le **nom de la règle NSG** responsable. A indique le prochain saut de routage. B capture les paquets, mais n'identifie pas la règle. D surveille la connectivité dans la durée.
 https://learn.microsoft.com/en-us/azure/network-watcher/ip-flow-verify-overview
 
 ### Q40 — A
-Seule la politique **Enhanced** permet plusieurs sauvegardes par jour : planification « hourly » toutes les 4, 6, 8, 12 ou 24 h, donc un RPO de 4 h au minimum. B : la politique Standard ne fait qu'une sauvegarde par jour. C : ASR, c'est de la réplication pour la reprise d'activité ; ce n'est pas Azure Backup. D : la gestion du cycle de vie ne s'applique qu'aux blobs.
+Seule la politique **Enhanced** permet plusieurs sauvegardes par jour : planification « hourly » toutes les 4, 6, 8, 12 ou 24 h, donc un RPO de 4 h au minimum. Enhanced est aussi obligatoire pour Premium SSD v2 et Ultra Disk, et c'est la politique d'une VM Trusted Launch protégée depuis le portail (Standard n'est possible qu'en CLI ≥ 2.73, PowerShell Az ≥ 14 ou REST ≥ 2025-01-01). B : la politique Standard ne fait qu'une sauvegarde par jour. C : ASR, c'est de la réplication pour la reprise d'activité ; ce n'est pas Azure Backup. D : la gestion du cycle de vie ne s'applique qu'aux blobs.
 https://learn.microsoft.com/en-us/azure/backup/backup-azure-vms-enhanced-policy
 
 ### Q41 — B (Non)
@@ -837,22 +837,22 @@ https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-po
 
 ### Q46 — B (Non)
 **Deny** bloque les déploiements sans le tag, ce qui contredit « ne pas bloquer ». Il ne corrige pas les ressources existantes, et la valeur est codée en dur au lieu d'être reprise du groupe de ressources.
-https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-deny
+https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-basics
 
 ### Q47 — B
 **Storage Blob Data Contributor** donne la lecture, l'écriture et la suppression des blobs dans le plan de données, avec une identité Entra. La **portée conteneur** limite l'accès à raw. A et D sont des rôles du plan de contrôle : ils permettent de lister les clés, et D n'a pas d'action de données. C est trop large, à la fois par la portée (tout le groupe de ressources) et par le rôle (Owner gère aussi les ACL POSIX).
-https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/storage
+https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles
 
 ### Q48 — D
 Les slots (validation puis swap sans interruption) et l'autoscale par règles exigent **au moins Standard**, et S1 va jusqu'à 10 instances. A : Basic n'a ni slots ni autoscale. B fonctionne, mais coûte plus cher. C : Basic plafonne à 3 instances, et une mise à l'échelle manuelle ne répond pas à l'exigence.
 https://learn.microsoft.com/en-us/azure/app-service/manage-scale-up
 
 ### Q49 — A
-Les **ASG** désignent des groupes de cartes réseau par leur rôle : on ajoute simplement la carte d'une nouvelle VM web à ASG-Web, sans toucher aux règles. La règle de refus explicite est nécessaire, car la règle par défaut AllowVNetInBound (65000) autorise tout le trafic interne au VNet. B autorise tout le VNet. C n'est pas un filtrage. D dépend des IP, ce qui est contraire à l'exigence.
+Les **ASG** désignent des groupes de cartes réseau par leur rôle : on ajoute simplement la carte d'une nouvelle VM web à ASG-Web, sans toucher aux règles. La règle de refus explicite est nécessaire, car la règle par défaut AllowVNetInBound (65000) autorise tout le trafic interne au VNet. Toutes les cartes d'un ASG doivent être dans le même VNet, et une règle accepte jusqu'à 10 ASG en source ou en destination. B autorise tout le VNet. C n'est pas un filtrage. D dépend des IP, ce qui est contraire à l'exigence.
 https://learn.microsoft.com/en-us/azure/virtual-network/application-security-groups
 
 ### Q50 — C
-La **SAS de délégation utilisateur** est signée avec une clé de délégation obtenue via Entra ID, et non avec une clé de compte. Sa durée maximale est de 7 jours, ce qui convient ici. L'auditeur n'a pas besoin de compte dans le tenant : il suffit de lui transmettre l'URL. A et B sont signées avec la clé du compte. D expose tout le conteneur à tout le monde.
+La **SAS de délégation utilisateur** est signée avec une clé de délégation obtenue via Entra ID, et non avec une clé de compte. Sa durée maximale est de 7 jours, ce qui convient ici. Elle couvre Blob/ADLS (et Queue, Table, Files avec une version de signature ≥ 2025-07-05). L'auditeur n'a pas besoin de compte dans le tenant : il suffit de lui transmettre l'URL. A et B sont signées avec la clé du compte. D expose tout le conteneur à tout le monde.
 https://learn.microsoft.com/en-us/rest/api/storageservices/create-user-delegation-sas
 
 ## Barème par domaine

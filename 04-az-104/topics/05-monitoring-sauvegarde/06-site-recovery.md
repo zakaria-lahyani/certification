@@ -4,11 +4,11 @@
 
 ## L'essentiel en 5 lignes
 
-- **Azure Site Recovery (ASR)** réplique en continu les disques de VM Azure vers une **région cible** ; on bascule (**failover**) dessus en cas de sinistre. C'est de la **reprise d'activité (DR)**, pas de la sauvegarde.
-- Le **Recovery Services vault** d'ASR se crée **dans une région différente** de la région source (en général la région cible) ; l'extension **Mobility service** s'installe automatiquement sur les VM.
-- Politique de réplication par défaut : rétention des points de restauration **1 jour** (maximum **15 jours** en managed disks), points **crash-consistent toutes les 5 minutes**, points **app-consistent** désactivés par défaut (fréquence minimale 1 heure).
-- Cycle : **Test failover** (vers un **VNet isolé**, puis *Cleanup*) → **Failover** (choix du point) → **Commit** → **Re-protect** (réplication inverse) → **Failback**.
-- Les **recovery plans** ordonnent le basculement : jusqu'à **7 groupes** démarrés l'un après l'autre (VM d'un même groupe en parallèle), avec scripts **Azure Automation** et actions manuelles ; jusqu'à 100 instances protégées par plan.
+- **Principe :** ASR ne sauvegarde pas, il **réplique en continu** les VM vers une autre région pour y **basculer** (failover) en cas de sinistre.
+- Le coffre ASR se crée **hors de la région source** (en pratique la région cible) ; l'extension **Mobility** s'installe toute seule.
+- Politique par défaut : points **crash-consistent toutes les 5 minutes**, rétention **1 jour** (15 maximum), points app-consistent désactivés.
+- Cycle : **Test failover** (VNet isolé, puis Cleanup) → **Failover** → **Commit** → **Re-protect** → **Failback**.
+- **Recovery plan** : jusqu'à **7 groupes** démarrés l'un après l'autre, avec scripts et actions manuelles ; SLA de RTO : **1 heure**.
 
 ## Mise en place de la réplication Azure vers Azure
 
@@ -54,8 +54,8 @@
 ### Coût et SLA
 
 - Les **31 premiers jours** de protection d'une instance sont gratuits ; ensuite facturation par instance protégée + stockage et réseau.
-- SLA ASR : RTO d'**1 heure** pour la reprise (à vérifier selon le type de scénario).
-- La capacité dans la région cible est en **best effort**, sauf **Capacity Reservation**.
+- SLA de Site Recovery : **RTO d'1 heure**. En pratique, le failover d'une VM prend quelques minutes ; sa durée réelle se lit dans le job de failover (et celle d'un recovery plan dans son test failover).
+- La capacité de calcul dans la région cible est en **best effort** (couvert par ce SLA d'1 heure) ; pour une capacité **garantie**, réserver une **Capacity Reservation**.
 
 ```powershell
 # Vue d'ensemble des étapes PowerShell (Azure vers Azure)
@@ -137,7 +137,7 @@ Start-AzRecoveryServicesAsrCommitFailoverJob -ReplicationProtectedItem $rpi
 # Re-protect : Update-AzRecoveryServicesAsrProtectionDirection -AzureToAzure ...
 ```
 
-## Recovery plan ordonné
+## Recovery plans : orchestrer le basculement
 
 - Regroupe des VM protégées pour un **basculement coordonné** (test failover, failover, failback).
 - Jusqu'à **100 instances protégées** par plan.
@@ -255,7 +255,7 @@ Un replication group (multi-VM consistency), jusqu'à 16 VM, port 20004 entre le
 
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-104 — compétences Site Recovery
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-tutorial-enable-replication — prérequis, rôles, service tags, activation, noms `asr`
-- https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-common-questions — politique, rétention 1 à 15 jours, élagage, multi-VM, coût, SLA, capacité
+- https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-common-questions — politique, rétention 1 à 15 jours, élagage, multi-VM, coût, SLA de RTO d'1 heure, capacité best effort et Capacity Reservation
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-architecture — cache, Mobility service, crash- et app-consistent
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-tutorial-dr-drill — test failover vers VNet isolé et cleanup
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-tutorial-failover-failback — failover, options de point, commit, re-protect, failback

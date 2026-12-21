@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Load Balancer » de la mind map de [04 — Réseau virtuel](../04-reseau.md). Domaine officiel : **Implement and manage virtual networking (15–20 %)** — *Configure name resolution and load balancing* (Configure an internal or public load balancer ; Troubleshoot load balancing).
 
 ## L'essentiel en 5 lignes
-- **Azure Load Balancer** = répartiteur **couche 4 (TCP/UDP)**, **public** (frontend IP publique) ou **interne / ILB** (frontend IP privée, jamais exposé à Internet).
-- **Basic retiré le 30 septembre 2025** : on déploie **Standard** (fermé par défaut, NSG requis ; zones ; SLA 99,99 %), plus le SKU **Gateway** pour chaîner des NVA tierces et le tier **Global** (cross-region).
-- Composants : **frontend**, **backend pool** (NIC ou IP, un seul VNet), **health probe** (TCP/HTTP/HTTPS, source `168.63.129.16` = tag `AzureLoadBalancer`), **load-balancing rule**, **inbound NAT rule**, **outbound rule**.
-- **HA ports** (`protocol All`, port 0) : tous les ports TCP/UDP, **ILB Standard uniquement**, pour des NVA en haute dispo.
-- Dépannage : sonde d'abord (port, chemin, 200), puis **NSG** (ne pas bloquer `AzureLoadBalancer`), backend, chemin (un backend ne peut pas joindre son propre ILB).
+- Load Balancer = répartiteur **couche 4** (TCP/UDP) : un frontend, un pool, une sonde ; seules les instances saines reçoivent les **nouvelles** connexions.
+- **Public** (frontend IP publique) ou **interne / ILB** (IP privée) ; **Standard** est le seul SKU à déployer (Basic retiré le 30/09/2025), fermé par défaut.
+- Sonde TCP, HTTP ou HTTPS depuis `168.63.129.16` (tag `AzureLoadBalancer`) : ne jamais la bloquer par une règle NSG plus prioritaire que 65001.
+- **HA ports** (`protocol All`, port 0) : tous les ports TCP/UDP, **ILB Standard uniquement**, pour des NVA en haute disponibilité.
+- Règle de répartition = tout le pool ; **inbound NAT rule** = une VM précise ; **outbound rule** = SNAT sortant, LB public Standard uniquement.
 
-## Standard seul SKU
-### SKU
+## SKU : Standard, le seul à déployer
+### Comparatif des SKU
+
 | | **Standard** | Basic (**retiré le 30/09/2025**) | Gateway |
 |---|---|---|---|
 | Usage | Cas général, public ou interne | Ne plus utiliser | Insérer de façon transparente des NVA tierces (chaînage) |
@@ -25,7 +26,8 @@
 - Le SKU de l'**IP publique** doit correspondre à celui du LB (Standard ↔ Standard).
 - Déplacement entre **groupes de ressources** supporté ; **pas entre abonnements**.
 
-### Public vs interne
+### Public ou interne
+
 | | LB public | LB interne (ILB) |
 |---|---|---|
 | Frontend | IP publique Standard | IP privée d'un sous-réseau |
@@ -60,7 +62,8 @@ New-AzLoadBalancer -Name ilb-web -ResourceGroupName rg-app -Location francecentr
 ```
 - Limites Standard (par région et abonnement) : 1 000 LB, 600 frontends, 1 500 règles, 600 outbound rules, 5 000 instances par backend pool.
 
-## Composants
+## Les composants d'un load balancer
+
 | Composant | Rôle | À retenir |
 |---|---|---|
 | **Frontend IP configuration** | IP publique (Standard) ou privée | Plusieurs frontends possibles |
@@ -72,6 +75,7 @@ New-AzLoadBalancer -Name ilb-web -ResourceGroupName rg-app -Location francecentr
 | **Outbound rule** | SNAT sortant du pool | **LB public Standard** uniquement |
 
 ### Persistance de session (distribution mode)
+
 | Portail | Valeur ARM / CLI | Hash | Effet |
 |---|---|---|---|
 | **None** (défaut) | `Default` | 5-tuple (IP/port source, IP/port destination, protocole) | Chaque nouvelle connexion peut aller sur une autre instance |
@@ -89,8 +93,9 @@ az network lb rule update -g rg-app --lb-name ilb-web -n r80 --load-distribution
 - Pas de **fragments** IP.
 - Au plus un LB public et un ILB (basés NIC) par availability set.
 
-## Sonde et AzureLoadBalancer
+## Sondes de santé et tag AzureLoadBalancer
 ### Health probes
+
 | Paramètre | Valeur |
 |---|---|
 | Protocoles | **TCP** (connexion acceptée), **HTTP** et **HTTPS** (réponse **200** exigée) |
@@ -104,7 +109,7 @@ az network lb rule update -g rg-app --lb-name ilb-web -n r80 --load-distribution
 - La règle NSG par défaut **AllowAzureLoadBalancerInBound (65001)** laisse passer la sonde ; une règle custom Deny plus prioritaire la bloque ([04 — NSG et ASG](04-nsg-asg.md)). Bloquer la sonde est « non supporté ».
 - Une **VM arrêtée** n'est pas sondée.
 
-## HA ports interne
+## HA ports : tous les ports sur un ILB
 - Règle de répartition avec **`protocol All`**, **frontend port 0**, **backend port 0** : tous les flux TCP et UDP, sur **tous les ports**, sont répartis.
 - **ILB Standard uniquement** ; supporte aussi l'ICMP.
 - Cas d'usage : **NVA / pare-feu en haute disponibilité** dans le hub ; les UDR des spokes visent l'**IP frontale de l'ILB** comme next hop `VirtualAppliance` ([03 — Routage UDR](03-routage-udr.md)).
@@ -115,7 +120,9 @@ az network lb rule create -g rg-hub --lb-name ilb-nva -n ha-ports --protocol All
 
 ## Trafic sortant et outbound rules
 - **LB public Standard** : *outbound rules* pour le SNAT du pool (choix des IP frontales, ports alloués).
-- Ports SNAT : **64 000 par IP frontale** ; allocation par multiples de 8 ; défaut 1 024 par instance selon la taille du pool (à vérifier selon la taille du pool).
+- Ports SNAT : **64 000 par IP frontale** ; chaque port utilisé par une règle de répartition ou une NAT rule consomme un bloc de 8 ports SNAT.
+- Allocation **par défaut** (déconseillée en production), par IP frontale et plafonnée à 1 024 : 1–50 instances → **1 024** ports, 51–100 → 512, 101–200 → 256, 201–400 → 128, 401–800 → 64, 801–1 000 → 32.
+- Allocation manuelle recommandée : ports par instance = nombre d'IP frontales × 64 000 / nombre d'instances.
 - **Idle timeout** de 4 à 120 min (défaut 4) ; `enableTcpReset`.
 - Sur la règle de répartition, `disableOutboundSnat` pour éviter le SNAT implicite.
 - **NAT gateway** recommandée pour la sortie à grande échelle (prend le pas sur le LB pour la sortie).
@@ -138,6 +145,7 @@ az network lb outbound-rule create -g rg-app --lb-name lb-pub -n out --frontend-
 - Corrections : sonde sur le bon port (8080) ou faire répondre l'application sur 80/health ; règle **Allow AzureLoadBalancer** avec une priorité < 4000.
 
 ## Commandes à reconnaître
+
 | Commande | Ce qu'elle fait |
 |---|---|
 | `az network lb create --sku Standard --private-ip-address 10.0.1.100 --vnet-name … --subnet …` | **ILB** Standard |
@@ -151,6 +159,7 @@ az network lb outbound-rule create -g rg-app --lb-name lb-pub -n out --frontend-
 | `az network lb rule update --load-distribution SourceIP` | Persistance **Client IP** |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Service |
 |---|---|
 | TCP/UDP régional, public ou interne | **Load Balancer Standard** |
@@ -249,6 +258,7 @@ Une **outbound rule** sur un **LB public Standard** (ou une NAT gateway, recomma
 - https://learn.microsoft.com/en-us/azure/load-balancer/load-balancer-custom-probe-overview — sondes, intervalles, 168.63.129.16, ports interdits, comportement en échec
 - https://learn.microsoft.com/en-us/azure/load-balancer/distribution-mode-concepts — None / Client IP / Client IP and protocol
 - https://learn.microsoft.com/en-us/azure/load-balancer/outbound-rules — outbound rules, ports SNAT, idle timeout, ILB sans sortie
+- https://learn.microsoft.com/en-us/azure/load-balancer/load-balancer-outbound-connections — 64 000 ports SNAT par IP frontale, blocs de 8, table d'allocation par défaut, ordre des méthodes sortantes
 - https://learn.microsoft.com/en-us/azure/load-balancer/load-balancer-ha-ports-overview — HA ports sur ILB Standard
 - https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits — limites Load Balancer Standard
 - https://learn.microsoft.com/en-us/troubleshoot/azure/load-balancer/troubleshoot-common-problems/load-balancer-troubleshoot — index de dépannage

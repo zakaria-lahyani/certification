@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Conteneurs » de la mind map de [03 — Compute](../03-compute.md). Domaine officiel : **Deploy and manage Azure compute resources (20–25 %)** — sous-partie *Provision and manage containers in the Azure portal* (créer et gérer Azure Container Registry, provisionner un conteneur avec Azure Container Instances et avec Azure Container Apps, gérer le dimensionnement et la mise à l'échelle des conteneurs, dont ACI et ACA).
 
 ## L'essentiel en 5 lignes
-- **ACR** stocke les images ; SKU **Basic / Standard / Premium** (10 / 100 / 500 Gio inclus) ; **geo-replication**, **private endpoints**, règles IP et clés CMK sont **Premium uniquement** ; changer de SKU se fait sans interruption.
-- Tirer une image sans secret : **identité managée** + rôle **AcrPull** (ou **Container Registry Repository Reader** si le registre est en mode ABAC) ; l'**admin user** est désactivé par défaut et réservé aux tests.
-- **ACI** = un *container group* à taille **fixe** (somme des requests), facturé à la seconde, **sans autoscale** ; **restart policy** `Always` (défaut), `OnFailure`, `Never` ; une tâche finie passe en **Terminated**.
-- **Container Apps** = conteneurs serverless dans un **environment** ; scale horizontal par règles **HTTP**, **TCP** ou **custom (KEDA)**, min **0** / max **10** par défaut (jusqu'à 1 000), donc **scale to zero** ; pas de scale vertical.
-- Toute modification de **template** (image, ressources, **règles de scale**) crée une **nouvelle révision** immuable ; les changements de **configuration** (secrets, ingress, trafic) n'en créent pas.
+- Plus le service est géré, moins on règle : **ACR** stocke les images, **ACI** lance un conteneur tel quel, **Container Apps** scale seul, jusqu'à zéro.
+- ACR **Basic / Standard / Premium** ; geo-replication, private endpoints, règles IP et CMK sont **Premium** ; changer de SKU ne coupe rien.
+- Tirer une image sans secret : **identité managée** + **AcrPull** (Repository Reader en mode ABAC) ; l'**admin user**, désactivé par défaut, sert aux tests.
+- **ACI** : container group à taille fixe, **sans autoscale** ; restart policy `Always` (défaut), `OnFailure`, `Never` ; tâche finie = **Terminated**.
+- **Container Apps** : règles HTTP, TCP ou KEDA, min **0** / max **10** par défaut ; changer l'image ou une règle de scale crée une **révision**.
 
-## ACR
+## Azure Container Registry (ACR)
 
 ### Créer un registre
 - Nom global unique, 5 à 50 caractères alphanumériques ; login server `<nom>.azurecr.io`.
@@ -29,6 +29,7 @@ Connect-AzContainerRegistry -Name acrcontoso01
 ```
 
 ### Comparer les SKU
+
 | Fonctionnalité | Basic | Standard | Premium |
 |---|---|---|---|
 | Stockage inclus | 10 Gio | 100 Gio | 500 Gio |
@@ -47,7 +48,7 @@ Connect-AzContainerRegistry -Name acrcontoso01
 - Changer de SKU : `az acr update -n acrcontoso01 --sku Premium`, **sans interruption** ; pour redescendre depuis Premium, supprimer d'abord géo-réplicas et connected registries.
 - Débit de lecture plus élevé en Premium (limites de requêtes données plus hautes).
 
-### Premium geo-replication
+### Geo-replication (Premium)
 - Un seul registre, un seul login server, **réplicas dans plusieurs régions** : pull depuis la région la plus proche, push une fois.
 - Webhooks et notifications par réplica ; coût d'un registre Premium par région répliquée.
 - Lien réseau privé : [Accès privé](../04-reseau/05-acces-prive.md).
@@ -58,7 +59,8 @@ az acr replication create -r acrcontoso01 --location westeurope
 az acr replication list -r acrcontoso01 -o table
 ```
 
-### AcrPull via identité
+### Authentification et rôles : AcrPull via identité managée
+
 | Méthode | Usage | À retenir |
 |---|---|---|
 | `az acr login` (identité Entra) | développeur, script | jeton de **3 heures** ; `--expose-token` sans démon Docker |
@@ -100,7 +102,7 @@ az acr task create -r acrcontoso01 -n build-app --image app:{{.Run.ID}} \
   --context https://github.com/<org>/<repo>.git --file Dockerfile --git-access-token <pat>
 ```
 
-## ACI restart policy
+## Azure Container Instances (ACI)
 
 ### Container group
 - Ensemble de conteneurs sur le **même hôte**, qui partagent cycle de vie, réseau local (`localhost`), IP publique/label DNS, ports et volumes : l'équivalent d'un **pod**.
@@ -111,6 +113,7 @@ az acr task create -r acrcontoso01 -n build-app --image app:{{.Run.ID}} \
 - Volumes : **Azure Files**, secret, emptyDir, dépôt git. Déploiement dans un VNet possible (IP privée).
 
 ### Politiques de redémarrage
+
 | Politique | Comportement | Usage |
 |---|---|---|
 | **Always** (défaut) | redémarre toujours le conteneur | serveur web, service permanent |
@@ -167,7 +170,8 @@ type: Microsoft.ContainerInstance/containerGroups
 az container create -g rg-cont --file web-with-sidecar.yaml
 ```
 
-### Dimensionner ACI
+### Dimensionner ACI : limites et quotas
+
 | Limite | Valeur |
 |---|---|
 | Conteneurs par groupe | 60 |
@@ -183,9 +187,9 @@ az container create -g rg-cont --file web-with-sidecar.yaml
 - Fonctions récentes : **NGroups** (préversion : flotte de groupes identiques répartis sur les zones) et **standby pools** (groupes pré-provisionnés, 2 000 max) ; conteneurs **Spot** en préversion.
 - GPU dans ACI : retiré le 14 juillet 2025.
 
-## Container Apps
+## Azure Container Apps (ACA)
 
-### Environment
+### Environnement Container Apps
 - Frontière commune d'un ensemble d'apps et de jobs : même **VNet**, même espace **Log Analytics**, communication interne.
 - Types : **workload profiles** (défaut : profil **Consumption** + profils **Dedicated** facultatifs) ou **Consumption only** (ancien type).
 - VNet personnalisé : sous-réseau **dédié**, taille non modifiable ensuite :
@@ -207,12 +211,13 @@ az containerapp create -g rg-cont -n api --environment env-app \
   --cpu 0.5 --memory 1.0Gi --min-replicas 0 --max-replicas 10
 ```
 
-### Dimensionner un conteneur (scale vertical figé)
+### Dimensionner un conteneur : pas de scale vertical
 - Profil Consumption : combinaisons **vCPU / mémoire** en ratio 1:2, de **0,25 vCPU / 0,5 Gi** à **4 vCPU / 8 Gi** ; environment Consumption only : 2 vCPU / 4 Gi max.
 - Linux amd64 uniquement, pas de conteneurs privilégiés ; sidecars et init containers possibles.
 - Changer CPU/mémoire = changement de template = **nouvelle révision** ; **pas de scale vertical automatique**.
 
-### Scale to zero
+### Scale horizontal et scale to zero
+
 | Paramètre | Défaut | Plage |
 |---|---|---|
 | Min replicas | **0** | 0 à 1 000 |
@@ -230,7 +235,8 @@ az containerapp create -g rg-cont -n api --environment env-app \
 - Comportement : polling **30 s** (KEDA), cooldown **300 s** (seulement pour passer de la dernière réplique à 0), stabilisation scale-down 300 s, pas de montée 1, 4, 8, 16, 32…, formule `desiredReplicas = ceil(valeur / cible)`.
 - **Aucune facturation d'usage à zéro réplique** ; répliques inactives facturées à un tarif *idle* réduit.
 - **Piège** : sans ingress, sans règle et avec min 0, l'app tombe à zéro et **ne redémarre jamais** : mettre min ≥ 1 ou une règle custom.
-- Une app qui scale sur CPU ou mémoire ne peut pas descendre à zéro (à vérifier) ; les acteurs Dapr ne supportent pas le scale to zero.
+- Les règles **CPU** et **mémoire** ne permettent **pas** de descendre à zéro : pour le scale to zero, utiliser une règle HTTP, TCP ou événementielle (file, Service Bus…), ou la règle par défaut (HTTP, min 0). Les acteurs Dapr ne supportent pas non plus le scale to zero.
+- En CLI, ajouter une règle à une app qui en a déjà une **remplace** l'ancienne ; pour plusieurs règles, passer par le YAML (`az containerapp update --yaml`).
 - Règles non HTTP : passer `activeRevisionsMode` à **single**.
 
 ```bash
@@ -245,7 +251,8 @@ az containerapp update -g rg-cont -n worker \
   --scale-rule-auth "connection=sb-connection"
 ```
 
-### Règle crée révision
+### Révisions : quels changements en créent une
+
 | Changement | Portée | Nouvelle révision ? |
 |---|---|---|
 | Image, variables d'environnement, CPU/mémoire, sondes | revision-scope (`properties.template`) | **oui** |
@@ -265,6 +272,7 @@ az containerapp ingress traffic set -g rg-cont -n api \
 ```
 
 ### Container Apps jobs
+
 | Déclencheur | Exemple | Paramètres |
 |---|---|---|
 | **Manual** | migration ponctuelle | `az containerapp job start` |
@@ -285,6 +293,7 @@ az containerapp job start -g rg-cont -n job-nightly
 ## Tableaux de comparaison / de décision
 
 ### Quel service de conteneurs ?
+
 | Besoin | Service |
 |---|---|
 | Lancer vite un conteneur ou un job, sans orchestrateur, facturé à la seconde | **ACI** |
@@ -295,6 +304,7 @@ az containerapp job start -g rg-cont -n job-nightly
 | Stocker, répliquer et construire des images | **ACR** |
 
 ### ACI ou Container Apps pour le scaling
+
 | Critère | ACI | Container Apps |
 |---|---|---|
 | Autoscale | non (taille fixe) | oui, règles HTTP/TCP/KEDA |
@@ -304,6 +314,7 @@ az containerapp job start -g rg-cont -n job-nightly
 | Révisions, répartition du trafic | non | oui |
 
 ### Quelle SKU ACR ?
+
 | Exigence | SKU minimale |
 |---|---|
 | Dev/test, petit volume | Basic |
@@ -319,6 +330,7 @@ az containerapp job start -g rg-cont -n job-nightly
 - ACA : min replicas **0** et max **10** par défaut ; règle par défaut HTTP 0–10.
 - Modifier une **règle de scale** ou l'image crée une **nouvelle révision** ; modifier un secret ou l'ingress, non.
 - App ACA sans ingress, sans règle, min 0 : elle ne redémarrera jamais.
+- Scale to zero avec une règle **CPU** ou **mémoire** : impossible ; il faut une règle HTTP, TCP ou événementielle.
 - Sous-réseau ACA : **/27** et délégation pour workload profiles, **/23** sans délégation pour Consumption only.
 
 ## Questions flash
@@ -398,5 +410,6 @@ Non : les secrets sont des changements application-scope ; il faut redémarrer o
 - https://learn.microsoft.com/en-us/azure/container-apps/custom-virtual-networks — sous-réseaux /27 et /23, délégation
 - https://learn.microsoft.com/en-us/azure/container-apps/containers — combinaisons CPU/mémoire, limites des conteneurs
 - https://learn.microsoft.com/en-us/azure/container-apps/scale-app — limites, règles, comportement, scale to zero, nouvelle révision
+- https://learn.microsoft.com/en-us/azure/container-apps/tutorial-scaling — règles CPU et mémoire sans scale to zero, une règle CLI remplace la précédente
 - https://learn.microsoft.com/en-us/azure/container-apps/revisions — modes, changements revision-scope et application-scope
 - https://learn.microsoft.com/en-us/azure/container-apps/jobs — jobs manuels, planifiés, événementiels

@@ -4,13 +4,13 @@
 
 ## L'essentiel en 5 lignes
 
-- **Resiliency** (évolution d'**Azure Business Continuity Center**, ABCC) est le point d'entrée unifié : inventaire protégé/non protégé, jobs, alertes, métriques, rapports, gouvernance par Azure Policy, sécurité des coffres.
-- Les **alertes classiques** d'Azure Backup sont **dépréciées depuis le 31 mars 2026** : on utilise les **alertes intégrées Azure Monitor** (sécurité, Sev0, toujours actives ; échec de job, Sev1, actives par défaut).
-- Ces alertes n'ont **pas de règle** à éditer : pour recevoir un email ou un ticket, on crée une **alert processing rule** *Apply action group* qui y attache un **action group**.
-- Les **Backup Reports** exigent un **diagnostic setting** sur chaque coffre vers un **Log Analytics workspace**, en mode **resource-specific** ; les données arrivent en **24 h** et les rapports excluent le jour en cours.
-- Pour des alertes sur mesure : **metric alerts** sur les métriques de santé de sauvegarde (préversion), **log search alerts** sur les tables `AddonAzureBackupJobs` etc., ou requêtes **Azure Resource Graph**.
+- **Principe :** les alertes de sauvegarde naissent seules ; à vous de les **router** (processing rule + action group) et d'alimenter le workspace des rapports.
+- **Resiliency** (ex Backup center, puis Business Continuity Center) est la vue unique : éléments protégés, jobs, alertes, rapports, gouvernance.
+- Alertes intégrées : **sécurité Sev0** (toujours actives) et **échec de job Sev1** (actives par défaut) ; les alertes classiques sont mortes depuis **mars 2026**.
+- Ces alertes n'ont **pas de règle** : pour recevoir un email, une **alert processing rule** *Apply action groups* y attache un action group.
+- **Backup Reports** : diagnostic setting de chaque coffre vers Log Analytics en mode **resource-specific** ; premières données sous 24 h, jour en cours exclu.
 
-## Resiliency (ex Business Continuity Center)
+## Resiliency : la vue unifiée (ex Business Continuity Center)
 
 ### Ce que l'on y trouve
 
@@ -53,7 +53,6 @@ Get-AzRecoveryServicesBackupJob -VaultId $v.ID -Status Failed -From (Get-Date).A
 | **Job failure alerts** | **Sev1** | **Activées par défaut**, désactivables | Backup Failure, Restore Failure, Unsupported backup type, Workload extension unhealthy |
 
 - Visibles dans **Monitor > Alerts**, dans le coffre et dans Resiliency.
-- Elles sont **stateful** pour la plupart : une alerte d'échec de job se résout quand un job suivant réussit (à vérifier selon le type).
 - Les **alertes classiques** (anciennes, propres au coffre) sont dépréciées depuis le **31 mars 2026** ; l'option `--classic-alerts` des commandes ne sert plus qu'à la transition.
 
 ```bash
@@ -73,16 +72,16 @@ Les alertes intégrées n'ont pas d'*alert rule* : on attache les destinataires 
 1. Créer un **action group** (email, SMS, ITSM, Logic App…).
 2. Créer une **alert processing rule** de type **Apply action group** :
    - portée : abonnement, groupe de ressources ou coffre ;
-   - filtres : *Monitor service* = **Azure Backup**, sévérité Sev0/Sev1, type de ressource du coffre ;
+   - filtres : type de ressource du coffre (`Microsoft.RecoveryServices/vaults`), sévérité Sev0/Sev1 ; dans le portail, la vue Alerts se filtre aussi par *Monitor service* = **Azure Backup** ;
    - planning : toujours.
 3. Optionnel : une règle de **suppression** pendant une maintenance prévue.
 
 ```bash
-# Valeur exacte attendue par --filter-monitor-service : "Azure Backup" (à vérifier)
+# Ajouter un action group à toutes les alertes des Recovery Services vaults de l'abonnement
 az monitor alert-processing-rule create -n backup-to-ops -g rg-mon \
   --scopes /subscriptions/<sub-id> \
   --rule-type AddActionGroups --action-groups $AGID \
-  --filter-monitor-service Equals "Azure Backup"
+  --filter-resource-type Equals "Microsoft.RecoveryServices/vaults"
 ```
 
 Détails des alert processing rules et action groups : [Alertes](02-alertes.md).
@@ -108,7 +107,7 @@ AddonAzureBackupJobs
 | project TimeGenerated, BackupItemUniqueId, JobFailureCode
 ```
 
-### Santé des coffres
+### Santé des coffres (approfondissement)
 
 - **Resource Health** du coffre : disponibilité du service pour ce coffre ; alerte possible via une **Resource Health alert** (activity log).
 
@@ -154,7 +153,7 @@ az monitor diagnostic-settings create --name diag-rsv-reports \
 | **ASR Job History** | Jobs Site Recovery |
 | **ASR Replication History** | Santé de réplication Site Recovery |
 
-- Onglets du rapport consolidé : Summary, Backup Items, Usage, Jobs, Policies, Optimize, Policy adherence (à vérifier).
+- Le rapport consolidé couvre les éléments sauvegardés (onglet *Backup Items*), l'usage, les jobs, les stratégies, la conformité aux stratégies (*Policy adherence*) et l'optimisation.
 - Granularité : vue **quotidienne** jusqu'à 30 jours de plage, **hebdomadaire** jusqu'à 90 jours, **mensuelle** au-delà.
 - Le **jour en cours** (UTC) n'est pas inclus.
 - **Email reports** : envoi planifié d'un rapport par Logic App.
@@ -265,11 +264,15 @@ Depuis le 31 mars 2026.
 Oui pour un workspace ; c'est un compte de stockage de destination qui doit être dans la même région que le coffre.
 </details>
 
+## Points non confirmés
+
+- Comportement de résolution des alertes intégrées d'échec de job (résolution automatique quand un job suivant réussit) : non décrit par les pages consultées ; en cas de doute, fermer l'alerte via la *user response* (Acknowledged, Closed).
+
 ## Sources
 
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-104 — « Configure and interpret reports and alerts for backups »
 - https://learn.microsoft.com/en-us/azure/backup/backup-azure-monitoring-built-in-monitor — alertes intégrées, sécurité Sev0, job failure Sev1, dépréciation des alertes classiques
-- https://learn.microsoft.com/en-us/azure/backup/backup-azure-monitoring-alerts — alert processing rules et action groups pour les alertes de sauvegarde
+- https://learn.microsoft.com/en-us/azure/backup/backup-azure-monitoring-alerts — alert processing rules et action groups pour les alertes de sauvegarde (exemple CLI avec `--filter-resource-type`), filtre *Monitor Service = Azure Backup*
 - https://learn.microsoft.com/en-us/azure/backup/metrics-overview — métriques Backup Health Events et Restore Health Events
 - https://learn.microsoft.com/en-us/azure/backup/configure-reports — diagnostic settings, resource-specific, délais, rapports, granularité
 - https://learn.microsoft.com/en-us/azure/backup/backup-azure-diagnostic-events — catégories de diagnostic, tables, mode Azure diagnostics hérité

@@ -3,10 +3,34 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026** (page mise à jour le 30/11/2026, pas de nouvelle version). Le domaine 5 compte 6 + 7 puces, détaillées ci-dessous.
 
+## Le principe
+- **En une phrase :** surveiller, c'est savoir et être prévenu (métriques, logs, alertes) ; protéger, c'est pouvoir revenir en arrière (Backup) ou continuer ailleurs (Site Recovery).
+- **L'image à retenir :** Azure Monitor est le tableau de bord et l'alarme de la voiture ; Azure Backup est l'assurance qui répare la voiture abîmée ; Site Recovery est la voiture de remplacement garée dans une autre ville.
+- **La question à se poser à l'examen :** « Faut-il **savoir**, être **prévenu**, **revenir en arrière** ou **continuer ailleurs** ? », puis « quel signal ou quelle charge l'énoncé cite-t-il ? ».
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse (pourquoi) |
+|---|---|
+| Un seuil chiffré : CPU > 80 %, disque presque plein | **Metric alert** (rapide, se résout seule) |
+| « Qui a supprimé, créé ou modifié la ressource ? » | **Activity log** : alerte activity log ou table `AzureActivity` |
+| Une erreur dans un log, une condition sur plusieurs tables | **Log search alert** (requête KQL) |
+| Lectures de blobs, accès aux secrets, logs de la ressource | **Diagnostic setting** (rien n'est collecté sans lui) |
+| Événements Windows, Syslog, perfs de l'OS invité | **AMA + DCR** (l'agent lit l'intérieur de la VM) |
+| Aucune notification pendant une maintenance | **Alert processing rule** de suppression (l'alerte reste visible) |
+| Recevoir par email les alertes de sauvegarde | **Processing rule** *Apply action groups* (ces alertes n'ont pas de règle) |
+| Latence ou échecs entre deux points, suivis dans le temps | **Connection monitor** (continu, avec alertes) |
+| Disques managés, blobs, PostgreSQL, AKS | **Backup vault** (charges récentes) |
+| VM, SQL dans une VM, Azure Files, MARS, ASR | **Recovery Services vault** (charges historiques) |
+| Sauvegarde toutes les 4 h, Premium SSD v2, Ultra Disk | Politique **Enhanced** (Standard = une fois par jour) |
+| Quelques fichiers effacés sur une VM sauvegardée | **File Recovery** (inutile de restaurer la VM) |
+| Restaurer dans la région appairée sans attendre Microsoft | **GRS + Cross Region Restore** |
+| Panne régionale, reprise en minutes | **Site Recovery** : failover vers la région cible |
+
 ## Fiches détaillées par sujet
 - [Azure Monitor : métriques, logs et Log Analytics](05-monitoring-sauvegarde/01-azure-monitor.md) — métriques et agrégations, diagnostic settings, Activity log, AMA/DCR, workspace, rétention, plans de table, KQL, rôles
 - [Alertes, action groups et alert processing rules](05-monitoring-sauvegarde/02-alertes.md) — metric, log search et activity log alerts, stateful/stateless, action groups, suppression et ajout d'action groups
-- [Insights (VM, stockage, réseau) et Network Watcher](05-monitoring-sauvegarde/03-insights-reseau.md) — VM/Storage/Network insights, outils Network Watcher (IP flow verify, next hop…), Connection monitor
+- [Insights (VM, stockage, réseau), Connection monitor et flow logs](05-monitoring-sauvegarde/03-insights-reseau.md) — VM/Storage/Network insights, Connection monitor, VNet flow logs et Traffic analytics ; les outils Network Watcher sont dans la fiche réseau 04 (sujet Network Watcher)
 - [Coffres de sauvegarde et stratégies](05-monitoring-sauvegarde/04-coffres.md) — Recovery Services vault vs Backup vault, redondance et CRR, stratégies Standard/Enhanced, soft delete, immutabilité, MUA, rôles
 - [Restauration avec Azure Backup](05-monitoring-sauvegarde/05-restauration.md) — nouvelle VM, restore disks, replace existing, File Recovery, Cross Region / Subscription / Zonal Restore, Azure Files
 - [Azure Site Recovery](05-monitoring-sauvegarde/06-site-recovery.md) — réplication Azure vers Azure, politique, test failover, failover, commit, re-protect, recovery plans
@@ -16,165 +40,69 @@
 
 ### Surveiller les ressources avec Azure Monitor
 
-**Métriques vs logs**
-
 | | Métriques | Logs |
 |---|---|---|
-| Nature | Valeurs numériques horodatées, quasi temps réel (collecte à la minute) | Événements et enregistrements riches |
-| Stockage | Base de séries temporelles (plateforme) | **Log Analytics workspace** (tables) |
-| Rétention | Métriques de plateforme et custom : **93 jours** ; un graphique de Metrics explorer couvre **30 jours max** (on fait défiler pour le reste) | **30 jours** par défaut (**90 j** gratuits pour `AzureActivity`, `Usage`, tables App Insights) ; *analytics retention* jusqu'à **2 ans**, *total retention* (avec long-term) jusqu'à **12 ans** |
-| Outil | **Metrics explorer** (agrégation, filtres et *splitting* par dimension) | **Log Analytics** (KQL) |
-| Collecte | Automatique et gratuite pour les métriques de plateforme | **Diagnostic settings** (ressources) ou **Azure Monitor Agent** + DCR (VM) |
+| Nature | Valeurs numériques horodatées, quasi temps réel | Événements et enregistrements riches |
+| Stockage | Base de séries temporelles de la plateforme | **Log Analytics workspace** (tables) |
+| Rétention | **93 jours** (un graphique en affiche 30) | **30 jours** par défaut, **2 ans** en analytics, **12 ans** au total |
+| Outil | **Metrics explorer** (agrégation, filtre, *splitting*) | **Log Analytics** (KQL) |
+| Collecte | Automatique et gratuite (plateforme) | **Diagnostic setting** (ressources) ou **AMA + DCR** (VM) |
 
-**Lire un graphique de Metrics explorer**
-- *Time range* (période affichée, 24 h par défaut) ≠ *time granularity* (intervalle d'agrégation, **1 min** minimum, choisie automatiquement sinon) : 24 h en granularité 30 min = 48 points.
-- 5 agrégations : **Sum** (total sur l'intervalle), **Count** (**nombre de mesures**, pas leur valeur), **Average** (= Sum / Count, recalculée à chaque granularité), **Min**, **Max**. Le portail présélectionne l'agrégation par défaut de la métrique et masque celles qui n'ont pas de sens.
-- Une granularité plus grande **lisse** les pics (Min/Max les révèlent encore, Average/Sum les masquent) : dans une alerte, une fenêtre plus large réduit les fausses alertes.
-- Une donnée manquante = **NULL** (pointillés sur un graphique en courbes), pas zéro : l'Average est alors calculé sur moins de points.
-- **Filtrer** (garder certaines valeurs d'une dimension) et **scinder** (*apply splitting* : une courbe par valeur, ex. par VM ou par API) ; plusieurs ressources du même type et de la même région sur un graphique.
+- **Lire une métrique** : **Count** = nombre de mesures (jamais leur valeur) ; une granularité large **lisse** les pics (Max les montre encore) ; une donnée manquante est **NULL**, pas zéro. Détail : [Azure Monitor](05-monitoring-sauvegarde/01-azure-monitor.md).
+- **Trois sources de logs** : l'**Activity log** (plan de contrôle, 90 jours gratuits, seul à connaître le créateur) ; les **resource logs** (plan de données, jamais collectés sans diagnostic setting) ; l'**OS invité** (AMA + DCR, l'agent MMA est retiré depuis août 2024).
+- **Diagnostic setting** : 5 par ressource, une destination de chaque type (workspace, Storage, Event Hubs, partenaire) ; Storage et Event Hubs dans la **même région** que la ressource ; mode **resource-specific** recommandé.
+- **Plans de table** : Analytics (tout), Basic (requêtes facturées, *simple log alerts* seulement), Auxiliary (audit, aucune alerte).
+- **Rôles** : Monitoring Reader voit tout sans rien modifier ; Monitoring Contributor crée alertes et diagnostic settings (+ **ListKeys** sur une destination Storage ou Event Hubs).
 
-**Sources de logs**
-- **Activity log** : opérations du **plan de contrôle** (création, modification, suppression ; pas les lectures), conservé **90 jours** gratuitement. Pour aller au-delà ou le requêter en KQL : diagnostic setting **au niveau abonnement** → table `AzureActivity` (pas de frais d'ingestion). C'est le seul endroit où l'on trouve le **créateur** d'une ressource.
-- **Resource logs** : plan de données (lectures de blobs, accès aux secrets Key Vault…) → **jamais collectés sans diagnostic setting**.
-- **Logs invités de VM** (perfs OS, Event Log, Syslog, fichiers texte, IIS) → **Azure Monitor Agent (AMA)** + **Data Collection Rule (DCR)** qui dit *quoi* collecter, *comment* transformer, *où* envoyer. L'agent Log Analytics (MMA/OMS) est **retiré depuis août 2024**.
+### Alertes
 
-**Diagnostic settings**
-- Par ressource : catégories de logs (ou *category groups* `allLogs` / `audit`) + `AllMetrics` → destinations **Log Analytics workspace**, **Storage account** (archivage), **Event Hubs** (SIEM tiers), **partner solutions**.
-- **5 diagnostic settings max** par ressource ; **une destination de chaque type** par setting (2 workspaces = 2 settings).
-- Storage account et Event Hubs de destination : **même région** que la ressource surveillée (pas de compte Premium). Le workspace peut être ailleurs (autre région, autre abonnement si RBAC).
-- Mode de collecte vers Log Analytics : **resource-specific** (une table par catégorie, ex. `StorageBlobLogs`, recommandé) vs **Azure diagnostics** (tout dans `AzureDiagnostics`, legacy).
-- Les métriques exportées par diagnostic setting perdent leurs **dimensions** (aplaties).
+- Une **alert rule** (portée + signal + condition + sévérité Sev0 à Sev4) déclenche jusqu'à **5 action groups** ; l'**action group** dit qui prévenir (email validé par code OTP, SMS, voix, push, rôle ARM) et quoi lancer (runbook, Function, Logic App, webhook, ITSM, Event Hubs).
+- **Metric** = stateful (résolue après 3 évaluations OK) ; **log search** = KQL à fréquence fixe ; **activity log** (dont Service Health, Resource Health) = **stateless**.
+- L'**alert processing rule** agit après le déclenchement : **suppression** (l'alerte reste visible) ou **ajout** d'action groups ; portée dans un seul abonnement ; sans effet sur Service Health ; effective sous 30 minutes.
+- Détail, seuil Heartbeat et commandes : [Alertes](05-monitoring-sauvegarde/02-alertes.md).
 
-**Plans de table du workspace Log Analytics** (par table, pour maîtriser les coûts)
+### Insights et supervision réseau
 
-| | **Analytics** (défaut) | **Basic** | **Auxiliary** |
-|---|---|---|---|
-| Pour | Supervision continue, alertes, Insights | Dépannage ponctuel | Logs verbeux, audit, conformité |
-| Coût d'ingestion | Standard | Réduit | Minimal |
-| Requêtes | KQL complet, incluses | KQL complet, **facturées** à la requête | KQL complet, lentes, facturées |
-| Alertes | Toutes | **Simple log alerts** seulement | **Non** |
-| Insights | Oui | Non | Non |
-| Rétention | 30 j (jusqu'à 2 ans en analytics), 12 ans au total | 12 ans au total | 12 ans au total |
+- **VM insights** exige AMA + DCR ; **Storage insights** et **Network insights** marchent sans configuration ; la Map de VM insights est dépréciée (retrait 30/06/2028).
+- **Connection monitor** surveille en continu (TCP, HTTP, ICMP) avec alertes sur `ChecksFailedPercent` et `RoundTripTimeMs` ; source Azure = extension Network Watcher Agent, source on-premises = Arc + AMA.
+- Flux : **VNet flow logs** + Traffic analytics (les NSG flow logs sont retirés le 30/09/2027).
+- Outils de diagnostic Network Watcher (IP flow verify, Next hop, Connection troubleshoot…) : fiche propriétaire [Network Watcher](04-reseau/08-network-watcher.md). Supervision : [Insights et réseau](05-monitoring-sauvegarde/03-insights-reseau.md).
 
-- Rôles : **Monitoring Reader** = tout voir (métriques, alertes, diagnostic settings, requêtes sur le workspace et l'activity log) sans rien modifier ; **Monitoring Contributor** = + créer alertes, diagnostic settings, recherches enregistrées, lister les clés du workspace. Un diagnostic setting vers Storage/Event Hubs exige en plus **ListKeys** sur la destination. Aucun des deux ne lit les logs stockés dans un compte de stockage ou un event hub.
+### Sauvegarde : coffres et stratégies
 
-**Alertes**
+- **Recovery Services vault** : VM, SQL et SAP HANA dans une VM, Azure Files, MARS, MABS/DPM, Site Recovery. **Backup vault** : disques managés, blobs, PostgreSQL flexible, AKS.
+- Coffre de sauvegarde dans la **même région** que la source ; coffre ASR dans **n'importe quelle région sauf la source**.
+- Redondance **GRS** par défaut, **figée à la première sauvegarde** ; **Cross Region Restore** = GRS + option activée, restauration dans la région appairée à tout moment.
+- **Soft delete** toujours actif (14 jours gratuits, jusqu'à 180) ; **immutable vault** (verrouillage irréversible), **MUA** via Resource Guard.
 
-| Brique | Rôle |
+| Politique de VM | Standard | Enhanced |
+|---|---|---|
+| Fréquence | 1 fois par jour (ou hebdo) | Toutes les 4, 6, 8, 12 ou 24 h |
+| Snapshots instant restore | 1 à 5 jours (2 par défaut) | 1 à 30 jours (7 par défaut) |
+| Premium SSD v2, Ultra Disk | Non | **Oui** (obligatoire) |
+| Trusted Launch | Seulement en CLI, PowerShell ou API récents | Oui, portail compris |
+| Retour arrière | Migration vers Enhanced possible | **Impossible** de repasser en Standard |
+
+- **Azure Files** (RSV de la même région) : tier **snapshot** (snapshots dans le compte, restauration de fichiers) ou **vaulted** (copie dans le coffre, survit à la perte du compte, partage complet seulement).
+- **MARS** : fichiers, dossiers et system state Windows ; choisir *On-premises* même pour une VM Azure ; garder la **passphrase**.
+- **Rôles** : Backup Contributor gère tout sauf supprimer le coffre ; **Backup Operator** sauvegarde et restaure, sans politiques ni suppression ; Backup Reader lit. Détail : [Coffres](05-monitoring-sauvegarde/04-coffres.md).
+
+### Restauration, Site Recovery, rapports
+
+- Restaurer une VM : **Create new VM**, **Restore disks** (+ template ARM), **Replace existing** (la VM doit exister), **File Recovery** (script iSCSI) ; CRR en *Create VM* ou *Restore disks*, tier vault, RPO secondaire jusqu'à 36 h. Détail : [Restauration](05-monitoring-sauvegarde/05-restauration.md).
+- **Site Recovery** : *Enable replication* → **Test failover** (VNet isolé, Cleanup) → **Failover** → **Commit** → **Re-protect** → failback ; **recovery plan** = groupes ordonnés + scripts. Détail : [Site Recovery](05-monitoring-sauvegarde/06-site-recovery.md).
+- **Rapports et alertes** : hub **Resiliency** ; alertes intégrées Sev0 (sécurité) et Sev1 (échec de job) routées par processing rule ; **Backup Reports** = diagnostic settings des coffres vers Log Analytics. Détail : [Rapports et alertes backup](05-monitoring-sauvegarde/07-rapports-alertes-backup.md).
+
+### Anciens noms → noms actuels
+
+| Ancien nom | Nom actuel |
 |---|---|
-| **Alert rule** | Portée + **condition** (signal) + action groups (**5 max** par règle) + sévérité **Sev0 (critique) à Sev4 (verbose)** |
-| **Action group** | *Qui prévenir* : e-mail (adresse à valider par code OTP), SMS, push Azure app, voix, e-mail à un **rôle ARM** (Owner, Contributor, Reader, Monitoring Contributor/Reader) ; *quoi lancer* : Automation runbook, Azure Function, Logic App, webhook, secure webhook, ITSM, Event Hub. Réutilisable entre règles |
-| **Alert processing rule** (ex-*action rule*) | Agit sur les alertes **déjà déclenchées** : **Suppression** (retire tous les action groups ; l'alerte reste visible) ou **Apply action groups** (en ajoute). Portée = ressources, RG ou abonnement **du même abonnement** ; filtres (sévérité, type de ressource, nom de règle…) ; planning *always*, *one-time* ou *recurring* |
-
-| Type d'alerte | Signal | État |
-|---|---|---|
-| **Metric** | Métriques (plateforme, custom), seuil statique ou **dynamique** (ML), multi-ressources d'un même type et d'une même région | **Stateful** par défaut (résolue après 3 vérifications OK) |
-| **Log search** | Requête KQL à fréquence fixe (nombre de lignes ou valeur calculée), seuil dynamique possible | Stateful ou stateless (au choix) |
-| **Simple log search** | Évalue chaque ligne individuellement | — |
-| **Activity log** | Événement du plan de contrôle, **Service Health**, **Resource Health** | **Stateless** (reste *Fired*) |
-| **Smart detection** | Anomalies App Insights (taux d'échec) | Automatique |
-| **Prometheus** | PromQL sur Azure Monitor workspace | — |
-
-- Les instances d'alerte sont conservées **30 jours** ; *User response* = New / Acknowledged / Closed.
-- Les alert processing rules n'affectent **pas** les alertes **Service Health**. Effet sous **30 min** après création.
-
-**Insights** (classeurs et vues prêts à l'emploi)
-- **VM monitoring / VM insights** : perfs invitées via AMA + DCR (portail : « enhanced monitoring », métriques OpenTelemetry recommandées ou métriques basées sur les logs, l'expérience classique). La fonction **Map** et le **Dependency agent** sont dépréciés (plus d'onboarding portail depuis le 30/09/2025, retrait le **30/06/2028**).
-- **Storage insights** (capacité, transactions, latence, disponibilité de plusieurs comptes), **Network insights** (santé et métriques des ressources réseau, topologie), **Container insights** (AKS).
-
-**Network Watcher et Connection Monitor**
-- Service **régional** : **activé automatiquement** dans la région quand on crée ou modifie un VNet (instance `NetworkWatcher_<region>` dans `NetworkWatcherRG`, sans coût). Opt-out possible en CLI/PowerShell, **définitif** (retour = support). **1 instance par région et par abonnement**.
-- **Monitoring** : Topology, Connection monitor. **Diagnostic** (7 outils) : **IP flow verify** (quelle règle NSG autorise/bloque un paquet), **NSG diagnostics**, **Next hop** (routage, UDR), **Effective security rules**, **Connection troubleshoot** (test ponctuel), **Packet capture**, **VPN troubleshoot**. **Trafic** : flow logs, Traffic Analytics.
-- **NSG flow logs** : plus de nouvelles créations, retrait le **30 septembre 2027** → **VNet flow logs**.
-- **Connection Monitor** : surveillance **continue** (TCP, HTTP, ICMP). *Test group* = sources + destinations + *test configurations* ; chaque combinaison = un *test* (% checks failed, round-trip time). Sources Azure = VM/VMSS avec **extension Network Watcher** ; on-prem = **Azure Arc + AMA**. Données dans Log Analytics, alertes métriques (`ChecksFailedPercent`, `RoundTripTimeMs`). Connection monitor **(classic)** n'existe plus.
-
-### Sauvegarde et reprise
-
-**Recovery Services vault vs Backup vault**
-
-| Recovery Services vault (RSV) | Backup vault |
-|---|---|
-| **Azure VMs** | **Azure Disks** (disques managés) |
-| SQL Server dans une VM Azure | **Azure Blobs** (operational + vaulted) |
-| SAP HANA (et SAP ASE) dans une VM Azure | **Azure Database for PostgreSQL** (flexible server) |
-| **Azure Files** | **AKS** |
-| Agent **MARS** (fichiers, dossiers, system state) | Azure Data Lake Storage, MySQL flexible (preview), Cosmos DB (preview) |
-| **MABS / DPM** | |
-| **Azure Site Recovery** | |
-
-**Règles du coffre**
-- Sauvegarde de VM : coffre dans la **même région** que la VM. **Site Recovery** : coffre dans **n'importe quelle région sauf la région source** (en pratique la région cible).
-- Redondance : **GRS par défaut**, LRS ou ZRS ; **verrouillée dès la première sauvegarde configurée** (passer de GRS à LRS ensuite = procédure lourde : arrêter la protection, nouveau coffre).
-- **Cross Region Restore (CRR)** : coffre GRS + option CRR → restauration dans la **région pairée** à tout moment, sans attendre que Microsoft déclare une panne. Sans CRR, le secondaire n'est accessible qu'après déclaration de sinistre.
-- **Soft delete** : **activé d'office et non désactivable** (régions publiques, RSV et Backup vault), **14 jours** gratuits, extensible de 14 à **180 jours** (payant au-delà de 14). S'applique aussi aux **coffres** : supprimer un coffre qui ne contient plus que des éléments soft-deleted le met lui-même en soft delete.
-- **Immutable vault** (empêche de réduire la rétention ou de supprimer des points ; état verrouillé irréversible), **Multi-user authorization** (Resource Guard), CMK.
-- Supprimer un RSV : arrêter les sauvegardes et soft-delete les éléments, retirer serveurs et comptes de stockage associés, **désactiver la réplication ASR**, supprimer les private endpoints.
-
-**Politiques de sauvegarde des VM**
-
-| | Standard | Enhanced |
-|---|---|---|
-| Fréquence | **1 fois par jour** (ou hebdo) | Toutes les **4, 6, 8, 12 ou 24 h** (*Hourly*), ou quotidienne/hebdo |
-| Snapshots *instant restore* | **1–5 jours** (défaut 2 ; fixé à 5 en hebdo) | **1–30 jours** (défaut 7 ; max réduit si fréquence élevée) |
-| Trusted Launch, Premium SSD v2, Ultra Disk | Ultra / Premium SSD v2 : **non** ; Trusted Launch : via CLI/PS/API récents seulement | **Oui** (+ snapshots ZRS, crash-consistent multi-disques) |
-| Retour arrière | Migration Standard → Enhanced possible (preview) | **Impossible** de repasser en Standard |
-
-- Rétention : quotidienne, hebdomadaire, mensuelle, annuelle (défaut Enhanced : 180 j / 12 sem / 60 mois / 10 ans). *DefaultPolicy* : 1 sauvegarde/jour, 30 jours.
-- **Backup now** (à la demande) : point avec sa propre date d'expiration (`--retain-until`).
-- Un point « Snapshot » est restaurable avant même la fin du transfert vers le coffre (« Snapshot and vault » ensuite).
-
-**Restaurer une VM**
-
-| Option | Quand / contraintes |
-|---|---|
-| **Create new VM** | VM basique rapidement, **même région** que la source |
-| **Restore disks** | Récupérer les disques managés + **template ARM** pour personnaliser (taille, réseau, extensions) ou attacher à une VM |
-| **Replace existing** | Remplace les disques de la VM **qui doit encore exister** ; snapshot préalable conservé ; pas pour VM généralisée ou non managée |
-| **Cross Region Restore** | Région pairée, depuis le **tier vault** uniquement, *Create VM* ou *Restore disks* (pas Replace) ; compte de **staging dans la région secondaire** ; RPO secondaire jusqu'à **36 h** |
-| **Cross Subscription / Cross Zonal Restore** | Autre abonnement du même tenant / autre zone (coffre ZRS ou CRR) |
-| **File Recovery** | Quelques fichiers : script qui monte le point de restauration comme lecteurs (iSCSI) |
-
-**Sauvegarder Azure Files** (Recovery Services vault de la **même région**, compte de stockage enregistré dans le coffre)
-
-| | Snapshot tier | Vault-Standard tier (vaulted) |
-|---|---|---|
-| Où sont les données | **Snapshots du partage**, dans le compte de stockage (seul l'URL est dans le coffre) | Snapshot + transfert incrémental **dans le coffre** (hors compte) |
-| Protège contre la perte du compte/ransomware | Non | **Oui** (+ Cross Region Restore) |
-| Fréquence | Quotidienne ou plusieurs fois par jour : **24 snapshots planifiés/jour** max | Seul le dernier snapshot du jour part au coffre |
-| Rétention | **200 points** max par partage (quotidien 200 j, annuel 10 ans) | Jusqu'à 99 ans ; snapshots 30 j max |
-| Restauration | Partage complet **ou fichiers/dossiers** (99 max par restore), emplacement d'origine ou autre | Partage complet seulement, emplacement d'origine ou autre |
-
-- Azure Backup active le **soft delete des partages** (14 j) et pose un **lease** sur ses snapshots (suppression protégée). *Allow storage account key access* doit rester **activé** sur le compte source.
-
-**Agent MARS (fichiers, dossiers, system state ; Windows uniquement)**
-1. RSV → *Backup* → *Where is your workload running?* = **On-premises** (même pour une VM Azure) → *Files and folders* (et/ou *System State*).
-2. Télécharger l'**agent** et les **vault credentials** ; installer (admin local, dossier cache ≥ 5 % des données).
-3. *Register Server Wizard* : fichier de credentials + **passphrase** de chiffrement (à conserver : Microsoft ne peut pas la récupérer ; Key Vault recommandé).
-4. Planifier la sauvegarde dans la console MARS ; sortie HTTPS 443 (service tags `AzureBackup`, `Storage`, `AzureActiveDirectory`).
-
-**Rôles Azure Backup**
-
-| Rôle | Peut | Ne peut pas |
-|---|---|---|
-| **Backup Contributor** | Tout gérer : créer le coffre, politiques, stop backup (avec suppression) | Supprimer le coffre, donner des accès |
-| **Backup Operator** | Activer la sauvegarde, backup à la demande, restaurer, enregistrer un serveur | Opérations destructrices (stop + delete data, désenregistrer), gérer les **politiques** |
-| **Backup Reader** | Voir les opérations de sauvegarde | Rien modifier |
-
-- Activer la sauvegarde d'une VM = **Backup Operator** (sur le coffre) + **Virtual Machine Contributor** (sur la VM). Restaurer une VM = Backup Operator + **Contributor** sur le RG cible (+ Storage Account Contributor sur le compte de staging).
-
-**Azure Site Recovery (ASR) : VM Azure vers une région secondaire**
-1. **Recovery Services vault** hors région source → *Enable Site Recovery* → *Enable replication* (région source, VM, cible).
-2. ASR crée les ressources cibles (RG, VNet, sous-réseau suffixés `asr`, disques `-ASRReplica`), installe l'**extension Mobility** et utilise un **compte de stockage de cache dans la région source**.
-3. **Replication policy** : rétention des points de récupération (défaut **1 jour**) ; snapshots **app-consistent** (défaut **désactivés**) ; points **crash-consistent toutes les 5 min** (non modifiable). *Replication group* = cohérence multi-VM.
-4. **Test failover** vers un **VNet isolé** (réplication intacte) → vérifier → **Cleanup test failover**.
-5. **Failover** (point : *Latest* = RPO min, *Latest processed* = RTO min, *Latest app-consistent*, *Custom* (une VM, hors recovery plan)) → option arrêter la VM source → vérifier (*Change recovery point* possible) → **Commit** (supprime les points de récupération, irréversible).
-6. **Re-protect** (réplication secondaire → primaire) → **Failover** vers la région d'origine (*failback*) → Commit → **Re-protect** à nouveau.
-- **Recovery plan** : ordonne le basculement de plusieurs VM en **groupes**, avec **scripts** (Automation) et **actions manuelles**.
-
-**Rapports et alertes de sauvegarde**
-- Hub : **Backup center → Azure Business Continuity Center → « Resiliency »** (nom actuel dans le portail ; mêmes fonctions : éléments protégés/protégeables, jobs, alertes, rapports, gouvernance par Azure Policy).
-- **Backup reports** : diagnostic settings des coffres (RSV et Backup vault) → **Log Analytics workspace** (mode resource-specific, tables `AddonAzureBackup*` ; policy intégrée pour le faire à l'échelle) → classeurs *Backup Reports* (Summary, Backup Items, Usage, Jobs, Policies, Optimize, Policy adherence). Données visibles après ~24 h, jour en cours exclu.
-- **Alertes intégrées Azure Monitor** : *Security* (Sev0 : suppression de données, MUA désactivé… toujours actives) et *Job failure* (Sev1 : échec de backup/restore, actives par défaut, désactivables). Ces alertes n'ont pas de règle : les notifications passent par **alert processing rule + action group**. Alertes métriques possibles (*Backup Health Events*, *Restore Health Events*). Les **alertes classiques** de sauvegarde sont **dépréciées depuis le 31 mars 2026**.
+| Backup center, puis Azure Business Continuity Center | **Resiliency** |
+| Action rule | **Alert processing rule** |
+| Log Analytics agent (MMA/OMS) | **Azure Monitor Agent (AMA)** + DCR |
+| NSG flow logs | **VNet flow logs** |
+| Connection monitor (classic), Network Performance Monitor | **Connection monitor** |
+| Alertes classiques de sauvegarde | **Alertes intégrées Azure Monitor** |
 
 ### KQL pour un data engineer (SQL → KQL)
 
@@ -195,56 +123,13 @@
 | `HAVING` | un second `where` après `summarize` |
 | graphique | `render timechart` / `barchart` / `piechart` |
 
-**8 requêtes admin typiques**
 ```kusto
-// 1. VM qui ne répondent plus (agent AMA)
+// VM qui ne répondent plus : AMA envoie un heartbeat par minute, 15 min laissent une marge d'ingestion
 Heartbeat
 | summarize LastSeen = max(TimeGenerated) by Computer
 | where LastSeen < ago(15m)
-
-// 2. CPU moyen > 80 % par tranche de 5 min
-Perf
-| where TimeGenerated > ago(1h)
-| where ObjectName == "Processor" and CounterName == "% Processor Time"
-| summarize AvgCPU = avg(CounterValue) by Computer, bin(TimeGenerated, 5m)
-| where AvgCPU > 80
-| render timechart
-
-// 3. Qui a supprimé quoi (activity log exporté)
-AzureActivity
-| where OperationNameValue endswith "/DELETE" and ActivityStatusValue =~ "Success"
-| project TimeGenerated, Caller, ResourceGroup, _ResourceId, OperationNameValue
-| order by TimeGenerated desc
-
-// 4. Refus 403 sur un compte de stockage (diagnostic setting blob, mode resource-specific)
-StorageBlobLogs
-| where TimeGenerated > ago(1d) and StatusCode == 403
-| summarize Requests = count() by CallerIpAddress, OperationName, AuthenticationType
-
-// 5. Échecs de connexion Entra (diagnostic setting Entra ID → workspace)
-SigninLogs
-| where ResultType != "0"
-| summarize Failures = count() by UserPrincipalName, ResultDescription
-| top 10 by Failures desc
-
-// 6. Erreurs Windows les plus fréquentes
-Event
-| where EventLevelName == "Error" and TimeGenerated > ago(24h)
-| summarize count() by Computer, Source
-| top 10 by count_ desc
-
-// 7. Jobs de sauvegarde en échec (vault → workspace, resource-specific)
-AddonAzureBackupJobs
-| where JobOperation == "Backup" and JobStatus == "Failed"
-| project TimeGenerated, BackupItemUniqueId, JobFailureCode
-
-// 8. Volume ingéré par table (coûts Log Analytics)
-Usage
-| where TimeGenerated > ago(30d) and IsBillable == true
-| summarize GB = sum(Quantity) / 1024 by DataType
-| order by GB desc
 ```
-Tables à connaître : `Heartbeat`, `Perf`, `InsightsMetrics`, `Event` (Windows), `Syslog` (Linux), `AzureActivity`, `AzureDiagnostics`, `AzureMetrics`, `StorageBlobLogs`, `SigninLogs`, `Usage`.
+Autres requêtes admin (CPU, `AzureActivity`, `StorageBlobLogs`, `SigninLogs`, `Event`, `Usage`) et tables à connaître : [Azure Monitor](05-monitoring-sauvegarde/01-azure-monitor.md) ; jobs de sauvegarde : [Rapports et alertes backup](05-monitoring-sauvegarde/07-rapports-alertes-backup.md).
 
 ### Tableaux de décision
 
@@ -253,29 +138,20 @@ Tables à connaître : `Heartbeat`, `Perf`, `InsightsMetrics`, `Event` (Windows)
 | Besoin | Réponse |
 |---|---|
 | CPU > 80 %, disque plein, transactions de stockage | **Metric alert** (seuil statique ou dynamique) |
-| Erreur dans un log, condition sur plusieurs tables, absence de logs custom | **Log search alert** (KQL) |
+| Erreur dans un log, condition sur plusieurs tables | **Log search alert** (KQL) |
 | Quelqu'un supprime une VM, attribue un rôle, modifie un NSG | **Activity log alert** (Administrative) |
-| Incident Azure dans ma région / maintenance planifiée | **Service Health alert** (action group en région *Global*) |
+| Incident Azure dans ma région, maintenance planifiée | **Service Health alert** (action group en région *Global*) |
 | Ma VM est devenue indisponible côté plateforme | **Resource Health alert** |
 | Taux d'échec anormal d'une app web | **Smart detection** (App Insights) |
 | Pas de notifications pendant la maintenance | **Alert processing rule** (Suppression) |
 | Prévenir l'astreinte pour toutes les Sev0 de l'abonnement | **Alert processing rule** (Apply action groups, filtre sévérité) |
 
-**Quelle destination pour les diagnostic logs ?**
-
-| Besoin | Destination |
-|---|---|
-| Requêter en KQL, corréler, alerter, classeurs | **Log Analytics workspace** |
-| Archivage longue durée au moindre coût, audit, immuabilité | **Storage account** (même région) |
-| Streaming vers un SIEM tiers (Splunk…) ou un pipeline | **Event Hubs** (même région) |
-| Outil d'observabilité partenaire intégré (Datadog, Elastic…) | **Partner solution** |
-
-**Backup vs Site Recovery**
+**Backup ou Site Recovery ?**
 
 | | Azure Backup | Azure Site Recovery |
 |---|---|---|
 | Question | « Revenir **en arrière** » (suppression, corruption, ransomware) | « Continuer **ailleurs** » (panne régionale) |
-| RPO / RTO | Heures (1/jour, 4 h en Enhanced) / restauration en minutes-heures | Minutes (crash-consistent toutes les 5 min) / basculement en minutes |
+| RPO / RTO | Heures (1 par jour, 4 h en Enhanced) / restauration en minutes ou heures | Minutes (points toutes les 5 min) / SLA de RTO 1 h |
 | Historique | Jours à années | 1 jour par défaut (jusqu'à 15 j) |
 | Coffre | RSV ou Backup vault, même région que la source | RSV hors région source |
 
@@ -289,43 +165,7 @@ Tables à connaître : `Heartbeat`, `Perf`, `InsightsMetrics`, `Event` (Windows)
 | Recréer avec une autre taille ou un autre réseau, ou attacher un disque | **Restore disks** (+ template) |
 | Région primaire indisponible ou exercice d'audit | **Cross Region Restore** (GRS + CRR) |
 
-### Commandes à reconnaître
-```bash
-# Diagnostic setting (ressource) vers un workspace, tables resource-specific
-az monitor diagnostic-settings create --name to-law --resource <resource-id> \
-  --workspace <workspace-id> --logs '[{"categoryGroup":"allLogs","enabled":true}]' \
-  --metrics '[{"category":"AllMetrics","enabled":true}]' --export-to-resource-specific true
-# Activity log : setting au niveau abonnement
-az monitor diagnostic-settings subscription create ...
-
-# Action group avec e-mail
-az monitor action-group create -g rg -n ag-ops --short-name ops --action email alice alice@contoso.com
-# Alerte métrique CPU
-az monitor metrics alert create -n cpu80 -g rg --scopes <vm-id> \
-  --condition "avg Percentage CPU > 80" --window-size 5m --evaluation-frequency 1m \
-  --severity 2 --action ag-ops
-# Alert processing rule de suppression récurrente (extension alertsmanagement)
-az monitor alert-processing-rule create -n maint -g rg --rule-type RemoveAllActionGroups \
-  --scopes <rg-id> --schedule-recurrence-type Weekly --schedule-recurrence Saturday \
-  --schedule-recurrence-start-time "22:00:00" --schedule-recurrence-end-time "23:59:00"
-
-# Network Watcher
-az network watcher configure -g NetworkWatcherRG -l westeurope --enabled true
-az network watcher test-ip-flow -g rg --vm vm1 --direction Inbound --protocol TCP \
-  --local 10.0.0.4:22 --remote 203.0.113.10:5000
-az network watcher show-next-hop -g rg --vm vm1 --source-ip 10.0.0.4 --dest-ip 10.1.0.4
-az network watcher test-connectivity -g rg --source-resource vm1 --dest-address www.bing.com --dest-port 443
-
-# Sauvegarde de VM
-az backup vault create -g rg -n rsv-prod -l westeurope
-az backup vault backup-properties set -g rg -n rsv-prod --backup-storage-redundancy LocallyRedundant
-az backup protection enable-for-vm -g rg --vault-name rsv-prod --vm vm1 --policy-name DefaultPolicy
-az backup protection backup-now -g rg --vault-name rsv-prod --container-name vm1 --item-name vm1 \
-  --backup-management-type AzureIaasVM --retain-until 30-12-2026
-az backup restore restore-disks -g rg --vault-name rsv-prod --container-name vm1 --item-name vm1 \
-  --rp-name <rp> --storage-account <staging-sa> --target-resource-group rg-restore
-# Ajouter --use-secondary-region pour Cross Region Restore
-```
+Commandes CLI à reconnaître (diagnostic settings, alertes, processing rules, sauvegarde, restauration) : dans chaque fiche détaillée.
 
 ## Mind map
 ```mermaid
@@ -333,89 +173,127 @@ mindmap
   root((Monitor et Backup))
     Azure Monitor
       Métriques 93 jours
+      Logs en KQL
       Diagnostic settings
-        Log Analytics Storage Event Hubs
+        Workspace Storage Event Hubs
       Activity log 90 jours
       AMA et DCR
-      KQL Log Analytics
     Alertes
       Metric stateful
       Log search KQL
       Activity log stateless
       Action group qui et quoi
-      Processing rule supprimer ajouter
+      Processing rule sauf ou en plus
     Insights et réseau
-      VM Storage Network insights
-      Network Watcher auto par région
-      IP flow et next hop
-      Connection Monitor continu
+      VM insights avec AMA
+      Storage et Network sans config
+      Connection monitor continu
+      VNet flow logs
     Coffres
       Recovery Services
-        VM SQL HANA Files MARS
-        Site Recovery
+        VM SQL Files MARS ASR
       Backup vault
-        Disks Blobs PostgreSQL AKS
-      Soft delete 14 à 180 jours
+        Disques Blobs PostgreSQL AKS
+      Standard ou Enhanced
+      Soft delete toujours actif
     Restauration
+      File Recovery fichiers
+      Replace existing même VM
       Nouvelle VM ou disques
-      Replace existing
-      File Recovery script
       Cross Region Restore GRS
     Site Recovery
+      Coffre hors région source
       Test failover VNet isolé
       Failover Commit Reprotect
-      Recovery plan ordonné
+      Recovery plan par groupes
     Rapports et alertes backup
-      Resiliency ex BCC
-      Alertes Azure Monitor
+      Resiliency vue unique
+      Alertes intégrées routées
+      Backup Reports Log Analytics
 ```
 
 ## Cheat codes
-- **« 93 / 90 / 30 »** → métriques 93 j, activity log 90 j, Log Analytics 30 j par défaut (les alertes déclenchées sont aussi gardées 30 j).
-- **« 2 ans chaud, 12 ans total »** → analytics retention max 2 ans, total retention max 12 ans.
-- **« Pas de diagnostic setting, pas de resource log »** → jamais collectés d'office.
-- **« 5 settings, 1 destination de chaque, même région pour Storage et Event Hubs »**.
-- **« Rule = QUAND, Action group = QUI et QUOI, Processing rule = SAUF / EN PLUS »**.
-- **« Metric = stateful, Activity log = stateless »**.
-- **« Supprimé par qui ? Activity log »** → alerte activity log ou `AzureActivity`.
-- **« IP flow = NSG, Next hop = route, Connection troubleshoot = maintenant, Connection Monitor = toujours »**.
-- **« Les historiques dans Recovery Services, les nouveaux dans Backup vault »** → VM, SQL, HANA, Files, MARS, DPM/MABS, ASR = RSV ; Disks, Blobs, PostgreSQL, AKS = Backup vault.
-- **« Backup = même région ; ASR = coffre hors région source »**.
-- **« GRS se choisit avant la première sauvegarde »** ; **« CRR = GRS + case cochée, staging dans le secondaire »**.
-- **« Soft delete 14 j gratuit, jusqu'à 180, impossible à couper »**.
-- **« Enhanced = 4 h, 30 jours de snapshots, Trusted Launch, sans retour »**.
-- **« Test failover → Cleanup ; Failover → Commit → Re-protect → Failback → Re-protect »**.
-- **« Latest = RPO, Latest processed = RTO »**.
-- **« Backup center → BCC → Resiliency »** ; alertes classiques de sauvegarde = mortes.
-- **« Count compte, Sum additionne »** → Count = nombre de mesures, jamais la valeur.
-- **« Operator restaure, Contributor décide »** → Backup Operator sans politiques ni suppression.
+- **« Règle = QUAND, action group = QUI et QUOI, processing rule = SAUF ou EN PLUS »**
+  Trois briques, trois questions : la règle détecte, l'action group prévient ou agit, la processing rule retire ou ajoute des notifications après coup.
+- **« La metric alert est un thermomètre, l'activity log alert une sonnette »**
+  Le thermomètre redescend : l'alerte métrique passe seule en *Resolved* (stateful). La sonnette a sonné, c'est fini : l'alerte activity log reste *Fired*, on la ferme à la main.
+- **« Pas de diagnostic setting, pas de resource log »**
+  Les logs du plan de données (lectures de blobs, accès Key Vault) n'existent nulle part tant qu'un diagnostic setting ne les envoie pas.
+- **« Les Anciens au Recovery Services, les Nouveaux au Backup vault »**
+  Charges historiques (VM, SQL, Files, MARS, ASR) → RSV ; charges récentes (disques, blobs, PostgreSQL, AKS) → Backup vault.
+- **« Backup remonte le temps, Site Recovery change de lieu »**
+  Suppression, corruption, ransomware → Backup ; panne de région, RTO court → Site Recovery.
+- **« Backup dort chez soi, ASR dort chez le voisin »**
+  Le coffre de sauvegarde est dans la région de la VM ; le coffre ASR est hors de la région source.
+- **« Troubleshoot = photo, Connection monitor = caméra de surveillance »**
+  Un test ponctuel maintenant, contre une mesure continue avec historique et alertes.
+- **« Latest = le plus de données, Latest processed = le plus pressé »**
+  *Latest* traite tout ce qui est reçu (RPO minimal, plus lent) ; *Latest processed* bascule sur le dernier point déjà prêt (RTO minimal).
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 93 jours | Rétention des métriques de plateforme | Les métriques gardent un peu plus que l'Activity log |
+| 30 jours | Durée maximale affichée par un graphique Metrics explorer | On fait défiler pour le reste |
+| 1 minute | Granularité minimale d'une métrique ; fréquence du heartbeat AMA | |
+| 90 jours | Activity log gratuit ; `AzureActivity` et `Usage` gratuites dans le workspace | |
+| 30 jours | Rétention par défaut d'un workspace ; conservation des alertes déclenchées ; requêtes directes en plan Basic | |
+| 2 ans / 12 ans | Analytics retention maximale / rétention totale maximale | « 2 ans chaud, 12 ans au total » |
+| 5 | Diagnostic settings par ressource ; action groups par règle d'alerte | |
+| 1 | Destination de chaque type par diagnostic setting ; instance Network Watcher par région et abonnement | |
+| Sev0 → Sev4 | Critique → verbose | Zéro = le plus grave |
+| 3 | Évaluations OK pour résoudre une metric alert | |
+| 30 minutes | Prise d'effet d'une processing rule ; validation OTP d'un email d'action group | |
+| 12 caractères | Nom court d'un action group | |
+| 15 minutes | Seuil de silence Heartbeat retenu dans ces fiches | Heartbeat par minute + marge d'ingestion |
+| 30/09/2027 | Retrait des NSG flow logs | |
+| 30/06/2028 | Retrait de la Map de VM insights | |
+| 31/03/2026 | Fin des alertes classiques de sauvegarde | |
+| 14 → 180 jours | Soft delete : 14 gratuits, extensible jusqu'à 180 | |
+| 4, 6, 8, 12, 24 h | Fréquences Enhanced (Standard : 1 par jour) | |
+| 1-5 j / 1-30 j | Snapshots instant restore Standard (2 par défaut) / Enhanced (7 par défaut, 17 max à 4 h) | |
+| 36 heures | RPO secondaire maximal en Cross Region Restore | 24 h de sauvegarde + 12 h de réplication |
+| 12 heures | Validité du script File Recovery | |
+| 99 | Fichiers ou dossiers par restauration Azure Files | |
+| 200 / 24 | Snapshots par partage Azure Files / snapshots planifiés par jour | |
+| 5 minutes | Points crash-consistent ASR (non modifiable) | |
+| 1 jour / 15 jours | Rétention ASR par défaut / maximale | |
+| 1 heure | Fréquence minimale app-consistent ASR ; SLA de RTO ASR | |
+| 7 | Groupes maximum dans un recovery plan | |
+| 16 | VM maximum dans un replication group ASR | |
+| 31 jours | Gratuité ASR par instance protégée | |
+| 1 000 | VM Azure par Recovery Services vault | |
+| 24 h / 2 jours | Première remontée des Backup Reports / délai conseillé avant de les lire | |
 
 ## Pièges d'examen
 - Mettre des **Azure Blobs**, des **disques managés** ou **PostgreSQL flexible** dans un Recovery Services vault : ce sont des charges du **Backup vault**. À l'inverse, **Azure Files** va dans un **RSV**.
 - Créer le coffre ASR dans la **région source** : interdit.
-- Vouloir passer un coffre de GRS à LRS après avoir protégé des VM : bloqué.
+- Vouloir passer un coffre de GRS à LRS après avoir protégé des VM : bloqué (la redondance se choisit avant la première sauvegarde).
 - Croire que CRR permet *Replace existing* ou restaure depuis un snapshot : seulement le tier vault, *Create VM* ou *Restore disks*.
 - Chercher des logs de lecture de blobs sans **diagnostic setting** : ils n'existent pas.
 - Envoyer les logs d'une ressource en West Europe vers un **Storage account** en North Europe : la destination doit être dans la même région.
 - Utiliser une **alert processing rule** pour définir une condition : elle n'agit qu'après déclenchement. Une alerte supprimée reste **visible** dans le portail.
 - Attendre qu'une **activity log alert** passe en *Resolved* : elle est stateless, on la ferme à la main.
 - Penser qu'un action group se « branche » sur les alertes intégrées de sauvegarde : il faut une **alert processing rule** (Apply action groups).
+- Détecter une VM muette avec une log search alert dont la **fenêtre** est plus courte que le seuil de silence : la machine sort des résultats et rien ne se déclenche (Microsoft recommande une metric alert sur Heartbeat).
 - Récupérer **un seul fichier** en restaurant toute la VM : utiliser **File Recovery**.
 - Choisir *Replace existing* pour une VM **supprimée** : impossible, prendre *Create new VM* ou *Restore disks*.
 - Proposer les **NSG flow logs** pour un nouveau déploiement : création bloquée, utiliser les **VNet flow logs**.
-- Confondre **Connection Monitor** (continu) et **Connection troubleshoot** (ponctuel) ; oublier l'extension Network Watcher sur la VM source.
-- Croire qu'il faut « installer » Network Watcher : il s'active seul à la création du VNet (sauf opt-out).
+- Confondre **Connection monitor** (continu) et **Connection troubleshoot** (ponctuel) ; oublier l'extension Network Watcher Agent sur la VM source du Connection monitor.
 - Proposer l'agent **Log Analytics (MMA)**, la **Map de VM insights** ou **Connection monitor (classic)** dans une nouvelle architecture : retirés ou dépréciés.
-- Après un failover ASR, oublier le **Commit** puis le **Re-protect** avant de pouvoir faire le failback.
+- Après un failover ASR, oublier le **Commit** puis le **Re-protect** avant de pouvoir faire le failback ; vouloir changer de point après Commit (il les supprime).
+- Choisir *Latest* quand l'énoncé demande le **RTO** le plus court : c'est *Latest processed*.
 - Vouloir supprimer un coffre tout de suite après « Stop backup + delete data » : les éléments passent en **soft delete** (14 j minimum).
 - Lire l'agrégation **Count** comme une valeur (octets, %) : c'est le **nombre de mesures** ; prendre Sum, Average ou Max.
 - Mettre une table en plan **Auxiliary** puis vouloir une alerte dessus : impossible (Basic : simple log alerts seulement).
 - Donner **Backup Operator** à quelqu'un qui doit créer ou modifier des **politiques** de sauvegarde : il faut **Backup Contributor**.
+- Proposer une politique **Standard** pour une VM avec **Premium SSD v2** ou **Ultra Disk** : seule Enhanced les protège.
 - Compter sur le **snapshot tier** d'Azure Files pour survivre à la suppression du compte : les snapshots vivent dans le compte → **vaulted** (Vault-Standard).
 - Oublier la **passphrase** MARS : les sauvegardes deviennent irrécupérables.
 
 ## Lab guidé
-> 90 min, Azure CLI dans **Cloud Shell (Bash)**, région `westeurope`. **Coût estimé : < 1 €** si tout est supprimé dans la journée (VM B1s ~0,01 €/h, IP publique ~0,005 €/h, instance protégée Azure Backup facturée au prorata (~0,15 €/jour), Log Analytics < 0,1 Go ingéré) : ordres de grandeur **(à vérifier sur la calculatrice de prix)**. Les données de sauvegarde soft-deleted sont gratuites 14 jours.
+> 90 min, Azure CLI dans **Cloud Shell (Bash)**, région `westeurope`. **Coût estimé : < 1 €** si tout est supprimé dans la journée (VM B1s ~0,01 €/h, IP publique ~0,005 €/h, instance protégée Azure Backup facturée au prorata (~0,15 €/jour), Log Analytics < 0,1 Go ingéré) : ordres de grandeur indicatifs, à recalculer avec la calculatrice de prix Azure pour sa région. Les données de sauvegarde soft-deleted sont gratuites 14 jours.
 
 **0. Variables (2 min)**
 ```bash
@@ -431,7 +309,7 @@ az vm create -g $RG -n vm1 --image Ubuntu2204 --size Standard_B1s \
   --admin-username azureuser --generate-ssh-keys --security-type Standard -o table
 az network watcher list -o table
 ```
-Résultat attendu : VM créée avec IP publique et NSG `vm1NSG` (SSH 22 autorisé). La liste montre `NetworkWatcher_westeurope` dans `NetworkWatcherRG`, créé **automatiquement** par la création du VNet. Si `--security-type Standard` est refusé, retirer l'option (VM Trusted Launch) et créer une politique Enhanced à l'étape 6.
+Résultat attendu : VM créée avec IP publique et NSG `vm1NSG` (SSH 22 autorisé). La liste montre `NetworkWatcher_westeurope` dans `NetworkWatcherRG`, créé **automatiquement** par la création du VNet. Si `--security-type Standard` est refusé, retirer l'option : la VM sera Trusted Launch, que la *DefaultPolicy* (Standard) protège quand même avec la CLI de Cloud Shell (version 2.73 ou plus) ; sinon créer une politique Enhanced à l'étape 6.
 
 **2. Workspace + diagnostic setting sur un compte de stockage (10 min)**
 ```bash
@@ -481,7 +359,7 @@ az monitor alert-processing-rule list -g $RG -o table
 ```
 Résultat attendu (attendre jusqu'à 30 min de propagation) : nouvelle alerte visible dans **Monitor > Alerts** mais **aucun e-mail**.
 
-**5. Network Watcher (10 min)**
+**5. Network Watcher : activation automatique et tests ponctuels (10 min)** (outils détaillés dans la [fiche réseau](04-reseau/08-network-watcher.md))
 ```bash
 IP=$(az vm show -g $RG -n vm1 -d --query privateIps -o tsv)
 az network watcher test-ip-flow -g $RG --vm vm1 --direction Inbound --protocol TCP \
@@ -529,7 +407,7 @@ az backup item list -g $RG --vault-name $VAULT -o table   # l'élément est en s
 az backup vault delete -g $RG -n $VAULT --yes              # coffre ne contenant que du soft-deleted → coffre soft-deleted
 az group delete -n $RG --yes --no-wait
 ```
-Vérifier une heure plus tard `az group exists -n $RG` → `false`. Si la suppression du coffre ou du RG est refusée (élément encore *Protected*, job en cours), attendre la fin du job et relancer ; un coffre soft-deleted se voit dans **Resiliency** **(à vérifier : interaction RG / coffre soft-deleted)**. `NetworkWatcherRG` peut rester (gratuit).
+Vérifier une heure plus tard `az group exists -n $RG` → `false`. Si la suppression du coffre ou du RG est refusée (élément encore *Protected*, job en cours), attendre la fin du job et relancer. `NetworkWatcherRG` peut rester (gratuit).
 
 ## Questions d'entraînement
 
@@ -574,13 +452,13 @@ A. Replace existing  B. Create new VM  C. File Recovery  D. Cross Region Restore
 A. Vault storage redundancy set to GRS  B. Cross Region Restore enabled on the vault  C. Vault storage redundancy set to ZRS  D. Enhanced backup policy  E. Soft delete disabled
 <details><summary>Réponse</summary><strong>A et B.</strong> CRR exige un coffre GRS avec l'option activée ; sinon le secondaire n'est accessible qu'après déclaration de panne par Microsoft. C : ZRS reste dans la région. D : sans rapport. E : le soft delete n'est plus désactivable et n'a rien à voir.</details>
 
-**Q9.** *(Use Azure Network Watcher and Connection monitor)* Users cannot reach VM1 on TCP 443. You suspect an NSG rule, then a user-defined route. Which two tools identify each cause? Select **two**.
-A. IP flow verify  B. Next hop  C. Packet capture  D. Traffic Analytics  E. VPN troubleshoot
-<details><summary>Réponse</summary><strong>A et B.</strong> IP flow verify indique Allow/Deny et la règle NSG responsable ; Next hop montre le type de saut et la table de routage effective (UDR). C capture le trafic mais n'explique pas la règle. D analyse l'historique des flow logs. E ne concerne que les passerelles VPN.</details>
+**Q9.** *(Use Azure Network Watcher and Connection monitor)* You must be alerted when the latency between VM1 (Azure) and Server1 (on-premises) exceeds 100 ms. Which two actions should you perform? Select **two**.
+A. Create a Connection monitor with a test group from Server1 to VM1  B. Run Connection troubleshoot from VM1  C. Onboard Server1 to Azure Arc and install Azure Monitor Agent  D. Run IP flow verify on VM1  E. Start a packet capture on VM1
+<details><summary>Réponse</summary><strong>A et C.</strong> Connection monitor mesure en continu la latence (<code>RoundTripTimeMs</code>) et permet une alerte métrique ; une source on-premises doit être enrôlée dans Azure Arc avec AMA. B : test ponctuel, sans historique ni alerte. D : verdict d'une règle NSG, pas de latence. E : capture de paquets, pas de surveillance.</details>
 
 **Q10.** *(Create and configure a backup policy)* You must back up a Trusted Launch VM every 4 hours and keep instant-restore snapshots for 14 days. What should you use?
 A. Standard policy with daily schedule  B. Enhanced policy with hourly schedule  C. Standard policy with weekly schedule  D. A Backup vault policy for Azure Disks
-<details><summary>Réponse</summary><strong>B.</strong> Seule la politique Enhanced permet 4/6/8/12/24 h et 1–30 jours de snapshots (14 j est possible à 4 h, max ~17 j). A et C : une sauvegarde par jour max et 1–5 jours de snapshots. D : sauvegarde de disques, pas de la VM avec cohérence applicative.</details>
+<details><summary>Réponse</summary><strong>B.</strong> Seule la politique Enhanced permet 4/6/8/12/24 h et 1–30 jours de snapshots (14 j est possible : à 4 h, le maximum est 17 j). A et C : une sauvegarde par jour max et 1–5 jours de snapshots. D : sauvegarde de disques, pas de la VM avec cohérence applicative.</details>
 
 **Q11.** *(Configure log settings / Interpret metrics)* Auditors need to query, with KQL, who created or deleted resources over the last 12 months. What should you do?
 A. Nothing, the activity log keeps 12 months  B. Create a subscription diagnostic setting sending the activity log to a Log Analytics workspace and set `AzureActivity` retention to at least 365 days  C. Export platform metrics to a storage account  D. Enable VM insights
@@ -601,7 +479,7 @@ A. Classic backup alerts  B. Diagnostic settings on each vault sending data to a
 <details><summary>Réponse</summary>Disques et blobs → <strong>Backup vault</strong>. VM et SQL dans une VM Azure → <strong>Recovery Services vault</strong>.</details>
 
 4. Que fait cette requête : <code>Heartbeat | summarize LastSeen = max(TimeGenerated) by Computer | where LastSeen &lt; ago(15m)</code> ?
-<details><summary>Réponse</summary>Elle liste les machines dont le dernier heartbeat (envoyé par l'agent AMA) date de plus de 15 minutes, donc probablement arrêtées, injoignables ou avec un agent en panne.</details>
+<details><summary>Réponse</summary>Elle liste les machines dont le dernier heartbeat (envoyé chaque minute par l'agent AMA) date de plus de 15 minutes, donc probablement arrêtées, injoignables ou avec un agent en panne. Les 15 minutes laissent une marge pour la latence d'ingestion.</details>
 
 5. Comment valider un plan de reprise ASR sans impacter la production ni la réplication ?
 <details><summary>Réponse</summary>Lancer un <strong>test failover</strong> (VM ou recovery plan) vers un VNet isolé, vérifier les VM, puis <em>Cleanup test failover</em>.</details>
@@ -619,6 +497,7 @@ A. Classic backup alerts  B. Diagnostic settings on each vault sending data to a
 - https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-overview
 - https://learn.microsoft.com/en-us/azure/azure-monitor/vm/monitor-vm
 - https://learn.microsoft.com/en-us/azure/azure-monitor/vm/vminsights-maps-retirement
+- https://learn.microsoft.com/en-us/azure/azure-monitor/vm/monitor-virtual-machine-alerts
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-overview
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-types
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/action-groups
@@ -631,6 +510,7 @@ A. Classic backup alerts  B. Diagnostic settings on each vault sending data to a
 - https://learn.microsoft.com/en-us/azure/backup/backup-vault-overview
 - https://learn.microsoft.com/en-us/azure/backup/backup-azure-recovery-services-vault-overview
 - https://learn.microsoft.com/en-us/azure/backup/backup-azure-vms-enhanced-policy
+- https://learn.microsoft.com/en-us/azure/backup/backup-support-matrix-iaas
 - https://learn.microsoft.com/en-us/azure/backup/backup-instant-restore-capability
 - https://learn.microsoft.com/en-us/azure/backup/backup-azure-arm-restore-vms
 - https://learn.microsoft.com/en-us/azure/backup/azure-file-share-backup-overview
@@ -646,6 +526,7 @@ A. Classic backup alerts  B. Diagnostic settings on each vault sending data to a
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-tutorial-enable-replication
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-architecture
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-tutorial-failover-failback
+- https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-common-questions
 - https://learn.microsoft.com/en-us/cli/azure/monitor/metrics/alert
 - https://learn.microsoft.com/en-us/cli/azure/monitor/action-group
 - https://learn.microsoft.com/en-us/cli/azure/monitor/alert-processing-rule

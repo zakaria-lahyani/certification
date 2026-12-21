@@ -7,8 +7,8 @@
 | | |
 |---|---|
 | Score de réussite | 700 / 1000 |
-| Durée | ~100 min (à confirmer sur la page de l'examen) |
-| Format | QCM, études de cas, glisser-déposer ; **pas de lab** |
+| Durée | **100 min** de questions (120 min de présence) pour un examen role-based sans lab ; 120 min (140 de présence) si des labs sont inclus. Microsoft ne publie pas la liste des examens avec labs : la durée exacte s'affiche à l'inscription. 5 min de pause sont intégrées (le chrono continue) |
+| Format | QCM, études de cas, glisser-déposer, séries oui/non ; labs possibles mais non annoncés |
 | Passage | Pearson VUE : en ligne (OnVUE) ou en centre |
 | Pendant l'examen | Accès à **Microsoft Learn** (onglet intégré, mais ça prend du temps : à réserver aux vérifications de détail) |
 | Repassage | 24 h après le 1er échec, puis 14 jours |
@@ -126,6 +126,8 @@
 
 ## Fiches par topic
 > Chaque fiche a été validée contre Microsoft Learn (déc. 2026 ; guide d'étude mis à jour le 30 nov. 2026, compétences inchangées depuis le 17 avril 2026). Elle contient : ce qu'il faut maîtriser, une mind map, des cheat codes, les pièges, un **lab guidé** en Azure CLI (coût estimé et nettoyage), 12 questions au format Microsoft avec explications, un auto-test et les sources.
+>
+> **Organisation des fiches** : chaque topic s'ouvre sur « **Le principe** » (une phrase, une image, la question à se poser, puis un arbre de décision) ; ses chiffres clés sont réunis dans « **Chiffres à connaître** » (section des cheat codes). Dans les fiches détaillées, les sections marquées « **(approfondissement)** » se sautent en révision de dernière minute.
 
 **Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/04-reseau/05-acces-prive.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (SKU et limites chiffrées, rôles RBAC, commandes Azure CLI / PowerShell / Bicep, arbres de décision), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 26 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
 
@@ -139,5 +141,5 @@
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 50 questions selon les pondérations officielles (QCM, choix multiples, séries oui/non, étude de cas, ordonnancement, code à compléter), avec corrigé et explications sourcées
-- [Fiche de synthèse](fiche-synthese.md) : les réflexes, les chiffres, les commandes et les pièges, à relire à J-2
+- [Fiche de synthèse](fiche-synthese.md) : les principes en une page, les réflexes, la carte des chiffres, les retraits et renommages, les commandes et les pièges, à relire à J-2
 - [Glossaire](glossaire.md) : les termes de l'examen par domaine

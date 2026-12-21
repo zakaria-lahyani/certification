@@ -4,13 +4,13 @@
 
 ## L'essentiel en 5 lignes
 
-- Un **budget** (Cost Management) **notifie**, il n'arrête rien : seuils en % sur le coût **réel** (*Actual*) ou **prévu** (*Forecasted*), jusqu'à **5 seuils et 5 e-mails**, portées MG, abonnement, RG et portées de facturation.
-- Pour **agir** (désallouer des VM, prévenir Teams), le budget déclenche un **action group** (portées abonnement et RG seulement) qui lance un runbook Automation, une Function, une Logic App ou un webhook.
-- Rien n'est temps réel : données de coût sous **8 à 24 h**, budgets évalués **toutes les 24 h**, nouvel abonnement visible jusqu'à **48 h** plus tard dans Cost Management.
-- **Cost alerts** = alertes de budget, de crédit et de quota de département (EA), plus les **alertes d'anomalie** (portée abonnement) ; **Cost analysis** analyse le coût réel ou amorti, par service, RG, région ou **tag**.
-- **Azure Advisor** (gratuit) : **5 catégories** (Reliability, Security, Performance, Cost, Operational excellence) ; côté coûts, VM sous-utilisées, réservations, savings plans ; alertes Advisor via l'Activity log et un action group.
+- Un budget surveille et prévient, il n'arrête jamais rien : pour agir, il déclenche un **action group** qui lance l'automatisation.
+- Seuils en % du coût **réel** (*Actual*) ou **prévu** (*Forecasted*) : **5 seuils et 5 e-mails** max ; action group seulement sur abonnement ou RG.
+- Rien n'est temps réel : données sous **8 à 24 h**, budgets évalués **toutes les 24 h**, nouvel abonnement visible sous **48 h**.
+- Cost alerts : budget, crédit et quota de département (EA), **anomalie** (abonnement) ; **Cost analysis** découpe le coût réel ou amorti, notamment par **tag**.
+- **Azure Advisor** (gratuit) : **5 catégories**, dont Cost ; ses alertes passent par l'Activity log et un action group, sauf pour Security.
 
-## Budgets notifient seulement
+## Budgets : surveiller sans arrêter
 
 ### Portées et périodes
 
@@ -66,17 +66,18 @@ New-AzConsumptionBudget -Amount 1000 -Name bdg-sub -Category Cost `
 Get-AzConsumptionBudget
 ```
 
-Attention : d'après la documentation, un budget créé avec **PowerShell** n'envoie pas de notifications ; préférer le portail, l'API ou un modèle ARM/Bicep pour les alertes.
+Un budget créé avec **PowerShell** n'envoie pas de notifications : pour les alertes, passer par le portail, l'API REST ou un modèle ARM/Bicep. Microsoft recommande l'API REST, que la CLI ne suit pas toujours dans sa dernière version.
 
 ```bash
 az consumption budget create-with-rg --budget-name bdg-rg -g rg-app --amount 100 \
   --category Cost --time-grain Monthly \
   --time-period '{"start-date":"2027-01-01","end-date":"2027-12-31"}' \
-  --notifications '{"actual80":{"enabled":true,"operator":"GreaterThanOrEqualTo","threshold":80,"contact-emails":["finops@contoso.com"],"threshold-type":"Actual"}}'
+  --notifications '{"actual80":{"enabled":true,"operator":"GreaterThanOrEqualTo","threshold":80,"contact-emails":["finops@contoso.com"]}}'
 az consumption budget list --resource-group rg-app -o table
 ```
 
-(La commande `az consumption budget create` existe aussi ; la documentation de budgets montre `create-with-rg` pour la portée RG. Format exact du paramètre `--notifications` à vérifier.)
+- Le groupe `az consumption` est en **préversion**. `az consumption budget create` (abonnement, ou RG avec `-g`) ne prend pas de notifications ; `create-with-rg` accepte `--notifications` (5 au plus).
+- Format de `--notifications` repris de l'exemple officiel : clés en kebab-case (`contact-emails`, `contact-groups`), seuil en pourcentage ; sans type précisé, le seuil porte sur le coût réel (*Actual*).
 
 ```bicep
 targetScope = 'resourceGroup'
@@ -110,9 +111,9 @@ resource budget 'Microsoft.Consumption/budgets@2023-05-01' = {
 }
 ```
 
-(Version d'API `2023-05-01` à vérifier.)
+(`2023-05-01` est une version supportée de l'API Budgets ; la plus récente est `2026-06-01`. Les action groups dans `contactGroups` ne sont acceptés qu'aux portées abonnement et RG.)
 
-## Action group pour agir
+## Action groups : passer à l'action
 
 ### Principe
 
@@ -192,7 +193,7 @@ Prévision de Cost analysis (régression linéaire sur l'historique, 90 jours d'
 
 Les tags de répartition sont posés et imposés côté gouvernance : voir [Gouvernance](03-gouvernance.md).
 
-## Advisor cinq catégories
+## Azure Advisor : cinq catégories de recommandations
 
 ### Catégories et recommandations de coût
 
@@ -223,7 +224,7 @@ az advisor recommendation disable --ids <recommendationId> --days 30      # repo
 az advisor configuration update --low-cpu-threshold 10
 ```
 
-(Valeurs acceptées par `--low-cpu-threshold` à vérifier.)
+`--low-cpu-threshold` accepte **5, 10, 15 ou 20** (% de CPU moyen).
 
 ### Advisor alerts
 
@@ -353,3 +354,6 @@ Cost Management Contributor sur le RG.
 - https://learn.microsoft.com/en-us/azure/advisor/advisor-cost-recommendations — critères d'arrêt et de redimensionnement, période d'analyse, limites
 - https://learn.microsoft.com/en-us/azure/advisor/advisor-get-started — statuts, configuration (Owner d'abonnement, 24 h), export CSV/PDF
 - https://learn.microsoft.com/en-us/azure/advisor/advisor-alerts-portal — Advisor alerts, Activity log, catégories couvertes
+- https://learn.microsoft.com/en-us/rest/api/consumption/budgets/create-or-update — API Budgets (versions dont 2023-05-01 et 2026-06-01, 5 notifications, seuil 0 à 1 000, `contactGroups` abonnement et RG, `thresholdType` Actual par défaut)
+- https://learn.microsoft.com/en-us/cli/azure/consumption/budget — `az consumption budget` (préversion), `create` et `create-with-rg`
+- https://learn.microsoft.com/en-us/cli/azure/advisor/configuration — `--low-cpu-threshold` : 5, 10, 15 ou 20

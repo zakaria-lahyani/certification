@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Données » de la mind map de [02 — Stockage](../02-stockage.md). Domaine officiel : **Implement and manage storage (15–20 %)**, sous-domaine **Configure Azure Files and Azure Blob Storage** (file share, container, storage tiers, soft delete for blobs and containers, snapshots and soft delete for Azure Files, blob lifecycle management, blob versioning).
 
 ## L'essentiel en 5 lignes
-- **Partages Azure Files** : SSD (`FileStorage`, provisioned v2/v1, SMB et NFS 4.1, LRS/ZRS) ou HDD (provisioned v2 en `FileStorage`, ou pay-as-you-go en GPv2 avec *Transaction optimized* / *Hot* / *Cool*, SMB) ; **conteneurs Blob** privés par défaut, accès anonyme interdit au niveau compte par défaut.
-- **Niveaux** (block blobs seulement) : **Hot**, **Cool** (30 j min), **Cold** (90 j), **Archive** (180 j, **hors ligne**, LRS/GRS/RA-GRS seulement) ; réhydratation par **Set Blob Tier** ou **Copy Blob**, priorité **Standard** (≤ 15 h) ou **High** (< 1 h sous 10 Go).
-- **Soft delete** 1–365 jours pour blobs, conteneurs et partages (partages : activé par défaut, 7 jours) ; **versioning** = une version à chaque écriture, restaurer = copier ; **snapshots** manuels (blob) ou de partage (200 max, 10 ans, supprimés avec le partage).
-- **Point-in-time restore** = versioning + change feed + soft delete, GPv2 standard, Hot/Cool ; rien de tout ça ne protège la **suppression du compte** → **resource lock** + Azure Backup.
-- **Lifecycle management** : une politique JSON par compte, **100 règles**, filtres `blobTypes` (obligatoire), `prefixMatch` (commence par le conteneur), `blobIndexMatch` ; actions `tierToCool/Cold/Archive`, `enableAutoTierToHotFromCool`, `delete` ; l'action la moins chère gagne ; jusqu'à 24 h avant effet ; ne réhydrate jamais.
+- Le principe : plus une donnée est froide, moins son stockage coûte et plus sa lecture coûte ; chaque incident a sa protection dédiée.
+- **Niveaux** des block blobs : **Hot**, **Cool** (30 j min), **Cold** (90 j), **Archive** (180 j, hors ligne, jamais en ZRS ou GZRS).
+- **Réhydrater** l'Archive : *Set Blob Tier* ou *Copy Blob* (sans frais anticipés) ; priorité **Standard** jusqu'à 15 h, **High** en général moins d'1 h.
+- **Soft delete** (blobs, conteneurs, partages), **versioning** et **snapshots** protègent les données, jamais le compte : contre sa suppression, **resource lock** et Azure Backup.
+- **Lifecycle** : une politique JSON par compte, 100 règles, l'action la moins chère gagne, jusqu'à 24 h avant effet, jamais de réhydratation.
 
 ## Partages et conteneurs
 
@@ -61,9 +61,9 @@ az storage container set-permission --account-name monsa -n images --public-acce
 
 - Le type est fixé à la création du blob, **jamais modifiable**. Blocs non validés : 100 000 max, supprimés après une semaine.
 
-## Niveaux
+## Niveaux d'accès
 
-### Hot Cool Cold
+### Hot, Cool, Cold et Archive
 
 | Niveau | Usage type | Durée minimale (suppression anticipée) | Latence | Disponibilité (SLA) |
 |---|---|---|---|---|
@@ -92,18 +92,20 @@ $blob.BlobClient.SetAccessTier("Cold")
 2. Le même blob, réhydraté par **Set Blob Tier** 45 jours après son archivage : frais Archive = 180 − 45 = **135 jours** de stockage Archive.
 3. Réhydraté plutôt par **Copy Blob** : pas de frais anticipés pour la source (elle reste en Archive), mais on paie le stockage des **deux** blobs tant que la source existe ; la supprimer avant 180 jours déclenche alors les frais.
 
-### Archive hors ligne
+### Archive : un niveau hors ligne
 - Disponible seulement en **LRS, GRS, RA-GRS** (pas ZRS, GZRS, RA-GZRS) et pas pour un blob avec **encryption scope**.
 - Contenu illisible ; **métadonnées en lecture seule**, tags lisibles et modifiables ; pas de snapshot. Opérations possibles : Copy Blob, Delete, Undelete, Get Blob Properties/Metadata/Tags, Set Blob Tags, Find by tags, List Blobs, **Set Blob Tier**.
 
-### Réhydratation
+### Réhydratation depuis Archive
 
 | Méthode | Effet | Frais anticipés | À retenir |
 |---|---|---|---|
 | **Set Blob Tier** | Change le niveau du blob lui-même | Oui si < 180 j en Archive | Non annulable ; le blob reste Archive jusqu'à la fin ; la date de modification ne change pas |
 | **Copy Blob** vers un **nouveau** blob | Copie en Hot/Cool/Cold, la source reste en Archive | Non | Autre nom ou conteneur ; autre compte **de la même région** possible ; deux blobs facturés |
 
-- Priorité (`x-ms-rehydrate-priority`) : **Standard** (défaut) jusqu'à **15 h** ; **High** en général **< 1 h** pour un objet < 10 Go (plafond de 10 Gio/h par compte). Passer de Standard à High en cours est possible, pas l'inverse.
+- Priorité (`x-ms-rehydrate-priority`) : **Standard** (défaut) jusqu'à **15 h** ; **High** en général **< 1 h** pour un objet < 10 Go, plus cher, et parfois plus long selon la taille et la demande. Passer de Standard à High en cours est possible, pas l'inverse.
+- Plafond de la priorité High : **10 Gio par heure et par compte**, partagés entre tous les blobs réhydratés. Les délais ne s'additionnent pas linéairement en masse : prévoir plus long et réhydrater par lots.
+- Si une réhydratation High d'un blob de moins de 10 Go dépasse 5 h, le tarif High n'est pas facturé (tarif Standard).
 - Les **versions et snapshots** archivés se réhydratent par copie vers un nouveau blob.
 - Fin de réhydratation : événement Event Grid `Microsoft.Storage.BlobTierChanged` (copie : `BlobCreated` au démarrage).
 - **Lifecycle ne réhydrate jamais**. Après un Set Blob Tier, une règle `tierToArchive` basée sur la modification peut ré-archiver le blob : ajouter `daysAfterLastTierChangeGreaterThan`.
@@ -114,9 +116,9 @@ az storage blob copy start --account-name monsa --destination-container hot --de
   --source-uri "https://monsa.blob.core.windows.net/raw/big.parquet" --tier Hot --rehydrate-priority Standard --auth-mode login
 ```
 
-## Protection
+## Protection des données
 
-### Soft delete 1 à 365
+### Soft delete : de 1 à 365 jours
 
 | Fonction | Protège | Rétention | Restauration |
 |---|---|---|---|
@@ -194,7 +196,7 @@ az storage blob list --account-name monsa -c raw --include v --auth-mode login -
 Update-AzStorageBlobServiceProperty -ResourceGroupName rg -StorageAccountName monsa -IsVersioningEnabled $true
 ```
 
-### Snapshots
+### Snapshots de blobs et de partages
 - **Snapshot de blob** : copie manuelle en lecture seule à un instant T (`?snapshot=<date>`), facturée sur les blocs différents. Supprimer le blob impose de supprimer ses snapshots (`--delete-snapshots include`).
 - **Snapshot de partage** (SMB et NFS) : **200 max** par partage, **incrémental**, conservé jusqu'à **10 ans**, lecture seule ; « Versions précédentes » sous Windows, répertoire `.snapshots` en NFS. **Supprimé avec le partage** → c'est le soft delete du partage qui protège l'ensemble. Retirer les locks du compte avant de supprimer des snapshots.
 - Azure Backup pour Azure Files orchestre ces snapshots (rétention GFS, lock contre la suppression), pas pour NFS. Voir [Coffres](../05-monitoring-sauvegarde/04-coffres.md) et [Restauration](../05-monitoring-sauvegarde/05-restauration.md).
@@ -220,9 +222,9 @@ az storage account blob-service-properties update -g rg --account-name monsa --e
 az storage blob restore -g rg --account-name monsa --time-to-restore 2027-07-01T08:00:00Z --blob-range raw/a raw/m
 ```
 
-## Lifecycle JSON
+## Gestion du cycle de vie (lifecycle)
 
-### Structure et filtres
+### Structure de la politique et filtres
 - Une politique par compte, **100 règles max**, nom de règle jusqu'à 256 caractères (sensible à la casse), politique **lue et écrite en entier**. GPv2, premium block blob (sans tiering), Blob Storage ; block et append blobs ; ignore `$logs` et `$web`.
 - Filtres (ET logique, pas d'exclusion) : `blobTypes` (**obligatoire** : `blockBlob`, `appendBlob`) ; `prefixMatch` (jusqu'à 10, **commence par le nom du conteneur**, sans joker) ; `blobIndexMatch` (tags, 10 max, espace de noms plat).
 - Cibles : `baseBlob` (version courante), `version`, `snapshot`.

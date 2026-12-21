@@ -2,20 +2,20 @@
 > Fiche détaillée du sujet « Accès privé » de la mind map de [04 — Réseau virtuel](../04-reseau.md). Domaine officiel : **Implement and manage virtual networking (15–20 %)** — *Configure secure access to virtual networks* (Implement Azure Bastion ; Configure service endpoints for Azure platform as a service (PaaS) ; Configure private endpoints for Azure PaaS).
 
 ## L'essentiel en 5 lignes
-- **Azure Bastion** : RDP/SSH depuis le portail (HTML5, TLS 443) ou le client natif vers l'**IP privée** des VM, sans IP publique sur les VM ; SKU dédiés dans **`AzureBastionSubnet` /26 ou plus** ; **Developer** gratuit (une VM à la fois, sans peering).
-- **Service endpoint** : option **du sous-réseau** ; le trafic vers le service (Storage, SQL, Key Vault…) reste sur le backbone et arrive avec l'**IP privée** de la VM comme source ; le service garde son **IP publique** ; **gratuit** ; pas depuis l'on-prem.
-- **Private endpoint** : une **NIC avec IP privée** dans ton VNet pour **une ressource et une sous-ressource** précises (`blob`, `file`…) ; joignable depuis les VNets appairés et l'on-prem ; payant.
-- Un private endpoint **sans DNS** ne sert à rien : zone **`privatelink.*`** (ex. `privatelink.blob.core.windows.net`) **liée** aux VNets qui résolvent (et forwarder / DNS Private Resolver pour l'on-prem).
-- Le private endpoint **ne coupe pas** l'accès public : il faut désactiver l'accès réseau public de la ressource.
+- Accès privé = **Bastion** pour administrer les VM sans IP publique, **service endpoint** ou **private endpoint** pour joindre un service PaaS sans exposition.
+- **Bastion** : RDP/SSH via le portail (TLS 443) vers l'IP privée ; SKU dédiés dans `AzureBastionSubnet` **/26** ; **Developer** gratuit, une VM, sans peering.
+- **Service endpoint** : option gratuite du sous-réseau ; le service garde son **IP publique** mais voit l'IP privée de la VM ; inutilisable depuis l'on-prem.
+- **Private endpoint** : NIC à **IP privée** pour **une** ressource et **une** sous-ressource ; joignable depuis les VNets appairés et l'on-prem ; payant.
+- Un private endpoint exige la zone **`privatelink.*`** liée aux VNets qui résolvent ; il ne coupe pas l'accès public : le désactiver sur la ressource.
 
-## Bastion
+## Azure Bastion
 ### Principe
 - Service PaaS managé déployé **dans ton VNet** : l'utilisateur se connecte au portail (ou au client natif), Bastion ouvre la session RDP/SSH vers l'**IP privée** de la VM.
 - Plus besoin d'IP publique sur les VM ni de 3389/22 exposé sur Internet ; protection contre le scan de ports.
 - Le NSG du sous-réseau des VM cibles doit autoriser **3389/22 depuis la plage de l'`AzureBastionSubnet`** (ou depuis `VirtualNetwork`, couvert par la règle par défaut 65000).
 - Connexion depuis le portail : *VM → Connect → Bastion*, authentification par mot de passe, clé SSH (fichier local ou **Key Vault**), Microsoft Entra ID (client natif).
 
-### AzureBastionSubnet /26
+### Sous-réseau AzureBastionSubnet et règles NSG
 - Nom **exact** `AzureBastionSubnet`, taille **/26 ou plus** (exigence depuis le 2 novembre 2021), dans le **même VNet** et le **même groupe de ressources** que le Bastion, **aucune autre ressource** dedans.
 - IP publique **Standard, statique** pour les SKU Basic, Standard, Premium (sauf Premium **private-only**, sans IP publique).
 - Zones de disponibilité choisies au déploiement (non modifiables ensuite). IPv6 dual stack en preview.
@@ -32,20 +32,22 @@
 | Sortant | **VirtualNetwork** → **VirtualNetwork** | 8080, 5701 | Data plane |
 | Sortant | * → **Internet** | 80 | Validation de session et de certificats |
 
-### Developer gratuit une VM
+### Les quatre SKU de Bastion
+
 | SKU | À retenir |
 |---|---|
-| **Developer** | **Gratuit**, infrastructure **partagée**, **une connexion à la fois** (une VM), **pas de peering**, ni `AzureBastionSubnet` ni IP publique ; régions limitées (dont France Central, West Europe, North Europe, Germany West Central, Sweden Central, Switzerland North, UK South) ; dev/test ; ACL réseau possibles |
+| **Developer** | **Gratuit**, infrastructure **partagée**, **une connexion à la fois** (une VM), **pas de peering**, ni `AzureBastionSubnet` ni IP publique ; dev/test |
 | **Basic** | Dédié, **2 instances fixes** (≈ 40 RDP / 80 SSH simultanées), **VNets appairés OK** |
 | **Standard** | Basic + **client natif**, **IP-based connection**, **port personnalisé**, **shareable link**, upload/download de fichiers, RDP vers Linux / SSH vers Windows, désactiver le copier/coller, **host scaling 2 à 50 instances** (20 RDP + 40 SSH par instance) |
 | **Premium** | Standard + **session recording** (vers un blob via SAS) + déploiement **private-only** ; SSH command logging et RDP/SSH Vision en preview ; recommandé en production |
 
+- Developer : régions limitées (dont France Central, West Europe, North Europe, Germany West Central, Sweden Central, Switzerland North, UK South) ; ACL réseau possibles (`--network-acls-ips`) ; une seule session active par ressource : ouvrir une nouvelle session coupe la précédente.
 - Tous les SKU : intégration **Key Vault** (clés SSH), **Kerberos**, audio.
 - Transfert de données sortant : **5 Go/mois** gratuits, puis facturé.
 - Changement de SKU : on peut **monter** (environ 10 min), **pas descendre** (supprimer et recréer). Passer de Developer à un SKU dédié exige d'ajouter l'`AzureBastionSubnet` /26 et une IP publique Standard.
-- SKU par défaut de `az network bastion create` : **Standard** (défaut du portail non vérifié).
+- SKU par défaut : **Standard**, aussi bien avec *Deploy Bastion* (paramètres par défaut du portail, depuis *VM ou VNet → Connect → Bastion*) qu'avec `az network bastion create` sans `--sku`. Pour un autre SKU : *Configure manually* (portail) ou `--sku`.
 
-### Native client Standard
+### Client natif et fonctions du SKU Standard
 - Le **client natif** (mstsc, ssh local) passe par la CLI : `az network bastion ssh`, `az network bastion rdp` (Windows), `az network bastion tunnel` ; exige **Standard ou Premium** et l'option *Native client support* (`--enable-tunneling`).
 - **IP-based connection** (`--enable-ip-connect`) : se connecter à une IP privée (VM on-prem via VPN/ER, autre VNet appairé).
 - **Shareable link** : URL pour un utilisateur sans accès au portail.
@@ -62,7 +64,7 @@ az network bastion tunnel -g rg-net -n bas-std --target-resource-id $VM_ID --res
 ```
 - Options CLI : `--sku {Basic, Developer, Premium, Standard}`, `--file-copy`, `--disable-copy-paste`, `--kerberos`, `--session-recording`, `--shareable-link`, `--network-acls-ips` (Developer), `--zones`, `--auth-type {password, ssh-key, AAD}`.
 
-## Service endpoint gratuit
+## Service endpoints : le sous-réseau vers le service
 ### Fonctionnement
 - Activé **par sous-réseau** et **par service** (`Microsoft.Storage`, `Microsoft.Sql`…).
 - Effet : ajout d'une route système **`VirtualNetworkServiceEndpoint`** vers les préfixes publics du service, **pour ce sous-réseau uniquement** ; cette route ne peut pas être surchargée, même par une UDR 0/0 ([03 — Routage UDR](03-routage-udr.md)).
@@ -74,13 +76,14 @@ az network bastion tunnel -g rg-net -n bas-std --target-resource-id $VM_ID --res
 `Microsoft.Storage`, `Microsoft.Storage.Global` (comptes d'autres régions), `Microsoft.Sql` (Azure SQL, Synapse, MariaDB), `Microsoft.AzureCosmosDB`, `Microsoft.KeyVault`, `Microsoft.ServiceBus`, `Microsoft.EventHub`, `Microsoft.Web`, `Microsoft.CognitiveServices`, `Microsoft.ContainerRegistry`.
 
 ### Règles et limites
-- **SQL : même région** que le VNet ; Storage et la plupart des autres : toute région.
+- **SQL : même région** que le VNet. Storage : `Microsoft.Storage` pour les comptes de la **même région**, `Microsoft.Storage.Global` pour **toutes les régions** (un seul des deux par sous-réseau). Autres services : toute région.
+- Les service endpoints ne supportent pas **IPv6**.
 - Ressource dans le même abonnement ou un autre du **même tenant** (Storage et Key Vault acceptent un autre tenant).
 - **Pas depuis l'on-prem** : pour le trafic on-prem, autoriser les IP publiques NAT dans le pare-feu du service (ou utiliser un private endpoint).
 - **VNet appairé** : activer le service endpoint sur **ses propres** sous-réseaux.
 - À l'activation, les **connexions TCP ouvertes** vers le service sont **coupées** (bascule d'IP source publique → privée) et les règles de pare-feu basées sur l'IP publique de la VM cessent de correspondre.
 - Écriture sur le sous-réseau suffisante pour activer ; pour **ajouter la virtual network rule** côté service, permission `Microsoft.Network/virtualNetworks/subnets/joinViaServiceEndpoint/action` sur le sous-réseau.
-- Nombre de virtual network rules par service : Storage 200, SQL 128, Key Vault 200, Cosmos DB 64, Event Hubs / Service Bus 128.
+- Nombre de virtual network rules par ressource : **Storage 400** par compte (avec aussi 400 IP rules, 200 resource instance rules et 200 private endpoints par compte), SQL 128, Key Vault 200, Cosmos DB 64, Event Hubs / Service Bus 128.
 - TCP uniquement (le ping ICMP vers le service n'est pas concerné) ; le trafic des **disques managés** de VM n'utilise pas le service endpoint.
 ```bash
 az network vnet subnet update -g rg-net --vnet-name vnet-hub -n snet-app --service-endpoints Microsoft.Storage Microsoft.KeyVault
@@ -94,7 +97,7 @@ az storage account update -g rg-data -n stdata01 --default-action Deny
 - Plusieurs politiques par sous-réseau ; ne s'applique pas au trafic on-prem ; gratuite.
 - Limites : 500 politiques par abonnement, 100 par sous-réseau, 200 ressources par définition.
 
-## Private endpoint IP privée
+## Private endpoints : le service dans ton VNet
 ### Ce que c'est
 - Une **interface réseau** (en lecture seule, gérée par Azure) avec une **IP privée** d'un sous-réseau de ton VNet, connectée via **Private Link** à **une** ressource (compte Storage, SQL, Key Vault, Web App…) et **une sous-ressource** (*group ID*).
 - Sous-ressources Storage : `blob`, `table`, `queue`, `file`, `web`, `dfs` (et `_secondary`) : **un PE par sous-ressource** (blob et file = 2 PE). Storage : compte **GPv2** requis.
@@ -106,6 +109,7 @@ az storage account update -g rg-data -n stdata01 --default-action Deny
 - Payant : à l'heure + au Go traité (entrant et sortant).
 
 ### Approbation
+
 | Mode | Quand | Détail |
 |---|---|---|
 | **Automatique** | L'auteur a les droits sur la ressource cible | Permission `Microsoft.<Provider>/<type>/privateEndpointConnectionsApproval/action` |
@@ -113,7 +117,7 @@ az storage account update -g rg-data -n stdata01 --default-action Deny
 
 - États : **Approved**, **Pending**, **Rejected**, **Disconnected** ; seul **Approved** fait passer le trafic.
 
-### Network policies
+### Network policies : NSG et UDR sur le private endpoint
 - Par défaut, NSG et UDR ne s'appliquent pas au PE. Activer les *private endpoint network policies* du sous-réseau (NSG, UDR, ou les deux) pour qu'ils s'appliquent.
 - Les règles effectives ne s'affichent pas sur la NIC du PE ; avec une NVA, Microsoft recommande du **SNAT** pour un retour symétrique.
 ```bash
@@ -131,7 +135,7 @@ $snet = $vnet.Subnets | Where-Object Name -eq snet-pe
 New-AzPrivateEndpoint -Name pe-blob -ResourceGroupName rg-net -Location francecentral -Subnet $snet -PrivateLinkServiceConnection $conn
 ```
 
-## Zone privatelink liée
+## DNS du private endpoint : la zone privatelink
 ### Chaîne de résolution
 1. La VM demande `stdata01.blob.core.windows.net`.
 2. Le DNS public renvoie un **CNAME** `stdata01.privatelink.blob.core.windows.net`.
@@ -139,6 +143,7 @@ New-AzPrivateEndpoint -Name pe-blob -ResourceGroupName rg-net -Location francece
 4. Sinon, la résolution continue sur Internet et renvoie l'**IP publique** (et l'accès échoue si l'accès public est désactivé).
 
 ### Zones à connaître
+
 | Service (sous-ressource) | Zone privée |
 |---|---|
 | Storage blob / table / queue / file / web / dfs | `privatelink.blob.core.windows.net`, `privatelink.table…`, `privatelink.queue…`, `privatelink.file…`, `privatelink.web…`, `privatelink.dfs.core.windows.net` |
@@ -165,6 +170,7 @@ nslookup stdata01.blob.core.windows.net   # depuis une VM du VNet lié : 10.0.2.
 ```
 
 ## Tableaux de comparaison / de décision
+
 | | Service endpoint | Private endpoint (Private Link) |
 |---|---|---|
 | Ce que c'est | Option **du sous-réseau** vers un service | **NIC avec IP privée** pour **une ressource** et une sous-ressource |
@@ -175,7 +181,7 @@ nslookup stdata01.blob.core.windows.net   # depuis une VM du VNet lié : 10.0.2.
 | Depuis un VNet appairé | Seulement si activé sur **ses** sous-réseaux | **Oui** (régional et global) |
 | Côté service | *Virtual network rule* | Peut **désactiver l'accès public** |
 | Exfiltration | Tous les comptes du service, sauf **service endpoint policy** (Storage) | Limité à **la** ressource |
-| Région | Storage : toute ; **SQL : même région** | PE dans la région du VNet ; ressource n'importe où |
+| Région | Storage : même région (`Microsoft.Storage`) ou toutes (`Microsoft.Storage.Global`) ; **SQL : même région** | PE dans la région du VNet ; ressource n'importe où |
 | Coût | **Gratuit** | Payant (heure + Go) |
 
 | Besoin | Réponse |
@@ -260,14 +266,20 @@ nslookup stdata01.blob.core.windows.net   # depuis une VM du VNet lié : 10.0.2.
 Une **service endpoint policy** (Storage uniquement).
 </details>
 
+## Points non confirmés
+- Virtual network rules d'un compte Storage : la FAQ Virtual Network affiche encore **200**, alors que la doc Azure Storage (pare-feu et objectifs de scalabilité) donne **400** par compte. La fiche retient 400 ; 200 correspond aux resource instance rules et aux private endpoints par compte.
+
 ## Sources
 - https://learn.microsoft.com/en-us/azure/bastion/bastion-sku-comparison — SKU Developer/Basic/Standard/Premium, instances, fonctions, montée de SKU, régions Developer
 - https://learn.microsoft.com/en-us/azure/bastion/configuration-settings — AzureBastionSubnet /26, IP publique Standard, ports, session recording, zones
 - https://learn.microsoft.com/en-us/azure/bastion/bastion-nsg — règles NSG de l'AzureBastionSubnet et des VM cibles
-- https://learn.microsoft.com/en-us/cli/azure/network/bastion — `az network bastion create/ssh/rdp/tunnel/update`, défaut Standard, options
+- https://learn.microsoft.com/en-us/cli/azure/network/bastion — `az network bastion create/ssh/rdp/tunnel/update`, `--sku` par défaut Standard, options
+- https://learn.microsoft.com/en-us/azure/bastion/quickstart-host-portal — *Deploy Bastion* (défaut) = SKU Standard, *Configure manually*, Developer
 - https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-service-endpoints-overview — fonctionnement, services GA, régions, on-prem, coupure TCP, gratuit
 - https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-service-endpoint-policies-overview — service endpoint policies (Storage)
-- https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq — permission joinViaServiceEndpoint, limites de virtual network rules
+- https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq — permission joinViaServiceEndpoint, limites de virtual network rules (SQL, Key Vault, Cosmos DB, Event Hubs, Service Bus)
+- https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security — 400 virtual network rules et 400 IP rules par compte, `Microsoft.Storage` (même région) vs `Microsoft.Storage.Global`
+- https://learn.microsoft.com/en-us/azure/storage/common/scalability-targets-standard-account — 400 VNet rules, 400 IP rules, 200 resource instance rules, 200 private endpoints par compte
 - https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview — propriétés, approbation, états, sous-ressources, network policies, région
 - https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-dns — zones privatelink, CNAME, DNS zone group, on-prem, fallback to Internet
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-104 — compétences Bastion, service endpoints, private endpoints

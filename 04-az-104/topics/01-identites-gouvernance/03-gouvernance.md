@@ -4,11 +4,11 @@
 
 ## L'essentiel en 5 lignes
 
-- **Azure Policy** contrôle *quelles* configurations sont permises (RBAC contrôle *qui* agit) : `deny` bloque le nouveau, `modify` et `deployIfNotExists` corrigent l'existant via une **remediation task** et une managed identity ; les affectations se cumulent (le plus restrictif l'emporte).
-- **Exclusion** (`notScopes`) = hors périmètre ; **exemption** = dérogation tracée (*Waiver* ou *Mitigated*, avec expiration possible) ; `enforcementMode = DoNotEnforce` évalue sans bloquer.
-- **Locks** `CanNotDelete` / `ReadOnly` sur abonnement, RG ou ressource (pas sur un MG) : hérités, valables pour tous (Owner compris), ils ne protègent que le plan de contrôle ; `ReadOnly` bloque aussi les **POST** (`listKeys`, start de VM, scale, move).
-- **Tags** : 50 max par ressource, RG ou abonnement, **non hérités** (propagation par Policy *Inherit a tag…*), stockés en clair, pas sur les MG.
-- **Management groups** : 10 000 par tenant, **6 niveaux** sous la racine, un seul parent ; RBAC et Policy affectés au MG descendent sur tous les abonnements ; déplacer une ressource change son **ID** mais pas sa **région**.
+- Gouverner, c'est trois outils : **Policy** dit quelles configurations sont permises, le **lock** empêche de toucher, le **tag** étiquette ; RBAC reste « qui ».
+- Policy : `deny` bloque le nouveau ; `modify` et `deployIfNotExists` corrigent l'existant par **remediation task** ; plusieurs affectations se cumulent, la plus restrictive gagne.
+- Locks `CanNotDelete` ou `ReadOnly` sur abonnement, RG ou ressource, valables pour tous, Owner compris ; `ReadOnly` bloque aussi les **POST** (`listKeys`, start de VM).
+- Tags : **50** max, **non hérités**, jamais sur un MG ; déplacer une ressource change son **ID**, jamais sa **région**, et perd ses attributions.
+- Abonnement : frontière de facturation et de quotas, lié à **un** tenant ; en changer efface le RBAC, casse identités managées et Key Vault.
 
 ## Azure Policy
 
@@ -32,7 +32,7 @@
 
 Lecture : *si le tag `tagName` n'existe pas sur la ressource, refuser*. `mode: Indexed` = ressources qui ont des tags et une location ; `All` inclut aussi les RG et abonnements.
 
-### Deny bloque le nouveau
+### Les effets et leur ordre d'évaluation
 
 | Effet | Comportement | Ressources existantes |
 |---|---|---|
@@ -54,7 +54,7 @@ Soit **12 effets**. Ordre d'évaluation (mode Resource Manager) : `disabled` →
 
 Built-ins à connaître : *Allowed locations*, *Allowed virtual machine size SKUs*, *Allowed storage account SKUs*, *Allowed resource types*, *Not allowed resource types*.
 
-### Modify plus remediation
+### Remédiation : modify et deployIfNotExists
 
 - Seuls `modify` et `deployIfNotExists` se remédient. L'affectation porte **une** managed identity (system- ou user-assigned) qui reçoit les rôles listés dans `roleDefinitionIds` de la définition.
 - Le **portail** attribue ces rôles automatiquement ; CLI, PowerShell et SDK **non** (sauf `--role` + `--identity-scope` en CLI). Si `roleDefinitionIds` change ensuite, les droits sont à ajouter à la main.
@@ -93,7 +93,7 @@ Built-ins de tags (GUID utiles en lab) :
 | Inherit a tag from the subscription (if missing) (`b27a0cbd…`, `40df99da…`) | modify | |
 | Append a tag and its value from the resource group | append | Pas de remédiation |
 
-### Exclusion ou exemption
+### Exclusion ou exemption ?
 
 | | Exclusion (`notScopes`) | Exemption |
 |---|---|---|
@@ -143,9 +143,9 @@ Start-AzPolicyComplianceScan -ResourceGroupName rg-app -AsJob
 Get-AzPolicyState -ResourceGroupName rg-app -Filter "ComplianceState eq 'NonCompliant'"
 ```
 
-## Locks
+## Verrous (locks)
 
-### CanNotDelete
+### Les deux niveaux et leurs règles
 
 | Verrou (CLI / portail) | Lire | Modifier | Supprimer |
 |---|---|---|---|
@@ -160,7 +160,7 @@ Get-AzPolicyState -ResourceGroupName rg-app -Filter "ComplianceState eq 'NonComp
 - Droits : `Microsoft.Authorization/locks/*` (ou `Microsoft.Authorization/*`) → **Owner** ou **User Access Administrator**, pas Contributor.
 - Managed applications (ex. Azure Databricks) : le RG d'infrastructure est verrouillé par le service ; on supprime le service, pas le lock.
 
-### ReadOnly bloque les POST
+### Effets de bord de ReadOnly
 
 ReadOnly équivaut à donner le rôle Reader à tout le monde sur le plan de contrôle (`management.azure.com`). Les opérations de **données** restent possibles.
 
@@ -201,7 +201,7 @@ resource rgLock 'Microsoft.Authorization/locks@2016-09-01' = {
 
 ## Tags
 
-### Cinquante maximum
+### Limites, caractères et droits
 
 - Paires nom/valeur sur **ressources, RG et abonnements** ; pas sur les management groups ni les Cloud Services classiques.
 - **50** paires max par entité (au-delà : regrouper plusieurs valeurs dans une chaîne JSON). Nom **512** caractères, valeur **256** ; compte de stockage : nom **128**.
@@ -223,12 +223,12 @@ New-AzTag -ResourceId $id -Tag @{env="prod"; costCenter="CC42"}      # remplace 
 Get-AzTag -ResourceId $id
 ```
 
-### Non hérités
+### Propager un tag : rien n'est hérité par défaut
 
 - Un tag sur un RG ou un abonnement **ne descend pas** sur les ressources. Pour propager : Policy *Inherit a tag from the resource group (if missing)* ou *from the subscription* (modify) + **remediation task** pour l'existant.
 - Pour imposer un tag : *Require a tag on resources* (deny), qui ne regarde pas le tag du RG.
 
-## Groupes de ressources, déplacements et abonnements
+## Groupes de ressources et déplacements
 
 ### Groupes de ressources
 
@@ -263,17 +263,71 @@ Move-AzResource -DestinationResourceGroupName rg5 -DestinationSubscriptionId <su
 
 Le déplacement de VM (disques, NIC, IP publiques) est détaillé côté compute dans [Machines virtuelles](../03-compute/02-vm.md).
 
-### Abonnements
+## Gérer les abonnements
 
-- Un abonnement fait confiance à **un seul** tenant Entra ; c'est une frontière de facturation, de quotas et d'accès. Un nouvel abonnement atterrit sous le *Tenant Root Group* ou sous le MG par défaut configuré.
-- **Transfert vers un autre tenant** (*Change directory*) :
-  - supprimés **définitivement** : attributions de rôle et rôles personnalisés ;
-  - à refaire : managed identities (system-assigned : désactiver puis réactiver ; user-assigned : recréer), Key Vault (tenant ID et access policies), objets **Azure Policy** (exporter puis réaffecter), ACL ADLS Gen2 et Azure Files, locks ;
-  - non transférables : SQL avec authentification Entra, AKS, Azure Databricks ; non supporté pour les abonnements CSP ;
-  - prérequis : être **Owner direct** (ni via groupe, ni via PIM, sans condition), compte dans les deux annuaires ; penser à faire tourner les clés.
-- Transférer la **facturation** (*billing ownership*) est une opération distincte, sans changement de tenant.
+### Abonnement, tenant et hiérarchie
 
-## Management groups six niveaux
+- Un abonnement fait confiance à **un seul** tenant Entra (un tenant peut porter plusieurs abonnements) ; c'est une frontière de facturation, de quotas et d'accès.
+- Un nouvel abonnement atterrit sous le *Tenant Root Group* ou sous le MG par défaut configuré (voir [Management groups](#management-groups)).
+- Trois opérations distinctes, à ne pas confondre :
+
+| Opération | Où | Change le tenant ? | Change qui paie ? | Attributions RBAC |
+|---|---|---|---|---|
+| Placer l'abonnement sous un autre **management group** | *Management groups*, `az account management-group subscription add` | Non | Non | Conservées ; héritage du nouveau MG parent |
+| **Changer de tenant** | *Subscriptions* > abonnement > **Change directory** | Oui | Non | **Supprimées définitivement** |
+| **Transférer la facturation** | *Subscriptions* > abonnement > **Transfer billing ownership** | Seulement si *Move subscription tenant* est coché | Oui | Conservées si le tenant ne change pas |
+
+### Changer de tenant (*Change directory*)
+
+- Prérequis : rôle **Owner** sur l'abonnement, attribué **directement** (ni via un groupe, ni via PIM, sans condition), et un compte présent dans **les deux** annuaires.
+- Impossible pour les abonnements **CSP**, Microsoft Internal et Azure for Students Starter.
+- Depuis le **1er mai 2026**, les *subscription policies* bloquent par défaut les abonnements qui **sortent** du tenant et ceux qui y **entrent** (*Allow no users*). Seul un **Global Administrator** (attribution directe, accès élevé) peut passer un sens à *Allow all users* ou ajouter des *exempted users* (*Subscriptions* > *Manage Policies*).
+- L'opération est **irréversible** pour le RBAC ; l'affichage complet dans le nouveau tenant peut prendre plusieurs heures. L'Owner ne devient pas Global Administrator du tenant cible.
+- Changer de tenant ne change **pas** la propriété de facturation.
+
+Ce qui se perd au changement de tenant :
+
+| Élément | Effet | Que faire |
+|---|---|---|
+| Attributions de rôle | **Supprimées définitivement** | Les exporter avant (`az role assignment list --all --include-inherited`), puis les recréer |
+| Rôles personnalisés | **Supprimés définitivement** | Les exporter en JSON, puis les recréer |
+| Managed identity system-assigned | Cassée | La désactiver puis la réactiver ; recréer ses attributions |
+| Managed identity user-assigned | Cassée | La supprimer, la recréer, la rattacher ; recréer ses attributions |
+| Key Vault | Inaccessible | Changer son **tenant ID**, supprimer puis recréer les access policies |
+| Azure Policy | Définitions custom, affectations, exemptions et conformité perdues | Exporter, réimporter, réaffecter |
+| ACL ADLS Gen2 et Azure Files | Plus valables | Les recréer |
+| Locks | À reposer | Les exporter avant (portail ou CLI) |
+| Service Administrator, Co-Administrators | Perdent l'accès | Passer par RBAC |
+| SQL ou MySQL avec authentification Entra, AKS, Azure Databricks, Entra Domain Services | **Non transférables** | Recréer, ou désactiver la fonction avant le transfert |
+
+- Les clés d'accès (stockage, Service Bus), certificats de gestion et identifiants de VM **continuent de fonctionner** : les faire tourner si les anciens utilisateurs ne doivent plus accéder.
+- Chiffrement par clé client (CMK) dans un Key Vault transféré : risque de situation irrécupérable ; changer de coffre ou désactiver la CMK avant.
+- Alternative sans transfert : **Azure Lighthouse** délègue l'accès aux utilisateurs de l'autre tenant.
+
+### Transférer la propriété de facturation
+
+- *Transfer billing ownership* : seul l'**administrateur du compte de facturation** l'initie (en Enterprise Agreement, c'est l'enterprise administrator). Le destinataire accepte via l'e-mail reçu et choisit son moyen de paiement.
+- Offres concernées : pay-as-you-go (MOSP), Visual Studio, Pay-as-you-go Dev/Test, Azure Plan créé en ligne.
+- Une seule demande active à la fois, valable **15 jours**.
+- Case **Move subscription tenant** cochée : l'abonnement change aussi de tenant (RBAC perdu, comme *Change directory*). Décochée : les attributions de rôle sont conservées.
+- Les crédits mensuels (Visual Studio) ne suivent pas : l'abonnement consomme le crédit du compte destinataire.
+- Transfert impossible vers un tenant Entra B2B ou Azure AD B2C.
+
+### Quotas et demandes d'augmentation
+
+- Un **quota** (anciennement *limit*) est le nombre d'une ressource autorisé par abonnement (et par région pour le compute). Chaque abonnement a une valeur par défaut.
+- Demander une augmentation est **gratuit** (on paie l'usage, pas le quota) ; un quota ne **réserve pas** de capacité.
+- vCPU standard : deux niveaux, **par abonnement et par région** : le **total régional** et le quota **par famille de VM** (ex. série D). Les deux doivent suffire.
+- Augmenter une famille augmente le total régional du même montant ; augmenter le total d'une région ne change pas les autres régions. Les vCPU **Spot** ont leur propre quota.
+- Où : *Quotas* > *Compute* > *My quotas* > **New Quota Request** (nouvelle limite ou pourcentage d'usage) ; *Subscriptions* > *Quotas + usage* ; lien *Request quota* à la création d'une VM (*Insufficient quota - family limit*).
+- Rôle : **Contributor** (ou un rôle qui l'inclut). Réponse en général en quelques minutes ; refus ou quota **non ajustable** → **demande de support**.
+- La page *Quotas* permet aussi de créer des **alertes d'usage** sur un quota.
+
+```bash
+az vm list-usage --location westeurope -o table      # usage et limite des vCPU par famille
+```
+
+## Management groups
 
 - **10 000** MG par annuaire ; **6 niveaux** de profondeur sous la racine (sans compter la racine ni le niveau abonnement) ; **un seul parent** par MG ou abonnement.
 - *Tenant Root Group* : ID = ID du tenant ; ne se déplace pas, ne se supprime pas ; **personne** n'y a accès par défaut (élévation du Global Administrator, voir [Azure RBAC](02-azure-rbac.md)).
@@ -341,6 +395,15 @@ Remove-AzManagementGroup -GroupName mg-finance
 | Protéger un seul compte de stockage de la suppression | Lock sur la ressource |
 | Imposer un tag sur un projet | Policy à la portée du RG ou de l'abonnement |
 
+**Abonnement : quelle opération ?**
+
+| Besoin | Opération |
+|---|---|
+| Appliquer les règles d'un autre département à l'abonnement | Le déplacer sous un autre management group |
+| Rattacher l'abonnement à l'annuaire d'une société rachetée | *Change directory* (préparer la recréation du RBAC) |
+| Faire payer l'abonnement par un autre compte | *Transfer billing ownership* |
+| Déployer plus de vCPU que la limite | Demande d'augmentation de quota (*Quotas*) |
+
 ## Pièges d'examen
 
 - Croire qu'une Policy `deny` corrige l'existant, ou oublier la **remediation task** après `modify`/`deployIfNotExists`.
@@ -353,6 +416,9 @@ Remove-AzManagementGroup -GroupName mg-finance
 - Oublier que déplacer une ressource **change son ID**, garde sa **région** et casse ses **attributions de rôle**.
 - Vouloir déplacer un **RG** vers un autre abonnement, ou des ressources entre deux **tenants** : impossible.
 - Croire que transférer un abonnement vers un autre tenant conserve le RBAC ou les policies : tout est perdu.
+- Confondre *Change directory* (change le tenant, pas qui paie ; RBAC perdu) et *Transfer billing ownership* (change qui paie ; RBAC conservé si la case *Move subscription tenant* reste décochée).
+- Croire qu'un Owner obtenu via un **groupe** ou **PIM** suffit pour changer de tenant : il faut un Owner attribué directement.
+- Augmenter le quota d'une famille de VM alors que c'est le **total régional** qui bloque (ou l'inverse), ou croire qu'une demande d'augmentation de quota est payante.
 
 ## Questions flash
 
@@ -416,6 +482,18 @@ Même tenant, abonnements actifs, provider enregistré dans la cible, quotas suf
 Toutes ses attributions de rôle et rôles personnalisés (définitivement), ses objets Azure Policy ; les managed identities, Key Vault et ACL de stockage sont à reconfigurer.
 </details>
 
+11. Quelle différence entre *Change directory* et *Transfer billing ownership* ?
+<details><summary>Réponse</summary>
+
+*Change directory* associe l'abonnement à un autre tenant sans changer qui paie (toutes les attributions RBAC sont supprimées). *Transfer billing ownership* change le compte qui paie ; le tenant ne change que si *Move subscription tenant* est coché.
+</details>
+
+12. Un déploiement échoue faute de vCPU de série D en West Europe. Que demander, et avec quel rôle ?
+<details><summary>Réponse</summary>
+
+Une augmentation du quota vCPU de la famille D dans West Europe (*Quotas* > *My quotas* > *New Quota Request*), avec au moins Contributor. Le total régional augmente du même montant ; la demande est gratuite, et passe par le support si elle est refusée.
+</details>
+
 ## Sources
 
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-104 — compétences *Manage Azure subscriptions and governance*
@@ -430,6 +508,12 @@ Toutes ses attributions de rôle et rôles personnalisés (définitivement), ses
 - https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources — limites, caractères, droits, Tag Contributor
 - https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-policies — built-ins de tags et héritage
 - https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/move-resource-group-and-subscription — prérequis, verrouillage 4 h, ID, erreurs
-- https://learn.microsoft.com/en-us/azure/role-based-access-control/transfer-subscription — transfert vers un autre tenant
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/transfer-subscription — transfert vers un autre tenant : éléments perdus, prérequis (Owner direct), CSP
+- https://learn.microsoft.com/en-us/entra/fundamentals/how-subscriptions-associated-directory — *Change directory*, compte dans les deux annuaires, facturation inchangée
+- https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/manage-azure-subscription-policy — subscription policies (blocage par défaut depuis le 1er mai 2026)
+- https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/billing-subscription-transfer — *Transfer billing ownership*, 15 jours, *Move subscription tenant*
+- https://learn.microsoft.com/en-us/azure/quotas/quotas-overview — quotas ajustables ou non, gratuité, alertes d'usage
+- https://learn.microsoft.com/en-us/azure/quotas/per-vm-quota-requests — quotas vCPU par famille, Contributor, demande de support
+- https://learn.microsoft.com/en-us/azure/quotas/regional-quota-requests — quota vCPU régional
 - https://learn.microsoft.com/en-us/azure/governance/management-groups/overview — limites, racine, rôles, déplacement, cache 30 min
 - https://learn.microsoft.com/en-us/azure/governance/management-groups/how-to/protect-resource-hierarchy — réglages de hiérarchie, Hierarchy Settings Administrator

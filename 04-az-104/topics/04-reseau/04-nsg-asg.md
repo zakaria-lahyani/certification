@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « NSG et ASG » de la mind map de [04 — Réseau virtuel](../04-reseau.md). Domaine officiel : **Implement and manage virtual networking (15–20 %)** — *Configure secure access to virtual networks* (Create and configure network security groups (NSGs) and application security groups (ASGs) ; Evaluate effective security rules in NSGs).
 
 ## L'essentiel en 5 lignes
-- Un **NSG** (Network Security Group) filtre le trafic L3/L4 avec des règles **Allow/Deny** de priorité **100 à 4096** : **le plus petit numéro gagne** et l'évaluation **s'arrête** à la première correspondance.
-- Il est **stateful** : la réponse d'un flux autorisé repasse ; une modification de règle ne touche que les **nouvelles** connexions.
-- Associable à un **sous-réseau** et/ou une **NIC** : **entrant = sous-réseau puis NIC**, **sortant = NIC puis sous-réseau** ; si les deux existent, le flux doit être autorisé **par les deux**.
-- 6 règles par défaut non supprimables : **65000** (VNet), **65001** (AzureLoadBalancer entrant / Internet sortant), **65500** (Deny all) ; on les contourne avec un numéro plus petit.
-- Un **ASG** (Application Security Group) regroupe des NIC par rôle pour écrire des règles sans IP ; toutes ses NIC sont dans le **même VNet**.
+- Un **NSG** filtre en L3/L4 par règles Allow/Deny : **le plus petit numéro gagne** (100 à 4096) et l'évaluation **s'arrête** à la première correspondance.
+- **Stateful** : la réponse d'un flux autorisé repasse seule ; modifier une règle ne touche que les **nouvelles** connexions.
+- Associable au **sous-réseau** et/ou à la **NIC** : entrant = sous-réseau puis NIC, sortant = NIC puis sous-réseau ; les deux doivent autoriser.
+- Six règles par défaut non supprimables : **65000** VNet, **65001** AzureLoadBalancer entrant / Internet sortant, **65500** Deny all ; contournables par un numéro plus petit.
+- Un **ASG** regroupe des NIC par rôle pour écrire des règles sans IP ; toutes ses NIC sont dans le **même VNet**.
 
 ## Anatomie d'une règle NSG
+
 | Champ | Valeurs |
 |---|---|
 | Nom | Unique dans le NSG (jusqu'à 80 caractères) |
@@ -19,12 +20,13 @@
 | Sens | Inbound / Outbound |
 | Action | **Allow / Deny** |
 
-### Augmented security rules
+### Règles augmentées (augmented security rules)
 - Une règle peut contenir **plusieurs IP, plages et ports** (moins de règles à gérer).
-- La doc NSG indique qu'on ne peut pas mettre **plusieurs service tags ou ASG** dans un même champ (à vérifier : la page des limites mentionne **10 ASG par règle**).
+- **Service tag** : **un seul** par champ source ou destination. **ASG** : jusqu'à **10 ASG** référencés en source ou destination d'une règle (page des limites).
 - Limites (page des limites d'abonnement) : **5 000 NSG** par région et abonnement, **2 000 règles par NSG**, **6 000** IP ou plages par source ou destination.
 
 ### Service tags utiles
+
 | Tag | Représente |
 |---|---|
 | `VirtualNetwork` | Espace du VNet, **VNets appairés**, réseaux on-prem connectés (VPN/ER), préfixes des passerelles virtuelles |
@@ -34,7 +36,7 @@
 | `Sql`, `AzureKeyVault`, `AzureMonitor`, `AzureCloud` | Services Azure |
 | `GatewayManager` | Gestion de Bastion, App Gateway, VPN gateway |
 
-## Petit numéro gagne
+## Priorités : le plus petit numéro gagne
 - Les règles sont évaluées par **priorité croissante** ; à la première qui correspond (5-tuple), l'action s'applique et l'évaluation **s'arrête**.
 - Une **Deny à 200** ne bloque pas un flux déjà autorisé par une **Allow à 100**.
 - La largeur de la règle n'a aucune importance, seul le numéro compte.
@@ -79,7 +81,8 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
 }
 ```
 
-## Défaut 65000 65001 65500
+## Les règles par défaut (65000, 65001, 65500)
+
 | Sens | 65000 | 65001 | 65500 |
 |---|---|---|---|
 | Entrant | **AllowVNetInBound** (VirtualNetwork → VirtualNetwork) | **AllowAzureLoadBalancerInBound** (AzureLoadBalancer → 0.0.0.0/0) | **DenyAllInbound** |
@@ -98,8 +101,9 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
 - Règles d'**Azure Virtual Network Manager**, évaluées **avant** les NSG.
 - *Allow* : le trafic continue vers les NSG. *Always allow* : autorisé, NSG ignorés. *Deny* : refusé, NSG ignorés.
 
-## Entrée sous-réseau puis NIC
-### Ordre d'évaluation
+## Ordre d'évaluation : sous-réseau puis NIC à l'entrée
+### Tableau de l'ordre d'évaluation
+
 | Sens | 1er NSG évalué | 2e NSG évalué |
 |---|---|---|
 | **Entrant** | NSG du **sous-réseau** | NSG de la **NIC** |
@@ -111,7 +115,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
 - Recommandation Microsoft : associer le NSG **au sous-réseau ou à la NIC**, pas aux deux, sauf besoin précis (sinon diagnostic difficile).
 - Un même NSG peut être associé à plusieurs sous-réseaux et NIC de la **même région**.
 
-### Walk-through complet
+### Exemple complet : évaluer quatre flux
 VM-web (10.0.1.4) dans `snet-web`. NSG-SUBNET associé au sous-réseau, NSG-NIC associé à la NIC.
 
 | NSG | Sens | Prio | Nom | Source | Port dest. | Proto | Action |
@@ -144,7 +148,7 @@ az network watcher test-ip-flow -g rg-net --vm vm-web --direction Inbound --prot
   --local 10.0.1.4:22 --remote 10.0.9.10:50000
 ```
 
-## ASG même VNet
+## ASG : des groupes de NIC dans un même VNet
 ### Principe
 - Un **ASG** est un objet logique ; on y **joint des configurations IP de NIC** (web, logique, base).
 - Les règles NSG utilisent l'ASG comme **source** ou **destination** : plus besoin de maintenir des listes d'IP quand on ajoute ou retire des VM.
@@ -157,6 +161,7 @@ az network watcher test-ip-flow -g rg-net --vm vm-web --direction Inbound --prot
 - Limites : **3 000 ASG** par abonnement, **20 ASG** par configuration IP, **4 000** configurations IP par ASG, **100 ASG** au total dans les règles d'un NSG ; **50 membres max** par ASG quand il est appliqué à un private endpoint.
 
 ### Exemple officiel (trois tiers)
+
 | Priorité | Nom | Source | Destination | Port | Action |
 |---|---|---|---|---|---|
 | 100 | Allow-HTTP-Inbound-Internet | Internet | **AsgWeb** | 80 | Allow |
@@ -174,6 +179,7 @@ az network nsg rule create -g rg-net --nsg-name nsg-app -n allow-web-to-db --pri
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil |
 |---|---|
 | Filtrer par rôle applicatif sans IP | **ASG** dans les règles NSG |
@@ -263,11 +269,14 @@ NSG de la **NIC** puis NSG du **sous-réseau**.
 Les **security admin rules** ; *Always allow* et *Deny* court-circuitent les NSG.
 </details>
 
+## Points non confirmés
+- Nombre d'ASG par règle : la page *NSG overview* dit encore qu'on ne peut pas mettre plusieurs ASG dans une règle, alors que la page des limites (plus précise, chiffrée) autorise **10 ASG par règle** en source ou destination. La fiche retient 10.
+
 ## Sources
 - https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview — champs de règle, priorités 100–4096, protocoles, stateful, règles par défaut, augmented rules, admin rules, trafic plateforme, port 25
 - https://learn.microsoft.com/en-us/azure/virtual-network/network-security-group-how-it-works — ordre sous-réseau / NIC, intra-sous-réseau, recommandation d'un seul niveau, IP flow verify
 - https://learn.microsoft.com/en-us/azure/virtual-network/application-security-groups — ASG, exemple trois tiers, même VNet
 - https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview — service tags
-- https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits — limites NSG et ASG
+- https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits — limites NSG et ASG (2 000 règles, 6 000 IP par champ, 10 ASG par règle, 100 ASG par NSG, 20 ASG par configuration IP)
 - https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview — 50 membres max par ASG avec un private endpoint
 - https://learn.microsoft.com/en-us/azure/network-watcher/ip-flow-verify-overview — IP flow verify

@@ -4,11 +4,11 @@
 
 ## L'essentiel en 5 lignes
 
-- Une **alert rule** = une **portée** (ressources) + un **signal** (métrique, requête de logs, événement d'Activity log) + une **condition** ; quand elle se vérifie, une **alerte** est créée (conservée **30 jours**) et les **action groups** associés s'exécutent.
-- **Metric alerts** : rapides, **stateful** par défaut (se résolvent seules), multi-ressources possibles ; **log search alerts** : requête **KQL** sur un workspace à fréquence fixe ; **activity log alerts** : sur un événement de plan de contrôle, toujours **stateless**.
-- L'**action group** dit **qui prévenir** (email, SMS, push, voix, Email ARM role) et **quoi déclencher** (webhook, Logic App, Function, runbook, Event Hubs, ITSM) ; jusqu'à **5 action groups** par règle.
-- L'**alert processing rule** (ex-*action rule*) agit **après** le déclenchement : **supprimer** les notifications (maintenance) ou **ajouter** des action groups à grande échelle, sur une portée, avec filtres et planning.
-- Sévérités de **Sev0** (Critical) à **Sev4** (Verbose) ; deux états distincts : la **condition** (Fired / Resolved, gérée par le système) et la **réponse utilisateur** (New / Acknowledged / Closed).
+- **Principe :** trois briques. La **règle** dit QUAND alerter, l'**action group** dit QUI prévenir et QUOI lancer, la **processing rule** dit SAUF ou EN PLUS.
+- **Metric alert** : seuil numérique, rapide, **stateful** (se résout seule) ; **log search alert** : requête **KQL** exécutée à fréquence fixe.
+- **Activity log alert** : un événement du plan de contrôle (suppression, Service Health, Resource Health) ; toujours **stateless**, on la ferme à la main.
+- L'**alert processing rule** agit **après** le déclenchement : elle **supprime** les notifications (maintenance) ou **ajoute** des action groups ; l'alerte reste visible.
+- Sévérités **Sev0** (critique) à **Sev4** ; **5 action groups** maximum par règle ; alertes conservées **30 jours**.
 
 ## Vocabulaire et cycle de vie
 
@@ -101,7 +101,7 @@ resource cpuAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
 }
 ```
 
-### Règles recommandées
+### Règles recommandées et AMBA (approfondissement)
 
 - Pour une VM, un cluster AKS ou un workspace, le portail propose des **recommended alert rules** (CPU, mémoire disponible, disque, réseau) activables en un clic.
 - À l'échelle d'une organisation : **Azure Monitor Baseline Alerts (AMBA)**, déployées par Azure Policy.
@@ -115,7 +115,9 @@ resource cpuAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
 - **Split by dimensions** : une alerte par valeur de colonne (par exemple par `Computer`).
 - Résolution automatique (stateful) selon la fréquence : 1 min → après 10 min sans condition ; 5 à 15 min → après 3 périodes ; 15 min à 11 h → après 2 périodes ; 11 à 12 h → après 1 période.
 - Limites stateful : 300 alertes par évaluation, 5 000 alertes déclenchées au total (par règle).
-- Pour détecter une **absence de données** (VM silencieuse), Microsoft recommande plutôt une métrique ou une requête `Heartbeat` bien bornée.
+- Pour détecter une **absence de données** (VM silencieuse), Microsoft recommande une **metric alert** sur la métrique *Heartbeat* du workspace (agrégation Count, seuil égal à la granularité) ; une log search alert sur la table `Heartbeat` marche aussi mais réagit plus lentement.
+- Seuil de silence retenu dans ces fiches : **15 minutes**. AMA envoie un heartbeat **par minute** ; 15 minutes laissent une marge pour la latence d'ingestion et évitent les fausses alertes.
+- La **fenêtre** (*window size*) d'une log search alert borne les données lues : elle doit être **plus large** que le seuil, sinon une machine muette depuis toute la fenêtre n'a plus aucune ligne et ne déclenche rien.
 - **Simple log search alerts** : évaluent chaque ligne, facturées comme une fréquence d'une minute, supportent les tables **Analytics et Basic**.
 
 ```kusto
@@ -131,8 +133,8 @@ LAWID=$(az monitor log-analytics workspace show -g rg-mon -n law-prod --query id
 az monitor scheduled-query create -n vm-heartbeat-lost -g rg-mon \
   --scopes $LAWID \
   --condition "count 'HB' > 0" \
-  --condition-query HB="Heartbeat | summarize LastSeen=max(TimeGenerated) by Computer | where LastSeen < ago(10m)" \
-  --window-size 15m --evaluation-frequency 5m \
+  --condition-query HB="Heartbeat | summarize LastSeen=max(TimeGenerated) by Computer | where LastSeen < ago(15m)" \
+  --window-size 1h --evaluation-frequency 5m \
   --severity 1 --action-groups $AGID
 ```
 
@@ -176,7 +178,7 @@ az monitor activity-log alert create -n vm-deleted -g rg-mon --scope $SUB \
 | Type | Détails |
 |---|---|
 | **Email Azure Resource Manager role** | Envoie aux membres d'un rôle **au niveau abonnement** : seulement Owner, Contributor, Reader, Monitoring Contributor, Monitoring Reader ; utilisateurs ou groupes Entra ; prise en compte jusqu'à 24 h |
-| **Email** | Adresse saisie directement dans l'action group |
+| **Email** | Adresse saisie directement dans l'action group ; une nouvelle adresse doit être validée par un **code à usage unique (OTP) sous 30 minutes** (validation valable pour tout le tenant ; les emails « ARM role » n'en ont pas besoin) |
 | **SMS** | Réponses possibles DISABLE, ENABLE, STOP, START, HELP |
 | **Azure mobile app push** | Compte de l'application Azure |
 | **Voice** | Appel vocal |
@@ -301,7 +303,8 @@ Set-AzAlertProcessingRule -ResourceGroupName rg-mon -Name maint-once `
 - Une metric alert multi-ressources exige **même type et même région** ; pas pour les métriques guest de VM.
 - Nom court de l'action group : **12 caractères** maximum.
 - Jusqu'à **5** action groups par règle, pas plus.
-- Alertes conservées **30 jours** : pour un historique plus long, exporter via l'Activity log (catégorie Alert) ou Azure Resource Graph (à vérifier).
+- Les instances d'alerte ne sont conservées que **30 jours** dans Monitor > Alerts.
+- Détecter une VM muette avec une log search alert dont la fenêtre est plus courte que le seuil de silence : la machine disparaît des résultats et l'alerte ne part jamais.
 
 ## Questions flash
 
@@ -369,7 +372,8 @@ La suppression a la priorité : aucune action n'est exécutée.
 
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-overview — alert rules, états, stateful/stateless, résolution, 30 jours
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-types — types d'alertes, multi-ressources, dynamic thresholds, log search, activity log
-- https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/action-groups — notifications, actions, 5 action groups, short name, Global/Regional, webhook retries
+- https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/action-groups — notifications, validation OTP des emails, actions, 5 action groups, short name, Global/Regional, webhook retries
+- https://learn.microsoft.com/en-us/azure/azure-monitor/vm/monitor-virtual-machine-alerts — heartbeat par minute, metric alert Heartbeat recommandée, latence d'ingestion
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-processing-rules — suppression vs apply, filtres, planning, 30 minutes, Service Health exclu
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-create-log-alert-rule — log search alerts et options
 - https://learn.microsoft.com/en-us/azure/service-health/alerts-activity-log-service-notifications-portal — alertes Service Health

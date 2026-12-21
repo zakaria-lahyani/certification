@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « App Service » de la mind map de [03 — Compute](../03-compute.md). Domaine officiel : **Deploy and manage Azure compute resources (20–25 %)** — sous-partie *Create and configure Azure App Service* (provisionner un plan App Service, configurer son scaling, créer une App Service, configurer certificats et TLS, mapper un nom DNS personnalisé existant, configurer la sauvegarde, les paramètres réseau et les slots de déploiement).
 
 ## L'essentiel en 5 lignes
-- Le **plan** = les machines qui hébergent les apps ; toutes les apps et tous les slots d'un plan partagent ses instances et scalent ensemble ; le niveau fixe les fonctions : **Basic** (domaine + TLS, certificat managé, VNet integration, private endpoint, backup, scale manuel 3 instances), **Standard** (+ **slots** 5, **autoscale**, 10 instances), **Premium v2–v4** (20 slots, 30 instances, **automatic scaling**).
-- **Domaine personnalisé** (pas en Free) : **CNAME** pour un sous-domaine, **A** pour l'apex, plus un **TXT `asuid`** de vérification fortement recommandé.
-- **Certificat managé** App Service : gratuit, Basic et plus, renouvelé automatiquement, mais **pas de wildcard**, non exportable ; sinon certificat App Service payant, import **Key Vault** ou upload **PFX** ; TLS minimal **1.2** par défaut.
-- **Backup** : automatique (horaire, 30 jours, rien à configurer) et custom (compte de stockage, 10 Go, planifiable) à partir de **Basic** ; la restauration **arrête** l'app cible : restaurer vers un slot puis swap.
-- **Slots** (Standard+) : le **swap** préchauffe la source puis échange le routage, sans coupure ; un réglage coché **Deployment slot setting** reste **collant** au slot ; domaines, TLS, scale, identités et VNet integration ne sont jamais échangés.
+- Le **plan** = les machines qui hébergent les apps ; son **niveau** fixe les fonctions disponibles, et toutes ses apps scalent ensemble.
+- Niveaux minimaux : **Basic** pour TLS, VNet integration et backup ; **Standard** pour slots et autoscale ; **Premium** pour automatic scaling, 20 slots, 30 instances.
+- Domaine (pas en Free) : **CNAME** pour un sous-domaine, **A** pour l'apex, **TXT `asuid`** pour prouver ; le certificat managé gratuit n'accepte pas de wildcard.
+- **Backup** dès Basic : automatique toutes les heures, ou custom (2 h minimum, 12 par jour, 10 Go) ; restaurer arrête l'app : passer par un slot.
+- **Swap** : préchauffe la source puis échange le routage, sans coupure ; domaines, TLS, scale, identités, VNet integration et réglages cochés restent sur leur slot.
 
-## Plan
+## Plan App Service : niveaux et scaling
 
 ### Niveaux et limites
+
 | Niveau | Catégorie | Instances max | Slots (hors prod) | Domaine perso | TLS | Autoscale |
 |---|---|---|---|---|---|---|
 | Free F1 | partagé | 1 (partagée) | — | **non** | non | non |
@@ -45,7 +46,7 @@ New-AzAppServicePlan -ResourceGroupName rg-web -Name plan-web -Location francece
 New-AzWebApp -ResourceGroupName rg-web -Name app-contoso01 -AppServicePlan plan-web -Location francecentral
 ```
 
-### Basic VNet integration
+### Réseau : VNet integration (Basic+), private endpoint, restrictions d'accès
 - **VNet integration = trafic sortant** de l'app vers le VNet (bases privées, private endpoints, VNet appairés, ExpressRoute) ; aucun accès entrant privé.
 - Disponible à partir de **Basic** ; VNet dans la **même région** que l'app.
 - Sous-réseau **dédié**, **délégué** à `Microsoft.Web/serverFarms` ; /28 minimum pour un sous-réseau existant, /27 minimum s'il est créé par le portail, **/26 recommandé** (une IP par instance, doublée pendant un scale up/down).
@@ -70,7 +71,8 @@ az network private-endpoint create -g rg-web -n pe-app \
   --group-id sites --connection-name pe-app-conn
 ```
 
-### Standard slots autoscale
+### Scale out : manuel, autoscale (Standard+)
+
 | Méthode de scale out | Niveau | Portée | Déclenchement |
 |---|---|---|---|
 | **Manuel** | Basic+ | tout le plan | nombre d'instances fixé |
@@ -90,7 +92,7 @@ az monitor autoscale rule create -g rg-web --autoscale-name as-plan-web \
   --condition "CpuPercentage < 30 avg 10m" --scale in 1
 ```
 
-### Premium automatic scaling
+### Automatic scaling (Premium v2–v4)
 - Scale out piloté par le **trafic HTTP**, sans règle à écrire ; **un seul** mode de scale out actif par plan.
 - Réglages : **maximum burst** (plafond du plan, jusqu'à 30), **always ready instances** par app (≥ 1), **prewarmed instances** (1 par défaut).
 - Désactive l'**ARR affinity** ; incompatible avec des Function Apps dans le même plan ; ne s'applique pas au trafic des slots.
@@ -100,9 +102,10 @@ az appservice plan update -g rg-web -n plan-web --elastic-scale true --max-elast
 az webapp update -g rg-web -n app-contoso01 --minimum-elastic-instance-count 2 --prewarmed-instance-count 1
 ```
 
-## Domaine CNAME A TXT
+## Domaine personnalisé : CNAME, A et TXT
 
 ### Enregistrements à créer
+
 | Cas | Mappage | Vérification |
 |---|---|---|
 | Sous-domaine `www.contoso.com` | **CNAME** `www` → `app-contoso01.azurewebsites.net` (recommandé) ou **A** vers l'IP entrante | **TXT** `asuid.www` = ID de vérification du domaine |
@@ -121,13 +124,14 @@ az network dns record-set txt add-record -g rg-dns -z contoso.com -n asuid.www -
 az webapp config hostname add -g rg-web --webapp-name app-contoso01 --hostname www.contoso.com
 ```
 
-## Certificat managé gratuit
+## Certificats et TLS
 
 ### Options de certificat
+
 | Option | Coût | Niveau | Wildcard | Exportable | Renouvellement |
 |---|---|---|---|---|---|
 | **App Service managed certificate** | gratuit | Basic+ | **non** | **non** | automatique |
-| App Service certificate | payant | Standard+ (à vérifier) | oui | oui (Key Vault) | automatique |
+| App Service certificate | payant (émis par GoDaddy) | Basic+ | oui (SKU wildcard) | oui (secret Key Vault) | automatique, par an |
 | Import depuis **Key Vault** | selon l'émetteur | Basic+ | oui | — | synchronisation auto sous 24 h |
 | Upload **PFX** privé | selon l'émetteur | Basic+ | oui | — | manuel |
 | Certificat public `.cer` | — | Basic+ | — | — | manuel (pour les appels sortants) |
@@ -143,7 +147,7 @@ Import depuis Key Vault :
 - Donner au fournisseur de ressources App Service (`Microsoft.Azure.WebSites`, application `abfa0a7c-a6b6-4736-8310-5855508787cd`) le rôle **Key Vault Certificate User**, ou une access policy *Get* sur secrets et certificats.
 - Les certificats importés sont partagés dans le **webspace** (groupe de ressources + région + OS).
 
-PFX uploadé : protégé par mot de passe, chaîne complète, clé privée d'au moins 2 048 bits (à vérifier), EKU *Server Authentication*, émis par une autorité de confiance.
+PFX uploadé : protégé par mot de passe, chaîne complète (intermédiaires et racine) ; pour un binding TLS, EKU *Server Authentication* et émis par une autorité de confiance. Jusqu'à 1 000 certificats privés par webspace.
 
 ### Bindings et TLS
 - **SNI SSL** : plusieurs bindings, navigateurs modernes ; **IP SSL** : un binding par IP dédiée (Standard+).
@@ -159,22 +163,27 @@ az webapp update -g rg-web -n app-contoso01 --https-only true
 az webapp config set -g rg-web -n app-contoso01 --min-tls-version 1.2
 ```
 
-## Backup Basic et plus
+## Sauvegarde (Basic et plus)
 
 ### Automatique ou custom
+
 | | Automatique | Custom |
 |---|---|---|
 | Niveaux | Basic, Standard, Premium, Isolated | Basic, Standard, Premium, Isolated |
 | Configuration | aucune ; ne peut pas être arrêtée | compte de stockage + conteneur (accès **SAS**, identité managée non prise en charge) |
-| Fréquence | toutes les heures | manuelle ou planifiée : toutes les **2 h** min en Basic/Standard (12 par jour), **1 h** en Premium/Isolated (50 par jour) |
-| Rétention | 30 jours, non modifiable | 0 à 30 jours ou illimitée |
+| Fréquence | toutes les heures, non configurable | manuelle ou planifiée : toutes les **2 h** au minimum et **12 sauvegardes par jour** au plus (manuelles + planifiées), quel que soit le niveau |
+| Rétention | 30 jours, non modifiable | 0 à 30 jours ou illimitée ; sauvegarde à la demande conservée indéfiniment |
+| Stockage | plateforme, même datacenter que l'app (pas un plan de reprise) | compte de stockage choisi |
 | Taille max | 30 Go | **10 Go** dont 4 Go de base liée |
 | Téléchargeable | non | oui (fichiers dans le compte de stockage) |
-| Base liée | non | option retirée des nouvelles configurations, fin de prise en charge le **31 mars 2028** |
+| Base liée | non | option retirée des nouvelles configurations ; les configurations existantes la sauvegardent jusqu'au **31 mars 2028** |
 | Partielle | non | oui, fichier `_backup.filter` dans `%HOME%\site\wwwroot` |
 | Par le VNet | — | oui (compte de stockage derrière pare-feu) |
 
 - En **Basic**, seul le slot **production** est sauvegardé.
+- Base liée : retrait de l'option pour MySQL et PostgreSQL en novembre 2025, pour Azure SQL et SQL Server en avril 2026 ; MySQL et PostgreSQL **Flexible Server** ne sont pas pris en charge ; impossible aussi via VNet. Utiliser les sauvegardes natives des bases.
+- Rétention automatique : jours 1 à 3, toutes les sauvegardes horaires ; jours 4 à 14, une sur trois ; jours 15 à 30, une sur six.
+- Au-delà de 10 Go (ou 4 Go de base), la sauvegarde custom échoue : exclure des fichiers avec `_backup.filter`.
 - Chaque sauvegarde est **complète**, pas incrémentale.
 - **Non restauré** : fonctions réseau, authentification, identités managées, domaines personnalisés, TLS, scale, slots.
 - Restaurer **arrête** l'app ou le slot cible et écrase ses fichiers : restaurer vers un **slot** de préproduction, vérifier, puis **swap**.
@@ -191,7 +200,7 @@ az webapp config snapshot list -g rg-web -n app-contoso01        # sauvegardes a
 az webapp config snapshot restore -g rg-web -n app-contoso01 --time <horodatage> --slot staging
 ```
 
-## Slots
+## Slots de déploiement
 
 ### Créer et utiliser un slot
 - **Standard** (5 slots hors production), **Premium** et **Isolated** (20).
@@ -233,7 +242,8 @@ az webapp deployment slot auto-swap -g rg-web -n app-contoso01 --slot staging --
 az webapp traffic-routing set -g rg-web -n app-contoso01 --distribution staging=15
 ```
 
-### Slot setting collant
+### Réglages échangés ou collants au slot
+
 | Échangé (suit le code) | Non échangé (reste attaché au slot) |
 |---|---|
 | Version du langage, 32/64 bits, WebSockets | **Domaines personnalisés** |
@@ -261,6 +271,7 @@ Set-AzWebAppSlotConfigName -ResourceGroupName rg-web -Name app-contoso01 -AppSet
 ## Tableaux de comparaison / de décision
 
 ### Quel niveau minimal ?
+
 | Exigence | Niveau |
 |---|---|
 | Domaine personnalisé + HTTPS au moindre coût | Basic |
@@ -272,6 +283,7 @@ Set-AzWebAppSlotConfigName -ResourceGroupName rg-web -Name app-contoso01 -AppSet
 | 50 instances | Isolated v2 |
 
 ### Quel certificat ?
+
 | Besoin | Certificat |
 |---|---|
 | HTTPS gratuit sur `www.contoso.com` | certificat managé |
@@ -280,6 +292,7 @@ Set-AzWebAppSlotConfigName -ResourceGroupName rg-web -Name app-contoso01 -AppSet
 | Renouvellement centralisé par l'équipe sécurité | import Key Vault |
 
 ### Quelle fonction réseau ?
+
 | Besoin | Fonction |
 |---|---|
 | L'app appelle une base dans un VNet | VNet integration |
@@ -370,6 +383,7 @@ La restauration arrête l'app cible et écrase ses fichiers ; restaurer dans un 
 - https://learn.microsoft.com/en-us/azure/app-service/app-service-ip-restrictions — access restrictions
 - https://learn.microsoft.com/en-us/azure/app-service/app-service-web-tutorial-custom-domain — CNAME, A, TXT asuid, wildcard
 - https://learn.microsoft.com/en-us/azure/app-service/configure-ssl-certificate — certificat managé, Key Vault, PFX, limites
+- https://learn.microsoft.com/en-us/azure/app-service/configure-ssl-app-service-certificate — App Service certificate : Basic+, GoDaddy, Key Vault, wildcard
 - https://learn.microsoft.com/en-us/azure/app-service/configure-ssl-bindings — SNI, IP SSL, HTTPS Only, version TLS
 - https://learn.microsoft.com/en-us/azure/app-service/overview-tls — TLS 1.2 par défaut, 1.3, cipher suites
 - https://learn.microsoft.com/en-us/azure/app-service/manage-backup — sauvegardes automatiques et custom, restauration, base liée

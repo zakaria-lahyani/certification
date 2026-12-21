@@ -1,13 +1,36 @@
 # 4. Réseau virtuel — 15–20 %
 > AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md)
 
-*Fiche vérifiée le 20/12/2026 sur Microsoft Learn. Guide d'étude : compétences au **17 avril 2026** (toujours en vigueur ; page mise à jour le 30/11/2026, aucun changement sur ce domaine).*
+*Fiche vérifiée le 21/12/2026 sur Microsoft Learn. Guide d'étude : compétences au **17 avril 2026** (toujours en vigueur ; page mise à jour le 30/11/2026, aucun changement sur ce domaine). Quand deux pages Microsoft se contredisent, la fiche détaillée le signale dans « Points non confirmés ».*
+
+## Le principe
+- **En une phrase :** chaque paquet suit trois décisions : le **DNS** choisit l'IP, la **route** choisit le chemin, le **NSG** autorise ou refuse le passage.
+- **L'image à retenir :** le VNet est une ville privée. Les sous-réseaux sont ses quartiers, les UDR des panneaux de déviation, les NSG des vigiles (porte du quartier puis porte de l'appartement), le peering un pont entre deux villes qui ne mène pas plus loin.
+- **La question à se poser à l'examen :** la panne ou le besoin porte-t-il sur le **nom** (DNS, zone liée), le **chemin** (route, peering non transitif) ou le **filtrage** (NSG, sonde) ? Ensuite, choisir l'option la plus simple et la moins chère qui répond exactement à l'énoncé.
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| « Spoke1 et spoke2, appairés au hub, ne se joignent pas » | NVA ou Azure Firewall dans le hub + UDR + IP forwarding, ou peering direct (le peering n'est pas transitif) |
+| « Les spokes doivent joindre l'on-prem par la passerelle du hub » | *Allow gateway transit* côté hub + *Use remote gateways* côté spoke |
+| « Accès à un PaaS depuis l'on-prem » ou « accès public désactivé » | **Private endpoint** + zone `privatelink.*` liée (IP privée, joignable par VPN/ER) |
+| « Sécuriser gratuitement un compte Storage pour un sous-réseau » | **Service endpoint** + virtual network rule (le service garde son IP publique) |
+| « RDP/SSH sans IP publique sur les VM » | Bastion : Developer (gratuit, 1 VM), Basic (peering), Standard (client natif), Premium (enregistrement) |
+| « Quelle règle NSG bloque ce flux ? » | **IP flow verify** ; pour un VMSS ou de l'ICMP : NSG diagnostics |
+| « Où part ce paquet ? » | **Next hop** + routes effectives de la NIC (routage, pas filtrage) |
+| « Nouvelle VM d'un VNet créé en 2026 sans accès Internet » | **NAT gateway** sur le sous-réseau (sous-réseau privé par défaut) |
+| « Routage par URL, TLS, WAF » | Application Gateway ; TCP/UDP régional : Load Balancer Standard |
+| « Deux NVA en haute dispo, tous les ports » | ILB Standard + règle **HA ports**, UDR vers l'IP frontale |
+| « `contoso.com` (apex) vers Front Door ou une IP publique » | **Alias record** (un CNAME est interdit à l'apex) |
+| « Les VM de deux VNets doivent se résoudre par nom » | Zone DNS privée **liée aux deux VNets** (le DNS Azure ne traverse pas le peering) |
+| « Tous les backends du LB sont unhealthy » | Port et chemin de la sonde, puis NSG qui doit laisser passer `AzureLoadBalancer` |
 
 ## Fiches détaillées par sujet
 - [VNet et sous-réseaux](04-reseau/01-vnet-sous-reseaux.md) — IP réservées, calcul CIDR, sous-réseaux imposés, délégation, sous-réseaux privés 2026, IP privées et publiques
 - [Peering](04-reseau/02-peering.md) — liens et états, réglages, gateway transit, non-transitivité, spoke vers spoke via NVA, AVNM
 - [Routage UDR](04-reseau/03-routage-udr.md) — routes système, route tables, next hops, sélection des routes, propagation BGP, IP forwarding, forced tunneling
-- [NSG et ASG](04-reseau/04-nsg-asg.md) — règles et priorités, règles par défaut, ordre sous-réseau / NIC, walk-through, règles effectives, ASG
+- [NSG et ASG](04-reseau/04-nsg-asg.md) — règles et priorités, règles par défaut, ordre sous-réseau / NIC, exemple complet de quatre flux, règles effectives, ASG
 - [Accès privé](04-reseau/05-acces-prive.md) — Bastion et ses SKU, service endpoints et policies, private endpoints, zones privatelink
 - [DNS](04-reseau/06-dns.md) — zones publiques, délégation, alias records, zones privées et autoregistration, DNS du VNet, Private Resolver
 - [Load Balancer](04-reseau/07-load-balancer.md) — SKU Standard, composants, sondes, HA ports, outbound rules, checklist de dépannage
@@ -15,313 +38,75 @@
 
 ## Ce qu'il faut maîtriser
 
-### Réseaux virtuels et sous-réseaux
+### Réseaux virtuels, sous-réseaux et adresses IP
+- Un VNet = un espace CIDR privé dans **une seule région** (il couvre toutes ses zones) et un abonnement, découpé en sous-réseaux qui ne se chevauchent pas. Un VNet appairé ne se déplace pas : supprimer d'abord le peering.
+- **5 adresses réservées** par sous-réseau (`.0` réseau, `.1` passerelle, `.2` et `.3` DNS Azure, dernière = broadcast) : utilisables = 2^(32 − préfixe) − 5, première IP attribuable `.4`. IPv4 de **/29** à /2 ; IPv6 exactement /64.
+- Sous-réseaux imposés : `GatewaySubnet` **/27** (/29 pour le SKU VPN Basic), `AzureBastionSubnet` **/26**, `AzureFirewallSubnet` **/26**. Un sous-réseau **délégué** à un PaaS n'accepte pas de private endpoint ; retirer la délégation avant de le supprimer.
+- IP privée de NIC **Dynamic** (défaut) ou **Static**, fixée sur la NIC Azure, jamais dans l'OS ; elle survit au stop/deallocate. IP publique : **Standard** seulement (Basic retiré le 30/09/2025), statique, **fermée par défaut**.
+- **Sous-réseaux privés** : avec une API publiée après le **31/03/2026**, les sous-réseaux des nouveaux VNets n'ont plus d'accès sortant implicite. Sortie explicite : **NAT gateway** (recommandée), outbound rules d'un LB public, IP publique sur la NIC, NVA ou Azure Firewall via UDR. Les VNets existants ne changent pas.
 
-- Un VNet = un espace d'adresses (CIDR privé) **dans une seule région** (il couvre les zones de disponibilité) et un abonnement ; découpé en sous-réseaux qui ne se chevauchent pas.
-- **5 adresses réservées par sous-réseau** : `.0` (réseau), `.1` (passerelle par défaut), `.2` et `.3` (DNS Azure), dernière (broadcast). Le plus petit sous-réseau IPv4 est **/29**, le plus grand /2 ; un sous-réseau IPv6 fait exactement /64.
-- La **première IP attribuable** à une VM est donc `.4`.
-- Sous-réseaux au nom imposé : `GatewaySubnet` (VPN/ExpressRoute), `AzureBastionSubnet` (/26 min), `AzureFirewallSubnet`.
-- **Délégation de sous-réseau** : réserve un sous-réseau à un service PaaS injecté (ex. Azure Container Instances, App Service VNet integration, SQL MI, Databricks). Le service y pose ses *Network Intent Policies*. Un sous-réseau délégué **ne peut pas héberger de private endpoint** ; il faut retirer la délégation avant de supprimer le sous-réseau.
-- On ne peut **pas déplacer** un VNet qui a un peering (supprimer le peering d'abord).
-- **IP privée d'une NIC** : **Dynamic** (défaut, prochaine adresse libre, pas forcément la suivante) ou **Static** (adresse choisie dans le sous-réseau). Une IP privée dynamique **n'est pas libérée** par un arrêt/désallocation : seulement si la NIC est supprimée, change de sous-réseau, ou passe en statique avec une autre adresse. Passer en Static garde par défaut l'adresse actuelle. Ne jamais configurer l'IP **dans l'OS** : on la fixe sur la NIC Azure (DHCP côté OS).
-```bash
-az network nic ip-config update -g rg --nic-name nic-vm1 -n ipconfig1 --private-ip-address 10.0.1.10   # devient Static
-```
-
-**Planification CIDR : combien d'IP utilisables ?** (formule : 2^(32 − préfixe) − 5)
-
-| Préfixe | Adresses | Utilisables Azure | Usage typique |
-|---|---|---|---|
-| /16 | 65 536 | 65 531 | Espace d'adresses d'un VNet |
-| /24 | 256 | **251** | Sous-réseau applicatif |
-| /25 | 128 | 123 | |
-| /26 | 64 | **59** | `AzureBastionSubnet` minimum |
-| /27 | 32 | **27** | `GatewaySubnet` minimum (sauf SKU VPN Basic : /29) |
-| /28 | 16 | 11 | |
-| /29 | 8 | **3** | Plus petit sous-réseau possible |
-
-> Méthode d'examen : « J'ai besoin de 50 VM + 10 % de marge » → 55 IP → /26 (59) suffit, /27 (27) non.
-
-**Accès sortant par défaut (*default outbound access*) : changement 2026**
-- Historiquement, une VM sans méthode sortante explicite recevait une **IP publique sortante implicite** (appartenant à Microsoft, pouvant changer).
-- **Pour les versions d'API publiées après le 31 mars 2026**, les sous-réseaux des **nouveaux VNets** ont `defaultOutboundAccess = false` par défaut : ce sont des **sous-réseaux privés**. Le portail le faisait déjà. Les déploiements avec une ancienne version d'API gardent l'ancien comportement.
-- **Les VNets existants ne changent pas** (VM existantes et nouvelles y gardent l'accès par défaut, sauf si on rend le sous-réseau privé).
-- Méthodes sortantes **explicites** : **NAT gateway** (recommandée), **Standard Load Balancer avec outbound rules**, **IP publique Standard sur la NIC**, **NVA/Azure Firewall via UDR**.
-- Pièges : changer un sous-réseau privé ↔ non privé exige un **stop/deallocate** des VM ; une UDR de next hop `Internet` ne fonctionne pas dans un sous-réseau privé ; Windows Update/activation ont besoin d'une sortie explicite ; le Storage de la **même région** reste joignable.
-```bash
-az network vnet subnet update -g rg --vnet-name vnet1 -n app --default-outbound false   # rendre privé
-```
-
-**Peering**
-
-| Paramètre (de chaque côté) | Flag CLI | Effet |
+| Préfixe | IP utilisables | À retenir |
 |---|---|---|
-| *Allow access to remote VNet* | `--allow-vnet-access` | Autorise le trafic entre les deux VNets |
-| *Allow forwarded traffic* | `--allow-forwarded-traffic` | Accepte le trafic qui **ne vient pas** du VNet pair (relayé par une NVA). À cocher **côté VNet qui reçoit** le trafic relayé |
-| *Allow gateway transit* | `--allow-gateway-transit` | Le hub partage sa passerelle VPN/ER (ou Route Server) |
-| *Use remote gateways* | `--use-remote-gateways` | Le spoke utilise la passerelle du hub (il ne peut pas avoir sa propre passerelle) |
+| /24 | 251 | Sous-réseau applicatif |
+| /26 | **59** | `AzureBastionSubnet`, `AzureFirewallSubnet` |
+| /27 | **27** | `GatewaySubnet` |
+| /28 | 11 | Endpoint DNS Private Resolver (minimum) |
+| /29 | **3** | Plus petit sous-réseau |
 
-- Peering **régional** ou **global** (entre régions), entre abonnements et même entre **tenants Entra** différents. Les deux supportent le **gateway transit**.
-- Il faut **deux liens** (un dans chaque VNet). Un seul lien = statut **Initiated** ; un lien supprimé = **Disconnected** (supprimer et recréer les deux).
-- **Espaces d'adresses qui se chevauchent = peering impossible.** On peut redimensionner l'espace d'un VNet appairé sans coupure, puis **synchroniser** le peering.
-- *Use remote gateways* n'est activable que sur **un seul** peering d'un VNet.
-- Global peering : impossible de joindre le **frontend d'un Basic Load Balancer** (retiré) ; aucun souci avec Standard.
-- Pas de limite de bande passante propre au peering ; trafic sur le backbone Microsoft ; **création gratuite, données entrantes/sortantes facturées**.
-- *Subnet peering* (nouveau) : appairer seulement certains sous-réseaux au lieu de tout l'espace d'adresses.
+> Méthode d'examen : « 50 VM + 10 % de marge » → 55 IP → /26 (59) suffit, /27 (27) non. Détail, exemples et commandes : [01 — VNet et sous-réseaux](04-reseau/01-vnet-sous-reseaux.md).
 
-**Hub-and-spoke : le cas qui tombe à l'examen**
+### Peering
+- **Deux liens** (un par VNet) : un seul lien = *Initiated*, les deux = *Connected*, un lien supprimé = *Disconnected* (supprimer et recréer les deux). Régional ou global, entre abonnements et entre tenants ; espaces qui se chevauchent = impossible ; création gratuite, transfert facturé.
+- Réglages de chaque lien : *Allow access* (coché par défaut), *Allow forwarded traffic* (côté VNet qui **reçoit** le trafic relayé), *Allow gateway transit* (hub), *Use remote gateways* (spoke : un seul peering, pas de passerelle propre).
+- **Non transitif** : de spoke1, la destination spoke2 tombe sur la route système `10.0.0.0/8 → None`. Solutions : peering direct, NVA ou Azure Firewall + UDR + IP forwarding, **Azure Virtual Network Manager** (hub-and-spoke jusqu'à 1 000 spokes, mesh de 250 VNets par défaut), Virtual WAN. Détail : [02 — Peering](04-reseau/02-peering.md).
 
-```
-        spoke1 10.1.0.0/16 ──peering── hub 10.0.0.0/16 ──peering── spoke2 10.2.0.0/16
-                                      (NVA 10.0.1.4 / Azure Firewall / VPN gateway)
-```
+### Routage et UDR
+- Routes système : espace du VNet → `Virtual network`, `0.0.0.0/0` → `Internet`, plages privées non utilisées → `None` ; routes optionnelles *VNet peering*, *Virtual network gateway*, `VirtualNetworkServiceEndpoint`.
+- Sélection : **préfixe le plus long**, puis à préfixe égal **UDR > BGP > système**. Les routes système VNet, peering et service endpoint restent préférées face à BGP ; une route de service endpoint ne se surcharge pas.
+- Une route table s'associe à **des sous-réseaux** (même région, même abonnement), jamais à une NIC, une seule par sous-réseau. Next hop `VirtualNetworkGateway` = **VPN gateway seulement**.
+- NVA : **IP forwarding sur la NIC et dans l'OS**, dans un autre sous-réseau que les VM filtrées. Forced tunneling = `0.0.0.0/0 → VirtualAppliance` ; jamais de 0/0 ni de propagation BGP désactivée sur `GatewaySubnet`. Exemple de table effective et commandes : [03 — Routage UDR](04-reseau/03-routage-udr.md).
 
-- **Non transitif** : hub↔spoke1 et hub↔spoke2 ne donnent **pas** spoke1↔spoke2. Dans spoke1, la destination 10.2.x tombe sur la route système `10.0.0.0/8 → None` : paquet **jeté**.
-
-| Solution spoke1 ↔ spoke2 | Ce qu'il faut configurer |
-|---|---|
-| Peering direct spoke1↔spoke2 | 2 liens supplémentaires ; ingérable à 50 spokes (maillage) |
-| **NVA ou Azure Firewall dans le hub** | UDR dans spoke1 (`10.2.0.0/16 → VirtualAppliance 10.0.1.4`) et spoke2 (`10.1.0.0/16 → 10.0.1.4`) + **IP forwarding** (NIC + OS) + *Allow forwarded traffic* sur les peerings |
-| **Azure Virtual Network Manager** | *Connectivity configuration* hub-and-spoke avec connectivité directe entre spokes, ou *mesh* (jusqu'à 1 000 spokes / 3 000 VNets en mesh) |
-| Virtual WAN | Hub managé, routage transitif intégré |
-
-**Adresses IP publiques**
-- **Basic retiré le 30 septembre 2025** : il ne reste en pratique que **Standard** (v1, ou v2 réservée à la NAT gateway v2).
-- Standard : allocation **statique uniquement**, **fermée par défaut** à l'entrée (un **NSG** doit autoriser), zonale ou **zone-redundant** (les IP Standard « sans zone » sont désormais zone-redundant dans les régions à zones). La zone ne peut pas être changée après création.
-- Dynamique (Basic seulement) = IP libérée à l'arrêt/désallocation ; statique = conservée jusqu'à suppression (on ne choisit pas l'adresse).
-- Associables à : NIC de VM, VMSS (via *public IP prefix*), load balancer public, VPN/ER gateway, NAT gateway, Application Gateway, Azure Firewall, Bastion, Route Server, API Management.
-- *Public IP prefix* : bloc d'adresses publiques contiguës. *DNS name label* : `label.region.cloudapp.azure.com`. Le SKU de l'IP doit correspondre à celui du load balancer.
-
-**Routes définies par l'utilisateur (UDR)**
-- Azure crée des **routes système** pour chaque sous-réseau : espace du VNet → `Virtual network`, `0.0.0.0/0 → Internet`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` → `None`. Plus des routes optionnelles : `VNet peering`, `Virtual network gateway` (BGP/local network gateway), `VirtualNetworkServiceEndpoint`.
-- Une *route table* s'associe à **zéro, un ou plusieurs sous-réseaux** (jamais à une NIC). **Une seule table par sous-réseau.** Même région et même abonnement que la route table. 400 routes par table par défaut.
-- Choix : **préfixe le plus long** d'abord ; à préfixe égal : **UDR > BGP > système**. Exception : les routes système VNet / peering / service endpoint restent préférées même face à une route BGP plus précise, et une route `VirtualNetworkServiceEndpoint` **ne peut pas** être remplacée.
-- Option de la route table *Propagate gateway routes* = **No** (`--disable-bgp-route-propagation`) : les routes VPN/ER n'arrivent plus dans le sous-réseau. Ne jamais la désactiver sur `GatewaySubnet`.
-- NVA : activer **IP forwarding** sur la NIC Azure **et** dans l'OS. Mettre la NVA dans **un autre sous-réseau** que les VM qu'elle filtre (sinon boucle).
-- **Forced tunneling** : `0.0.0.0/0 → VirtualAppliance` (ou passerelle VPN). Tout le trafic, même vers les IP publiques des services Azure, passe par la NVA, sauf les préfixes des service endpoints (plus longs). Les VM ne sont plus joignables directement depuis Internet. Ne pas mettre de `0.0.0.0/0` dans une route table associée au `GatewaySubnet`.
-- **Service tag** possible comme préfixe d'UDR (`--address-prefix Storage`), 25 routes à service tag max par table.
-
-| Next hop (portail) | Valeur CLI | Usage | Piège |
-|---|---|---|---|
-| Virtual appliance | `VirtualAppliance` | NVA / Azure Firewall / ILB devant des NVA | Exige `--next-hop-ip-address` ; IP joignable directement (VNet ou VNet appairé) |
-| Virtual network gateway | `VirtualNetworkGateway` | Forcer vers la passerelle | Supporté **seulement pour une VPN gateway** (pas ExpressRoute) |
-| Virtual network | `VnetLocal` | Rester dans le VNet (surcharger une route plus large) | |
-| Internet | `Internet` | Sortie Internet explicite, ou garder les IP Azure sur le backbone | Cassé dans un sous-réseau privé sans sortie explicite |
-| None | `None` | **Jeter** le trafic | |
-| *(impossible en UDR)* | `VNetPeering`, `VirtualNetworkServiceEndpoint` | Créées par Azure uniquement | |
-
-Exemple : table effective du sous-réseau de spoke1 (VNet 10.1.0.0/16, appairé au hub 10.0.0.0/16) :
-
-| Source | Préfixe | Next hop | État |
-|---|---|---|---|
-| Default | 10.1.0.0/16 | Virtual network | Active |
-| Default | 10.0.0.0/16 | VNet peering | Active |
-| User | 10.2.0.0/16 | Virtual appliance 10.0.1.4 | Active |
-| Default | 0.0.0.0/0 | Internet | Invalid (remplacée par la UDR ci-dessous) |
-| User | 0.0.0.0/0 | Virtual appliance 10.0.1.4 | Active |
-
-→ 10.0.5.9 : peering (/16 plus précis que /0) · 10.2.1.4 : NVA (UDR /16) · 8.8.8.8 : NVA (seule la /0 correspond, la UDR bat la route système). Note : quand une UDR `0.0.0.0/0` est ajoutée, Azure retire les routes système `None` (10.0.0.0/8, 192.168.0.0/16, 100.64.0.0/10) de ce sous-réseau (exemple officiel du doc UDR).
-
-```bash
-az network route-table create -g rg -n rt-spoke1 --disable-bgp-route-propagation true
-az network route-table route create -g rg --route-table-name rt-spoke1 -n to-spoke2 \
-  --address-prefix 10.2.0.0/16 --next-hop-type VirtualAppliance --next-hop-ip-address 10.0.1.4
-az network vnet subnet update -g rg --vnet-name vnet-spoke1 -n app --route-table rt-spoke1
-az network nic update -g rg -n nic-nva --ip-forwarding true
-az network nic show-effective-route-table -g rg -n nic-s1 -o table
-```
-
-**Dépanner la connectivité (Network Watcher, activé automatiquement dans la région à la création d'un VNet)**
-
-| Question | Outil |
-|---|---|
-| « Ce paquet est-il autorisé, et **par quelle règle** ? » (VM, IP:port) | **IP flow verify** (`az network watcher test-ip-flow`) |
-| Même chose pour VMSS / App Gateway, avec IP, préfixe ou service tag | **NSG diagnostics** |
-| « Où part ce paquet ? » (type de next hop + route table) | **Next hop** (`az network watcher show-next-hop`) |
-| « Quelles règles NSG s'appliquent à cette NIC (sous-réseau + NIC + agrégat) ? » | **Effective security rules** (`az network nic list-effective-nsg`) |
-| « Quelles routes sont appliquées ? » | **Effective routes** de la NIC |
-| « Puis-je joindre cette IP/FQDN:port maintenant ? » (test ponctuel) | **Connection troubleshoot** |
-| Surveillance continue, Azure + hybride | **Connection monitor** |
-| Capturer le trafic d'une VM | **Packet capture** |
-| Passerelle VPN en panne | **VPN troubleshoot** |
-| Journaliser les flux | **VNet flow logs** (les **NSG flow logs** ne peuvent plus être créés, retrait le **30 septembre 2027**) + Traffic analytics |
-
-### Accès sécurisé
-
-**NSG (Network Security Group)**
-- Règle = nom + **priorité** + source + port source + destination + port destination + protocole (TCP, UDP, ICMP, ESP, AH, Any) + sens + **Allow/Deny**. Priorité **100 à 4096** : **le plus petit numéro gagne**, l'évaluation **s'arrête** à la première règle qui correspond. Deux règles ne peuvent pas avoir la même priorité dans le même sens.
-- **Stateful** : la réponse d'un flux autorisé repasse automatiquement. Modifier/supprimer une règle n'affecte que les **nouvelles** connexions.
-- Règles par défaut (non supprimables, contournables par une règle de numéro plus petit) :
+### NSG et ASG
+- Règle = priorité **100 à 4096**, 5-tuple, Allow/Deny : **le plus petit numéro gagne** et l'évaluation s'arrête. **Stateful** : la réponse repasse ; un changement ne touche que les nouvelles connexions.
 
 | Sens | 65000 | 65001 | 65500 |
 |---|---|---|---|
-| Entrant | **AllowVNetInBound** (VirtualNetwork → VirtualNetwork) | **AllowAzureLoadBalancerInBound** (AzureLoadBalancer → tout) | **DenyAllInbound** |
-| Sortant | **AllowVnetOutBound** (VirtualNetwork → VirtualNetwork) | **AllowInternetOutBound** (tout → Internet) | **DenyAllOutBound** |
+| Entrant | AllowVNetInBound | AllowAzureLoadBalancerInBound | DenyAllInbound |
+| Sortant | AllowVnetOutBound | AllowInternetOutBound | DenyAllOutBound |
 
-- Le tag `VirtualNetwork` inclut l'espace du VNet, les **VNets appairés** et les réseaux on-prem connectés : par défaut, tout le trafic privé est autorisé.
-- Associé à un **sous-réseau** et/ou une **NIC** (même NSG réutilisable). **Entrant** : NSG du sous-réseau **puis** NSG de la NIC. **Sortant** : NIC **puis** sous-réseau. Même ordre pour le trafic **intra-sous-réseau**. Si les deux niveaux ont un NSG, le flux doit être autorisé **par les deux** ; si un niveau n'a pas de NSG, seul l'autre filtre.
-- Entrant : le NSG voit l'**IP privée** (après traduction de l'IP publique). Sortant : avant la traduction.
-- Sources/destinations : Any, IP, CIDR, **service tag** (`Internet`, `VirtualNetwork`, `AzureLoadBalancer`, `Storage`, `Storage.WestEurope`, `Sql`…), **ASG**.
-- **Augmented rules** : plusieurs IP/plages et plusieurs ports dans une règle (mais **un seul** service tag ou ASG par champ).
-- Les IP plateforme `168.63.129.16` et `169.254.169.254` (DHCP, DNS, IMDS, sonde) ne sont **pas** filtrées par défaut par les NSG.
-- *Security admin rules* (Azure Virtual Network Manager) : évaluées **avant** les NSG ; *Always allow* et *Deny* court-circuitent les NSG.
-- **ASG (Application Security Group)** : regroupe des NIC par rôle (web, db) pour écrire `asg-web → asg-db:1433` sans IP. Toutes les NIC d'un ASG doivent être dans le **même VNet** ; une règle « ASG source → ASG destination » exige les deux ASG dans le même VNet. Une NIC peut appartenir à plusieurs ASG.
-```bash
-az network nsg create -g rg -n nsg-web
-az network asg create -g rg -n asg-web
-az network nsg rule create -g rg --nsg-name nsg-web -n allow-https --priority 100 \
-  --direction Inbound --access Allow --protocol Tcp --destination-port-ranges 443 \
-  --source-address-prefixes Internet --destination-asgs asg-web
-az network vnet subnet update -g rg --vnet-name vnet1 -n web --nsg nsg-web
-az network nic ip-config update -g rg --nic-name nic-web1 -n ipconfig1 --asgs asg-web
-```
+- Ordre : **entrant = NSG du sous-réseau puis NSG de la NIC** ; **sortant = NIC puis sous-réseau** ; si les deux niveaux ont un NSG, les deux doivent autoriser. Le tag `VirtualNetwork` inclut les VNets appairés et l'on-prem connecté.
+- Lire un cas : un flux autorisé par le sous-réseau peut encore être refusé par la NIC ; un flux sortant est jugé d'abord par la NIC ; sans règle custom, l'entrant Internet finit sur 65500. L'exemple complet (quatre flux évalués pas à pas) est dans [04 — NSG et ASG](04-reseau/04-nsg-asg.md).
+- **ASG** : groupe de NIC d'un **même VNet**, utilisé comme source ou destination (jusqu'à 10 ASG par règle). Les *security admin rules* d'AVNM sont évaluées **avant** les NSG.
 
-**Évaluer les règles effectives : walk-through complet**
+### Accès privé : Bastion, service endpoints, private endpoints
 
-VM-web (10.0.1.4) dans `snet-web`. NSG-SUBNET associé au sous-réseau, NSG-NIC associé à la NIC.
-
-| NSG | Sens | Prio | Nom | Source | Port dest. | Proto | Action |
-|---|---|---|---|---|---|---|---|
-| NSG-SUBNET | In | 100 | allow-https | Internet | 443 | TCP | Allow |
-| NSG-SUBNET | In | 200 | allow-ssh-admin | 10.0.9.0/24 | 22 | TCP | Allow |
-| NSG-NIC | In | 100 | deny-ssh-jump | 10.0.9.10 | 22 | TCP | Deny |
-| NSG-NIC | In | 110 | allow-ssh-vnet | VirtualNetwork | 22 | TCP | Allow |
-| NSG-NIC | In | 120 | allow-https | Internet | 443 | TCP | Allow |
-| NSG-NIC | Out | 100 | deny-smtp | *(VM)* → Internet | 25 | TCP | Deny |
-| *(les deux)* | | 65000+ | règles par défaut | | | | |
-
-| Flux testé | 1er NSG évalué | 2e NSG évalué | Verdict |
-|---|---|---|---|
-| A. 203.0.113.5 → 10.0.1.4:443 (entrant) | SUBNET : 100 allow-https → OK | NIC : 120 allow-https → OK | **Autorisé** |
-| B. 10.0.9.10 → 10.0.1.4:22 (entrant) | SUBNET : 200 allow-ssh-admin → OK | NIC : **100 deny-ssh-jump** | **Refusé** (par la NIC) |
-| C. 203.0.113.5 → 10.0.1.4:80 (entrant) | SUBNET : aucune règle custom, ni 65000 ni 65001 → **65500 DenyAllInbound** | jamais évalué | **Refusé** (par le sous-réseau) |
-| D. 10.0.1.4 → 198.51.100.7:25 (sortant) | **NIC d'abord** : 100 deny-smtp | jamais évalué | **Refusé** (par la NIC) |
-
-Variante : 10.0.9.20 → :22 passe SUBNET 200 puis NIC 110 (VirtualNetwork) → **autorisé**. IP flow verify sur le flux B renvoie `Access: Deny` + `ruleName: …/deny-ssh-jump`.
-
-**Azure Bastion**
-- RDP/SSH **depuis le portail (HTML5, TLS 443)** vers l'IP **privée** des VM : pas d'IP publique sur les VM, pas de 3389/22 exposé sur Internet (le NSG des VM doit autoriser 3389/22 **depuis Bastion**).
-- SKU dédiés (Basic, Standard, Premium) : sous-réseau **`AzureBastionSubnet` /26 ou plus**, dans le même VNet et le même RG, sans autre ressource ; IP publique **Standard, statique** (sauf Premium *private-only*).
-
-| SKU | À retenir |
+| SKU Bastion | À retenir |
 |---|---|
-| **Developer** | **Gratuit**, ressource **partagée**, **1 VM à la fois**, **pas de peering**, ni sous-réseau dédié ni IP publique, régions limitées (dont France Central, West/North Europe). Dev/test seulement |
-| **Basic** | Dédié, **2 instances fixes** (40 RDP / 80 SSH), VNets appairés OK |
-| **Standard** | + **native client** (`az network bastion ssh/rdp/tunnel`), **IP-based connection**, ports personnalisés, **shareable link**, upload/download de fichiers, RDP vers Linux / SSH vers Windows, désactiver copier/coller, **host scaling 2–50** instances. SKU par défaut du portail et de la CLI |
-| **Premium** | Standard + **session recording** + déploiement **private-only** (sans IP publique) |
+| **Developer** | Gratuit, partagé, une VM à la fois, **pas de peering**, ni sous-réseau dédié ni IP publique |
+| **Basic** | Dédié, 2 instances fixes, VNets appairés |
+| **Standard** | + client natif (`az network bastion ssh`), IP-based connection, shareable link, 2 à 50 instances |
+| **Premium** | + enregistrement de session, déploiement private-only |
 
-- Kerberos et Key Vault (clés SSH) : tous les SKU. On peut **monter** de SKU (~10 min), **pas descendre** (supprimer et recréer).
-```bash
-az network bastion create -g rg -n bas-dev --sku Developer --vnet-name vnet1
-az network bastion create -g rg -n bas-std --sku Standard --vnet-name vnet1 --public-ip-address pip-bas --enable-tunneling
-```
+- SKU dédiés : `AzureBastionSubnet` **/26** + IP publique Standard statique. SKU par défaut (*Deploy Bastion* du portail et CLI) : **Standard**. On monte de SKU, on ne descend pas.
+- **Service endpoint** : option gratuite du sous-réseau ; le service garde son IP publique et son DNS, mais voit l'IP privée de la VM (virtual network rule). Pas depuis l'on-prem ; SQL même région ; filtrer les comptes Storage avec une *service endpoint policy*.
+- **Private endpoint** : NIC à IP privée pour **une** ressource et **une** sous-ressource (blob et file = 2 PE) ; joignable depuis les VNets appairés et l'on-prem ; payant ; ne coupe pas l'accès public.
+- Sans zone **`privatelink.*`** liée au VNet qui résout, le nom renvoie l'IP publique. Détail, tableau comparatif et commandes : [05 — Accès privé](04-reseau/05-acces-prive.md).
 
-**Service endpoint vs private endpoint**
+### DNS
+- **Zone publique** : Azure DNS héberge, ne vend pas. Délégation = recopier les **4 NS** de la zone chez le registrar ; sous-zone = record NS dans la zone parente. Pas de CNAME à l'apex.
+- **Alias record** (A, AAAA, CNAME) vers IP publique Standard, Traffic Manager, CDN, Front Door ou autre record set : suit la ressource, vise l'apex, évite le *dangling DNS*.
+- **Zone privée** : résolue par les VNets **liés** (même non appairés). Autoregistration : A de la NIC principale des **VM**, vers **une seule** zone par VNet, sans PTR, supprimé quand la VM est supprimée ou arrêtée.
+- DNS fourni par Azure (`168.63.129.16`) : un seul VNet. DNS custom : transférer vers 168.63.129.16 ; DNS de la NIC prioritaire ; renouveler le bail DHCP après changement. Hybride : **DNS Private Resolver**. Détail : [06 — DNS](04-reseau/06-dns.md).
 
-| | Service endpoint | Private endpoint (Private Link) |
-|---|---|---|
-| Ce que c'est | Option **du sous-réseau** vers un service (`Microsoft.Storage`, `Microsoft.Sql`, `Microsoft.KeyVault`…) | **NIC avec IP privée** de ton VNet pour **une ressource précise** (et un sous-ressource : `blob`, `file`, `dfs`…) |
-| Chemin du trafic | Backbone Azure, route `VirtualNetworkServiceEndpoint`, la **source** devient l'IP privée de la VM | Vers l'IP privée du PE, puis Private Link |
-| IP du service | Reste **publique** | **Privée** (dans ton VNet) |
-| DNS | Rien ne change (le nom résout l'IP publique) | Zone **`privatelink.*`** obligatoire (ex. `privatelink.blob.core.windows.net`), liée aux VNets qui résolvent |
-| Depuis on-prem (VPN/ER) | **Non** (il faudrait autoriser les IP publiques NAT dans le pare-feu du service) | **Oui** (+ forwarder DNS / Azure DNS Private Resolver) |
-| Depuis un VNet appairé | Seulement si le service endpoint est activé **sur ses propres sous-réseaux** | **Oui** (peering régional et global) |
-| Côté service | *Virtual network rule* dans le pare-feu du service | Peut **désactiver l'accès public** |
-| Exfiltration | Tous les comptes du service, sauf **service endpoint policy** (Storage uniquement) | Limité à **la** ressource |
-| Région | Storage : toute région ; **SQL : même région** | PE dans la région/abonnement du VNet ; ressource dans n'importe quelle région |
-| Coût | **Gratuit** | Payant (heure + Go traités) |
+### Load Balancer
+- Couche 4, **public** ou **interne (ILB)** ; **Standard** seul (fermé par défaut, NSG requis, zones, SLA 99,99 %). Couche 7 → Application Gateway.
+- Composants : frontend, backend pool (un seul VNet), **sonde** (TCP, HTTP/HTTPS 200, source `168.63.129.16`), règle de répartition (tout le pool), inbound NAT rule (une VM), outbound rule (SNAT, LB public). Persistance par défaut : None (5-tuple).
+- **HA ports** (`protocol All`, port 0) : ILB Standard uniquement, NVA en haute dispo. Une VM du pool ne peut pas joindre son propre ILB.
+- Dépannage : sonde d'abord, puis NSG (ne jamais bloquer `AzureLoadBalancer` avant 65001), backend, chemin. Checklist : [07 — Load Balancer](04-reseau/07-load-balancer.md).
 
-- Activer un service endpoint coupe les connexions TCP ouvertes vers le service (bascule d'IP source) et casse les règles de pare-feu basées sur l'IP publique.
-- **Service endpoint policy** : liste blanche de comptes Storage (compte, RG ou abonnement) appliquée au sous-réseau ; tout le reste est refusé ; même région et abonnement que le VNet.
-- Private endpoint : approbation **automatique** (droits RBAC sur la ressource) ou **manuelle** (*Pending* → le propriétaire approuve) ; un PE par sous-ressource (blob et file = 2 PE) ; NSG/UDR sur un PE seulement si les *network policies* du sous-réseau sont activées ; pas de PE dans un sous-réseau délégué.
-- Résolution : `monstockage.blob.core.windows.net` → CNAME `monstockage.privatelink.blob.core.windows.net` → A 10.0.2.4 **si** la VM utilise un DNS qui voit la zone privée ; sinon → IP publique.
-```bash
-az network vnet subnet update -g rg --vnet-name vnet1 -n app --service-endpoints Microsoft.Storage
-az network private-endpoint create -g rg -n pe-blob --vnet-name vnet-hub --subnet snet-pe \
-  --private-connection-resource-id $SA_ID --group-id blob --connection-name pe-blob-conn
-az network private-dns zone create -g rg -n privatelink.blob.core.windows.net
-az network private-dns link vnet create -g rg -z privatelink.blob.core.windows.net -n link-hub \
-  --virtual-network vnet-hub --registration-enabled false
-az network private-endpoint dns-zone-group create -g rg --endpoint-name pe-blob -n default \
-  --private-dns-zone privatelink.blob.core.windows.net --zone-name blob
-```
-
-### Noms et répartition de charge
-
-**Azure DNS**
-- **Zone publique** : héberge un domaine (Azure DNS **ne vend pas** de domaines). **Délégation** : copier les **4 serveurs NS** attribués à la zone dans le registrar. Une sous-zone (`app.contoso.com`) se délègue par un **enregistrement NS** dans la zone parente.
-- Types : A, AAAA, CAA, CNAME, MX, NS, PTR, SOA, SRV, TXT (SPF = TXT). Les NS et SOA de l'apex sont créés automatiquement. **Pas de CNAME à l'apex** ni de CNAME à côté d'un autre enregistrement du même nom. TTL au niveau du *record set*.
-- **Alias record** (types **A, AAAA, CNAME**) : pointe vers une **ressource Azure** et suit ses changements : **IP publique Standard**, **Traffic Manager**, **Azure CDN**, **Front Door**, ou **un autre record set de la même zone**. Permet de viser l'**apex** ; si la ressource est supprimée, le record devient vide (pas de *dangling DNS*).
-- **Zone privée** : résolution dans les VNets **liés** (*virtual network link*). **Autoregistration** : crée un A pour la **NIC principale de chaque VM** (VM uniquement, pas d'ILB), supprimé quand la VM est supprimée ; un VNet ne peut avoir l'autoregistration que vers **une seule** zone privée (mais peut être lié sans autoregistration à d'autres, et une zone peut être liée à plusieurs VNets) ; **pas de PTR**.
-- Un VNet **non lié** à la zone privée ne la résout pas, même s'il est appairé. On-prem : **Azure DNS Private Resolver** (ou forwarder) vers `168.63.129.16`.
-```bash
-az network dns zone create -g rg -n contoso.com                  # puis lire les NS
-az network dns record-set a add-record -g rg -z contoso.com -n www -a 20.1.2.3
-az network private-dns zone create -g rg -n contoso.internal
-az network private-dns link vnet create -g rg -z contoso.internal -n lien-hub \
-  --virtual-network vnet-hub --registration-enabled true
-```
-
-**Serveurs DNS du VNet et résolution fournie par Azure**
-
-| Option (VNet > *DNS servers*) | Ce qu'elle résout | À retenir |
-|---|---|---|
-| **Default (Azure-provided)** — défaut | Noms d'hôte des VM **du même VNet** (suffixe `internal.cloudapp.net`, sans FQDN) + noms publics | Aucune config ; portée **un seul VNet** (pas les VNets appairés) ; pas d'enregistrements manuels ; IP `168.63.129.16` |
-| **Custom** (IP de serveurs DNS) | Ce que résolvent tes serveurs (AD DS, forwarder…) | Au moins une IP, sinon Azure garde le DNS par défaut ; un serveur custom doit **transférer** vers `168.63.129.16` pour résoudre les noms Azure et les zones privées |
-
-- DNS défini sur la **NIC** > DNS défini sur le **VNet** (priorité à la NIC).
-- Après un changement de serveurs DNS : **renouveler le bail DHCP** des VM (`ipconfig /renew`, ou redémarrage) ; ne jamais coder les serveurs DNS dans l'OS.
-- Résoudre les VM d'**un autre VNet** : zone DNS privée liée aux deux VNets (préféré), Azure DNS Private Resolver ou DNS custom.
-```bash
-az network vnet update -g rg -n vnet1 --dns-servers 10.0.0.4 10.0.0.5
-```
-
-**Azure Load Balancer (couche 4, TCP/UDP)**
-- **Public** (frontend IP publique) ou **interne / ILB** (frontend IP privée ; jamais exposé à Internet, joignable depuis le VNet, les VNets appairés et l'on-prem).
-- **Basic retiré le 30 septembre 2025** → **Standard** : fermé par défaut à l'entrée (NSG requis ; le trafic interne vers un ILB est autorisé), zone-redundant/zonal, backend IP ou NIC (jusqu'à toute VM/VMSS d'**un seul VNet**), sondes TCP/HTTP/**HTTPS**, outbound rules, HA ports, métriques multidimensionnelles, SLA 99,99 %, joignable via global peering. Le SKU **Gateway** sert aux NVA tierces.
-- Composants :
-
-| Composant | Rôle |
-|---|---|
-| Frontend IP configuration | IP publique (Standard) ou privée ; plusieurs frontends possibles |
-| Backend pool | VM/VMSS par NIC ou par IP, **même VNet** ; pas de private endpoint |
-| Health probe | TCP, HTTP, HTTPS ; source `168.63.129.16` (tag `AzureLoadBalancer`). Instance en échec = plus de **nouvelles** connexions |
-| Load-balancing rule | Frontend:port → **tout** le pool:port (entrant uniquement) |
-| **HA ports** | Règle `protocol All`, `port 0` : tous les ports TCP/UDP ; **ILB Standard uniquement** ; cas typique : NVA en haute dispo |
-| Inbound NAT rule | Frontend:port → **une VM précise** (ex. 50001 → VM1:22) |
-| Outbound rule | SNAT sortant du pool ; **LB public Standard** uniquement |
-
-- Persistance de session : **None** (hash 5-tuple, défaut), **Client IP** (2-tuple), **Client IP and protocol** (3-tuple).
-- Limites : une règle ne traverse pas deux VNets ; une VM du pool **ne peut pas** joindre le frontend de son propre ILB ; ICMP non équilibré (sauf ILB + HA ports).
-- Besoin couche 7 (URL, TLS, WAF, cookie affinity) → **Application Gateway** ; global HTTP → Front Door ; DNS → Traffic Manager.
-```bash
-az network lb create -g rg -n ilb-web --sku Standard --vnet-name vnet1 --subnet app \
-  --frontend-ip-name fe --private-ip-address 10.0.1.100 --backend-pool-name bepool
-az network lb probe create -g rg --lb-name ilb-web -n hp80 --protocol Http --port 80 --path /
-az network lb rule create -g rg --lb-name ilb-web -n r80 --protocol Tcp --frontend-port 80 \
-  --backend-port 80 --frontend-ip-name fe --backend-pool-name bepool --probe-name hp80
-```
-
-**Dépanner un load balancer : checklist**
-1. **Health probe** : l'application écoute-t-elle vraiment sur le port (et le chemin HTTP qui renvoie 200) de la sonde ? Métrique **Health Probe Status** ; Standard garde les connexions TCP établies même si toutes les sondes tombent.
-2. **NSG** (sous-réseau **et** NIC) : autoriser le port applicatif depuis la source cliente **et** ne pas bloquer le tag **`AzureLoadBalancer`** (une règle custom « Deny Any » à 4000 passe **avant** 65001 et tue la sonde).
-3. **Backend** : VM dans le pool, démarrée, même VNet ; pare-feu de l'OS (iptables, Windows Firewall) ; bon port backend dans la règle.
-4. **Chemin** : client dans le pool qui appelle son ILB (non supporté) ; UDR qui renvoie le retour via une NVA asymétrique ; LB public Standard sans NSG autorisant (fermé par défaut).
-5. **Métriques et outils** : **Data Path Availability**, Health Probe Status, Connection troubleshoot, IP flow verify depuis la VM backend.
-
-### Commandes à reconnaître (lecture, pas récitation)
-
-| Commande | Ce qu'elle fait |
-|---|---|
-| `az network vnet create --address-prefixes 10.0.0.0/16 --subnet-name app --subnet-prefixes 10.0.1.0/24` | VNet + premier sous-réseau |
-| `az network vnet peering create --vnet-name A --remote-vnet B --allow-vnet-access --allow-forwarded-traffic` | **Un** lien de peering (à refaire dans l'autre sens) |
-| `az network nsg rule create --priority 100 --direction Inbound --access Deny …` | Règle NSG |
-| `az network route-table route create --next-hop-type VirtualAppliance --next-hop-ip-address …` | UDR vers NVA |
-| `az network private-endpoint create --group-id blob …` | Private endpoint vers le blob d'un compte |
-| `az network private-dns link vnet create --registration-enabled true` | Lier une zone privée (+ autoregistration) |
-| `az network lb create --sku Standard --private-ip-address …` | ILB (avec `--public-ip-address` → LB public) |
-| `az network watcher test-ip-flow --direction Inbound --local 10.0.1.4:22 --remote 10.0.9.10:* --protocol TCP --vm vm1` | IP flow verify |
-| `az network watcher show-next-hop --vm vm1 --source-ip 10.1.1.4 --dest-ip 10.2.1.4` | Next hop |
+### Dépanner avec Network Watcher
+- Activé automatiquement par région avec le premier VNet (`NetworkWatcherRG`). Une question, un outil : **IP flow verify** (quelle règle), **NSG diagnostics** (VMSS, ICMP), **Next hop** (quelle route), **Effective security rules** (toutes les règles d'une NIC), **Connection troubleshoot** (test ponctuel), **Connection monitor** (continu, hybride), **Packet capture**, **VPN troubleshoot**.
+- Journaliser : **VNet flow logs** + Traffic analytics (NSG flow logs : plus de création, retrait le 30/09/2027). Détail : [08 — Network Watcher](04-reseau/08-network-watcher.md).
 
 ## Mind map
 ```mermaid
@@ -329,13 +114,13 @@ mindmap
   root((Réseau Azure))
     VNet et sous-réseaux
       Cinq IP réservées
-      Plus petit 29
+      Plus petit /29
       Sous-réseaux privés 2026
+      IP publique Standard statique
     Peering
-      Non transitif
       Deux liens requis
-      Gateway transit
-      Spoke vers spoke via NVA
+      Non transitif
+      Gateway transit hub et spoke
     Routage UDR
       Préfixe le plus long
       UDR puis BGP puis système
@@ -343,13 +128,13 @@ mindmap
     NSG et ASG
       Petit numéro gagne
       Entrée sous-réseau puis NIC
-      Défaut 65000 65001 65500
+      Défaut VNet, LB, Deny all
       ASG même VNet
     Accès privé
       Bastion
-        AzureBastionSubnet 26
+        AzureBastionSubnet /26
         Developer gratuit une VM
-        Native client Standard
+        Standard client natif
       Service endpoint gratuit
       Private endpoint IP privée
       Zone privatelink liée
@@ -362,28 +147,69 @@ mindmap
       Sonde et AzureLoadBalancer
       HA ports interne
     Network Watcher
-      IP flow verify
-      Next hop
+      IP flow verify quelle règle
+      Next hop quelle route
+      Troubleshoot ponctuel, Monitor continu
 ```
 
 ## Cheat codes
-- **« Ami de mon ami n'est pas mon ami »** → peering non transitif : peering direct, NVA/Firewall + UDR dans le hub, ou Virtual Network Manager.
-- **« Petit numéro, grand chef »** → priorité NSG 100 gagne sur 200 ; la première correspondance arrête l'évaluation.
-- **« Entrée : immeuble puis appartement ; sortie : appartement puis immeuble »** → entrant sous-réseau puis NIC, sortant NIC puis sous-réseau.
-- **« 0-1-2-3 + dernière »** → les 5 adresses réservées ; **« −5 »** pour tout calcul d'IP utilisables.
-- **« Le plus précis gagne, puis U-B-S »** → préfixe le plus long, puis UDR > BGP > Système.
-- **« Forwarded = côté qui reçoit »** → *Allow forwarded traffic* se coche sur le peering du VNet qui reçoit le trafic relayé par la NVA.
-- **« Service endpoint = autoroute vers une IP publique ; Private endpoint = le service emménage chez toi »** → on-prem ou VNet appairé = private endpoint.
-- **« Private endpoint sans DNS = 0 »** → toujours la zone `privatelink.*` liée au VNet qui résout.
-- **« Couche 7, URL ou WAF → Application Gateway ; TCP/UDP → Load Balancer »**.
-- **« Sonde morte = backend mort »** → vérifier d'abord la health probe et le tag `AzureLoadBalancer` dans le NSG.
-- **« Bastion : /26, Developer 1 VM sans peering, Standard client natif, Premium enregistre »**.
-- **« Basic est mort (30/09/2025) »** → IP publique et Load Balancer : toujours Standard.
-- **« Nouveau VNet 2026 = pas d'Internet implicite »** → NAT gateway.
-- **« DNS changé ? Renouvelle le bail »** → `ipconfig /renew` ou redémarrage ; DNS de la NIC prioritaire sur celui du VNet.
+- **« L'ami de mon ami n'est pas mon ami »**
+  Le peering n'est pas transitif : deux spokes appairés au hub ne se voient pas sans NVA + UDR ou peering direct.
+- **« Petit numéro, grand chef »**
+  La règle NSG 100 passe avant la 200, quelle que soit sa largeur ; la première correspondance arrête tout.
+- **« Entrée : porte de l'immeuble puis de l'appartement ; sortie : l'inverse »**
+  Entrant : NSG du sous-réseau puis de la NIC ; sortant : NIC puis sous-réseau.
+- **« Le plus précis gagne, puis U-B-S »**
+  Préfixe le plus long d'abord ; à préfixe égal, UDR > BGP > Système (dans l'ordre des lettres).
+- **« Service endpoint = autoroute vers une adresse publique ; private endpoint = le service emménage chez toi »**
+  Le service endpoint garde l'IP publique du service ; le private endpoint lui donne une IP de ton VNet, joignable de l'on-prem.
+- **« Private endpoint sans zone privatelink = boîte aux lettres sans adresse »**
+  Sans zone `privatelink.*` liée au VNet qui résout, le nom renvoie l'IP publique et l'accès échoue.
+- **« Developer découvre, Basic relie, Standard pilote, Premium filme »**
+  Developer : 1 VM gratuite ; Basic : VNets appairés ; Standard : client natif ; Premium : enregistrement de session.
+- **« Sonde morte, backend mort »**
+  Un backend dont la sonde échoue ne reçoit plus de nouvelles connexions : vérifier la sonde et le tag `AzureLoadBalancer` en premier.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 5 | Adresses réservées par sous-réseau (`.0`, `.1`, `.2`, `.3`, dernière) | « −5 » dans tout calcul |
+| `.4` | Première IP attribuable à une VM | Juste après les 4 premières réservées |
+| /29 et /2 | Plus petit et plus grand sous-réseau IPv4 (/29 = 3 IP) | |
+| /64 | Taille exacte d'un sous-réseau IPv6 | |
+| /26 | Minimum `AzureBastionSubnet` et taille `AzureFirewallSubnet` (59 IP) | |
+| /27 | Minimum `GatewaySubnet` (/29 pour le SKU VPN Basic) | |
+| /28 à /24 | Sous-réseau d'un endpoint DNS Private Resolver | |
+| 31/03/2026 | Sous-réseaux privés par défaut (nouveaux VNets, nouvelles API) | |
+| 30/09/2025 | Retrait des IP publiques et Load Balancers Basic | « Basic est mort » |
+| 30/09/2027 | Retrait des NSG flow logs (plus de création) | |
+| 100 à 4096 | Priorités des règles NSG custom | |
+| 65000 / 65001 / 65500 | Règles par défaut : VNet / AzureLoadBalancer ou Internet / Deny all | |
+| 2 000 | Règles par NSG | |
+| 10 / 20 | ASG par règle NSG / ASG par configuration IP de NIC | |
+| 650 | Peerings par VNet | |
+| 1 000 / 250 | AVNM : spokes en hub-and-spoke / VNets par connected group mesh (3 000 en high-scale) | |
+| 400 | UDR par route table (1 000 avec AVNM) | |
+| 25 | Routes à service tag par route table | |
+| `168.63.129.16` | DNS Azure, DHCP, sonde LB (tag `AzureLoadBalancer`) | Non filtré par défaut par les NSG |
+| `169.254.169.254` | IMDS | |
+| 4 | Serveurs NS à recopier chez le registrar | |
+| 1 | Zone privée avec autoregistration par VNet | |
+| 20 | Serveurs DNS custom par VNet | |
+| 2 / 2 à 50 | Instances Bastion Basic (fixes) / Standard et Premium | 20 RDP + 40 SSH par instance |
+| 400 / 200 | Virtual network rules / private endpoints par compte Storage | |
+| 99,99 % | SLA du Load Balancer Standard | |
+| 5 s / 15 s | Intervalle de sonde par défaut : portail / CLI-ARM-PowerShell | |
+| 200 | Seul code HTTP qui rend une sonde saine | |
+| 64 000 | Ports SNAT par IP frontale | |
+| 25 / 587 | Port SMTP sortant bloqué (PAYG, MSDN, CSP…) / relais authentifié | |
+| 10 ou 60 min | Intervalle de Traffic analytics (60 par défaut) | |
+| 1 | Instance Network Watcher par région et abonnement | |
 
 ## Pièges d'examen
 - Croire que spoke1 joint spoke2 via le hub parce que les deux sont appairés au hub : non, il faut NVA/Firewall + UDR (+ IP forwarding + *Allow forwarded traffic*) ou un peering direct.
+- Cocher *Allow forwarded traffic* sur le mauvais lien : il se coche côté VNet qui **reçoit** le trafic relayé par la NVA, et ne crée à lui seul aucune route.
 - Activer *Use remote gateways* alors que le spoke a déjà sa propre passerelle, ou sur deux peerings : refusé.
 - Associer une route table à une **NIC** : impossible, c'est au sous-réseau ; une seule table par sous-réseau.
 - UDR `Virtual network gateway` pour forcer vers **ExpressRoute** : non supporté (VPN gateway seulement).
@@ -391,6 +217,7 @@ mindmap
 - Oublier que l'entrant traverse **les deux** NSG (sous-réseau puis NIC) et que le sortant commence par la **NIC**.
 - Croire que la résolution DNS fournie par Azure résout les noms des VM d'un **VNet appairé** : non, portée d'un seul VNet → zone DNS privée liée aux deux VNets.
 - Configurer l'IP privée ou les serveurs DNS **dans l'OS** de la VM : non, sur la NIC/le VNet Azure (sinon perte lors d'un service heal).
+- Changer les serveurs DNS du VNet sans **renouveler le bail DHCP** des VM (`ipconfig /renew` ou redémarrage) : elles gardent l'ancien DNS.
 - Mettre dans un même ASG des NIC de deux VNets différents : impossible.
 - Choisir un **service endpoint** pour un accès depuis on-prem via VPN/ExpressRoute : il faut un **private endpoint**.
 - Créer un private endpoint sans lier la zone **`privatelink`** au VNet du client : le nom résout encore vers l'IP publique (et l'accès échoue si l'accès public est désactivé).
@@ -399,13 +226,14 @@ mindmap
 - Créer un CNAME à l'**apex** du domaine : interdit, utiliser un **alias record**.
 - Activer l'autoregistration d'un VNet vers une **deuxième** zone privée : refusé (une seule).
 - Oublier que les **IP publiques et Load Balancers Basic** sont retirés : toute réponse « Basic » est suspecte.
-- Croire qu'une VM d'un **nouveau** VNet (API après le 31/03/2026) sans IP publique sort sur Internet : non, sous-réseau privé → NAT gateway.
+- Croire qu'une VM d'un **nouveau** VNet (API après le 31/03/2026) sans IP publique sort sur Internet : non, sous-réseau privé → NAT gateway ; une UDR `0.0.0.0/0 → Internet` ne suffit pas.
 - Tester l'ILB **depuis une VM de son propre backend pool** : non supporté, le test échoue.
+- Utiliser **Next hop** pour trouver la règle NSG fautive : c'est un outil de routage, il faut **IP flow verify**.
 
 ## Lab guidé
 
 **Objectif** : en 90–120 min dans **Azure Cloud Shell (Bash)**, construire hub + 2 spokes, prouver la non-transitivité, la corriger par une NVA simulée, filtrer avec NSG + ASG, accéder à un Storage par private endpoint et load-balancer deux VM.
-**Coût estimé** : < 1 € si tout est supprimé dans les 2 h (4 VM `Standard_B2ats_v2` ou `Standard_B1s` ≈ 0,01 €/h chacune, ILB Standard ≈ 0,03 €/h, private endpoint ≈ 0,01 €/h, zone DNS privée et stockage : centimes ; Bastion **Developer** gratuit). Prix à vérifier sur la calculatrice Azure pour ta région.
+**Coût estimé** : < 1 € si tout est supprimé dans les 2 h (4 VM `Standard_B2ats_v2` ou `Standard_B1s` ≈ 0,01 €/h chacune, ILB Standard ≈ 0,03 €/h, private endpoint ≈ 0,01 €/h, zone DNS privée et stockage : centimes ; Bastion **Developer** gratuit). Contrôler les prix de ta région sur la calculatrice Azure avant de lancer le lab.
 **Remarque** : les sous-réseaux sont rendus **privés** (comportement 2026) : les VM n'ont pas Internet, ce n'est pas nécessaire (serveur web = `python3` déjà installé sur Ubuntu). Les tests se font avec `az vm run-command invoke` (passe par l'agent de la VM, pas par le réseau ; si une commande échoue, se connecter via Bastion Developer, étape 10).
 
 **Étape 0 — Variables (2 min)**
@@ -697,7 +525,11 @@ D. A Standard internal load balancer with an inbound NAT rule per NVA
 - Network Watcher overview : https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-overview
 - Bastion SKU comparison : https://learn.microsoft.com/en-us/azure/bastion/bastion-sku-comparison
 - Bastion configuration settings : https://learn.microsoft.com/en-us/azure/bastion/configuration-settings
-- Bastion quickstart (Developer) : https://learn.microsoft.com/en-us/azure/bastion/quickstart-host-portal
+- Bastion quickstart (*Deploy Bastion* par défaut = Standard, Developer) : https://learn.microsoft.com/en-us/azure/bastion/quickstart-host-portal
+- Azure Virtual Network Manager, limites (1 000 spokes, connected group 250 / 3 000 VNets) : https://learn.microsoft.com/en-us/azure/virtual-network-manager/concept-limitations
+- Azure Firewall FAQ (`AzureFirewallSubnet` /26) : https://learn.microsoft.com/en-us/azure/firewall/firewall-faq
+- Azure Storage, règles réseau (400 virtual network rules par compte) : https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security
+- Limites d'abonnement réseau (NSG, ASG, peerings, route tables, Network Watcher) : https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits
 - Service endpoints : https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-service-endpoints-overview
 - Service endpoint policies : https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-service-endpoint-policies-overview
 - Private endpoint : https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview

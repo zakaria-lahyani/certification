@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « VNet et sous-réseaux » de la mind map de [04 — Réseau virtuel](../04-reseau.md). Domaine officiel : **Implement and manage virtual networking (15–20 %)** — *Configure and manage virtual networks in Azure* (Create and configure virtual networks and subnets ; Configure public IP addresses).
 
 ## L'essentiel en 5 lignes
-- Un **VNet** (virtual network, réseau virtuel) = un ou plusieurs blocs CIDR privés, **dans une seule région** (il couvre les zones de disponibilité) et un abonnement ; découpé en **sous-réseaux** qui ne se chevauchent pas.
-- **5 adresses réservées** par sous-réseau (`.0`, `.1`, `.2`, `.3` et la dernière) : IP utilisables = 2^(32 − préfixe) − 5 ; première IP attribuable = `.4`.
-- Taille d'un sous-réseau IPv4 : **/29 au plus petit** (3 IP utilisables), **/2 au plus grand** ; un sous-réseau IPv6 fait **exactement /64**.
-- **Sous-réseaux privés** : avec une version d'API publiée **après le 31 mars 2026**, les sous-réseaux des **nouveaux** VNets ont `defaultOutboundAccess = false` ; il faut une sortie explicite (**NAT gateway** recommandée). Les VNets existants ne changent pas.
-- IP privée de NIC **Dynamic** (défaut) ou **Static**, fixée **sur la NIC Azure**, jamais dans l'OS ; IP publique : **Standard** seulement (Basic retiré le 30/09/2025), toujours **statique**, **fermée par défaut** à l'entrée.
+- Un **VNet** est ton réseau privé dans **une seule région** : tu le découpes en sous-réseaux, et Azure réserve 5 adresses dans chacun.
+- Utilisables = 2^(32 − préfixe) − 5 ; première IP `.4` ; IPv4 de **/29** (3 IP) à /2 ; IPv6 exactement /64.
+- Depuis le 31/03/2026 (nouvelles versions d'API), les sous-réseaux des **nouveaux** VNets sont **privés** : sortie explicite requise, **NAT gateway** recommandée.
+- IP privée de NIC **Dynamic** (défaut) ou **Static**, toujours fixée sur la **NIC Azure**, jamais dans l'OS ; conservée au stop/deallocate.
+- IP publique : **Standard** seulement (Basic retiré le 30/09/2025), toujours **statique**, **fermée par défaut** à l'entrée (un NSG doit autoriser).
 
 ## VNet : les fondamentaux
 ### Ce qu'est un VNet
@@ -58,7 +58,8 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
 - On ne déplace pas une ressource « dans » ou « hors » d'un VNet : il faut la supprimer et la redéployer. En revanche une VM peut changer de **sous-réseau dans le même VNet**.
 - Adresse MAC : non configurable, conservée pendant la désallocation, libérée à la suppression de la NIC.
 
-## Cinq IP réservées
+## Les cinq adresses réservées par sous-réseau
+
 | Adresse (sous-réseau 192.168.1.0/24) | Rôle |
 |---|---|
 | `192.168.1.0` | Adresse réseau |
@@ -71,6 +72,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
 - Toutes les autres adresses ne peuvent être attribuées qu'à **une seule** ressource à la fois.
 
 ### Planifier un sous-réseau : tableau de calcul
+
 | Préfixe | Adresses | Utilisables Azure | Usage typique |
 |---|---|---|---|
 | /16 | 65 536 | 65 531 | Espace d'adresses d'un VNet |
@@ -87,17 +89,18 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
 3. *« Combien de VM dans 10.1.4.0/28 ? »* → 16 − 5 = **11**.
 4. *« Le VNet 10.0.0.0/22 peut-il contenir quatre /24 ? »* → /22 = 1 024 adresses = 4 × 256 : oui, mais il ne reste rien pour un `GatewaySubnet` ; prévoir un espace plus large.
 
-## Plus petit /29 (et taille des sous-réseaux)
+## Taille des sous-réseaux et sous-réseaux imposés
 - IPv4 : **/29 minimum** (8 adresses, 3 utilisables), **/2 maximum**.
 - IPv6 : **exactement /64** (VNet dual stack IPv4 + IPv6 possible ; IPv6 seul non supporté pour les VM : chaque NIC doit avoir au moins une configuration IPv4).
 - Le /29 sert surtout aux petits sous-réseaux techniques ; la plupart des services injectés exigent plus (voir tableau ci-dessous).
 
 ### Sous-réseaux au nom ou à la taille imposés
+
 | Sous-réseau | Nom exact | Taille | Contraintes |
 |---|---|---|---|
 | Passerelle VPN / ExpressRoute | `GatewaySubnet` | **/27 ou plus** (/29 possible seulement pour le SKU VPN Basic) | Rien d'autre dedans ; **pas de NSG** ; pas d'UDR `0.0.0.0/0` ; ne pas désactiver la propagation des routes BGP |
 | Azure Bastion (Basic, Standard, Premium) | `AzureBastionSubnet` | **/26 ou plus** | Même VNet et même RG que le Bastion ; aucune autre ressource ([05 — Accès privé](05-acces-prive.md)) |
-| Azure Firewall | `AzureFirewallSubnet` | /26 (à vérifier) | Réservé au pare-feu |
+| Azure Firewall | `AzureFirewallSubnet` | **/26** (suffit pour toute la montée en charge) | Réservé au pare-feu ; pare-feu et VNet dans le même RG ; pas de NSG de sous-réseau |
 | Azure DNS Private Resolver | Libre | **/28 à /24** | Délégué à `Microsoft.Network/dnsResolvers`, un endpoint par sous-réseau ([06 — DNS](06-dns.md)) |
 
 ### Délégation de sous-réseau
@@ -109,7 +112,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   - Le propriétaire du VNet garde la main : NSG, UDR et service endpoints restent possibles si le service les accepte.
 - Qui délègue : le **propriétaire du VNet** (droits d'écriture sur le VNet).
 
-## Sous-réseaux privés 2026
+## Sous-réseaux privés et accès sortant (2026)
 ### Le changement
 - **Default outbound access** : historiquement, une VM sans méthode sortante explicite recevait une **IP publique sortante implicite**, propriété de Microsoft, **qui peut changer sans préavis**.
 - **Pour les versions d'API publiées après le 31 mars 2026**, les sous-réseaux des **nouveaux VNets** ont `defaultOutboundAccess = false` par défaut : ce sont des **sous-réseaux privés**. Vrai pour ARM, Bicep, PowerShell et CLI ; le **portail le faisait déjà**.
@@ -123,6 +126,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
 - Les **VMSS en orchestration Flexible** sont déjà « secure by default » : pas d'IP sortante par défaut.
 
 ### Méthodes sortantes explicites
+
 | Méthode | Quand | Remarque |
 |---|---|---|
 | **NAT gateway** associée au sous-réseau | Cas général | **Recommandée** par Microsoft ; évite l'épuisement SNAT |
@@ -151,6 +155,7 @@ Set-AzVirtualNetwork -VirtualNetwork $vnet
 - Une VM d'un sous-réseau non privé peut garder une IP par défaut même avec une NAT gateway : elle ne l'utilise pas tant que la méthode explicite existe. Pour la supprimer : sous-réseau privé + stop/deallocate. Azure Advisor signale ces NIC (*Add explicit outbound method to disable default outbound*).
 
 ## Adresses IP privées
+
 | | Dynamic (défaut) | Static |
 |---|---|---|
 | Attribution | Prochaine adresse libre (pas forcément la suivante) | Adresse choisie dans le sous-réseau |
@@ -171,6 +176,7 @@ az network nic create -g rg-net -n nic-vm2 --vnet-name vnet-hub --subnet snet-ap
 
 ## Adresses IP publiques
 ### SKU et allocation
+
 | | **Standard** (v1 ou v2) | Basic (**retiré le 30/09/2025**) |
 |---|---|---|
 | Allocation | **Statique** uniquement | Dynamique ou statique (IPv4) |
@@ -199,6 +205,7 @@ az network nic ip-config update -g rg-net --nic-name nic-vm1 -n ipconfig1 --publ
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réponse |
 |---|---|
 | VM d'un VNet créé en 2026 sans IP publique doit sortir sur Internet | **NAT gateway** sur le sous-réseau |
@@ -298,5 +305,6 @@ Non : redimensionnement possible seulement si **aucune VM ni service** n'y est d
 - https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses — SKU Standard v1/v2, Basic retiré, zones, DNS label, ressources associables
 - https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-about-vpn-gateway-settings — `GatewaySubnet` /27 (Basic /29), pas de NSG ni d'UDR 0.0.0.0/0
 - https://learn.microsoft.com/en-us/azure/bastion/configuration-settings — `AzureBastionSubnet` /26
+- https://learn.microsoft.com/en-us/azure/firewall/firewall-faq — `AzureFirewallSubnet` /26, même RG que le VNet, NSG de sous-réseau désactivé
 - https://learn.microsoft.com/en-us/azure/dns/dns-private-resolver-overview — sous-réseau /28 à /24 délégué
 - https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits — limites réseau (VNets, sous-réseaux, DNS servers)

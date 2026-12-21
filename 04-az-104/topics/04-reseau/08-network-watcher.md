@@ -2,16 +2,16 @@
 > Fiche détaillée du sujet « Network Watcher » de la mind map de [04 — Réseau virtuel](../04-reseau.md). Domaine officiel : **Implement and manage virtual networking (15–20 %)** — *Configure and manage virtual networks in Azure* (Troubleshoot network connectivity) ; recoupe **Monitor and maintain Azure resources (10–15 %)** — *Use Azure Network Watcher and Connection monitor*.
 
 ## L'essentiel en 5 lignes
-- **Network Watcher** = boîte à outils régionale de diagnostic réseau IaaS, **activée automatiquement** (gratuitement) dans une région à la création ou mise à jour d'un VNet ; une instance par région et par abonnement (`NetworkWatcher_<region>` dans `NetworkWatcherRG`).
-- **IP flow verify** : « ce paquet (sens, protocole, IP:port local et distant) est-il autorisé pour cette VM, **et par quelle règle** ? » ; TCP/UDP seulement.
-- **Next hop** : « où part ce paquet ? » : type de next hop, IP et **ID de la route table** utilisée.
-- **Connection troubleshoot** (test ponctuel, sans agent) vs **Connection monitor** (surveillance continue, Azure + hybride) ; **Packet capture**, **VPN troubleshoot**, **NSG diagnostics**, **Effective security rules**.
-- Journalisation : **VNet flow logs** + **Traffic analytics** ; les **NSG flow logs** ne peuvent plus être créés et sont retirés le **30 septembre 2027**.
+- Network Watcher = boîte à outils de diagnostic réseau ; chaque outil répond à **une** question : quelle règle, quelle route, quelle connectivité, quels flux.
+- Activé **automatiquement** et gratuitement par région avec le premier VNet : `NetworkWatcher_<région>` dans `NetworkWatcherRG`, une instance par région et abonnement.
+- **IP flow verify** : ce flux d'une VM passe-t-il, **et par quelle règle** (TCP/UDP) ; pour un VMSS ou de l'ICMP → **NSG diagnostics**.
+- **Next hop** : type de next hop et route table ; **Connection troubleshoot** : test ponctuel sans agent ; **Connection monitor** : continu, hybride.
+- Journalisation : **VNet flow logs** + **Traffic analytics** ; les NSG flow logs ne peuvent plus être créés, retrait le **30 septembre 2027**.
 
-## Network Watcher : l'instance
+## L'instance Network Watcher
 - Activé **automatiquement** quand on crée ou met à jour un VNet dans une région ; aucun coût pour l'instance elle-même (les outils comme flow logs, connection monitor, packet capture sont facturés selon l'usage).
 - Portail : instance `NetworkWatcher_<region>` dans le groupe de ressources **`NetworkWatcherRG`**.
-- Limites : **1 instance** par région et par abonnement, 100 connection monitors, 10 000 sessions de packet capture par région, **1** opération VPN troubleshoot à la fois par abonnement.
+- Limites : **1 instance** par région et par abonnement ; 100 connection monitors par région et abonnement (20 test groups, 20 test configurations, 100 sources et destinations chacun) ; 10 000 sessions de packet capture par région ; **1** opération VPN troubleshoot à la fois par abonnement.
 - Supprimer l'instance supprime aussi les flow logs, connection monitors et packet captures de la région.
 - Opt-out permanent de l'activation automatique : `az feature register --name DisableNetworkWatcherAutocreation --namespace Microsoft.Network` (on ne revient pas en arrière simplement).
 ```bash
@@ -23,7 +23,8 @@ New-AzNetworkWatcher -Name NetworkWatcher_francecentral -ResourceGroupName Netwo
 ```
 - Rôle : **Network Contributor** couvre les outils ; un rôle custom liste des actions comme `Microsoft.Network/networkWatchers/ipFlowVerify/action`, `.../nextHop/action`, `.../packetCaptures/*` ([01 — Azure RBAC](../01-identites-gouvernance/02-azure-rbac.md)).
 
-## Les outils
+## Les outils et la question de chacun
+
 | Catégorie | Outil | Question à laquelle il répond |
 |---|---|---|
 | Monitoring | **Topology** | Quelles ressources, et comment sont-elles reliées (vue graphique multi-abonnements) ? |
@@ -104,7 +105,7 @@ az network watcher test-connectivity -g rg-net --source-resource vm-s1 \
 - Sources : VM et VMSS Azure (extension Network Watcher Agent), **machines on-prem** (agent Azure Monitor + Arc) ; destinations : VM, URL, FQDN, IP, Microsoft 365.
 - Organisation : **test groups** (sources, destinations, **test configurations** : protocole TCP/HTTP/ICMP, fréquence, seuils).
 - Remplace l'ancien Network Performance Monitor et l'ancien Connection monitor classic.
-- Détails côté supervision, alertes et Network Insights : [03 — Insights réseau](../05-monitoring-sauvegarde/03-insights-reseau.md).
+- Détails côté supervision (objets, états Pass/Warning/Fail, métriques et alertes) et Network insights : [03 — Insights réseau](../05-monitoring-sauvegarde/03-insights-reseau.md).
 
 ## Packet capture
 - Capture le trafic d'une **VM** ou d'un **VMSS** ; exige l'extension **AzureNetworkWatcherExtension** (Network Watcher Agent).
@@ -152,6 +153,7 @@ az network watcher flow-log list -l francecentral -o table
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Question | Outil |
 |---|---|
 | « Quelle règle NSG bloque SSH de VM1 vers VM2 ? » | **IP flow verify** |
@@ -245,7 +247,8 @@ L'extension **Network Watcher Agent** (AzureNetworkWatcherExtension).
 </details>
 
 ## Sources
-- https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-overview — activation automatique, liste des outils, limites, retrait des NSG flow logs
+- https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-overview — activation automatique, liste des outils, retrait des NSG flow logs
+- https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits — limites Network Watcher (instance, connection monitors, packet capture, VPN troubleshoot)
 - https://learn.microsoft.com/en-us/azure/network-watcher/ip-flow-verify-overview — IP flow verify, TCP/UDP, admin rules, nom de la règle
 - https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-network-configuration-diagnostics-overview — NSG diagnostics (VM, VMSS, App Gateway, service tags)
 - https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-next-hop-overview — next hop

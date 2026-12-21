@@ -4,15 +4,15 @@
 
 ## L'essentiel en 5 lignes
 
-- Une attribution de rôle (*role assignment*) = **principal** (user, groupe, service principal, managed identity) + **role definition** + **portée** (management group, abonnement, groupe de ressources, ressource).
-- **Owner** fait tout ; **Contributor** gère tout sauf les accès (`Microsoft.Authorization/*/Write` et `*/Delete` exclus, donc ni rôles ni locks) ; **User Access Administrator** et **Role Based Access Control Administrator** attribuent des rôles sans gérer les ressources.
-- Les droits **héritent vers le bas** (MG > abonnement > RG > ressource) et sont **additifs** : droits effectifs = union de toutes les attributions, directes, via groupes (transitives) et héritées.
-- Un **deny assignment** est évalué **avant** les attributions et l'emporte, même sur un Owner ; on ne le crée pas soi-même en GA (Azure le pose pour les deployment stacks et les managed applications).
-- Rôles **Entra** (annuaire) ≠ rôles **Azure** (ressources) ; seul pont : un Global Administrator qui active *Access management for Azure resources* reçoit **User Access Administrator à la racine `/`**.
+- RBAC répond à « qui peut faire quoi, et où » : une attribution = **principal** + **rôle** + **portée** (MG, abonnement, RG, ressource).
+- **Owner** fait tout ; **Contributor** tout sauf les accès et les locks ; **UAA** et **RBAC Administrator** donnent des accès sans gérer les ressources.
+- Les droits **descendent** (MG → ressource) et **s'additionnent** : droits effectifs = union des attributions directes, via groupes (transitives) et héritées.
+- Un **deny assignment** passe avant toute attribution, même pour un Owner ; seul Azure le crée (deployment stacks, managed applications).
+- Rôles **Entra** (annuaire) ≠ rôles **Azure** (ressources) ; seul pont : le Global Administrator qui élève son accès reçoit UAA à la racine `/`.
 
 ## Rôles intégrés
 
-### Owner fait tout
+### Les cinq rôles fondamentaux
 
 | Rôle | `Actions` | `NotActions` | Gérer les ressources | Attribuer des rôles |
 |---|---|---|---|---|
@@ -25,13 +25,13 @@
 - Plus de **100** rôles intégrés, dont ces 5 fondamentaux. Owner, Contributor, UAA, RBAC Administrator (et Reservations Administrator) sont classés **rôles privilégiés** dans le portail.
 - UAA et RBAC Administrator peuvent tous deux attribuer **Owner** : d'où l'intérêt des conditions sur RBAC Administrator.
 
-### Contributor sans attribution
+### Ce que Contributor ne peut pas faire
 
 Le Contributor ne peut ni attribuer de rôles, ni créer ou supprimer des **locks** (`Microsoft.Authorization/locks/*`), ni élever l'accès. Il peut en revanche :
 - créer une remediation task Azure Policy, mais **pas** créer de définitions ou d'affectations de policy (droits `Microsoft.Authorization/policy*/write`) ;
 - appeler `listKeys` sur un compte de stockage (action de gestion), donc lire les données **via la clé partagée**, sans avoir aucun `DataAction`.
 
-### UAA et RBAC Admin
+### User Access Administrator ou RBAC Administrator ?
 
 | Besoin | UAA | RBAC Administrator | RBAC Administrator avec condition |
 |---|---|---|---|
@@ -73,7 +73,7 @@ Les angles « données de stockage » et « connexion aux VM » sont développé
 
 ## Portées
 
-### MG abonnement RG ressource
+### Formats de portée et limites
 
 | Portée | Format |
 |---|---|
@@ -118,7 +118,7 @@ resource ra 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 Bonnes pratiques : attribuer à des **groupes** plutôt qu'à des users, à la portée la plus étroite qui suffit, et limiter le nombre d'Owners d'abonnement.
 
-### Héritage vers le bas
+### Héritage et additivité
 
 - Une attribution au MG couvre tous ses abonnements, présents et **futurs** ; une attribution au RG couvre toutes ses ressources, jamais l'abonnement au-dessus.
 - RBAC est **additif** : Reader à l'abonnement + Contributor sur `rg-app` = Contributor sur `rg-app`, Reader ailleurs.
@@ -154,7 +154,7 @@ Get-AzRoleDefinition -Name "Contributor" | Select-Object -ExpandProperty NotActi
 
 - Une ressource **déplacée** perd ses attributions directes (elles deviennent orphelines) ; un abonnement **transféré** vers un autre tenant perd **toutes** ses attributions et ses rôles personnalisés (voir [Gouvernance](03-gouvernance.md)).
 
-## Deny assignment prioritaire
+## Deny assignments : l'interdiction prioritaire
 
 - Bloque des actions pour des principaux, **même s'ils ont un rôle** qui les autorise, et même pour un Owner.
 - **Pas de création directe** en GA : Azure les crée pour les **deny settings** des **deployment stacks** et pour les **managed applications** (ex. RG managé d'Azure Databricks). Les deny assignments gérés par le client existent en **préversion privée**.

@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Peering » de la mind map de [04 — Réseau virtuel](../04-reseau.md). Domaine officiel : **Implement and manage virtual networking (15–20 %)** — *Configure and manage virtual networks in Azure* (Create and configure virtual network peering).
 
 ## L'essentiel en 5 lignes
-- Le **VNet peering** (appairage) relie deux VNets sur le **backbone Microsoft** (trafic privé, faible latence, pas de passerelle) : **régional** (même région) ou **global** (entre régions), entre abonnements et même entre **tenants Microsoft Entra**.
-- Il faut **deux liens** (un dans chaque VNet) : un seul lien = **Initiated**, les deux = **Connected** ; si un lien est supprimé, l'autre passe **Disconnected**.
-- **Non transitif** : A↔B et B↔C ne donnent pas A↔C. Solutions : peering direct, **NVA ou Azure Firewall dans le hub + UDR**, **Azure Virtual Network Manager** (AVNM), Virtual WAN.
-- **Gateway transit** : le hub coche *Allow gateway transit*, le spoke coche *Use remote gateways* (**un seul** peering par VNet, et le spoke ne doit pas avoir sa propre passerelle).
-- Espaces d'adresses **qui se chevauchent = peering impossible** ; création gratuite, **transfert de données facturé** (entrant et sortant, tarif plus élevé en global).
+- Le **peering** relie deux VNets sur le backbone Microsoft comme un seul réseau privé, mais **sans transitivité** : A↔B et B↔C ne donnent pas A↔C.
+- **Régional** ou **global**, entre abonnements et même entre tenants Entra ; espaces d'adresses **qui se chevauchent** = peering impossible.
+- **Deux liens** requis : un seul = **Initiated**, les deux = **Connected**, un lien supprimé = **Disconnected** (supprimer et recréer les deux).
+- **Gateway transit** : le hub coche *Allow gateway transit*, le spoke *Use remote gateways* (un seul peering, spoke sans passerelle propre).
+- Spoke ↔ spoke : peering direct, **NVA ou Azure Firewall + UDR** dans le hub, AVNM ou Virtual WAN ; création gratuite, transfert facturé.
 
 ## Fonctionnement du peering
 ### Ce que fait le peering
@@ -17,7 +17,8 @@
 - Des **routes système `VNetPeering`** (type portail : *VNet peering*) sont ajoutées dans chaque sous-réseau pour l'espace d'adresses du VNet distant ([03 — Routage UDR](03-routage-udr.md)).
 - Le tag NSG `VirtualNetwork` inclut l'espace d'adresses des VNets appairés : avec les règles par défaut, tout le trafic appairé est autorisé ([04 — NSG et ASG](04-nsg-asg.md)).
 
-### Régional vs global
+### Régional ou global
+
 | | Peering régional | Peering global |
 |---|---|---|
 | Régions | Même région Azure | Régions différentes (cloud public ; pas entre clouds souverains) |
@@ -27,13 +28,14 @@
 
 ### Prérequis et limites
 - **Pas de chevauchement** des espaces d'adresses (ni au moment de la création, ni lors d'un ajout de préfixe ensuite).
-- Jusqu'à **650 peerings par VNet** (limite par défaut, augmentable selon la page des limites ; AVNM monte plus haut).
+- **650 peerings par VNet** (page des limites) ; au-delà, les *connected groups* d'AVNM relient plus de VNets sans peering individuel.
 - On ne peut **pas déplacer** un VNet appairé (vers un autre RG ou abonnement) : supprimer le peering, déplacer, recréer.
 - On ne déclare **pas** les peerings dans le `PUT` d'un VNet (template ARM / Bicep) : ce sont des ressources enfants `virtualNetworkPeerings` séparées.
 - La **résolution DNS fournie par Azure** (noms d'hôte `internal.cloudapp.net`) **ne traverse pas** le peering : utiliser une zone DNS privée liée aux deux VNets ([06 — DNS](06-dns.md)).
 
-## Deux liens requis
+## Deux liens et états du peering
 ### États du peering
+
 | État | Signification | Action |
 |---|---|---|
 | **Initiated** | Un seul lien créé (de A vers B) | Créer le lien de B vers A |
@@ -81,6 +83,7 @@ resource peer 'Microsoft.Network/virtualNetworks/virtualNetworkPeerings@2024-05-
 - Rôles et portée : [01 — Azure RBAC](../01-identites-gouvernance/02-azure-rbac.md).
 
 ## Les réglages d'un lien de peering
+
 | Réglage au portail (formulation actuelle) | Flag CLI | Défaut | Effet |
 |---|---|---|---|
 | *Allow the peered virtual network to access 'vnet-1'* (Allow access to remote VNet) | `--allow-vnet-access` | **Coché** | Autorise le trafic entre les deux espaces d'adresses |
@@ -115,7 +118,7 @@ Set-AzVirtualNetworkPeering -VirtualNetworkPeering $p
 - `summarizedGatewayPrefixes` : propriété qui permet d'annoncer à la passerelle des préfixes résumés du spoke (moins de routes côté on-prem).
 - Préparer le `GatewaySubnet` du hub (**/27** minimum, sauf SKU VPN Basic /29) : [01 — VNet et sous-réseaux](01-vnet-sous-reseaux.md).
 
-## Non transitif
+## Non-transitivité : le cas hub-and-spoke
 ```
         spoke1 10.1.0.0/16 ──peering── hub 10.0.0.0/16 ──peering── spoke2 10.2.0.0/16
                                       (NVA 10.0.1.4 / Azure Firewall / VPN gateway)
@@ -126,8 +129,9 @@ Set-AzVirtualNetworkPeering -VirtualNetworkPeering $p
 - Le **gateway transit** ne rend pas le peering transitif entre spokes : il partage seulement l'accès à l'on-prem.
 - *Allow forwarded traffic* **seul** ne crée aucune route : il autorise le trafic relayé, encore faut-il un relais (NVA) et des UDR.
 
-## Spoke vers spoke via NVA
+## Relier deux spokes via une NVA dans le hub
 ### Configuration complète
+
 | Où | Quoi |
 |---|---|
 | Hub | NVA ou Azure Firewall (IP privée 10.0.1.4) dans un sous-réseau dédié |
@@ -149,11 +153,12 @@ az network vnet peering update -g rg-spoke --vnet-name vnet-spoke1 -n spoke1-to-
 - Haute disponibilité : deux NVA derrière un **ILB Standard avec HA ports**, et les UDR visent l'IP frontale de l'ILB ([07 — Load Balancer](07-load-balancer.md)).
 
 ### Toutes les solutions spoke ↔ spoke
+
 | Solution | Ce qu'il faut configurer | Quand |
 |---|---|---|
 | Peering direct spoke1↔spoke2 | 2 liens supplémentaires | Peu de spokes ; ingérable à 50 spokes (maillage n×(n−1)/2) |
 | **NVA ou Azure Firewall dans le hub** | UDR dans chaque spoke + IP forwarding (NIC + OS) + *Allow forwarded traffic* | Inspection centralisée ; réponse type de l'examen |
-| **Azure Virtual Network Manager** | *Connectivity configuration* hub-and-spoke avec **direct connectivity** entre spokes, ou **mesh** | Grand nombre de VNets : hub-and-spoke jusqu'à **1 000 spokes**, mesh jusqu'à **3 000 VNets** |
+| **Azure Virtual Network Manager** | *Connectivity configuration* hub-and-spoke avec **direct connectivity** entre spokes, ou **mesh** | Grand nombre de VNets : hub-and-spoke jusqu'à **1 000 spokes** ; mesh : **250 VNets** par connected group par défaut, 3 000 en mode *high-scale* (inscription) |
 | **Virtual WAN** | Hub virtuel managé, routage transitif intégré | Topologie globale managée |
 
 ### Azure Virtual Network Manager (AVNM)
@@ -161,11 +166,12 @@ az network vnet peering update -g rg-spoke --vnet-name vnet-spoke1 -n spoke1-to-
 - Une configuration doit être **déployée** (commit) dans les régions ciblées pour s'appliquer.
 - Les **security admin rules** sont évaluées **avant** les NSG ([04 — NSG et ASG](04-nsg-asg.md)).
 
-## Évolutions récentes (GA et preview)
+## Évolutions récentes : GA et preview (approfondissement)
+
 | Fonction | Statut | À retenir |
 |---|---|---|
 | **Redimensionner l'espace d'adresses** d'un VNet appairé | GA | Sans coupure ; ensuite **synchroniser** le peering (`az network vnet peering sync`), aussi en cross-tenant |
-| **Subnet peering** | Non GA (inscription de l'abonnement par formulaire ; pas de portail : CLI, PowerShell, API, ARM, Terraform) (à vérifier) | Appairer seulement certains sous-réseaux (`--peer-complete-vnet false --local-subnet-names --remote-subnet-names`) ; 200 sous-réseaux par côté et par lien ; un seul lien entre deux VNets ; type de lien non modifiable |
+| **Subnet peering** | Derrière un flag d'abonnement (formulaire d'inscription) ; pas de portail : CLI, PowerShell, API, ARM, Terraform | Appairer seulement certains sous-réseaux (`--peer-complete-vnet false --local-subnet-names --remote-subnet-names`) ; 200 sous-réseaux par côté et par lien, 1 000 au total par VNet ; un seul lien entre deux VNets ; type de lien non modifiable |
 | Peering **IPv6 uniquement** (`--enable-only-ipv6`) | Public preview | Avec le subnet peering |
 | **Disable peering route propagation** (`disablePeeringRoute` sur la route table) | Public preview | Empêche les routes `VNetPeering` dans un sous-réseau ; la NVA doit être dans le même VNet pendant la preview |
 
@@ -175,6 +181,7 @@ az network vnet peering sync -g rg-spoke --vnet-name vnet-spoke1 -n spoke1-to-hu
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réponse |
 |---|---|
 | Relier deux VNets de régions différentes | **Peering global** |
@@ -248,10 +255,10 @@ Côté **VNet qui reçoit** le trafic relayé, donc sur les liens spoke → hub 
 **Synchroniser** le peering (`az network vnet peering sync`) ; aucune coupure.
 </details>
 
-8. Quel service permet de relier 2 000 VNets en maillage sans gérer chaque peering ?
+8. Quel service permet de relier 200 VNets en maillage sans gérer chaque peering ?
 <details><summary>Réponse</summary>
 
-**Azure Virtual Network Manager** (connectivity configuration mesh, jusqu'à 3 000 VNets).
+**Azure Virtual Network Manager** : connectivity configuration **mesh** (connected group de 250 VNets par défaut, 3 000 en mode high-scale).
 </details>
 
 9. Le peering est-il gratuit ?
@@ -273,5 +280,7 @@ Non : c'est une ressource enfant `virtualNetworkPeerings` séparée.
 - https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq — Initiated/Connected/Disconnected, Use Remote Gateway sur un peering, déplacement, MACsec, bande passante, Basic LB en global, coût
 - https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview — routes VNetPeering, route None 10.0.0.0/8, disable peering route propagation (preview)
 - https://learn.microsoft.com/en-us/azure/virtual-network-manager/overview — AVNM, configurations de connectivité
+- https://learn.microsoft.com/en-us/azure/virtual-network-manager/concept-limitations — 1 000 spokes en hub-and-spoke, connected group 250 VNets par défaut, 3 000 en high-scale
+- https://learn.microsoft.com/en-us/azure/virtual-network/how-to-configure-subnet-peering — subnet peering : inscription, outils, 200 sous-réseaux par côté, 1 000 par VNet
 - https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits — 650 peerings par VNet
 - https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-about-vpn-gateway-settings — GatewaySubnet, délai de création d'une passerelle

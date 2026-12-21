@@ -4,11 +4,11 @@
 
 ## L'essentiel en 5 lignes
 
-- Une VM sauvegardée se restaure de quatre façons : **Create new VM**, **Restore disks** (disques + template), **Replace existing** (remplace les disques de la VM existante), ou **fichiers isolés** via **File Recovery** (script qui monte le point de restauration en iSCSI).
-- Les points **snapshot** (instant restore) restaurent plus vite que les points **vault** ; certaines options n'utilisent que l'un des deux tiers.
-- **Cross Region Restore (CRR)** : restaurer dans la **région appairée** depuis un coffre **GRS** où CRR est activé, en *Create VM* ou *Restore disks* (pas *Replace existing*).
-- **Cross Subscription Restore** (même tenant) et **Cross Zonal Restore** (vers une autre zone) complètent les options ; un compte de stockage de **staging** dans la bonne région est souvent requis.
-- Azure Files : restauration du **partage complet** ou de **fichiers/dossiers** (jusqu'à 99 par opération), vers l'emplacement d'origine ou un autre, avec choix *Overwrite* ou *Skip* en cas de conflit.
+- **Principe :** restaurer le minimum : fichiers → **File Recovery** ; même VM → **Replace existing** ; VM neuve → **Create new VM** / **Restore disks**.
+- **Restore disks** donne des disques managés et un **template ARM** pour personnaliser la VM (taille, réseau, availability set).
+- **Replace existing** exige que la VM **existe encore** ; impossible en Cross Region Restore.
+- **Cross Region Restore** : coffre **GRS** avec l'option activée, tier **vault** seulement, compte de **staging** dans la région secondaire.
+- Azure Files : partage complet ou jusqu'à **99 fichiers** par restauration depuis les snapshots ; le tier vaulted ne restaure que le partage complet.
 
 ## Points de restauration et préparation
 
@@ -24,8 +24,8 @@
 ### Compte de stockage de staging
 
 - Utilisé pour stocker la configuration de la VM et, selon les cas, les VHD restaurés ou le template.
-- Doit être dans la **même région que le coffre** (ou dans la **région secondaire** pour CRR).
-- Pas de compte Premium ni ZRS pour le staging (à vérifier).
+- Doit être dans la **même région que le coffre** (ou dans la **région secondaire** pour CRR) ; seuls ces comptes sont proposés.
+- Redondance **ZRS** acceptée ; compte *Blob Storage* refusé ; compte **Premium** refusé pour restaurer une VM non premium (et refusé s'il a des règles réseau pour une VM managée).
 
 ### Rôles pour restaurer une VM
 
@@ -39,7 +39,7 @@
 
 Rappel : Backup Operator peut restaurer mais pas modifier les stratégies ni supprimer des sauvegardes (voir [Coffres](04-coffres.md) et [Azure RBAC](../01-identites-gouvernance/02-azure-rbac.md)).
 
-## Nouvelle VM ou disques
+## Créer une nouvelle VM ou restaurer les disques
 
 ### Create new VM
 
@@ -86,7 +86,7 @@ Restore-AzRecoveryServicesBackupItem -RecoveryPoint $rp[0] `
   -TargetResourceGroupName rg-restore -VaultId $v.ID
 ```
 
-## Replace existing
+## Replace existing : remplacer les disques de la VM
 
 - Remplace les **disques** de la VM existante par ceux du point de restauration ; la VM garde sa configuration (NIC, IP, extensions).
 - La VM doit **exister**.
@@ -95,7 +95,7 @@ Restore-AzRecoveryServicesBackupItem -RecoveryPoint $rp[0] `
 - Uniquement dans l'abonnement de la VM protégée ; à utiliser quand le transfert *Transfer data to vault* du point est terminé.
 - En CLI : `az backup restore restore-disks ... --restore-mode OriginalLocation`.
 
-## File Recovery : le script
+## File Recovery : récupérer des fichiers isolés
 
 ### Déroulé
 
@@ -129,7 +129,7 @@ Disable-AzRecoveryServicesBackupRPMountScript -RecoveryPoint $rp[0] -VaultId $v.
 
 Pour gros volumes : préférer *Restore disks* et attacher le disque restauré à une VM.
 
-## Cross Region Restore (GRS)
+## Cross Region Restore : restaurer dans la région appairée
 
 | Point | Règle |
 |---|---|
@@ -139,7 +139,7 @@ Pour gros volumes : préférer *Restore disks* et attacher le disque restauré �
 | Staging | Compte de stockage dans la **région secondaire** |
 | Délai | Jusqu'à **48 h** pour que les éléments apparaissent côté secondaire ; RPO secondaire jusqu'à **36 h** |
 | Jobs | Les jobs CRR **ne peuvent pas être annulés** |
-| Non supporté | Ultra Disks ; VM avec managed identities (à la date de la page) ; plus de 16 disques sans VHD |
+| Non supporté | Restauration avec **managed identities** ; Ultra Disk et Premium SSD v2 hors des régions listées par la matrice de support ; au-delà de 16 disques, pas de VHD créés |
 | Rôle | Backup Operator sur l'abonnement du coffre |
 
 ```bash
@@ -150,7 +150,7 @@ az backup restore restore-disks -g rg-bkp -v rsv-prod -c vm-web01 -i vm-web01 -r
   --target-resource-group rg-restore-ne --use-secondary-region
 ```
 
-## Cross Subscription, Cross Zonal, Cross Tenant
+## Restaurer dans un autre abonnement, une autre zone ou un autre tenant
 
 | Option | Règles clés |
 |---|---|
@@ -221,7 +221,7 @@ az backup restore restore-azurefiles -g rg-bkp -v rsv-prod \
 | Create new VM | Non | Snapshot ou vault | Oui | Oui |
 | Restore disks | Non | Snapshot ou vault | Oui | Oui |
 | Replace existing | **Oui** | Snapshot ou vault | **Non** | Oui |
-| File Recovery | Non | Snapshot ou vault | Non (à vérifier) | Non |
+| File Recovery | Non | Snapshot ou vault | Non (CRR = Create VM ou Restore disks) | Non |
 
 ## Pièges d'examen
 
@@ -298,7 +298,8 @@ Cross Zonal Restore (VM managée, tier vault, coffre ZRS ou avec CRR).
 
 ## Sources
 
-- https://learn.microsoft.com/en-us/azure/backup/backup-azure-arm-restore-vms — options de restauration, staging, Replace existing, CRR, CSR, CZR, rôles
+- https://learn.microsoft.com/en-us/azure/backup/backup-azure-arm-restore-vms — options de restauration, compte de staging (région, ZRS accepté, Premium), Replace existing, CRR (Create VM / Restore disks, pas de managed identities, jobs non annulables, RPO 36 h), CSR, CZR, rôles
+- https://learn.microsoft.com/en-us/azure/backup/backup-support-matrix-iaas — options de restauration par scénario, Ultra Disk et Premium SSD v2 en CRR
 - https://learn.microsoft.com/en-us/azure/backup/backup-azure-restore-files-from-vm — File Recovery : script, 12 h, iSCSI, ports, limites
 - https://learn.microsoft.com/en-us/azure/backup/backup-create-recovery-services-vault — Cross Region Restore, délais, RPO secondaire
 - https://learn.microsoft.com/en-us/azure/backup/restore-afs — restauration Azure Files, conflits, fichiers et partages

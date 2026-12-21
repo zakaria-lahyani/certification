@@ -1,349 +1,153 @@
 # 2. Stockage — 15–20 %
 > AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md)
 
-*Fiche vérifiée le 20/12/2026 sur Microsoft Learn. Guide d'étude : « skills measured as of April 17, 2026 » (page mise à jour le 30/11/2026, rien de changé pour ce domaine).*
+*Fiche vérifiée le 21/12/2026 sur Microsoft Learn. Guide d'étude : « skills measured as of April 17, 2026 » (page mise à jour le 30/11/2026, rien de changé pour ce domaine). Deux détails que la doc ne tranche pas sont listés en fin de [Comptes](02-stockage/02-compte.md#points-non-confirmés).*
+
+## Le principe
+- **En une phrase :** un compte de stockage se règle sur trois axes : qui entre (réseau, identité, SAS), combien de copies (redondance), combien de temps garder (niveaux, protection).
+- **L'image à retenir :** un immeuble de coffres. Le pare-feu est le portier (il regarde l'adresse, pas le badge), la clé du compte est le passe-partout, le SAS est un badge visiteur daté, et la redondance, ce sont les photocopies rangées dans la même pièce (LRS), dans trois bâtiments du quartier (ZRS) ou dans une autre ville (GRS).
+- **La question à se poser à l'examen :** à quoi faut-il survivre, qui doit entrer et pour combien de temps, à quelle fréquence lit-on ? Puis prendre l'option **la moins chère** qui répond à tout.
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Survivre à la perte d'un datacenter, données interdites hors de la région | **ZRS** (trois zones, même région) |
+| Survivre à la perte de toute la région | **GRS**, ou **GZRS** s'il faut aussi survivre à une zone |
+| Lire la région secondaire sans attendre un failover | **RA-GRS / RA-GZRS** (RA = Read Access) |
+| Blobs en Archive **et** copie géo | **GRS / RA-GRS** (Archive refusé en ZRS, GZRS, RA-GZRS) |
+| Accès délégué sans exposer la clé du compte | **User delegation SAS** (signé par Entra) |
+| Révoquer un SAS sans tourner la clé | **Service SAS + stored access policy** |
+| VM Azure bloquée malgré une IP rule | **VNet rule + service endpoint**, ou private endpoint |
+| Accès privé depuis l'on-prem (VPN, ExpressRoute), accès public coupé | **Private endpoint** |
+| Lu quelques fois par an, mais lecture immédiate exigée | **Cold** (90 jours minimum) |
+| Blob archivé à lire dans l'heure, sans frais de suppression anticipée | **Copy Blob** vers un nouveau blob, priorité **High** |
+| Blob écrasé / conteneur supprimé / partage supprimé | **Versioning** / **soft delete conteneurs** / **soft delete partages** |
+| Empêcher la perte du compte entier | **Resource lock CanNotDelete** (+ Azure Backup) |
+| Utilisateurs cloud-only, PC joints à Entra, partage SMB | **Entra Kerberos** + rôle *SMB Share* + ACL NTFS |
+| Garder un dossier et un conteneur identiques | **`azcopy sync --delete-destination=true`** |
 
 ## Fiches détaillées par sujet
-- [Accès au stockage](02-stockage/01-acces.md) — pare-feu et VNet rules, trois types de SAS, stored access policies, clés et Shared Key, accès par identité à Azure Files
+- [Accès au stockage](02-stockage/01-acces.md) — pare-feu et VNet rules, trois types de SAS, stored access policies, clés et Shared Key, accès par identité à Azure Files, authentification des outils
 - [Comptes de stockage](02-stockage/02-compte.md) — types et création, redondance, conversion et failover, object replication, chiffrement, AzCopy et Storage Explorer
 - [Données : Azure Files et Blob Storage](02-stockage/03-donnees.md) — partages et conteneurs, niveaux et réhydratation, soft delete, versioning, snapshots, PITR, lifecycle
 
 ## Ce qu'il faut maîtriser
 
 ### Accès au stockage
+Détail, commandes et URL SAS commentées : [Accès au stockage](02-stockage/01-acces.md).
 
-**Pare-feu et réseaux virtuels (onglet *Networking* du compte)**
-- *Public network access* : **Enabled from all networks** / **Enabled from selected virtual networks and IP addresses** / **Disabled** (accès alors seulement via **private endpoint**).
-- Dès qu'on restreint, la règle par défaut passe à **Deny** (`--default-action Deny`), puis on ajoute des exceptions :
-  - **Virtual network rules** : un sous-réseau avec le **service endpoint `Microsoft.Storage`** (même région) ou `Microsoft.Storage.Global` (toutes régions, un seul des deux par subnet). Le VNet peut être dans un autre abonnement ou tenant. 400 règles max.
-  - **IP rules** : adresses ou plages **publiques IPv4** uniquement, pas de RFC 1918 (10.x, 172.16–31.x, 192.168.x). /31 et /32 refusés en CIDR, il faut saisir l'adresse seule. 400 règles max.
-  - **Resource instance rules** : une ressource Azure précise (ex. un workspace Synapse, une factory) du **même tenant**. Ce qu'elle peut faire dépend de ses rôles RBAC. 200 max.
-  - **Exceptions** (`--bypass`) : `AzureServices` (*Allow Azure services on the trusted services list*), `Logging`, `Metrics` (lecture des logs et métriques).
-- Les IP rules **ne s'appliquent pas** aux requêtes qui viennent de la **même région Azure** que le compte (adresses privées Azure) → VNet rule ou private endpoint.
-- Le pare-feu filtre le **plan de données** seulement (REST **et** SMB). Le plan de contrôle (ARM : créer un conteneur via `share-rm`, lister les clés…) n'est pas filtré.
-- Un SAS avec `sip` **ne donne pas** d'accès au-delà des règles réseau.
-- Repasser à *Disabled* **garde** les resource instances et les trusted services configurés avant (ils passent en priorité).
+**Pare-feu (onglet *Networking*)**
+- *Public network access* : **tous les réseaux**, **réseaux sélectionnés** (règle par défaut **Deny** + exceptions) ou **Disabled** (seul le **private endpoint** passe).
+- Exceptions possibles : **VNet rule** (sous-réseau avec service endpoint `Microsoft.Storage` ou `.Global`, 400 max), **IP rule** (IPv4 **publique** seulement, 400 max), **resource instance rule** (ressource du même tenant, 200 max), **trusted services** (`--bypass AzureServices Logging Metrics`).
+- Le pare-feu filtre le **plan de données** (REST et SMB), jamais le plan de contrôle ARM. Les IP rules ne voient pas le trafic de la **même région**. Un SAS avec `sip` ne contourne jamais le pare-feu.
+- **Service endpoint ou private endpoint ?** Service endpoint : gratuit, le compte garde son IP publique, réservé aux VNet Azure. Private endpoint : IP privée du VNet, joignable depuis l'on-prem, seul choix si l'accès public est *Disabled*. Fonctionnement réseau : [Accès privé](04-reseau/05-acces-prive.md).
 
 **Jetons SAS**
 
 | | User delegation SAS | Service SAS | Account SAS |
 |---|---|---|---|
-| Signé avec | **Clé de délégation** obtenue avec une identité **Entra** | Clé du compte (Shared Key) | Clé du compte (Shared Key) |
-| Services | Blob/ADLS, Queue, Table, Files (doc 2026) | **Un seul** service | **Un ou plusieurs** services + opérations de niveau service (Get/Set Service Properties) |
-| Stored access policy | **Non** (ad hoc uniquement) | **Oui** | **Non** (ad hoc uniquement) |
-| Durée max | **7 jours** (durée de vie de la clé de délégation) | Pas de plafond technique (voir la *SAS expiration policy*) | Idem |
-| Recommandé par Microsoft | **Oui** | | |
-| Révocation | `az storage account revoke-delegation-keys` (le plus rapide) ou retrait du rôle RBAC (délai de cache) | Supprimer, renommer ou expirer la **stored access policy** ; sinon **rotation de la clé** | **Rotation de la clé** |
-| Avec *Allow storage account key access = Disabled* | Fonctionne | Refusé (403) | Refusé (403) |
+| Signé avec | Clé de délégation obtenue avec une identité **Entra** | Clé du compte | Clé du compte |
+| Services | Blob (et Data Lake), Queue, Table, Files | **Un seul** service | **Un ou plusieurs** + opérations de niveau service |
+| Stored access policy | Non | **Oui** | Non |
+| Durée max | **7 jours** (vie de la clé de délégation) | Pas de plafond (voir *SAS expiration policy*) | Idem |
+| Révocation | `revoke-delegation-keys` ou retrait du rôle | Supprimer ou expirer la policy, sinon tourner la clé | Tourner la clé |
+| Shared Key désactivé | **Fonctionne** | 403 | 403 |
 
-- User delegation SAS : il faut l'action `Microsoft.Storage/storageAccounts/blobServices/generateUserDelegationKey`, assignée au niveau **compte, RG ou abonnement** (pas conteneur). Rôles qui l'incluent : *Contributor*, *Storage Account Contributor*, *Storage Blob Data Owner/Contributor/Reader*, *Storage Blob Delegator* (et *Storage Queue/Table/File Delegator*).
-- Si la date d'expiration dépasse 7 jours, le SAS meurt quand même à l'expiration de la clé de délégation.
-- La page *Prevent Shared Key* parle encore de « User delegation SAS (Blob Storage only) », alors que la page SAS 2026 cite Blob, Queue, Table et Files. À l'examen, pense Blob d'abord (à vérifier si une question porte sur Files).
-- **Stored access policy** : posée sur un **conteneur, partage, file d'attente ou table** ; **5 max** par ressource (6e = erreur 400). Un paramètre (début, fin, permissions) est soit dans le SAS, soit dans la policy, **jamais les deux**. Une modification met jusqu'à **30 s** à s'appliquer. Révoquer = supprimer la policy, changer son identifiant ou mettre son expiration dans le passé.
-- **SAS expiration policy** (`--sas-expiration-period`) : durée maximale recommandée pour les user delegation, service et account SAS. Au-delà, action **Log** (défaut : la requête passe et est journalisée) ou **Block** (requête refusée).
-- La génération de SAS n'est **pas auditable** et Azure ne compte pas les SAS émis.
+- Le user delegation SAS est le SAS **recommandé**. Il exige l'action `generateUserDelegationKey` au niveau compte, RG ou abonnement (*Storage Blob Delegator*, *Storage Blob Data …*, *Contributor*). Queue, Table et Files exigent une signature de version **2025-07-05** ou plus.
+- **Stored access policy** : sur un conteneur, partage, file d'attente ou table ; **5 max** ; effet sous **30 s** ; un paramètre est dans le SAS **ou** dans la policy, jamais les deux.
+- **SAS expiration policy** : durée maximale recommandée, action **Log** (défaut) ou **Block**. La création d'un SAS n'est ni auditée ni comptée.
+- Reconnaître un SAS à son URL : `ss` + `srt` = account SAS ; `si` = policy ; `skoid`, `sktid`, `ske`… = user delegation.
+- SAS obligatoire sur la **source** d'une copie entre comptes, et pour une copie blob ↔ fichier même dans un seul compte.
 
-**Anatomie d'une URL SAS**
-```text
-# Account SAS : on le reconnaît à ss + srt
-https://monsa.blob.core.windows.net/raw?sv=2022-11-02&ss=b&srt=co&sp=rl&st=2027-07-01T08:00Z&se=2027-07-01T12:00Z&spr=https&sip=203.0.113.10&sig=XXXX
-# Service SAS avec stored access policy : on le reconnaît à si
-https://monsa.blob.core.windows.net/raw?sv=2022-11-02&sr=c&si=pol-read&sig=XXXX
-# User delegation SAS : on le reconnaît à skoid, sktid, skt, ske, sks, skv
-https://monsa.blob.core.windows.net/raw/f.csv?sv=2022-11-02&sr=b&sp=r&se=2027-07-02T08:00Z&skoid=<objectId>&sktid=<tenantId>&skt=2027-07-01T08:00Z&ske=2027-07-02T08:00Z&sks=b&skv=2022-11-02&spr=https&sig=XXXX
-```
+**Clés et Shared Key**
+- Deux clés (`key1`, `key2`) = accès **total**. *Owner*, *Contributor* et *Storage Account Contributor* ont `listkeys`, donc accès à toutes les données par la clé.
+- Rotation sans coupure : apps sur `key2` → régénérer `key1` → apps sur `key1` → régénérer `key2`. Régénérer une clé tue les service SAS et account SAS signés avec elle.
+- *Allow storage account key access* = **Disabled** : clé, service SAS et account SAS → 403 ; seuls Entra et le user delegation SAS restent. **Obligatoire** pour l'accès conditionnel Entra. Le portail perd par défaut l'accès aux partages de fichiers.
 
-| Paramètre | Sens | Présent dans |
+**Azure Files : accès par identité (SMB seulement, pas NFS)**
+
+| Source d'identité | Identités | Clients |
 |---|---|---|
-| `sv` | Version de l'API de signature | Tous |
-| `ss` | Services : `b` blob, `f` file, `q` queue, `t` table | Account SAS |
-| `srt` | Types de ressources : `s` service, `c` conteneur, `o` objet | Account SAS |
-| `sr` | Ressource : `b` blob, `c` conteneur, `d` répertoire, `bs` snapshot, `bv` version ; `f` fichier, `s` partage | Service et user delegation SAS |
-| `sp` | Permissions : `r` read, `a` add, `c` create, `w` write, `d` delete, `x` delete version, `l` list… | Tous (sauf si fourni par la policy) |
-| `st` / `se` | Début / fin de validité (UTC). Mettre `st` 15 min dans le passé (décalage d'horloge) | Tous |
-| `sip` / `spr` | Plage IP autorisée / protocole (`https`) | Optionnels |
-| `si` | Nom de la stored access policy | Service SAS seulement |
-| `skoid`, `sktid` | Object ID et tenant de l'identité qui a demandé la clé | User delegation SAS |
-| `skt`, `ske`, `sks`, `skv` | Début, fin, service et version de la clé de délégation | User delegation SAS |
-| `sig` | Signature HMAC | Tous |
+| **AD DS** | Hybrides | Windows, Linux, qui voient un contrôleur de domaine |
+| **Entra Domain Services** | Cloud-only ou hybrides | Windows, Linux joints au domaine managé |
+| **Entra Kerberos** | Hybrides **ou cloud-only** | Windows joints à Entra ou hybrides, macOS (preview), **pas Linux** |
 
-**Quel SAS choisir ?**
+- **Une seule** source par compte. Deux couches cumulées : **RBAC au niveau partage** (*Storage File Data SMB Share Reader / Contributor / Elevated Contributor*) puis **ACL NTFS** ; la plus restrictive gagne.
+- Monter avec la **clé** = droits admin complets, ACL ignorées. Un **SAS ne monte pas** un partage. Port **TCP 445** ; hors de la région Azure, **SMB 3.x** obligatoire.
 
-| Besoin | Choix |
-|---|---|
-| Accès délégué le plus sûr, sans exposer la clé du compte | **User delegation SAS** |
-| Pouvoir révoquer un SAS **sans tourner la clé** | **Service SAS + stored access policy** |
-| Un seul jeton pour Blob **et** Queue, ou pour des opérations de niveau service | **Account SAS** |
-| Shared Key désactivé sur le compte | **User delegation SAS** (seul possible) |
-| Copier un blob vers un **autre compte**, ou blob ↔ fichier | SAS obligatoire sur la source (pour blob ↔ fichier, même dans le même compte) |
-| Accès sur plus de 7 jours sans clé de compte | Pas de SAS : identité Entra (managed identity + RBAC) |
-
-**Clés d'accès**
-- Deux clés (`key1`, `key2`) = accès **total** au compte (équivalent root). Toute personne avec l'action `listkeys` (*Owner*, *Contributor*, *Storage Account Contributor*) peut donc lire toutes les données.
-- Rotation sans coupure : basculer les apps sur `key2` → régénérer `key1` (`az storage account keys renew --key primary`) → rebasculer les apps sur `key1` → régénérer `key2`.
-- Régénérer une clé **invalide tous les service SAS et account SAS** signés avec elle.
-- Bonnes pratiques : secret dans **Key Vault**, *key expiration policy* (`--key-expiration-period-in-days`, simple rappel de rotation), et surtout préférer Entra ID.
-- **Désactiver Shared Key** : *Configuration > Allow storage account key access = Disabled* (`--allow-shared-key-access false`). Par défaut la propriété vaut **null = autorisé**. Ensuite : 403 pour toute requête signée par clé ; **nécessaire** pour appliquer l'**accès conditionnel** Entra ; attention, le portail utilise la clé par défaut pour Azure Files, et Cloud Shell stocke ses fichiers dans un partage.
-
-**Azure Files : accès par identité (SMB uniquement, pas NFS)**
-
-| Source d'identité | Identités | Clients | À retenir |
-|---|---|---|---|
-| **AD DS** (on-prem ou VM) | Hybrides (synchronisées vers Entra par Entra Connect) | Windows, Linux | Compte de stockage joint au domaine ; les clients voient un contrôleur de domaine |
-| **Microsoft Entra Domain Services** | Cloud-only ou hybrides | Windows, Linux joints au domaine managé | Domaine managé dans Azure |
-| **Microsoft Entra Kerberos** | Hybrides **ou cloud-only** | Windows joints à Entra / hybrides, macOS (preview), **pas Linux** | Pas besoin de voir un contrôleur ; exclure l'app du compte de stockage du MFA ; idéal FSLogix |
-
-- **Une seule** source par compte (vaut pour tous ses partages). Kerberos doit être coché dans les paramètres SMB.
-- Deux couches, les deux sont nécessaires :
-  1. **Niveau partage** = RBAC : *Storage File Data SMB Share Reader / Contributor / Elevated Contributor* (Elevated = peut modifier les ACL NTFS), ou une **permission par défaut** pour tous les utilisateurs authentifiés.
-  2. **Niveau fichier/dossier** = **ACL Windows (NTFS)**, gérées avec l'Explorateur ou `icacls` (portail ou `RestSetAcls` pour le cloud-only).
-- Monter avec la **clé du compte** = NTLMv2 et droits admin complets (les ACL sont ignorées) : à éviter.
-- SMB utilise le port **TCP 445** (souvent bloqué par les FAI) → VPN/ExpressRoute + private endpoint depuis l'on-prem.
-- **Monter le partage** : portail *File shares* > partage > **Connect** > lettre de lecteur + méthode d'authentification > *Show script* (script PowerShell qui teste le port 445 puis monte). Hors de la région Azure (on-prem, autre région) : client **SMB 3.x** obligatoire (SMB 2.1 refusé sur l'endpoint public). Un **SAS ne permet pas** de monter un partage. Utiliser le suffixe `file.core.windows.net` même avec un private endpoint.
-```powershell
-Test-NetConnection -ComputerName monsa.file.core.windows.net -Port 445
-net use Z: \\monsa.file.core.windows.net\partage                          # identité AD DS/Entra (VM jointe)
-cmdkey /add:monsa.file.core.windows.net /user:localhost\monsa /pass:<clé>  # avec la clé (déconseillé)
-```
+**Outils : quelle authentification ?** Storage Explorer accepte Entra (sauf pour les **partages de fichiers**), la clé du compte et les SAS ; AzCopy accepte Entra ou un SAS. Être *Owner* ne donne pas accès aux données : il faut un rôle *Storage … Data …*. Tableau complet : [Accès au stockage](02-stockage/01-acces.md#outils--quelle-méthode-dauthentification-).
 
 ### Comptes de stockage
+Détail, assistant de création et commandes : [Comptes de stockage](02-stockage/02-compte.md).
 
-| Type (`--kind` / `--sku`) | Services | Redondance |
+| Type (`--kind`) | Services | Redondance |
 |---|---|---|
-| **Standard general-purpose v2** (`StorageV2`, `Standard_*`) — par défaut | Blob (et ADLS), Files, Queue, Table | LRS, ZRS, GRS, RA-GRS, GZRS, RA-GZRS |
+| **Standard GPv2** (`StorageV2`), le défaut | Blob (et ADLS), Files, Queue, Table | LRS, ZRS, GRS, RA-GRS, GZRS, RA-GZRS |
 | **Premium block blobs** (`BlockBlobStorage`) | Block et append blobs | LRS, ZRS |
 | **Premium file shares** (`FileStorage`) | Azure Files SMB **et NFS** | LRS, ZRS |
-| **Premium page blobs** (`StorageV2` premium) | Page blobs | LRS (ZRS selon la page) |
+| **Premium page blobs** (`StorageV2` premium) | Page blobs | **LRS** |
 
-- Nom : 3–24 caractères, **minuscules et chiffres**, **unique dans Azure** (`<nom>.blob.core.windows.net`, `.file.`, `.dfs.`, `.queue.`, `.table.`, `.web.`).
-- On ne **change pas le type** d'un compte après création → nouveau compte + copie. GPv1 et Blob Storage (legacy) : mise à niveau vers GPv2, irréversible.
-- 250 comptes par région et par abonnement par défaut (endpoints standard).
-- Choix faits **à la création seulement** : type et performance, **hierarchical namespace** (migration possible mais bloquée si soft delete actif), **infrastructure encryption**, région.
-
-**Assistant de création : réglages et valeurs par défaut** (portail, doc 2026)
-
-| Onglet | Réglage | Défaut / à retenir |
-|---|---|---|
-| Basics | *Performance* | **Standard** (GPv2) ; Premium → choisir block blobs, file shares ou page blobs |
-| Basics | *Redundancy* | Case *Make read access to data available…* = transforme GRS/GZRS en **RA-** |
-| Advanced | *Access tier* | **Hot** (ou Cool, Cold) |
-| Advanced | *Enable hierarchical namespace* | Décoché ; à cocher pour ADLS Gen2 |
-| Networking | *Network routing* | **Microsoft network routing** (option *Internet routing* = POP le plus proche, moins cher) |
-| Data protection | Soft delete blobs / conteneurs / partages, versioning, change feed, point-in-time restore | Microsoft recommande **7 jours** minimum ; point-in-time restore active aussi versioning, soft delete et change feed |
-| Security | *Require secure transfer for REST API operations* | **Activé** (HTTPS uniquement ; s'applique aussi à SMB/NFS sauf réglage *Encryption in transit* propre à Azure Files) |
-| Security | *Minimum TLS version* | **TLS 1.2** (1.0 et 1.1 refusés) |
-| Security | *Enable storage account key access* | **Activé** (désactiver = Entra uniquement) |
-| Security | *Default to Microsoft Entra authorization in the Azure portal* | Décoché ; si coché, le portail utilise l'identité Entra (et retombe sur la clé si pas de rôle data) |
-| Security | *Permitted scope for copy operations* (preview) | **From any storage account** ; restreignable au même tenant ou aux comptes avec private endpoint sur le même VNet |
-| Encryption | *Encryption type* | **Microsoft-managed keys** ; CMK à la création exige une **user-assigned managed identity** ; CMK pour Queue/Table seulement si *All service types* est choisi ici |
-| Encryption | *Enable infrastructure encryption* | Décoché, **non modifiable après** |
+- Nom : 3–24 caractères, **minuscules et chiffres**, unique dans Azure. 250 comptes par région et par abonnement (1 000 sur demande).
+- Fixés **à la création** : type et performance, région, **infrastructure encryption**. Le hierarchical namespace s'active ensuite seulement par migration. Changer de type = nouveau compte + copie.
+- Défauts de l'assistant : Standard, **Hot**, **TLS 1.2**, HTTPS obligatoire, clé de compte autorisée, accès anonyme interdit, clés gérées par Microsoft.
 
 **Redondance**
 
-| Option | Copies | Survit à | Durabilité annuelle (min) |
+| Option | Copies | Survit à | Durabilité |
 |---|---|---|---|
-| **LRS** | 3, un datacenter | Disque, serveur, rack | 11 neuf |
-| **ZRS** | 3, trois zones de la région (écriture synchrone) | Perte d'une zone | 12 neuf |
-| **GRS** | LRS + LRS en région **pairée** (asynchrone) | Perte de la région (après failover) | 16 neuf |
+| **LRS** | 3 dans un datacenter | Disque, serveur, rack | 11 neuf |
+| **ZRS** | 3 dans trois zones (synchrone) | Perte d'une zone | 12 neuf |
+| **GRS** | LRS + LRS en région **pairée** (asynchrone) | Perte de la région, après failover | 16 neuf |
 | **GZRS** | ZRS + LRS en région pairée | Zone **et** région | 16 neuf |
-| **RA-GRS / RA-GZRS** | Idem + **lecture** sur `<nom>-secondary.blob.core.windows.net` | Idem, lecture sans attendre un failover | 16 neuf |
+| **RA-GRS / RA-GZRS** | Idem + **lecture** sur `<nom>-secondary` | Idem, lecture sans failover | 16 neuf |
 
-- Sans `RA-`, le secondaire n'est lisible qu'après un **failover**. Les clés sont les mêmes pour les deux endpoints.
-- **Azure Files** ne supporte **pas** RA-GRS/RA-GZRS (facturé comme GRS/GZRS). Partages SSD (premium) : LRS ou ZRS seulement.
-- **Archive** : uniquement LRS, GRS, RA-GRS (pas ZRS, GZRS, RA-GZRS).
-- Ordre de prix croissant : LRS < ZRS < GRS < RA-GRS < GZRS < RA-GZRS.
-- Retirer le RA (RA-GRS → GRS ou LRS) : facturé en RA-GRS **30 jours de plus**.
+- **Archive** : LRS, GRS, RA-GRS seulement. **Azure Files** : jamais de RA ; partages SSD en LRS ou ZRS.
+- Prix croissant : LRS < ZRS < GRS < RA-GRS < GZRS < RA-GZRS. Retirer le RA : encore 30 jours facturés en RA.
+- Changer : géo ou RA = **changement de SKU** immédiat ; zones (LRS ↔ ZRS, GRS ↔ GZRS) = **conversion** qui démarre sous 72 h, sans SLA ; changer de région = migration manuelle (AzCopy).
+- **Failover client** : *planned* (pas de perte, géo conservé) ou *unplanned* (perte après la *Last Sync Time*, compte **LRS** ensuite) ; en général moins d'1 h. Pas pour premium block blobs, Azure File Sync, NFSv3.
 
-**Changer la redondance**
-
-| Changement | Méthode | Délai / impact |
-|---|---|---|
-| Ajouter/retirer le géo ou le RA (LRS ↔ GRS ↔ RA-GRS, ZRS ↔ GZRS ↔ RA-GZRS) | Simple changement de SKU : portail ou `az storage account update --sku` | Immédiat, sans coupure ; ajout du géo = frais d'egress ponctuels ; failover impossible avant fin de la synchro |
-| Ajouter/retirer les zones (LRS ↔ ZRS, GRS ↔ GZRS) | **Conversion** : portail (*Redundancy*), `az storage account migration start --sku`, ou demande au support | Démarre en général sous **72 h**, **sans SLA**, sans coupure ; attendre **24 h** avant un autre changement |
-| LRS → GZRS | Deux étapes (géo + zones), dans n'importe quel ordre | |
-| Changer de région, compte premium block blob, archive à ne pas réhydrater, NFSv3 activé | **Migration manuelle** (AzCopy vers un nouveau compte) | Coupure possible, mais date maîtrisée |
-
-- Compte avec blobs en **Archive** : réhydrater d'abord (ou migrer) avant de passer en zone ou en géo.
-- Compte **LRS issu d'un failover non planifié** : conversion vers ZRS/GZRS **non supportée** → migration manuelle.
-
-**Failover de compte (comptes géo-redondants)**
-
-| Type | Quand | Perte de données | Redondance après |
-|---|---|---|---|
-| **Customer-managed planned failover** | Test de PRA, primaire encore disponible | Non | Régions inversées, **géo conservé** (GZRS devient GRS pendant le failover, redevient GZRS après failback) |
-| **Customer-managed (unplanned) failover** | Primaire indisponible | Oui : tout ce qui est après la **Last Sync Time** | Compte **LRS** dans la nouvelle région primaire ; réactiver GRS ensuite (payant) |
-| **Microsoft-managed** | Catastrophe sur toute la région | Oui | Ne pas compter dessus pour un PRA |
-
-- Non supporté en failover client : premium block blobs, Azure File Sync, comptes source ou destination d'une **object replication**, NFSv3. Le failover prend en général moins d'1 h.
-
-**Réplication d'objets (object replication)**
-- Copie **asynchrone de block blobs** d'un conteneur source vers un conteneur destination (même région ou non, autre abonnement possible).
-- Prérequis : **versioning sur la source et la destination**, **change feed sur la source**. Comptes **GPv2 ou premium block blob** des deux côtés.
-- Non supporté : **hierarchical namespace** (ADLS Gen2), append/page blobs, snapshots, blobs en **Archive** (la réplication échoue), blobs chiffrés avec une *customer-provided key*, failover client.
-- Politique créée sur la **destination** (`policyId: default`), puis associée à la source avec le même ID. Une source → **2 destinations max** (une politique par paire), **1 000 règles** par politique, une règle = une paire de conteneurs.
-- Par défaut, seuls les **nouveaux** blobs sont copiés (option pour inclure les existants). Filtres : `prefixMatch`, `minCreationTime`.
-- Destination : écriture refusée (**409**), lecture et suppression autorisées.
-- **Cross-tenant désactivé par défaut** (`AllowCrossTenantReplication = false` pour les comptes créés depuis le 15/12/2023).
-- Impossible de désactiver le versioning tant qu'une politique existe.
-
-**Chiffrement**
-- **SSE** toujours actif (AES-256), **non désactivable**, gratuit, y compris Archive et région secondaire.
-
-| Option de clé | Où est la clé | Services | Qui tourne la clé |
-|---|---|---|---|
-| **Microsoft-managed keys** (défaut) | Microsoft | Tous | Microsoft |
-| **Customer-managed keys** | **Key Vault ou Managed HSM** ; le compte y accède via une **managed identity** (soft delete + purge protection exigés sur le vault) | Blob et Files ; Queue/Table seulement si le compte est créé avec une clé de portée compte | Client (rotation auto possible en ne versionnant pas l'URI de la clé) |
-| **Customer-provided keys** | Envoyée par le client à chaque requête | Blob | Client |
-
-- **Infrastructure encryption** (double chiffrement, 2e couche toujours en clé Microsoft) : **uniquement à la création** du compte (`--require-infrastructure-encryption`), impossible à activer ou désactiver ensuite. GPv2, premium block blob, premium page blob.
-- **Encryption scopes** : une clé (MMK ou CMK) par **conteneur ou blob**, pour isoler des clients dans un même compte. Un blob avec encryption scope **ne peut pas** aller en Archive.
-
-**Storage Explorer et AzCopy**
-- **Storage Explorer** : application de bureau (Windows, macOS, Linux). Connexions : sign-in Azure (Entra, il faut des droits ARM **et** données), nom + clé, chaîne de connexion SAS, URL SAS, émulateur Azurite. Peut générer des SAS. Entra pour les partages de fichiers : la doc 2026 se contredit (à vérifier).
-- **AzCopy v10** (seule version supportée, préinstallé dans Cloud Shell) : ligne de commande, Blob, Files, ADLS, et import depuis S3 ou Google Cloud.
-- Auth : **Entra** (`azcopy login`, ou variable `AZCOPY_AUTO_LOGIN_TYPE=AZCLI|PSCRED|DEVICE|MSI|SPN`) ou **SAS** ajouté à chaque URL.
-- Être *Owner* ne donne **pas** l'accès aux données : il faut *Storage Blob Data Reader* (download) ou *Contributor/Owner* (upload) ; Files : *Storage File Data Privileged Reader/Contributor*. Propagation du rôle : jusqu'à 5 min.
-```bash
-export AZCOPY_AUTO_LOGIN_TYPE=AZCLI            # réutilise la session az login
-azcopy copy './data' 'https://monsa.blob.core.windows.net/raw' --recursive
-azcopy copy 'https://src.blob.core.windows.net/c?<SAS>' 'https://dst.blob.core.windows.net/c?<SAS>' --recursive
-azcopy sync './data' 'https://monsa.blob.core.windows.net/raw?<SAS>' --delete-destination=true
-azcopy set-properties 'https://monsa.blob.core.windows.net/raw/old/*' --block-blob-tier=Cool
-```
-- `copy` copie tout ce qu'on lui donne ; `sync` compare (date de modification) et ne copie que les différences, et peut supprimer à la destination avec `--delete-destination=true`. Entre deux comptes, la copie se fait **de serveur à serveur**. AzCopy n'a pas de commande pour renommer.
-- Plus de 1 To à migrer : Microsoft oriente vers **Azure Storage Mover**.
+**Object replication, chiffrement, outils**
+- **Object replication** : copie asynchrone de **block blobs** entre conteneurs. Prérequis : **versioning des deux côtés**, **change feed sur la source**. Pas de HNS, pas d'Archive. Politique créée d'abord sur la **destination** ; 2 destinations max par source.
+- **Chiffrement SSE** AES-256 toujours actif et gratuit. Clés **Microsoft** (défaut) ou **client** (Key Vault / Managed HSM via managed identity, soft delete + purge protection). CMK à la création = identité **user-assigned**. Double chiffrement = **infrastructure encryption**, à la création seulement.
+- **AzCopy v10** (préinstallé dans Cloud Shell) : `copy` envoie tout, `sync` n'envoie que les différences et peut supprimer à la destination. Plus de 1 To à migrer : **Azure Storage Mover**. **Storage Explorer** : application de bureau, génère des SAS et gère les policies.
 
 ### Azure Files et Blob Storage
+Détail, calculs et JSON lifecycle : [Données](02-stockage/03-donnees.md).
 
-**Partages Azure Files**
-
-| Média | Modèles de facturation | Protocoles | Redondance |
-|---|---|---|---|
-| **SSD (premium)**, compte `FileStorage` | Provisioned v2, provisioned v1 | SMB **et NFS 4.1** | LRS, ZRS |
-| **HDD (standard)** : provisioned v2 en compte `FileStorage` (`StandardV2_*`), pay-as-you-go en compte GPv2 | Provisioned v2 (recommandé), **pay-as-you-go** avec niveaux *Transaction optimized*, *Hot*, *Cool* | SMB (NFS sur HDD en preview) | LRS, ZRS, GRS, GZRS |
-
-- Un partage est SMB **ou** NFS, pas les deux. On ne change pas un partage de média (HDD → SSD) : nouveau partage + copie.
-- *Encryption in transit* activé par défaut : SMB 3.x chiffré ou HTTPS seulement.
-
-**Conteneurs Blob** : accès anonyme **désactivé** par défaut au niveau du compte (`--allow-blob-public-access false`). Niveaux d'accès anonyme du conteneur : *Private* (défaut), *Blob* (lecture des blobs, pas de listing), *Container* (lecture + listing) ; le réglage du **compte** l'emporte toujours. Exception : le conteneur `$web` (site statique) reste public.
-
-**Types de blobs** (choisi à la création du blob, **jamais modifiable** ensuite)
-
-| Type | Optimisé pour | À retenir |
-|---|---|---|
-| **Block blob** | Fichiers, images, sauvegardes, données analytiques | Blocs uploadés en parallèle ; ≈ **190,7 Tio** max ; **seul type avec niveaux Hot/Cool/Cold/Archive** et object replication |
-| **Append blob** | Journaux (ajout en fin uniquement) | Pas de modification ni suppression de blocs existants |
-| **Page blob** | Lecture/écriture **aléatoire** (pages de 512 octets) | **8 Tio** max ; sert de support aux disques de VM (VHD) |
+- **Partages** : SSD (compte `FileStorage`, SMB **et NFS 4.1**, LRS/ZRS) ou HDD (provisioned v2 en `FileStorage`, ou pay-as-you-go en GPv2 avec *Transaction optimized*, *Hot*, *Cool*). Un partage est SMB **ou** NFS.
+- **Conteneurs** : accès anonyme interdit par défaut au niveau du compte, qui l'emporte toujours ; niveaux de conteneur *Private*, *Blob*, *Container*.
+- **Types de blobs**, fixés à la création : **block** (fichiers, seul type avec niveaux), **append** (journaux), **page** (disques de VM, 8 Tio).
 
 **Niveaux d'accès (block blobs seulement)**
 
-| Niveau | Usage type | Durée minimale (frais de suppression anticipée) | Latence | Coût stockage / accès |
-|---|---|---|---|---|
-| **Hot** | Accès fréquent | — | ms | Stockage le plus cher, accès le moins cher |
-| **Cool** | Peu fréquent (backup court) | **30 jours** | ms | ↓ / ↑ |
-| **Cold** | Rare mais lecture immédiate | **90 jours** | ms | ↓↓ / ↑↑ |
-| **Archive** | Quasi jamais, **hors ligne** | **180 jours** | **Heures** (réhydratation) | Le moins cher / le plus cher |
+| Niveau | Usage | Durée minimale facturée | Latence |
+|---|---|---|---|
+| **Hot** | Accès fréquent | — | ms |
+| **Cool** | Quelques fois par mois | **30 jours** | ms |
+| **Cold** | Quelques fois par an, lecture immédiate | **90 jours** | ms |
+| **Archive** | Quasi jamais, **hors ligne** | **180 jours** | **Heures** |
 
-- Niveau par défaut du compte : **Hot, Cool ou Cold** (Hot par défaut). **Archive se règle par blob** seulement, jamais comme défaut du compte.
-- Frais anticipés au prorata : un blob Archive supprimé à 45 jours paie encore 135 jours. Un blob seulement soft-deleted n'est pas compté comme supprimé.
-- Blob en Archive : métadonnées lisibles, contenu illisible, pas de snapshot.
-- Nouveau : **Smart tier** (déplacement automatique Hot/Cool/Cold selon l'usage). Peu probable à l'examen.
-
-**Réhydratation depuis Archive**
-- Deux méthodes : **Set Blob Tier** (change le niveau du blob, frais anticipés si < 180 j) ou **Copy Blob** vers un **nouveau** blob en Hot/Cool/Cold (pas de frais anticipés, mais deux blobs facturés ; autre compte possible dans la même région).
-- Priorité `x-ms-rehydrate-priority` : **Standard** (défaut) jusqu'à **15 h** ; **High** en moins d'**1 h** pour les objets < 10 Go (plafond de 10 Gio/h par compte). On peut passer de Standard à High en cours de route, pas l'inverse.
-- **Lifecycle ne réhydrate jamais**. Après un Set Blob Tier, une règle `tierToArchive` peut ré-archiver le blob → ajouter `daysAfterLastTierChangeGreaterThan`.
-- Fin de réhydratation : événement Event Grid `Microsoft.Storage.BlobTierChanged`.
-
-**Quel niveau choisir ?**
-
-| Profil d'accès | Niveau |
-|---|---|
-| Données actives, lues plusieurs fois par jour | Hot |
-| Lues quelques fois par mois, gardées ≥ 30 jours | Cool |
-| Lues quelques fois par an, mais lecture immédiate exigée, gardées ≥ 90 jours | Cold |
-| Conformité ou archives, délai de plusieurs heures acceptable, gardées ≥ 180 jours | Archive (compte LRS/GRS/RA-GRS) |
-| Données premium block blob | Pas de niveaux : copier vers un compte GPv2 |
+- Plus le niveau est froid, moins le stockage coûte et plus l'accès coûte. Niveau par défaut du compte : Hot, Cool ou Cold, **jamais Archive**. Frais anticipés au prorata.
+- **Réhydratation** : *Set Blob Tier* (frais anticipés si moins de 180 jours) ou *Copy Blob* vers un nouveau blob (pas de frais, deux blobs facturés). Priorité **Standard** jusqu'à 15 h, **High** en général moins d'1 h sous 10 Go, dans la limite de **10 Gio/h par compte**. Le lifecycle ne réhydrate **jamais**.
 
 **Protection des données**
 
-| Fonction | Protège contre | Portée | Points clés |
-|---|---|---|---|
-| **Soft delete blobs** | Suppression ou **écrasement** d'un blob, snapshot ou version | Compte | 1–365 jours ; *Undelete Blob* ; sans versioning, un écrasement crée un snapshot soft-deleted ; ne protège pas les métadonnées |
-| **Soft delete conteneurs** | Suppression d'un conteneur | Compte | 1–365 jours (7 par défaut) ; *Restore Container* sous le **même nom** (nom libre) |
-| **Soft delete partages** | Suppression d'un partage Azure Files | Compte | 1–365 jours, **7 par défaut**, **activé par défaut** sur les nouveaux comptes ; restaure aussi les snapshots du partage ; pas de restauration fichier par fichier |
-| **Versioning** | Écrasement et suppression, automatiquement | Compte | Chaque écriture crée une version précédente ; restaurer = **copier** la version sur le blob de base ; requis pour object replication ; **pas avec HNS** ; < 1 000 versions par blob conseillé |
-| **Snapshot blob** | Ce que tu décides, copie **manuelle** en lecture seule | Blob | Supprimer le blob impose de supprimer ses snapshots ; inutile une fois le versioning activé |
-| **Snapshot de partage** | Corruption ou suppression de **fichiers** | Partage | **200 max** par partage, incrémental, gardé jusqu'à 10 ans ; « Versions précédentes » sous Windows ; **supprimé avec le partage** |
-| **Point-in-time restore** | Retour arrière d'un ensemble de block blobs | Compte | Exige versioning + change feed + soft delete |
-| **Azure Backup** | Ransomware, suppression du compte, rétention longue | Hors compte (vault) | Seule option contre la perte du compte, avec un **lock** CanNotDelete |
+| Fonction | Protège contre | À retenir |
+|---|---|---|
+| **Soft delete blobs** | Suppression, écrasement | 1–365 jours ; *Undelete* |
+| **Soft delete conteneurs** | Suppression d'un conteneur | Restauration sous le **même nom** seulement |
+| **Soft delete partages** | Suppression d'un partage | **Activé par défaut**, 7 jours ; restaure aussi les snapshots |
+| **Versioning** | Écrasement, suppression | Restaurer = **copier** la version ; pas avec HNS |
+| **Snapshot de partage** | Fichiers corrompus | 200 par partage, **supprimés avec le partage** |
+| **Point-in-time restore** | Retour arrière massif | Exige versioning + change feed + soft delete |
 
-- Aucune de ces fonctions ne protège contre la **suppression du compte** → **resource lock** (et Azure Backup).
-- Versioning + soft delete activés : supprimer un blob en fait une version précédente (pas de soft delete du blob) ; supprimer une version précédente la soft-delete.
-- Soft delete sur un compte sans HNS **bloque l'endpoint `dfs`** et bloque la migration vers HNS.
-- **Immutabilité** (WORM : time-based retention, legal hold) : pas dans la liste du guide, mais elle bloque les suppressions par lifecycle et l'object replication.
+- Rien de tout cela ne survit à la **suppression du compte** : **resource lock** CanNotDelete et Azure Backup.
 
-**Cycle de vie (lifecycle management)**
-- Une politique JSON par compte, **100 règles max**, réécrite en entier à chaque modification. GPv2, premium block blob (sans tiering), Blob Storage legacy. Ignore `$logs` et `$web`.
-- Filtres (ET logique) : `blobTypes` (**obligatoire** : `blockBlob`, `appendBlob`), `prefixMatch` (**commence par le nom du conteneur**, 10 max, sans joker), `blobIndexMatch` (tags, 10 max).
-- Actions sur `baseBlob`, `snapshot`, `version` : `tierToCool`, `tierToCold`, `tierToArchive`, `enableAutoTierToHotFromCool` (seul moyen de remonter en Hot : il n'existe pas d'action `tierToHot`) (avec le dernier accès seulement), `delete`.
-- Conditions : `daysAfterModificationGreaterThan`, `daysAfterCreationGreaterThan` (versions et snapshots), `daysAfterLastAccessTimeGreaterThan` (exige l'**access time tracking**), `daysAfterLastTierChangeGreaterThan` (pour `tierToArchive`).
-- Plusieurs actions applicables au même blob : la **moins chère** gagne (delete < archive < cool).
-- Une modification met **jusqu'à 24 h** avant la première exécution ; ensuite la politique tourne périodiquement (« une fois par jour » dans les anciennes versions de la doc). Une suppression par lifecycle reste soft-deleted si le soft delete est actif.
-- Pas de `tierToArchive` sur un compte ZRS/GZRS ni sur un blob avec encryption scope.
-```json
-{
-  "rules": [
-    {
-      "name": "logs-cycle",
-      "enabled": true,
-      "type": "Lifecycle",
-      "definition": {
-        "filters": { "blobTypes": ["blockBlob"], "prefixMatch": ["raw/logs/"] },
-        "actions": {
-          "baseBlob": {
-            "tierToCool":    { "daysAfterModificationGreaterThan": 30 },
-            "tierToArchive": { "daysAfterModificationGreaterThan": 90, "daysAfterLastTierChangeGreaterThan": 7 },
-            "delete":        { "daysAfterModificationGreaterThan": 365 }
-          },
-          "version":  { "delete": { "daysAfterCreationGreaterThan": 90 } },
-          "snapshot": { "delete": { "daysAfterCreationGreaterThan": 90 } }
-        }
-      }
-    }
-  ]
-}
-```
-
-### Commandes à reconnaître
-```bash
-# Compte : type, redondance, sécurité
-az storage account create -g rg -n monsa -l francecentral --kind StorageV2 --sku Standard_RAGRS \
-  --access-tier Hot --min-tls-version TLS1_2 --allow-blob-public-access false --require-infrastructure-encryption
-az storage account update -g rg -n monsa --sku Standard_GRS                      # géo/RA : changement de SKU
-az storage account migration start -g rg --account-name monsa --sku Standard_ZRS  # zones : conversion
-az storage account update -g rg -n monsa --allow-shared-key-access false
-az storage account keys renew -g rg -n monsa --key primary
-# Réseau
-az storage account update -g rg -n monsa --default-action Deny --bypass AzureServices Logging Metrics
-az storage account network-rule add -g rg --account-name monsa --vnet-name vnet1 --subnet snet1
-az storage account network-rule add -g rg --account-name monsa --ip-address 203.0.113.10
-# SAS
-az storage account generate-sas --account-name monsa --services b --resource-types co --permissions rl --expiry 2027-07-01T12:00Z --https-only
-az storage container policy create --account-name monsa --container-name raw --name pol-read --permissions rl --expiry 2027-12-31T00:00Z
-az storage container generate-sas --account-name monsa --name raw --policy-name pol-read
-az storage container generate-sas --account-name monsa --name raw --permissions rl --expiry 2027-07-03T00:00Z --auth-mode login --as-user
-az storage account revoke-delegation-keys -g rg -n monsa
-# Protection et cycle de vie
-az storage account blob-service-properties update -g rg --account-name monsa --enable-versioning true \
-  --enable-delete-retention true --delete-retention-days 14 --enable-container-delete-retention true --container-delete-retention-days 14
-az storage account management-policy create -g rg --account-name monsa --policy @policy.json
-az storage blob set-tier --account-name monsa -c raw -n big.parquet --tier Hot --rehydrate-priority High --auth-mode login
-# Azure Files
-az storage share-rm create -g rg --storage-account monsa --name partage --quota 100 --access-tier TransactionOptimized
-az storage share snapshot --account-name monsa --name partage
-az storage account file-service-properties update -g rg --account-name monsa --enable-delete-retention true --delete-retention-days 14
-```
+**Cycle de vie (lifecycle)**
+- Une politique JSON par compte, **100 règles**. Filtres : `blobTypes` (**obligatoire**), `prefixMatch` (**commence par le nom du conteneur**), `blobIndexMatch`.
+- Actions : `tierToCool`, `tierToCold`, `tierToArchive`, `enableAutoTierToHotFromCool`, `delete` ; plusieurs éligibles → la **moins chère** gagne (delete < archive < cool).
+- Jusqu'à **24 h** avant la première exécution. `daysAfterLastAccessTimeGreaterThan` exige l'**access time tracking** ; `daysAfterLastTierChangeGreaterThan` évite de ré-archiver un blob réhydraté.
 
 ## Mind map
 ```mermaid
@@ -354,6 +158,7 @@ mindmap
         VNet rule service endpoint
         IP publiques seulement
         Trusted services instances
+        Private endpoint si Disabled
       SAS
         User delegation Entra
         Service SAS policy
@@ -376,42 +181,74 @@ mindmap
         MMK ou CMK
         Infrastructure à la création
       AzCopy et Explorer
+        Copy ou sync
+        Explorer sans Entra pour Files
     Données
       Niveaux
         Hot Cool Cold
         Archive hors ligne
+        Réhydratation High ou Standard
       Protection
         Soft delete 1 à 365
         Versioning
         Snapshots
       Lifecycle JSON
+        Action la moins chère
+        Ne réhydrate jamais
 ```
 
 ## Cheat codes
-- **« L-Z-G-GZ : Local, Zones, Géo, les deux »** → monte l'échelle LRS → ZRS → GRS → GZRS selon la panne à survivre (rack, zone, région, zone + région).
-- **« RA = Read Access »** → si la question veut **lire** dans la région secondaire **sans failover**, il faut un `RA-`. Azure Files n'a jamais de RA.
-- **« Géo = SKU, Zone = conversion »** → ajouter le géo ou le RA est immédiat ; ajouter ou retirer les zones passe par une conversion (72 h, sans SLA).
-- **« Unplanned = LRS »** → après un failover non planifié, le compte est LRS dans la nouvelle région.
-- **« Archive ne vit pas en zones »** → pas d'Archive avec ZRS/GZRS/RA-GZRS, ni comme niveau par défaut du compte.
-- **« 30-90-180 »** → durée minimale Cool, Cold, Archive.
-- **« 15 h ou 1 h »** → réhydratation Standard jusqu'à 15 h, High < 1 h (objets < 10 Go). Copy Blob évite les frais anticipés.
-- **« Révoquer sans tourner la clé ? Stored access policy »** → service SAS uniquement ; 5 par conteneur.
-- **« Entra signe = user delegation = 7 jours »** → le SAS recommandé ; `skoid` dans l'URL ; seul SAS qui survit à Shared Key désactivé.
-- **« ss + srt = account, si = policy, sk* = délégation »** → pour reconnaître un SAS à son URL.
-- **« OR = V + V + CF »** → object replication = versioning (source et destination) + change feed (source) ; pas de HNS, pas d'Archive.
-- **« Partage = RBAC, fichier = NTFS »** → les deux couches d'Azure Files avec identité.
-- **« Même région ? Les IP rules ne voient rien »** → VNet rule ou private endpoint.
-- **« Double chiffrement = jour J »** → infrastructure encryption seulement à la création.
-- **« Rien ne sauve un compte supprimé, sauf un lock »** → soft delete, versioning et snapshots vivent dans le compte.
-- **« Block pour tout, Append pour les logs, Page pour les disques »** → types de blobs ; seuls les block blobs ont des niveaux.
+- **« La pièce, le quartier, la ville »** : LRS garde les copies dans une pièce, ZRS dans trois bâtiments du quartier, GRS dans une autre ville, GZRS dans le quartier **et** une autre ville.
+- **« RA = Read Access »** : pour **lire** la région secondaire sans failover, il faut le préfixe RA-. Azure Files n'en a jamais.
+- **« Géo = un clic, zone = un chantier »** : ajouter le géo ou le RA est un changement de SKU immédiat ; ajouter ou retirer les zones passe par une conversion (sous 72 h, sans SLA).
+- **« Archive ne vit pas en zones »** : aucun blob Archive en ZRS, GZRS ou RA-GZRS, et Archive n'est jamais le niveau par défaut du compte.
+- **« Plus c'est froid, moins on paie pour garder, plus on paie pour sortir »** : Cool, Cold puis Archive baissent le prix du stockage, montent le prix de l'accès et allongent la durée minimale.
+- **« Le portier regarde l'adresse, pas le badge »** : le pare-feu filtre le réseau ; un SAS, même avec `sip`, ne le contourne jamais, et une IP rule ne voit pas les voisins de la même région.
+- **« La policy se supprime, la clé se tourne, la délégation se révoque »** : service SAS lié → supprimer la policy ; SAS signé par clé → tourner la clé ; user delegation SAS → `revoke-delegation-keys`.
+- **« Partage = RBAC, fichier = NTFS »** : les deux couches d'Azure Files avec identité ; la plus restrictive gagne.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 11 / 12 / 16 neuf | Durabilité annuelle LRS / ZRS / GRS et GZRS | Plus de lieux, plus de neuf |
+| 400 | VNet rules max, et IP rules max, par compte | |
+| 200 | Resource instance rules max, et private endpoints max, par compte | La moitié des 400 |
+| 7 jours | Vie maximale d'une clé de délégation, donc d'un user delegation SAS | Une semaine de badge visiteur |
+| 5 | Stored access policies max par conteneur, partage, file ou table | Les doigts d'une main |
+| 30 s | Délai d'application d'une stored access policy | |
+| 2 × 512 bits | Les deux clés d'accès `key1` et `key2` | |
+| 15 min | Mettre `st` (début du SAS) 15 min dans le passé | Décalage d'horloge |
+| 3–24 | Longueur du nom de compte (minuscules et chiffres) | |
+| 250 / 1 000 | Comptes par région et abonnement, par défaut / sur demande | |
+| 72 h | Délai habituel avant le début d'une conversion de zone (sans SLA) | |
+| 24 h | Attente avant un nouveau changement de redondance | |
+| 30 jours | Facturation RA qui continue après retrait du RA | |
+| < 1 h | Durée habituelle d'un failover client | |
+| 2 / 1 000 | Destinations max par source / règles max par politique d'object replication | |
+| 30 / 90 / 180 jours | Durée minimale Cool / Cold / Archive | Chaque palier triple ou double |
+| 15 h / < 1 h | Réhydratation Standard / High (objet de moins de 10 Go) | |
+| 10 Gio/h | Plafond de réhydratation en priorité High, par compte | |
+| 1–365 jours | Rétention du soft delete (blobs, conteneurs, partages) ; 7 par défaut | |
+| 200 / 10 ans | Snapshots max par partage / durée de conservation | |
+| 100 | Règles max par politique lifecycle | |
+| 24 h | Délai avant la première exécution d'une politique lifecycle | |
+| ≈ 190,7 Tio / 8 Tio | Taille max d'un block blob / d'un page blob | |
+| < 1 000 | Versions par blob recommandées | |
+| 445 / 2049 | Port SMB / port NFS | |
+| TLS 1.2 | Version TLS minimale par défaut | |
+| 1 To | Au-delà, Microsoft oriente vers Azure Storage Mover | |
+| 5 min | Propagation d'un rôle data avant qu'AzCopy marche | |
 
 ## Pièges d'examen
 - Choisir **GRS** quand la question exige la lecture du secondaire en permanence : il faut **RA-GRS / RA-GZRS**.
 - Croire que LRS → ZRS se fait par simple changement de SKU : c'est une **conversion** (ou une migration manuelle s'il faut une date garantie).
+- Oublier qu'après un failover **non planifié** le compte est **LRS** dans la nouvelle région (et non convertible en zones).
 - Vouloir révoquer un **account SAS** ou un **user delegation SAS** via une stored access policy : impossible. Account SAS → régénérer la clé ; user delegation → révoquer les clés de délégation.
 - Mettre l'expiration d'un **user delegation SAS** à 30 jours : il meurt au bout de 7 jours.
 - Désactiver Shared Key et s'étonner que les **service/account SAS** renvoient 403 (et que le portail n'ouvre plus les partages de fichiers).
 - Donner *Owner* à un utilisateur pour AzCopy avec `azcopy login` : il faut un rôle **Storage Blob Data …**.
+- Se connecter à un **partage de fichiers** dans Storage Explorer avec Entra ID : non supporté, il faut la clé du compte (rôle avec `listkeys`) ou un SAS.
 - Mettre un blob en **Archive** sur un compte ZRS, ou mettre **Archive** comme niveau par défaut : non supporté.
 - Réhydrater avec une **règle lifecycle** : impossible. Et une règle `tierToArchive` sans `daysAfterLastTierChangeGreaterThan` ré-archive le blob réhydraté.
 - Activer **object replication** sur un compte ADLS Gen2 (HNS), sans versioning sur la destination, ou avec des blobs en Archive : échec.
@@ -419,6 +256,7 @@ mindmap
 - Supprimer un partage en comptant sur ses **snapshots** : ils partent avec lui → soft delete des partages.
 - Compter sur le **soft delete des blobs** pour récupérer un **conteneur** supprimé : il faut le soft delete des conteneurs.
 - Restaurer un conteneur soft-deleted alors qu'un nouveau conteneur porte déjà le même nom : il faut d'abord libérer le nom.
+- Compter sur soft delete, versioning ou snapshots pour un **compte supprimé** : ils vivent dans le compte ; seul un **resource lock** l'empêche.
 - Oublier qu'une règle lifecycle sur le dernier accès exige l'**access time tracking**, et qu'un `prefixMatch` commence par le **nom du conteneur**.
 - Confondre `azcopy sync` (différentiel, peut supprimer à la destination) et `azcopy copy`.
 - Vouloir activer l'**infrastructure encryption** sur un compte existant : nouveau compte + copie.
@@ -680,7 +518,8 @@ A. Blob versioning · B. Container soft delete · C. Soft delete for file shares
 - Object replication : https://learn.microsoft.com/en-us/azure/storage/blobs/object-replication-overview
 - Chiffrement : https://learn.microsoft.com/en-us/azure/storage/common/storage-service-encryption · https://learn.microsoft.com/en-us/azure/storage/common/infrastructure-encryption-enable
 - AzCopy : https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-v10 · https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-authorize-user-identity
-- Storage Explorer : https://learn.microsoft.com/en-us/azure/storage/storage-explorer/vs-azure-tools-storage-manage-with-storage-explorer
+- Storage Explorer : https://learn.microsoft.com/en-us/azure/storage/storage-explorer/vs-azure-tools-storage-manage-with-storage-explorer · https://learn.microsoft.com/en-us/azure/storage/common/storage-explorer-security
+- Outils préinstallés dans Cloud Shell (AzCopy) : https://learn.microsoft.com/en-us/azure/cloud-shell/features
 - Azure Files : https://learn.microsoft.com/en-us/azure/storage/files/storage-files-planning · https://learn.microsoft.com/en-us/azure/storage/files/storage-snapshots-files · https://learn.microsoft.com/en-us/azure/storage/files/storage-files-prevent-file-share-deletion
 - Niveaux et réhydratation : https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview · https://learn.microsoft.com/en-us/azure/storage/blobs/archive-rehydrate-overview
 - Soft delete et versioning : https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview · https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-container-overview · https://learn.microsoft.com/en-us/azure/storage/blobs/versioning-overview

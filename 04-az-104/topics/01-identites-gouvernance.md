@@ -3,328 +3,76 @@
 
 > Guide d'étude vérifié le 2026-12-20 : compétences **au 17 avril 2026**, inchangées pour ce domaine (le change log ne mentionne aucune modification du domaine 1).
 
+## Le principe
+- **En une phrase :** Entra ID dit qui est qui, RBAC qui peut faire quoi et où, Policy et locks ce qui est permis, budgets ce que ça coûte.
+- **L'image à retenir :** un immeuble de bureaux. Entra ID est l'accueil qui délivre les badges ; RBAC, les droits d'accès par étage (ils descendent du bâtiment vers chaque bureau) ; Policy, le règlement intérieur ; le lock, le scellé sur une porte que même le directeur doit retirer avant d'entrer ; le budget, le compteur qui sonne mais ne coupe jamais le courant.
+- **La question à se poser à l'examen :** la demande porte-t-elle sur l'annuaire (rôle Entra), sur *qui* agit sur une ressource (RBAC), sur *quelle* configuration est permise (Policy), sur « personne ne supprime » (lock) ou sur l'argent (budget, Advisor) ?
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse (pourquoi) |
+|---|---|
+| Créer des users, attribuer des licences, réinitialiser des mots de passe, inviter | Rôle **Entra** : User Admin, License Admin, Helpdesk Admin, Guest Inviter (c'est l'annuaire, pas Azure) |
+| Licencier automatiquement tous les users d'un département | Groupe **Security dynamique** (P1) + group-based licensing (l'imbrication est ignorée) |
+| Gérer les ressources sans pouvoir donner d'accès | **Contributor** (pas de `Microsoft.Authorization` en écriture) |
+| Donner des accès sans gérer les ressources, limités à certains rôles | **RBAC Administrator avec condition** (UAA ne restreint rien) |
+| Couvrir aussi les futurs abonnements d'un département | Attribution ou policy au **management group** (l'héritage descend) |
+| Interdire une région ou une taille de VM | Policy **deny** (bloque le nouveau, ne corrige rien) |
+| Corriger l'existant : tag manquant, agent absent | Policy **modify** ou **deployIfNotExists** + **remediation task** |
+| Empêcher tout le monde, Owner compris, de supprimer | Lock **CanNotDelete** (posé par Owner ou UAA) |
+| Déplacer une ressource vers une autre région | **Azure Resource Mover** (un *move* ne change jamais la région) |
+| Rattacher l'abonnement à un autre tenant | **Change directory** : RBAC, rôles custom, identités managées et Key Vault à refaire |
+| Faire payer l'abonnement par un autre compte | **Transfer billing ownership** (le tenant reste, sauf case cochée) |
+| Plus de vCPU dans une région | **Demande d'augmentation de quota** (Contributor, gratuite) |
+| Désallouer des VM quand le coût dépasse un seuil | Budget + **action group** + runbook ou Logic App (le budget seul ne fait que notifier) |
+| Être prévenu avant de dépasser, ou savoir quoi redimensionner | Seuil **Forecasted** ; **Advisor** catégorie Cost |
+
 ## Fiches détaillées par sujet
 
 - [Microsoft Entra ID : utilisateurs, groupes, licences, B2B et SSPR](01-identites-gouvernance/01-entra-id.md) — types d'utilisateurs, bulk, restauration, groupes dynamiques et role-assignable, éditions et group-based licensing, collaboration externe, SSPR et two-gate
 - [Azure RBAC : rôles, portées et deny assignments](01-identites-gouvernance/02-azure-rbac.md) — rôles intégrés (Owner, Contributor, UAA, RBAC Administrator avec conditions), portées et héritage, droits effectifs, deny assignments, élévation d'accès, rôles personnalisés
-- [Gouvernance : Azure Policy, locks, tags, management groups](01-identites-gouvernance/03-gouvernance.md) — effets et ordre d'évaluation, remédiation, exclusions et exemptions, locks et effets de bord, tags, RG, déplacements, transfert d'abonnement, management groups
+- [Gouvernance : Azure Policy, locks, tags, abonnements, management groups](01-identites-gouvernance/03-gouvernance.md) — effets et ordre d'évaluation, remédiation, exclusions et exemptions, locks et effets de bord, tags, RG, déplacements, changement de tenant, transfert de facturation, quotas, management groups
 - [Coûts : budgets, alertes, action groups et Azure Advisor](01-identites-gouvernance/04-couts.md) — budgets et seuils, action groups pour automatiser, cost alerts et anomalies, Cost analysis et exports, Advisor et ses alertes
 
 ## Ce qu'il faut maîtriser
 
 ### 1. Utilisateurs et groupes Microsoft Entra
-
-**Utilisateurs (créer, gérer les propriétés)**
-- Types : *Member* (interne, ou synchronisé depuis AD DS) et *Guest* (B2B). Attribut `userType` (`Member` / `Guest`).
-- Création : portail (Microsoft Entra admin center ou Azure portal), `az ad user create`, Microsoft Graph PowerShell (`New-MgUser`). Les modules **MSOnline et AzureAD sont retirés (2025)** : on utilise Microsoft Graph PowerShell ou Microsoft Entra PowerShell.
-- **Opérations en masse** (*Users* > *Bulk operations*) : *Bulk create* (CSV : `displayName`, `userPrincipalName`, `passwordProfile` obligatoires ; aucun e-mail envoyé), *Bulk invite* (invités B2B, avec e-mail d'invitation), *Bulk delete*, *Download users*. Groupes : *Import members*, *Remove members*, *Download members*. Rôle minimum : **User Administrator**.
-- Propriétés à connaître : `usageLocation` (pays, nécessaire aux licences), `jobTitle`, `department`, `manager` (sert aux règles dynamiques), *Block sign-in* (`accountEnabled`).
-- Utilisateur supprimé : restaurable pendant **30 jours** (*Deleted users*), licences comprises ; ensuite suppression définitive irréversible (même par le support Microsoft).
-- Utilisateur **synchronisé** depuis AD DS : la source d'autorité est AD DS, donc on le modifie **on-prem**. Si on le supprime dans Entra, la synchro peut le recréer.
-
-**Groupes**
-
-| | Security | Microsoft 365 |
-|---|---|---|
-| Usage | Accès aux ressources, rôles Azure, licences, SSPR | Collaboration (boîte partagée, Teams, SharePoint) |
-| Membres | Users, devices, service principals, **groupes** (imbrication) | **Users uniquement** |
-| Membership *Assigned* | Oui | Oui |
-| *Dynamic user* | Oui | Oui |
-| *Dynamic device* | Oui | **Non** |
-
-- **Groupes dynamiques** (*dynamic membership groups*) : licence **Entra ID P1** (ou Intune for Education) pour **chaque utilisateur unique** membre d'au moins un groupe dynamique (pas besoin de l'attribuer, il faut en posséder assez). Aucune licence pour les devices. **15 000** groupes dynamiques max par tenant.
-- On ne peut **pas** ajouter/retirer un membre à la main dans un groupe dynamique. Une règle vise des users **ou** des devices, jamais les deux.
-- Syntaxe `<object>.<property> <operator> <value>` : `user.department -eq "Sales"`, `(user.department -eq "Sales") -or (user.country -eq "FR")`, `device.deviceOSType -eq "Windows"`, membres sans invités `(user.objectId -ne null) -and (user.userType -eq "Member")`, `Direct Reports for "<objectId du manager>"` (non combinable).
-- Opérateurs : `-eq -ne -startsWith -notStartsWith -endsWith -contains -notContains -match -notMatch -in -notIn`, logiques `-and -or -not`, collections `-any -all`.
-- *Rule builder* du portail : 5 expressions max, groupes **users** seulement ; règles device = zone de texte.
-- **Role-assignable group** (`isAssignableToRole`, *Microsoft Entra roles can be assigned to the group*) : pour attribuer des **rôles Entra** à un groupe. Choix **à la création seulement** (immuable), membership **Assigned** obligatoire (pas dynamique), **pas d'imbrication**, **500** max par tenant, créé par au moins un **Privileged Role Administrator**, licence P1.
-- Groupe supprimé (Microsoft 365 ou sécurité cloud) : restaurable 30 jours.
-
-**Licences Microsoft Entra ID**
-
-| Édition | Ce qu'elle apporte (examen) |
-|---|---|
-| Free | Users, groupes assigned, SSPR *change* pour cloud users, security defaults |
-| **P1** | Groupes dynamiques, group-based licensing, Conditional Access, SSPR avec **writeback**, rôles Entra personnalisés, administrative units (pour les admins d'AU) |
-| **P2** | P1 + **PIM**, **ID Protection** (risques), access reviews de base |
-| **Microsoft Entra ID Governance** | Lifecycle Workflows, access reviews et entitlement management avancés (PIM aussi inclus) |
-
-- P1 est inclus dans Microsoft 365 E3/Business Premium ; P2 dans Microsoft 365 E5.
-- **Attribution des licences** : depuis 2024, l'attribution aux users et groupes se fait dans le **Microsoft 365 admin center** (*Billing* > *Licenses*) ou par Graph (`Set-MgUserLicense`, `Set-MgGroupLicense`). Le centre Entra sert encore à voir les erreurs de licences.
-- **Group-based licensing** : licence P1 ou offre qui l'inclut (Microsoft 365 E3, Business Premium ; Office 365 E3/A3 *(à vérifier)*) pour chaque utilisateur qui en bénéficie. Rôle : License Administrator, User Administrator ou Groups Administrator. Groupes Security, mail-enabled ou Microsoft 365.
-  - **Groupes imbriqués non pris en compte** : seuls les membres directs du groupe reçoivent la licence.
-  - Erreurs fréquentes : pas assez de licences, plans en conflit, usage location non autorisé ; bouton **Reprocess** après correction.
-  - Pour déplacer un user entre deux groupes licenciés : **ajouter d'abord** au nouveau groupe, puis retirer de l'ancien.
-- **Usage location** : obligatoire pour une attribution **directe** (sinon erreur). En **group-based licensing**, un user sans usage location **hérite de celle du tenant**.
-
-**Utilisateurs externes (B2B collaboration)**
-- Invitation : *Invite external user* (portail), *Bulk invite* (CSV), `New-MgInvitation` → objet `Guest` dans ton tenant ; l'invité s'authentifie auprès de **son** fournisseur d'identité (son tenant Entra, compte Microsoft, Google, e-mail OTP…).
-- *External collaboration settings* (*Entra ID* > *External Identities*) — rôle Global Administrator ou External Identity Provider Administrator :
-  - **Guest user access** : *same access as members* / *limited access* (défaut) / *restricted to their own directory objects* (le plus restrictif).
-  - **Guest invite settings** : n'importe qui (invités compris) / membres + rôles admin / **seulement les rôles admin** (User Administrator, **Guest Inviter**) / personne.
-  - **Collaboration restrictions** : liste **autorisée** OU liste **refusée** de domaines.
-  - *External user leave settings*, *self-service sign up via user flows*.
-- **Guest Inviter** (rôle Entra) : peut inviter même si seuls les rôles admin sont autorisés.
-- *Cross-tenant access settings* : règles entrantes/sortantes **par organisation Entra partenaire** (quels users, groupes, apps ; confiance MFA et devices).
-- Un invité reçoit des droits Azure comme tout utilisateur : via **Azure RBAC**.
-
-**SSPR (Self-Service Password Reset)**
-- Configuration : *Entra ID* > *Password reset*, rôle minimum **Authentication Policy Administrator**.
-- Activation : *None* / *Selected* (**un seul groupe** dans le portail, groupes imbriqués supportés) / *All*.
-- *Number of methods required to reset* : **1 ou 2**. Les méthodes se gèrent dans la **Authentication methods policy** : depuis le **30 septembre 2025**, plus de gestion des méthodes dans les anciennes stratégies MFA/SSPR, sauf les **questions de sécurité** (toujours dans la stratégie SSPR).
-- Méthodes : Microsoft Authenticator (notification), OATH logiciel/matériel, SMS, appel vocal (mobile ou bureau), e-mail OTP, questions de sécurité. Authenticator + OATH comptent pour **une seule** méthode.
-- *Registration* : *Require users to register when signing in* ; reconfirmation tous les 0–730 jours (0 = jamais).
-- *Notifications* : prévenir l'utilisateur ; prévenir les admins quand un admin réinitialise son mot de passe.
-- **Administrateurs** : stratégie **two-gate** imposée (2 méthodes, **pas de questions de sécurité**), dès qu'il y a un domaine personnalisé ou Entra Connect, ou après 30 jours d'essai ; sinon one-gate.
-- **Password writeback** (renvoyer le nouveau mot de passe vers AD DS) : Entra Connect ou Cloud Sync + **P1/P2** ou Microsoft 365 Business Premium.
-- Licences : *change* de mot de passe (cloud) = gratuit ; *reset* (cloud) = Microsoft 365 Business Standard ou plus, ou P1/P2 ; writeback = P1/P2 ou Business Premium.
-- Invités B2B : le reset suit la stratégie SSPR de **leur** tenant d'origine.
+Détail : [Microsoft Entra ID](01-identites-gouvernance/01-entra-id.md).
+- **Utilisateurs** : *Member* ou *Guest* (`userType`). Création au portail, `az ad user create` ou `New-MgUser` (MSOnline et AzureAD sont retirés). *Bulk create* (CSV, sans e-mail) crée des membres ; *Bulk invite* invite des externes. Rôle minimum : User Administrator.
+- Supprimé = restaurable **30 jours**, licences comprises, puis perdu. Un user **synchronisé** depuis AD DS se modifie **on-prem**.
+- **Groupes** : Security (users, devices, service principals, groupes imbriqués) ou Microsoft 365 (users seulement). Membership *Assigned*, *Dynamic user* ou *Dynamic device* (Security seulement).
+- **Dynamique** : Entra ID **P1** par utilisateur membre, rien pour les devices ; pas d'ajout manuel ; syntaxe `user.department -eq "Sales"`.
+- **Role-assignable** : choisi à la création, *Assigned* seulement, sans imbrication, 500 par tenant, créé par un Privileged Role Administrator.
+- **Licences** : Free / **P1** (dynamique, Conditional Access, writeback, rôles Entra custom) / **P2** (PIM, ID Protection) / ID Governance. Attribution dans le **Microsoft 365 admin center** ; usage location obligatoire en direct ; le group-based licensing ignore les groupes imbriqués (**Reprocess** après correction).
+- **B2B** : l'invité s'authentifie chez son fournisseur ; *External collaboration settings* : accès des invités (*limited* par défaut), qui invite (rôle **Guest Inviter**), domaines autorisés **ou** refusés.
+- **SSPR** : *None / Selected (un seul groupe) / All*, 1 ou 2 méthodes ; admins en **two-gate** (2 méthodes, pas de questions de sécurité) ; writeback = Entra Connect ou Cloud Sync + P1.
 
 ### 2. Accès aux ressources Azure (RBAC)
-
-**Rôle Entra ≠ rôle Azure**
-
-| | Rôles Microsoft Entra | Rôles Azure (RBAC) |
-|---|---|---|
-| Gère | L'annuaire : users, groupes, licences, apps, domaines | Les ressources Azure (ARM) |
-| Exemples | Global Administrator, User Administrator, Groups Administrator, License Administrator, Helpdesk Administrator, Guest Inviter, Billing Administrator | Owner, Contributor, Reader, User Access Administrator, Role Based Access Control Administrator |
-| Portée | Tenant, administrative unit, ou objet (une app) | Management group → abonnement → RG → ressource |
-| Outils | Entra admin center, Microsoft 365 admin center, Graph | Azure portal (*Access control (IAM)*), CLI, PowerShell, ARM/Bicep |
-| Personnalisés | Oui (licence P1) | Oui (gratuit, 5 000 par tenant) |
-
-- Par défaut, aucun pont entre les deux. Exception : un **Global Administrator** peut basculer *Entra ID* > *Properties* > **Access management for Azure resources** = *Yes* → il reçoit **User Access Administrator à la portée racine `/`** (tous les abonnements et MG). Réglage par utilisateur, à remettre à *No* après usage.
-- Les **rôles d'administrateur classiques** (Account Administrator, Service Administrator, Co-Administrator) sont **retirés** (fin du support au 31 août 2024, retrait complet en mai 2026) : tout passe par Azure RBAC.
-
-**Rôles intégrés à connaître**
-
-| Rôle | Gérer les ressources | Attribuer des rôles | À retenir |
-|---|---|---|---|
-| Owner | Oui | Oui | Tout |
-| Contributor | Oui | **Non** | Pas de `Microsoft.Authorization/*/write` ni delete → ni rôles, ni **locks** |
-| Reader | Lecture seule | Non | Voit tout, ne change rien |
-| User Access Administrator | Non (lecture) | Oui | `*/read` + `Microsoft.Authorization/*` → rôles **et** locks |
-| Role Based Access Control Administrator | Non | Oui | Peut être restreint par **conditions** (ex. seulement Reader) ; ne gère pas Azure Policy |
-| Virtual Machine Contributor / Network Contributor / Storage Account Contributor | Leur type de ressource | Non | Pas d'accès login VM ni données |
-| Storage Blob Data Reader / Contributor / Owner | **Plan données** (blobs) | Non | `DataActions` |
-| Tag Contributor | Non | Non | Gère les **tags** sans accès à la ressource |
-| Resource Policy Contributor | Non | Non | Crée/attribue des **policies** et exemptions |
-| Cost Management Reader / Contributor | Non | Non | Voir les coûts / gérer budgets et exports |
-| Management Group Contributor / Reader | Non | Non | Gère les MG (créer, renommer, supprimer) |
-
-**Quel rôle pour quel besoin ?**
-
-| Besoin | Rôle (moindre privilège) | Type |
-|---|---|---|
-| Créer des users, réinitialiser des mots de passe | User Administrator | Entra |
-| Réinitialiser le mot de passe d'utilisateurs non-admins | Helpdesk Administrator (ou Password Administrator) | Entra |
-| Attribuer des licences | License Administrator | Entra |
-| Inviter des externes quand c'est restreint aux admins | Guest Inviter | Entra |
-| Gérer les groupes | Groups Administrator | Entra |
-| Créer un groupe role-assignable, attribuer des rôles Entra | Privileged Role Administrator | Entra |
-| Gérer toutes les ressources d'un RG sans donner d'accès | Contributor (portée RG) | Azure |
-| Donner des accès sans gérer les ressources | User Access Administrator ou RBAC Administrator | Azure |
-| Donner des accès, mais seulement Reader/Contributor | RBAC Administrator **avec condition** | Azure |
-| Créer/supprimer des locks | Owner ou User Access Administrator | Azure |
-| Lire les blobs avec son identité Entra | Storage Blob Data Reader | Azure (données) |
-| Taguer sans pouvoir modifier la ressource | Tag Contributor | Azure |
-| Créer des budgets | Cost Management Contributor (ou Contributor/Owner) | Azure |
-| Attribuer des policies | Resource Policy Contributor | Azure |
-
-**Attribuer des rôles à différentes portées**
-- Une attribution = **principal** (user, groupe, service principal, managed identity) + **rôle** + **portée**.
-- Portées : MG `/providers/Microsoft.Management/managementGroups/<mg-id>` · abonnement `/subscriptions/<sub-id>` · RG `/subscriptions/<sub-id>/resourceGroups/<rg>` · ressource `.../resourceGroups/<rg>/providers/Microsoft.Storage/storageAccounts/<nom>`.
-- Attribuer à un **groupe** plutôt qu'aux users ; les attributions sont **transitives** pour les groupes imbriqués.
-- Limites : 5 000 rôles personnalisés par tenant ; un rôle custom avec `DataActions` **ne s'attribue pas** à une portée MG.
-
-**Interpréter les attributions (droits effectifs)**
-- **Héritage vers le bas** uniquement : MG > abonnement > RG > ressource.
-- RBAC est **additif** : droits effectifs = union de toutes les attributions (directes, via groupes, héritées). Contributor à l'abonnement + Reader sur un RG = Contributor sur ce RG.
-- `Actions − NotActions` = droits de gestion ; `DataActions − NotDataActions` = droits sur les données. `NotActions` n'est **pas** un deny : un autre rôle peut redonner l'action.
-- **Deny assignments** : évalués **avant** les attributions ; s'ils s'appliquent, accès refusé même pour un Owner. On **ne peut pas** les créer soi-même (en GA) : Azure les crée (ex. *deny settings* d'un **deployment stack**, managed applications comme Azure Databricks). Onglet *Access control (IAM)* > **Deny assignments**.
-- Ordre d'évaluation ARM : token (avec groupes) → **deny assignments** → attributions applicables → actions du rôle → **conditions** éventuelles.
-- Outils : *Access control (IAM)* > **Check access** (droits d'un principal à cette portée), onglet *Role assignments* (colonne *Scope* : *This resource* ou *Inherited*), `az role assignment list --assignee <upn> --all --include-inherited --include-groups`.
-- Plan de contrôle ≠ plan de données : un Contributor sur un compte de stockage peut faire `listKeys` (action de gestion) et donc lire les données **via la clé partagée**, mais il n'a **aucun DataAction** : sans rôle *Storage Blob Data …*, il ne lit pas les blobs avec son identité Entra.
-
-**Rôle personnalisé** (à savoir **lire**)
-```json
-{
-  "Name": "VM Operator", "IsCustom": true, "Description": "Start, restart and read VMs",
-  "Actions": ["Microsoft.Compute/virtualMachines/read",
-              "Microsoft.Compute/virtualMachines/start/action",
-              "Microsoft.Compute/virtualMachines/restart/action",
-              "Microsoft.Resources/subscriptions/resourceGroups/read"],
-  "NotActions": [], "DataActions": [], "NotDataActions": [],
-  "AssignableScopes": ["/subscriptions/<sub-id>"]
-}
-```
-- `AssignableScopes` : pas la racine `/`, pas de wildcard, **un seul MG** max. Créer/modifier un rôle custom demande `Microsoft.Authorization/roleDefinitions/write` sur toutes ses portées (Owner, UAA).
-- Avant de supprimer un rôle custom, supprimer ses attributions.
-
-```bash
-az role assignment create --assignee alice@contoso.com --role "Reader" \
-  --scope /subscriptions/<sub-id>/resourceGroups/rg-data
-az role assignment list --assignee alice@contoso.com --all --include-inherited -o table
-az role definition create --role-definition @vm-operator.json
-az role definition list --custom-role-only true -o table
-```
-```powershell
-New-AzRoleAssignment -SignInName alice@contoso.com -RoleDefinitionName "Contributor" -ResourceGroupName rg-data
-Get-AzRoleAssignment -ResourceGroupName rg-data
-New-AzRoleDefinition -InputFile .\vm-operator.json
-Get-AzDenyAssignment -ResourceGroupName rg-data
-```
+Détail : [Azure RBAC](01-identites-gouvernance/02-azure-rbac.md).
+- **Rôle Entra ≠ rôle Azure** : les rôles Entra gèrent l'annuaire, les rôles Azure les ressources. Un Global Administrator n'a rien sur Azure tant qu'il n'a pas activé *Access management for Azure resources* (il reçoit alors UAA à la racine `/`). Les rôles classiques (Co-Admin, Service Admin) sont retirés.
+- **Rôles fondamentaux** : Owner (tout), Contributor (tout sauf rôles et locks), Reader (lecture), User Access Administrator (rôles et locks), RBAC Administrator (rôles, restreignables par conditions). Rôles de données : *Storage Blob Data …* (`DataActions`).
+- **Attribution** = principal + rôle + portée (MG, abonnement, RG, ressource). Attribuer à des **groupes** ; héritage **vers le bas** ; droits **additifs**.
+- `NotActions` n'est pas un refus ; seul un **deny assignment** (créé par Azure) bloque, et il est évalué en premier.
+- Outils : *Access control (IAM)* > **Check access**, onglets *Role assignments* (*Inherited*) et *Deny assignments*.
+- **Rôle custom** : JSON `Actions` / `NotActions` / `DataActions` / `AssignableScopes` (pas `/`, un seul MG, pas de MG si `DataActions`) ; créé par Owner ou UAA.
 
 ### 3. Abonnements et gouvernance
+Détail : [Gouvernance](01-identites-gouvernance/03-gouvernance.md).
+- **Azure Policy** : définition → initiative → affectation (portée, paramètres, `notScopes`) → conformité → remédiation. Les affectations se cumulent, la plus restrictive gagne ; un Owner est bloqué par un `deny`.
+- Effets : `deny` bloque, `audit` journalise, `modify`/`deployIfNotExists` corrigent l'existant via **remediation task** et managed identity. Exclusion = hors périmètre ; exemption = dérogation tracée (*Waiver* ou *Mitigated*). `DoNotEnforce` évalue sans bloquer.
+- **Locks** `CanNotDelete` / `ReadOnly` sur abonnement, RG ou ressource (pas MG) : hérités, valables pour tous, plan de contrôle seulement. Posés par Owner ou UAA.
+- **Tags** : 50 max, non hérités (Policy *Inherit a tag…* + remédiation), pas sur un MG ; Tag Contributor tague sans toucher la ressource.
+- **RG et déplacements** : un RG ne se renomme pas et ne change pas d'abonnement ; un *move* (même tenant) change l'ID, garde la région, perd les attributions de la ressource et verrouille les RG jusqu'à 4 h.
+- **Abonnements** : *Change directory* (nouveau tenant, RBAC supprimé, Owner direct requis, transferts bloqués par défaut depuis le 1er mai 2026), *Transfer billing ownership* (qui paie), **quotas** (vCPU par région et par famille, demande gratuite).
+- **Management groups** : 10 000 par tenant, 6 niveaux sous la racine, un seul parent ; RBAC et Policy descendent sur tous les abonnements.
 
-**Azure Policy**
-- *Definition* (règle `if` / `then` + effet) → *Initiative* (*policy set*, groupe de définitions) → *Assignment* (portée + paramètres + exclusions) → évaluation de conformité → *Remediation task*.
-- Policy contrôle **l'état** des ressources ; RBAC contrôle **qui** agit. Les deux s'appliquent : un Owner est bloqué par un Deny.
-- Plusieurs affectations se cumulent : le résultat est le **plus restrictif** (chaque affectation est évaluée indépendamment).
-
-| Effet | Comportement | Ressources existantes |
-|---|---|---|
-| `deny` | Bloque la création/mise à jour non conforme (`RequestDisallowedByPolicy`) | Marquées non conformes, **pas** modifiées |
-| `audit` | Laisse passer, journalise un warning dans l'Activity log | Non conformes |
-| `append` | Ajoute des champs à la requête (ex. règle IP) | Pas de remédiation |
-| `modify` | Ajoute/remplace/supprime des propriétés ou **tags** (`addOrReplace`, `add`, `remove`) | **Remediation task** ; managed identity |
-| `auditIfNotExists` | Audite si une ressource **liée** manque (extension, diagnostic setting) | Non conformes |
-| `deployIfNotExists` | Déploie un template ARM si la ressource liée manque | **Remediation task** ; managed identity |
-| `denyAction` / `auditAction` | Bloque / audite une **action** (ex. DELETE) | — |
-| `disabled` | Désactive la règle (utile en paramètre) | — |
-| `manual` | Attestation manuelle de conformité | — |
-| `addToNetworkGroup`, `mutate` | Cas spécifiques (Virtual Network Manager, AKS) | — |
-
-- **Ordre d'évaluation** (mode Resource Manager) : `disabled` → `append` et `modify` → `deny` → `audit` → `manual` → `auditIfNotExists` → `denyAction` ; puis, **après** la réponse OK du resource provider : `auditIfNotExists` et `deployIfNotExists`.
-
-**Quel effet choisir ?**
-
-| Besoin | Effet |
-|---|---|
-| Interdire une région ou une taille de VM | `deny` (*Allowed locations*, *Allowed virtual machine size SKUs*) |
-| Mesurer la conformité sans bloquer | `audit` / `auditIfNotExists`, ou affectation en `DoNotEnforce` |
-| Ajouter un tag manquant, y compris sur l'existant | `modify` + remediation task |
-| Déployer automatiquement un agent ou un diagnostic setting | `deployIfNotExists` + remediation task |
-| Empêcher la suppression d'un type de ressource à grande échelle | `denyAction` (ou un lock pour une ressource précise) |
-
-- **Remediation** : seuls `modify` et `deployIfNotExists`. L'affectation porte **une** managed identity (system- ou user-assigned) avec les rôles listés dans `roleDefinitionIds` ; le portail les attribue automatiquement, CLI/SDK non (sauf `--role` + `--identity-scope`). Une system-assigned identity exige une `location`.
-- **Exclusions** (`notScopes`) : sous-portées retirées de l'évaluation. **Exemptions** : objet séparé, catégorie **Waiver** (non-conformité acceptée temporairement) ou **Mitigated** (exigence couverte autrement), `expiresOn` optionnel, état **Exempt** visible dans la conformité.
-- `enforcementMode` : `Default` (appliqué) / `DoNotEnforce` (évalué, rien de bloqué ; test d'impact) / `Enroll` (déploiement progressif).
-- `nonComplianceMessages` : message personnalisé affiché lors d'un refus.
-- **Quand l'évaluation a lieu** : nouvelle affectation (≈ 5 min pour s'appliquer, puis évaluation), création/mise à jour d'une ressource (résultat ≈ 15 min), cycle standard **toutes les 24 h**, scan à la demande (`az policy state trigger-scan`, `Start-AzPolicyComplianceScan`).
-- Built-in à connaître : *Allowed locations*, *Allowed virtual machine size SKUs*, *Require a tag on resources* (deny ; ne s'applique pas aux RG), *Require a tag on resource groups*, *Require a tag and its value on resources*, *Inherit a tag from the resource group if missing* (modify), *Inherit a tag from the subscription*, *Add or replace a tag on resources*.
-
-```json
-{
-  "mode": "Indexed",
-  "parameters": { "tagName": { "type": "String" } },
-  "policyRule": {
-    "if": { "field": "[concat('tags[', parameters('tagName'), ']')]", "exists": "false" },
-    "then": { "effect": "deny" }
-  }
-}
-```
-- Lecture : *si le tag `tagName` n'existe pas sur la ressource, alors refuser*. `mode: Indexed` = ressources qui ont tags et location (`All` inclut aussi les RG et abonnements).
-
-```bash
-az policy definition list --query "[?displayName=='Allowed locations'].name" -o tsv
-az policy assignment create --name allowed-loc --policy <def-name-or-id> \
-  --scope /subscriptions/<sub-id> --params '{"listOfAllowedLocations":{"value":["westeurope"]}}'
-az policy assignment create --name inherit-env --policy <def-id> -g rg-app \
-  --mi-system-assigned --location westeurope --role Contributor --identity-scope <rg-id>
-az policy remediation create --name rem-env --policy-assignment inherit-env -g rg-app
-az policy state trigger-scan --resource-group rg-app
-az policy state list --resource-group rg-app --filter "complianceState eq 'NonCompliant'"
-```
-
-**Verrous (locks)**
-
-| Verrou (CLI / portail) | Lire | Modifier | Supprimer |
-|---|---|---|---|
-| `CanNotDelete` / *Delete* | Oui | Oui | **Non** |
-| `ReadOnly` / *Read-only* | Oui | **Non** | **Non** |
-
-- Portées : abonnement, RG, ressource. **Pas sur un management group.**
-- Hérités par toutes les ressources enfants (même ajoutées plus tard) ; le plus restrictif gagne ; s'appliquent **à tout le monde, Owner compris**.
-- Un `CanNotDelete` sur une ressource bloque la suppression de **tout son RG** (pas de suppression partielle).
-- Ils protègent le **plan de contrôle** (`management.azure.com`), pas les données : on peut toujours écrire/supprimer des blobs ou des lignes SQL.
-- Effets de bord de `ReadOnly` (il bloque les **POST**) : compte de stockage → plus de **list keys**, de création de conteneur via ARM ni d'attribution RBAC sur le compte ; RG → plus de **start/restart** de VM, de scale d'App Service plan, ni de **déplacement** de ressources ; abonnement → Advisor ne fonctionne plus.
-- `CanNotDelete` sur un RG : empêche la suppression des attributions RBAC et le nettoyage auto de l'historique des déploiements (800 max).
-- Créer/supprimer : `Microsoft.Authorization/locks/*` → **Owner** ou **User Access Administrator** (pas Contributor).
-- RG managé d'Azure Databricks : verrou posé par l'application système, non supprimable ; on supprime le service.
-```bash
-az lock create --name no-delete --lock-type CanNotDelete --resource-group rg-prod
-az lock create --name ro --lock-type ReadOnly -g rg-prod --resource-name st01 \
-  --resource-type Microsoft.Storage/storageAccounts
-az lock list -g rg-prod -o table
-```
-
-**Lock, RBAC ou Policy ?**
-
-| Question posée | Outil |
-|---|---|
-| *Qui* peut créer/modifier ? | RBAC |
-| Empêcher **tout le monde** (Owner compris) de supprimer *cette* ressource | Lock `CanNotDelete` |
-| Figer une configuration (aucune modification) | Lock `ReadOnly` |
-| *Quelles* configurations sont autorisées (région, SKU, tag) | Policy `deny` |
-| Corriger automatiquement l'existant | Policy `modify` / `deployIfNotExists` + remediation |
-| Interdire la suppression d'un type de ressource partout | Policy `denyAction` |
-
-**Tags**
-- Paires nom/valeur sur ressources, RG et abonnements, **pas** sur les management groups.
-- **50 max** par ressource, RG ou abonnement (au-delà : une valeur JSON). Nom 512 caractères, valeur 256 (compte de stockage : nom **128**). Certaines ressources : 15 tags max (DNS, Automation…).
-- Caractères interdits dans le nom : `<` `>` `%` `&` `\` `?` `/`. Nom insensible à la casse, valeur sensible à la casse. Stockés **en clair** : rien de sensible.
-- **Non hérités** : un tag sur un RG ou un abonnement ne descend pas sur les ressources → Policy *Inherit a tag from the resource group (if missing)* (modify) + remediation.
-- Droits : écriture sur la ressource (Contributor) **ou** `Microsoft.Resources/tags/write` (**Tag Contributor**, sans accès à la ressource).
-- Les tags servent à filtrer et grouper les coûts (*Cost analysis* > *Group by* tag).
-```bash
-az tag update --resource-id <id> --operation Merge --tags env=prod   # Merge | Replace | Delete
-az group update -n rg-app --tags env=prod costCenter=CC42            # remplace les tags du RG
-```
-
-**Groupes de ressources**
-- Une ressource appartient à **un seul** RG ; le RG a une région (où sont stockées ses métadonnées), ses ressources peuvent être ailleurs.
-- Supprimer le RG supprime tout son contenu (`az group delete -n rg --yes`). Un RG ne se renomme pas.
-- Un RG **ne se déplace pas** vers un autre abonnement : on déplace ses ressources. Tags, rôles et policies du RG ne suivent pas.
-
-**Déplacer des ressources (RG ou abonnement)**
-- Abonnements source et cible **actifs**, dans le **même tenant Entra** ; resource provider **enregistré** dans l'abonnement cible ; quotas suffisants.
-- Droits : `Microsoft.Resources/subscriptions/resourceGroups/moveResources/action` sur le RG source, `.../resourceGroups/write` sur le RG cible.
-- **L'ID de ressource change** (scripts, tableaux de bord, alertes à mettre à jour). La **région ne change pas** (changer de région = **Azure Resource Mover**).
-- RG source et cible **verrouillés** pendant l'opération (jusqu'à **4 h**) : pas de création, modification ni suppression ; les ressources continuent de tourner.
-- Inter-abonnements : la ressource et ses dépendances (VM + disques + NIC…) doivent être dans le même RG et partir **ensemble**. Seules les ressources parentes se déplacent (les enfants suivent).
-- Les **attributions de rôle** sur la ressource déplacée **ne suivent pas** (à recréer).
-- Bloquants : lock `ReadOnly` sur la source ou la cible, policy `deny` dans la cible (`RequestDisallowedByPolicy`), type non supporté (voir *move-support-resources*).
-```bash
-az resource invoke-action --action validateMoveResources --ids <source-rg-id> --request-body '{...}'
-az resource move --destination-group rg2 --ids <id1> <id2> [--destination-subscription-id <sub>]
-```
-
-**Abonnements**
-- Un abonnement fait confiance à **un seul** tenant Entra ; c'est une frontière de facturation, de quotas et d'accès.
-- Le transférer vers un **autre tenant** : toutes les **attributions de rôle et rôles personnalisés sont supprimés définitivement**, les managed identities cassées, les objets Azure Policy perdus, les access policies Key Vault à refaire. Prérequis : Owner direct (sans groupe ni PIM).
-- Transférer la **facturation** (*billing ownership*) est une opération distincte.
-- Un **nouvel abonnement** atterrit sous le *Tenant Root Group* (ou le MG par défaut configuré).
-
-**Management groups**
-- **10 000** MG par tenant ; **6 niveaux** de profondeur max (sans compter la racine ni le niveau abonnement) ; un seul parent par MG ou abonnement.
-- *Tenant Root Group* : ID = ID du tenant, ne se déplace pas et ne se supprime pas ; **personne** n'y a accès par défaut (élévation du Global Administrator).
-- RBAC et Policy affectés à un MG s'héritent sur tous les abonnements en dessous. Budgets possibles à la portée MG. Pas de locks ni de tags sur un MG.
-- Déplacer un abonnement : écriture MG + attribution de rôles sur l'abonnement (Owner) et écriture sur l'ancien et le nouveau parent (Owner, Contributor ou Management Group Contributor). Pas de droit requis sur la racine.
-- La hiérarchie est mise en cache jusqu'à 30 min dans ARM.
-
-**Coûts : budgets, alertes, Advisor**
-- **Budgets** (Cost Management) : portées **MG, abonnement, RG** (et portées de facturation EA/MCA) ; période mensuelle, trimestrielle ou annuelle ; date d'expiration.
-  - Seuils en % du budget sur le coût **réel** (*Actual*) ou **prévu** (*Forecasted*) ; **5 seuils et 5 e-mails** max par budget.
-  - **Action group** possible (abonnement et RG seulement) → runbook Automation, Function, Logic App, webhook.
-  - Un budget **n'arrête rien** : les ressources continuent de tourner.
-  - Données de coût disponibles sous **8–24 h**, budgets évalués **toutes les 24 h** : l'alerte n'est pas temps réel. Nouvel abonnement : jusqu'à 48 h avant les fonctions Cost Management.
-  - Droits : Owner, Contributor ou **Cost Management Contributor** pour créer ; Reader ou Cost Management Reader pour voir.
-- **Cost alerts** : budget, crédit (Azure Prepayment, EA), quota de département (EA), plus les alertes d'**anomalie** de coût.
-- **Cost analysis** : vues par service, RG, région, **tag** ; coût réel vs amorti ; prévisions ; exports planifiés vers un compte de stockage.
-- **Azure Advisor** (gratuit) : 5 catégories — **Reliability, Security, Performance, Cost, Operational excellence**. Côté coûts : VM sous-utilisées (redimensionner/arrêter), réservations, savings plans, ressources inutilisées. Statuts : *Postponed*, *Dismissed*, *Completed*. Accès : Owner, Contributor ou Reader.
-  - **Configuration** (*Advisor* > *Configuration*) : onglet *Resources* (inclure/exclure des abonnements ou RG) et **VM/VMSS right sizing** (seuil de CPU moyen par abonnement : filtre les recommandations de redimensionnement). Modifier ces règles exige d'être **Owner de l'abonnement** ; effet sous **24 h** (comme pour les nouvelles ressources).
-  - **Advisor alerts** : chaque nouvelle recommandation écrit un événement dans l'**activity log** (catégorie *Recommendation*) → alerte filtrée par **catégorie, niveau d'impact ou type de recommandation**, avec un **action group**. Disponible seulement pour les recommandations **High Availability (Reliability), Performance et Cost** (pas Security).
-  - Export des recommandations en **CSV ou PDF** ; **Advisor score** par catégorie.
+### 4. Coûts
+Détail : [Coûts](01-identites-gouvernance/04-couts.md).
+- **Budgets** (MG, abonnement, RG, portées de facturation) : seuils *Actual* ou *Forecasted*, 5 seuils et 5 e-mails ; ils **notifient** seulement. Créés par Owner, Contributor ou Cost Management Contributor.
+- Pour **agir** : **action group** (abonnement et RG seulement) → runbook, Function, Logic App, webhook.
+- Délais : données sous 8–24 h, évaluation toutes les 24 h, nouvel abonnement sous 48 h.
+- **Cost alerts** (budget, crédit et quota de département EA, anomalie) ; **Cost analysis** par service, RG, région, tag ; exports planifiés.
+- **Advisor** (gratuit, 5 catégories) : redimensionner ou arrêter les VM sous-utilisées, réservations ; règles de right sizing modifiables par l'Owner de l'abonnement ; **Advisor alerts** (Activity log + action group, pas pour Security).
 
 ### Commandes à reconnaître (récap)
 
@@ -350,9 +98,7 @@ az resource move --destination-group rg2 --ids <id1> <id2> [--destination-subscr
 mindmap
   root((Identités et gouvernance))
     Entra ID
-      Utilisateurs
-        Member ou Guest
-        Restauration 30 jours
+      Utilisateurs restaurables 30 jours
       Groupes
         Dynamique exige P1
         Device en Security seulement
@@ -367,9 +113,8 @@ mindmap
         Owner fait tout
         Contributor sans attribution
         UAA et RBAC Admin
-      Portées
-        MG abonnement RG ressource
-        Héritage vers le bas
+      Héritage vers le bas
+      Droits additifs
       Deny assignment prioritaire
     Gouvernance
       Azure Policy
@@ -377,11 +122,14 @@ mindmap
         Modify plus remediation
         Exclusion ou exemption
       Locks
-        CanNotDelete
+        CanNotDelete bloque le RG
         ReadOnly bloque les POST
       Tags
         Cinquante maximum
         Non hérités
+      Abonnements
+        Changer de tenant efface RBAC
+        Quotas par région et famille
       Management groups six niveaux
     Coûts
       Budgets notifient seulement
@@ -390,41 +138,67 @@ mindmap
 ```
 
 ## Cheat codes
-- **« O-C-R-U »** = Owner (tout), Contributor (tout sauf droits), Reader (voir), UAA (droits seulement). → Qui peut *attribuer* ? Owner, UAA, RBAC Administrator.
-- **« Entra gère les gens, RBAC gère les ressources »** → licences, groupes, invités, mots de passe = rôle Entra ; VM, RG, stockage = rôle Azure.
-- **« GA + bouton = UAA à la racine »** → un Global Administrator n'a rien sur Azure tant qu'il n'a pas basculé *Access management for Azure resources*.
-- **« L'héritage coule vers le bas comme l'eau »** → une attribution au RG couvre ses ressources, jamais l'abonnement.
-- **« Deny d'abord, puis la somme »** → deny assignment évalué en premier ; sinon union des rôles.
-- **« NotActions n'est pas un non »** → il soustrait d'un rôle, il ne bloque pas un autre rôle.
-- **« Policy = QUOI, RBAC = QUI, Lock = PAS TOUCHE »** → choisis l'outil selon la question.
-- **« Deny protège demain, Remediation répare hier »** → l'existant se corrige avec `modify`/`deployIfNotExists` + remediation task.
-- **« D-AM-D-A »** = ordre d'évaluation : Disabled → Append/Modify → Deny → Audit (puis AINE/DINE après le RP).
-- **« Exclusion = hors périmètre, Exemption = dérogation tracée »** (Waiver ou Mitigated).
-- **« Tags ne descendent pas »** → propager un tag du RG = Policy Modify.
-- **« ReadOnly casse les POST »** → `listKeys`, start/restart VM, scale, move : tout échoue.
-- **« Un lock bloque tout le RG »** → un CanNotDelete sur une ressource empêche de supprimer le RG entier.
-- **« Déplacer = nouvel ID, même région, rôles perdus »**.
-- **« Changer de tenant = RBAC à la poubelle »**.
-- **« Un budget aboie, il ne mord pas »** → il notifie ; pour agir, action group + automatisation.
-- **« Pas d'usage location, pas de licence directe »** (en group-based : celle du tenant).
-- **« Groupe dans un groupe = pas de licence »** (group-based licensing ignore l'imbrication).
+- **« Entra gère les gens, RBAC gère les ressources »**
+  Licences, groupes, invités, mots de passe = rôle Entra ; VM, RG, stockage = rôle Azure.
+- **« L'héritage coule vers le bas comme l'eau »**
+  Une attribution au RG couvre ses ressources, jamais l'abonnement au-dessus.
+- **« NotActions n'est pas un non »**
+  Il retire une action d'un rôle, mais un autre rôle peut la redonner ; seul un deny assignment interdit.
+- **« Policy = QUOI, RBAC = QUI, Lock = PAS TOUCHE »**
+  Choisis l'outil selon la question posée.
+- **« Deny protège demain, la remédiation répare hier »**
+  L'existant se corrige avec `modify` ou `deployIfNotExists` + remediation task, jamais avec `deny`.
+- **« ReadOnly fait de tout le monde un Reader »**
+  Et un Reader ne poste rien : `listKeys`, start de VM, scale, *move* échouent ; les données restent accessibles.
+- **« Changer de tenant, c'est déménager sans ses clés »**
+  Attributions, rôles custom, identités managées, Key Vault et policies restent derrière.
+- **« Un budget aboie, il ne mord pas »**
+  Il notifie ; pour agir, action group + automatisation.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 30 jours | Restauration d'un user ou d'un groupe supprimé | Un mois de corbeille |
+| 15 000 | Groupes dynamiques par tenant | |
+| 500 | Groupes role-assignable par tenant ; attributions de rôle par MG | |
+| 5 | Expressions max dans le *rule builder* | |
+| 1 ou 2 | Méthodes requises pour SSPR (admins : 2, two-gate) | |
+| 0 à 730 jours | Reconfirmation des méthodes SSPR (0 = jamais) | Deux ans |
+| 5 000 | Attributions par abonnement ; rôles custom par tenant | |
+| 50 | Tags par ressource, RG ou abonnement (15 pour certaines ressources) | |
+| 512 / 256 / 128 | Longueur nom de tag / valeur / nom sur un compte de stockage | |
+| 10 000 et 6 | Management groups par tenant ; niveaux sous la racine | |
+| 30 min | Cache de la hiérarchie des MG dans ARM | |
+| 4 h | Verrouillage max des RG pendant un *move* | |
+| 800 | Déploiements dans l'historique d'un RG | |
+| 5 min / 15 min / 24 h | Policy : affectation active / résultat après création / cycle standard | |
+| 15 jours | Validité d'une demande de transfert de facturation | |
+| 5 et 5 | Seuils et e-mails par budget | |
+| 0,01 à 1 000 % | Plage d'un seuil de budget | |
+| 8–24 h / 24 h / 48 h | Données de coût / évaluation des budgets / nouvel abonnement | |
+| 5 | Catégories Advisor : Reliability, Security, Performance, Cost, Operational excellence | |
 
 ## Pièges d'examen
-- Donner **Contributor** à quelqu'un qui doit attribuer des rôles ou poser un lock : faux, il faut Owner ou User Access Administrator (RBAC Administrator pour les rôles seulement).
+- Donner **Contributor** à quelqu'un qui doit attribuer des rôles ou poser un lock : il faut Owner ou User Access Administrator (RBAC Administrator pour les rôles seulement). Qui peut attribuer ? Owner, UAA, RBAC Administrator.
 - Penser qu'un **Global Administrator** a automatiquement accès aux abonnements : non, il doit élever son accès.
 - Répondre « rôle Azure » pour réinitialiser des mots de passe ou attribuer des licences : ce sont des **rôles Entra**.
 - Choisir un **groupe Microsoft 365** pour des devices dynamiques : impossible, Security uniquement.
 - Vouloir rendre un groupe existant *role-assignable*, ou créer un groupe role-assignable **dynamique** : impossible.
-- Attribuer une licence à un groupe parent en pensant couvrir les **groupes imbriqués** : non.
+- Attribuer une licence à un groupe parent en pensant couvrir les **groupes imbriqués** : non. Et sans usage location, une attribution **directe** échoue (en group-based, celle du tenant s'applique).
 - Activer SSPR pour **deux groupes** dans le portail : un seul groupe ; crée un groupe qui imbrique les deux.
 - Croire qu'un admin peut utiliser les **questions de sécurité** pour SSPR (two-gate), ou que le **writeback** marche sans Entra Connect/Cloud Sync et P1/Business Premium.
+- Oublier que le **deny assignment** est évalué avant toute attribution : même un Owner est bloqué.
+- Confondre l'**ordre d'évaluation** Policy : `disabled` → `append`/`modify` → `deny` → `audit` → `manual` → `auditIfNotExists` → `denyAction`, puis `auditIfNotExists` et `deployIfNotExists` après la réponse du resource provider.
 - Croire qu'un lock **ReadOnly** sur un compte de stockage bloque l'écriture de blobs : non, il bloque le plan de contrôle (dont `listKeys`).
+- Oublier qu'un `CanNotDelete` sur **une** ressource empêche de supprimer **tout son RG**.
 - Vouloir poser un lock ou un tag sur un **management group** : impossible.
 - Croire qu'un tag de RG se propage, qu'une Policy `deny` corrige l'existant, ou oublier la **remediation task** après `modify`/`deployIfNotExists`.
-- Confondre `audit` (propriétés de la ressource) et `auditIfNotExists` (ressource liée manquante).
+- Confondre `audit` (propriétés de la ressource) et `auditIfNotExists` (ressource liée manquante) ; ou **exclusion** (hors périmètre, sans trace) et **exemption** (dérogation tracée, *Waiver* ou *Mitigated*).
 - Modifier dans Entra un utilisateur **synchronisé** depuis AD DS : la modification se fait on-prem.
-- Oublier que déplacer une ressource **change son ID** et ne change **pas sa région**.
+- Oublier que déplacer une ressource **change son ID**, ne change **pas sa région** et perd ses attributions de rôle.
 - Croire qu'on peut déplacer un **RG** vers un autre abonnement, ou des ressources entre deux **tenants**.
+- Confondre *Change directory* (tenant, RBAC supprimé, facturation inchangée) et *Transfer billing ownership* (qui paie) ; oublier que le changement de tenant exige un **Owner direct** (ni groupe, ni PIM).
 - Croire qu'un **budget** arrête les VM tout seul, ou que l'alerte est instantanée.
 - Croire qu'un rôle custom avec `DataActions` peut être attribué à un **MG**.
 - Être prévenu des nouvelles recommandations Advisor : **Advisor alert** (activity log + action group), pas un budget ; et modifier les règles de right sizing exige **Owner** de l'abonnement.
@@ -552,7 +326,7 @@ az rest --method put \
   \"thresholdType\":\"Forecasted\",\"contactEmails\":[\"toi@example.com\"]}}}}"
 az consumption budget list --resource-group $RG -o table
 ```
-Résultat attendu : budget `bdg-lab` listé. Version d'API `2023-05-01` *(à vérifier ; en cas d'erreur, utilise le portail)*. Sur un abonnement de moins de 48 h, Cost Management peut ne pas être encore disponible.
+Résultat attendu : budget `bdg-lab` listé. `2023-05-01` est une version supportée de l'API Budgets (la plus récente est `2026-06-01`). Sur un abonnement de moins de 48 h, Cost Management peut ne pas être encore disponible.
 - Bonus (2 min) : *Cost Management* > *Cost analysis* > *Group by* : *Tag* `costCenter` ; `az advisor recommendation list --category Cost -o table`.
 
 **Étape 7 — Interpréter (5 min)** : pourquoi l'étape 3 a échoué alors que le RG portait `costCenter` (tags non hérités) ? Comment la remédiation a-t-elle modifié le compte (managed identity de l'affectation + Contributor) ? Qu'aurait-elle donné sous lock ReadOnly (échec) ? `az resource list -g $RG -o table` ne doit montrer que le compte de stockage et la managed identity.
@@ -754,6 +528,22 @@ SSPR is enabled for all users with one required method, and security questions a
 - C : les admins sont activés pour SSPR par défaut (on peut le désactiver via `AllowedToUseSspr`), ils ne sont pas exclus d'office.
 </details>
 
+**Q13** — *Objectif : Manage subscriptions*
+Contoso acquires Fabrikam. You must associate Fabrikam's Azure subscription Sub2 with the Contoso Microsoft Entra tenant. Sub2 contains VMs that use system-assigned managed identities to read secrets from a key vault, and Fabrikam will keep paying for Sub2. Which two statements are true? (Choose two.)
+- A. You must use *Transfer billing ownership* to change the tenant
+- B. All Azure role assignments and custom roles in Sub2 are permanently deleted
+- C. The managed identities must be disabled and re-enabled, and the key vault tenant ID updated
+- D. An Owner role inherited from a group is enough to perform the change
+- E. Azure Policy assignments in Sub2 are kept
+
+<details><summary>Réponse</summary>
+
+**B et C.** *Change directory* supprime définitivement attributions et rôles personnalisés, casse les managed identities (system-assigned : désactiver puis réactiver) et rend le key vault inaccessible tant que son tenant ID et ses access policies ne sont pas refaits.
+- A : *Change directory* suffit et ne change pas qui paie ; le transfert de facturation sert à changer de payeur.
+- D : il faut un Owner attribué **directement** (ni via groupe, ni via PIM), présent dans les deux annuaires.
+- E : les objets Azure Policy sont perdus ; il faut les exporter puis les réaffecter.
+</details>
+
 ## Auto-test
 1. Alice a Reader sur l'abonnement et Contributor sur `rg-app`. Peut-elle supprimer une VM de `rg-app` ? Et une VM d'un autre RG ?
 <details><summary>Réponse</summary>Oui dans <code>rg-app</code> (RBAC additif, Contributor y suffit). Non ailleurs : elle n'a que Reader hérité de l'abonnement.</details>
@@ -770,6 +560,9 @@ SSPR is enabled for all users with one required method, and security questions a
 5. Quel prérequis de licence pour les groupes dynamiques et pour le password writeback SSPR ?
 <details><summary>Réponse</summary>Microsoft Entra ID <strong>P1</strong> (ou P2) dans les deux cas (P1 pour chaque membre unique des groupes dynamiques) ; le writeback est aussi inclus dans Microsoft 365 Business Premium et demande Entra Connect ou Cloud Sync.</details>
 
+6. Une équipe ne peut pas déployer de VM de série D en West Europe : « quota exceeded ». Que faire ?
+<details><summary>Réponse</summary>Demander une augmentation du quota vCPU de la famille D dans cette région (<em>Quotas</em> &gt; <em>My quotas</em>, rôle Contributor, gratuit) ; le total régional augmente d'autant. Si la demande est refusée, ouvrir une demande de support.</details>
+
 ## Sources
 - Guide d'étude AZ-104 : https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-104
 - Users et groupes : https://learn.microsoft.com/en-us/entra/fundamentals/users-restore · https://learn.microsoft.com/en-us/entra/identity/users/users-bulk-add · https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-membership · https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/groups-concept
@@ -780,5 +573,6 @@ SSPR is enabled for all users with one required method, and security questions a
 - Azure Policy : https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-basics · https://learn.microsoft.com/en-us/azure/governance/policy/concepts/assignment-structure · https://learn.microsoft.com/en-us/azure/governance/policy/concepts/exemption-structure · https://learn.microsoft.com/en-us/azure/governance/policy/how-to/remediate-resources · https://learn.microsoft.com/en-us/azure/governance/policy/how-to/get-compliance-data · https://learn.microsoft.com/en-us/cli/azure/policy/assignment
 - Locks, tags, déplacements : https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/lock-resources · https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources · https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-policies · https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/move-resource-group-and-subscription
 - Management groups : https://learn.microsoft.com/en-us/azure/governance/management-groups/overview
+- Abonnements et quotas : https://learn.microsoft.com/en-us/entra/fundamentals/how-subscriptions-associated-directory · https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/billing-subscription-transfer · https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/manage-azure-subscription-policy · https://learn.microsoft.com/en-us/azure/quotas/quotas-overview · https://learn.microsoft.com/en-us/azure/quotas/per-vm-quota-requests
 - Coûts : https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets · https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/cost-mgt-alerts-monitor-usage-spending · https://learn.microsoft.com/en-us/azure/advisor/advisor-overview
 - Advisor (configuration, alertes) : https://learn.microsoft.com/en-us/azure/advisor/advisor-get-started · https://learn.microsoft.com/en-us/azure/advisor/advisor-alerts-portal

@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « ARM et Bicep » de la mind map de [03 — Compute](../03-compute.md). Domaine officiel : **Deploy and manage Azure compute resources (20–25 %)** — sous-partie *Automate deployment of resources by using Azure Resource Manager (ARM) templates or Bicep files* (interpréter, modifier un template ARM ou un fichier Bicep, déployer, exporter un déploiement en template ARM, convertir ARM en Bicep).
 
 ## L'essentiel en 5 lignes
-- Un template ARM (JSON) ou un fichier Bicep décrit l'état voulu ; ses briques sont **parameters**, **variables**, **resources** et **outputs** ; Bicep est compilé en JSON ARM avant l'envoi à Azure Resource Manager.
-- Le mode **Incremental** (défaut) laisse en place ce qui n'est pas dans le template ; mais pour une ressource présente, **toutes** ses propriétés sont réappliquées : une propriété omise revient à sa valeur par défaut.
-- Le mode **Complete** supprime du groupe de ressources ce qui n'est pas dans le template ; il ne marche qu'au niveau groupe de ressources, pas dans le portail ; Microsoft va le déprécier progressivement au profit des **deployment stacks**.
-- **What-if** (`az deployment group what-if`, `-WhatIf`) montre Create / Delete / Modify / NoChange / Ignore avant de déployer ; c'est le filet de sécurité à citer avant un mode Complete.
-- **Export** : depuis le groupe de ressources ou la ressource (état actuel, JSON ou Bicep, 200 ressources max) ou depuis l'**historique de déploiement** (copie exacte du template envoyé, JSON seulement) ; **`az bicep decompile`** convertit le JSON en Bicep.
+- Un template (ARM JSON ou Bicep) décrit l'**état voulu** ; Resource Manager crée, met à jour ou supprime pour l'atteindre.
+- Briques : **parameters**, **variables**, **resources**, **outputs** ; Bicep, plus concis, est compilé en JSON ARM et se déploie avec les mêmes commandes.
+- **Incremental** (défaut) garde les ressources absentes du template, mais réapplique toute la définition des ressources présentes : un tag manuel disparaît.
+- **Complete** supprime ce qui manque au template ; groupe de ressources seulement, jamais dans le portail ; lancer **what-if** avant, ou préférer les deployment stacks.
+- Export du **groupe** = état actuel (JSON ou Bicep) ; **historique** = template exact envoyé (JSON) ; `az bicep decompile` convertit JSON en Bicep.
 
-## Param var resource output : lire un template
+## Lire un template ARM ou un fichier Bicep
 
 ### Les sections d'un template ARM JSON
+
 | Section | Obligatoire | Rôle | À retenir |
 |---|---|---|---|
 | `$schema` | Oui | Version du langage selon le scope | groupe de ressources : `deploymentTemplate.json`, abonnement : `subscriptionDeploymentTemplate.json` |
@@ -22,12 +23,13 @@
 | `outputs` | Non | Valeurs retournées | 64 sorties max |
 
 Points de lecture qui tombent à l'examen :
-- `[...]` entre crochets = expression ARM (`[parameters('x')]`, `[variables('y')]`, `[resourceGroup().location]`, `[concat()]`, `[uniqueString()]`, `[resourceId()]`).
+- `[...]` entre crochets = expression ARM (`[parameters('x')]`, `[variables('y')]`, `[resourceGroup().location]`, `[concat()]` / `[format()]`, `[uniqueString(resourceGroup().id)]`, `[resourceId('Microsoft.Network/virtualNetworks', 'vnet1')]`, `[copyIndex()]`, `[if(cond, a, b)]`, `[equals(a, b)]`).
 - `dependsOn` impose l'ordre ; une ressource avec `condition` à `false` est retirée de l'ordre des dépendances.
 - `apiVersion` doit être écrit en dur : Microsoft déconseille de le passer par paramètre ou variable.
 - Secrets : type **`securestring`** ou **`secureObject`**, sans valeur par défaut pour un mot de passe ; mettre les secrets d'une extension Custom Script dans **`protectedSettings`**.
 
-### Limites d'un template (ARM et Bicep compilé)
+### Limites d'un template, ARM et Bicep compilé (approfondissement)
+
 | Élément | Limite |
 |---|---|
 | Taille du template final (après expansion des boucles) | 4 Mo |
@@ -60,6 +62,7 @@ Points de lecture qui tombent à l'examen :
 ```
 
 ### Le même modèle en Bicep
+
 | ARM JSON | Bicep |
 |---|---|
 | `"parameters": { "env": { "type": "string" } }` | `param env string` |
@@ -78,6 +81,7 @@ Points de lecture qui tombent à l'examen :
 ```bicep
 targetScope = 'resourceGroup'
 
+@description('Environnement cible')
 @allowed([ 'dev', 'prod' ])
 param env string = 'dev'
 param location string = resourceGroup().location
@@ -87,27 +91,92 @@ param storageCount int = 2
 @secure()
 param adminPassword string
 
-var prefix = 'st${uniqueString(resourceGroup().id)}'
-var skuName = env == 'prod' ? 'Standard_ZRS' : 'Standard_LRS'
+var prefix = 'st${env}${uniqueString(resourceGroup().id)}'
+var skuName = env == 'prod' ? 'Standard_GRS' : 'Standard_LRS'
 
+// Boucle : N comptes de stockage
 resource stg 'Microsoft.Storage/storageAccounts@2023-05-01' = [for i in range(0, storageCount): {
-  name: '${prefix}${i}'
+  name: take('${prefix}${i}', 24)
   location: location
   sku: { name: skuName }
   kind: 'StorageV2'
+  properties: { minimumTlsVersion: 'TLS1_2' }
 }]
 
+// Ressource existante : référencée, jamais redéployée
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
   name: 'vnet-hub'
 }
 
-output firstStorageId string = stg[0].id
+// Condition : le plan n'est créé qu'en prod
+resource plan 'Microsoft.Web/serverfarms@2023-12-01' = if (env == 'prod') {
+  name: 'plan-${env}'
+  location: location
+  sku: { name: 'S1' }
+}
+
+// Module : autre fichier Bicep, déployé comme un déploiement imbriqué
+module web 'modules/webapp.bicep' = {
+  name: 'webappDeploy'
+  params: {
+    location: location
+    subnetId: '${vnet.id}/subnets/snet-app'
+  }
+}
+
+output storageNames array = [for i in range(0, storageCount): stg[i].name]
 output vnetId string = vnet.id
+```
+
+- Dépendances **implicites** : référencer `plan.id` ou `vnet.id` suffit, pas de `dependsOn`. En ARM JSON, il faut un `dependsOn` explicite.
+
+Équivalent ARM JSON (squelette, sans le VNet ni le module) :
+
+```json
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "env": { "type": "string", "defaultValue": "dev", "allowedValues": [ "dev", "prod" ] },
+    "location": { "type": "string", "defaultValue": "[resourceGroup().location]" },
+    "storageCount": { "type": "int", "defaultValue": 2, "minValue": 1, "maxValue": 5 }
+  },
+  "variables": {
+    "prefix": "[format('st{0}{1}', parameters('env'), uniqueString(resourceGroup().id))]",
+    "skuName": "[if(equals(parameters('env'), 'prod'), 'Standard_GRS', 'Standard_LRS')]"
+  },
+  "resources": [
+    {
+      "copy": { "name": "stgLoop", "count": "[parameters('storageCount')]" },
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
+      "name": "[take(format('{0}{1}', variables('prefix'), copyIndex()), 24)]",
+      "location": "[parameters('location')]",
+      "sku": { "name": "[variables('skuName')]" },
+      "kind": "StorageV2"
+    },
+    {
+      "condition": "[equals(parameters('env'), 'prod')]",
+      "type": "Microsoft.Web/serverfarms",
+      "apiVersion": "2023-12-01",
+      "name": "[format('plan-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "sku": { "name": "S1" }
+    }
+  ],
+  "outputs": {
+    "firstStorageName": {
+      "type": "string",
+      "value": "[take(format('{0}0', variables('prefix')), 24)]"
+    }
+  }
+}
 ```
 
 Décorateurs de paramètres Bicep : `@allowed`, `@description`, `@minLength`/`@maxLength`, `@minValue`/`@maxValue`, `@metadata`, `@secure` (string et object seulement : valeur ni stockée dans l'historique ni affichée), `@sealed`, `@discriminator`. Une valeur par défaut peut être une expression et référencer un autre paramètre, pas une variable ; `reference()` et `list*()` sont interdits dans un paramètre.
 
 ### Fichiers de paramètres
+
 | Format | Contenu | Particularités |
 |---|---|---|
 | JSON (`azuredeploy.parameters.json`) | `"$schema": ".../2019-04-01/deploymentParameters.json#"`, `"parameters": { "env": { "value": "prod" } }` | même schéma pour tous les scopes ; référence Key Vault possible |
@@ -118,6 +187,7 @@ Décorateurs de paramètres Bicep : `@allowed`, `@description`, `@minLength`/`@m
 - Un fichier de paramètres est du texte clair : secrets dans Key Vault, jamais en dur.
 
 ### Modifier un template ou un fichier Bicep existant
+
 | Besoin | Ce qu'on change |
 |---|---|
 | Rendre une valeur configurable | remplacer la valeur en dur par `[parameters('x')]` / `param x` |
@@ -130,7 +200,22 @@ Décorateurs de paramètres Bicep : `@allowed`, `@description`, `@minLength`/`@m
 | Exposer un résultat | `outputs` / `output` |
 | Protéger un mot de passe | `securestring` / `@secure()`, sans valeur par défaut, Key Vault |
 
+### Exercices « qu'est-ce qu'il faut changer ? »
+C'est le format typique des questions *Modify an existing template* :
+
+| Exigence | Dans ARM JSON | Dans Bicep |
+|---|---|---|
+| Autoriser `Standard_ZRS` | ajouter la valeur à `allowedValues` | ajouter la valeur à `@allowed([...])` |
+| Déployer dans la région du groupe | `"defaultValue": "[resourceGroup().location]"` | `param location string = resourceGroup().location` |
+| Créer 3 comptes au lieu d'un | bloc `copy` avec `count: 3` + `copyIndex()` dans le nom | `[for i in range(0, 3): {...}]` |
+| Ne créer le plan qu'en prod | `"condition": "[equals(parameters('env'),'prod')]"` | `= if (env == 'prod') {...}` |
+| La web app échoue car le plan n'existe pas encore | `"dependsOn": [ "[resourceId('Microsoft.Web/serverfarms', 'plan-prod')]" ]` | `serverFarmId: plan.id` (dépendance implicite) |
+| Mot de passe admin invisible dans l'historique | `"type": "securestring"` | `@secure() param adminPassword string` |
+| Réutiliser un VNet existant sans le recréer | construire l'ID avec `resourceId(...)` | `resource vnet '...' existing = { name: 'vnet-hub' }` |
+| Récupérer l'ID après déploiement | section `outputs` | `output saId string = sa.id` |
+
 ### Scopes de déploiement
+
 | Scope | CLI | PowerShell | Exemples de ressources |
 |---|---|---|---|
 | Groupe de ressources | `az deployment group create` | `New-AzResourceGroupDeployment` | VM, VNet, compte de stockage, Web App |
@@ -138,11 +223,11 @@ Décorateurs de paramètres Bicep : `@allowed`, `@description`, `@minLength`/`@m
 | Groupe d'administration | `az deployment mg create` | `New-AzManagementGroupDeployment` | Policy, RBAC |
 | Tenant | `az deployment tenant create` | `New-AzTenantDeployment` | groupes d'administration, abonnements |
 
-- Au niveau abonnement, `--location` est **obligatoire** : il indique où stocker les données du déploiement ; réutiliser un nom de déploiement avec une autre région donne `InvalidDeploymentLocation`.
+- Aux niveaux abonnement, groupe d'administration et tenant, `--location` est **obligatoire** : il indique où stocker les données du déploiement ; réutiliser un nom de déploiement avec une autre région donne `InvalidDeploymentLocation`.
 - Un déploiement d'abonnement peut viser jusqu'à **800 groupes de ressources**.
 - Nom par défaut du déploiement : le nom du fichier de template.
 
-## Incremental par défaut
+## Mode Incremental (par défaut)
 
 ### Ce que fait le mode Incremental
 - Les ressources du groupe **absentes** du template restent **inchangées**.
@@ -190,6 +275,7 @@ New-AzResourceGroupDeployment -ResourceGroupName rg-app `
 - Le portail permet aussi le déploiement : **Deploy a custom template** (*Build your own template in the editor*, modèles de démarrage rapide).
 
 ### What-if avant de déployer
+
 | Type de changement | Signification |
 |---|---|
 | Create | la ressource n'existe pas, elle sera créée |
@@ -217,7 +303,7 @@ New-AzResourceGroupDeployment -ResourceGroupName rg-app -TemplateFile ./main.bic
 - Limites : 500 templates imbriqués, 800 groupes de ressources, 5 minutes ; au-delà, les ressources passent en **Ignore**.
 - Permissions : les mêmes que pour déployer (`Microsoft.Resources/deployments/*` + écriture sur les ressources).
 
-## Complete supprime le reste
+## Mode Complete : supprimer ce qui manque au template
 
 ### Comportement
 - Resource Manager **supprime** les ressources du groupe qui **ne sont pas** dans le template.
@@ -228,6 +314,7 @@ New-AzResourceGroupDeployment -ResourceGroupName rg-app -TemplateFile ./main.bic
 - Un groupe de ressources **verrouillé** (`CanNotDelete`) : Resource Manager ne supprime rien. Lien : [Gouvernance et verrous](../01-identites-gouvernance/03-gouvernance.md).
 
 ### Restrictions
+
 | Restriction | Détail |
 |---|---|
 | Scope | uniquement les déploiements **au niveau groupe de ressources** ; pas au niveau abonnement |
@@ -260,9 +347,10 @@ az stack group create \
   --deny-settings-mode denyDelete
 ```
 
-## Export RG ou historique
+## Exporter un template : groupe de ressources ou historique
 
 ### Deux façons d'obtenir un template depuis Azure
+
 | | Export du groupe de ressources ou d'une ressource | Save from history (historique de déploiement) |
 |---|---|---|
 | Point d'entrée portail | RG ou ressource > **Automation** > **Export template** | RG > **Deployments** > déploiement > **Template** |
@@ -295,13 +383,13 @@ Export-AzResourceGroup -ResourceGroupName rg-app -Path ./rg-app.json
 Save-AzResourceGroupDeploymentTemplate -ResourceGroupName rg-app -DeploymentName main
 ```
 
-### Historique de déploiement
+### Historique de déploiement (approfondissement)
 - Chaque scope garde **800** déploiements au plus ; au-delà de **700**, Azure supprime automatiquement les plus anciens jusqu'à **600**.
 - Supprimer un déploiement de l'historique n'efface **aucune ressource**.
 - Le nettoyage exige `Microsoft.Resources/deployments/delete` ; un verrou `CanNotDelete` l'empêche.
 - Un paramètre `@secure()` n'apparaît pas dans l'historique.
 
-## Decompile vers Bicep
+## Convertir ARM en Bicep
 
 ### Convertir du JSON ARM en Bicep
 ```bash
@@ -335,6 +423,7 @@ az bicep decompile-params --file main.parameters.json
 ## Tableaux de comparaison / de décision
 
 ### ARM JSON ou Bicep
+
 | Critère | ARM JSON | Bicep |
 |---|---|---|
 | Syntaxe | verbeuse, expressions entre `[ ]` | déclarative concise |
@@ -345,6 +434,7 @@ az bicep decompile-params --file main.parameters.json
 | Recommandation Microsoft | maintenu | **langage recommandé** |
 
 ### Quel mode, quel outil ?
+
 | Besoin | Réponse |
 |---|---|
 | Ajouter une ressource sans toucher au reste | Incremental (défaut) |

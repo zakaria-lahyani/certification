@@ -4,11 +4,11 @@
 
 ## L'essentiel en 5 lignes
 
-- Deux types de coffre : le **Recovery Services vault (RSV)** pour les VM Azure, SQL Server et SAP HANA dans une VM, Azure Files, MARS, MABS/DPM **et Azure Site Recovery** ; le **Backup vault** pour les charges plus récentes (Azure Disks, Blobs, PostgreSQL, AKS…).
-- Le coffre est créé **dans la région des données** protégées ; sa **redondance** (GRS par défaut, LRS, ZRS) se choisit **avant** la première sauvegarde et ne change plus ensuite.
-- La **stratégie de sauvegarde** (backup policy) fixe la **fréquence** et la **rétention** (jours, semaines, mois, années) ; pour les VM : **Standard** (1 sauvegarde par jour) ou **Enhanced** (plusieurs par jour, Trusted Launch, Premium SSD v2, Ultra Disk).
-- Le **soft delete** est **activé et non désactivable** sur les deux types de coffre : données supprimées gardées **14 jours gratuitement**, durée configurable de **14 à 180 jours**.
-- Protection contre les ransomwares : **immutable vault** (verrouillable, irréversible une fois *locked*), **Multi-User Authorization (MUA)** via **Resource Guard**, CMK, private endpoints.
+- **Principe :** **Recovery Services vault** pour les charges historiques (VM, SQL/HANA, Files, MARS, ASR) ; **Backup vault** pour les récentes (disques, blobs, PostgreSQL, AKS).
+- Le coffre de sauvegarde vit **dans la région des données** ; sa redondance (**GRS** par défaut, LRS, ZRS) se fige dès la première sauvegarde.
+- La stratégie fixe fréquence et rétention : **Standard** = une sauvegarde par jour ; **Enhanced** = jusqu'à toutes les 4 h, snapshots jusqu'à 30 jours.
+- **Enhanced obligatoire** pour Premium SSD v2 et Ultra Disk ; Trusted Launch : Enhanced, ou Standard uniquement via CLI, PowerShell ou API récents.
+- **Soft delete** toujours actif (14 jours gratuits, jusqu'à 180) ; **immutable vault** et **MUA** bloquent les suppressions malveillantes.
 
 ## Recovery Services vault
 
@@ -91,9 +91,7 @@ resource storageCfg 'Microsoft.RecoveryServices/vaults/backupstorageconfig@2023-
 | **Azure Blobs** | **Operational backup** (local au compte, restauration à un instant donné) et **vaulted backup** (copie dans le coffre) |
 | **Azure Database for PostgreSQL** (flexible server) | Sauvegarde longue durée |
 | **AKS** (Azure Kubernetes Service) | Extension de sauvegarde dans le cluster |
-| Autres | Azure Data Lake Storage, MySQL flexible (préversion), Cosmos DB (préversion) selon la page *Backup overview* |
-
-La FAQ de redondance liste encore Kubernetes services comme préversion, alors que la page de présentation l'affiche sans mention : se fier à la matrice de support du jour (à vérifier).
+| Autres | Azure Data Lake Storage ; MySQL flexible et Cosmos DB en préversion |
 
 ### Créer le coffre
 
@@ -104,7 +102,8 @@ az dataprotection backup-vault create -g rg-bkp -v bv-prod \
   --storage-setting "[{type:'LocallyRedundant',datastore-type:'VaultStore'}]"
 ```
 
-- Le Backup vault utilise une **managed identity** à laquelle on donne des rôles sur les ressources protégées (par exemple *Disk Backup Reader* sur le disque et *Disk Snapshot Contributor* sur le groupe de snapshots pour Azure Disks (à vérifier)).
+- Le Backup vault agit avec sa **managed identity**, à laquelle on donne des rôles sur les ressources protégées. Pour Azure Disks : **Disk Backup Reader** sur le disque source et **Disk Snapshot Contributor** sur le groupe de ressources des snapshots (le portail propose *Add missing roles*).
+- Azure Disks : coffre et disque dans la **même région** ; groupe de snapshots dans l'abonnement du disque, différent du groupe du disque, non modifiable ensuite ; sauvegarde **opérationnelle** seulement (snapshots incrémentiels, la redondance du coffre ne s'y applique pas).
 - Il n'envoie ses données de diagnostic qu'en mode **resource-specific** (voir [Rapports et alertes backup](07-rapports-alertes-backup.md)).
 - Son abonnement ne peut pas être déplacé vers un autre tenant.
 
@@ -130,11 +129,13 @@ az dataprotection backup-vault create -g rg-bkp -v bv-prod \
 | Fréquence | 1 par jour (ou hebdomadaire) | **Hourly** (toutes les 4, 6, 8, 12 ou 24 h), daily, weekly |
 | Instant restore (snapshots locaux) | 1 à 5 jours, **2 par défaut** ; 5 fixes en hebdomadaire | 1 à **30 jours**, **7 par défaut** |
 | Première sauvegarde | Incrémentielle | Complète |
-| Trusted Launch, Premium SSD v2, Ultra Disk | Trusted Launch via CLI/PS/REST récents seulement | **Oui** |
+| Premium SSD v2, Ultra Disk | **Non** | **Oui** (obligatoire) |
+| Trusted Launch | Seulement via CLI ≥ 2.73, PowerShell Az ≥ 14 ou API REST ≥ 2025-01-01 (pas le portail) | **Oui** (portail compris) |
 | Snapshots ZRS, crash-consistent multidisque | Non | Oui |
-| Retour en arrière | — | **Impossible** de repasser une VM d'Enhanced à Standard |
+| Retour en arrière | Migration Standard → Enhanced possible (préversion) | **Impossible** de repasser une VM d'Enhanced à Standard |
 
-- Rétention par défaut proposée : 180 jours (daily), 12 semaines, 60 mois, 10 ans.
+- Rétention par défaut proposée en Enhanced : 180 jours (daily), 12 semaines, 60 mois, 10 ans. La stratégie intégrée **DefaultPolicy** (Standard) : une sauvegarde par jour, gardée 30 jours.
+- En Enhanced, le maximum de snapshots instant restore baisse quand la fréquence monte : **17 jours** à 4 h, **22 jours** à 6 h, **30 jours** à 12 h.
 - En Enhanced horaire, la **dernière** sauvegarde du jour est transférée vers le coffre ; les autres restent des snapshots.
 - L'instant restore ne se désactive pas (minimum 1 jour).
 - Types de point de restauration affichés : *Snapshot*, puis *Snapshot and Vault* une fois transférés.
@@ -144,10 +145,11 @@ az dataprotection backup-vault create -g rg-bkp -v bv-prod \
 
 | Tier | Contenu | Limites retenues |
 |---|---|---|
-| **Snapshot** | Snapshots du partage dans le compte de stockage | Jusqu'à 200 snapshots par partage ; 24 planifiés et 10 à la demande par jour |
-| **Vault-Standard** (vaulted) | Données copiées dans le coffre, protection contre la perte du compte, CRR possible | Restauration du partage complet (pas de fichier isolé) ; partage jusqu'à 10 To et 10 millions de fichiers |
+| **Snapshot** | Snapshots du partage **dans le compte de stockage** (le coffre ne garde que leur référence) ; ne protège pas contre la perte du compte | Jusqu'à 200 snapshots par partage ; 24 planifiés et 10 à la demande par jour |
+| **Vault-Standard** (vaulted) | Snapshot puis transfert incrémental **dans le coffre** ; protège contre la perte du compte et le ransomware, CRR possible | Seul le dernier snapshot du jour part au coffre ; restauration du partage complet (pas de fichier isolé) ; partage jusqu'à 10 To et 10 millions de fichiers |
 
-- Rétention : daily 200 jours, weekly 200 semaines, monthly 120 mois, yearly 10 ans.
+- Rétention du tier snapshot : daily 200 jours, weekly 200 semaines, monthly 120 mois, yearly 10 ans. Tier vaulted : rétention jusqu'à 99 ans, snapshots locaux 30 jours maximum.
+- Coffre : un **Recovery Services vault** de la **même région** que le compte de stockage, compte enregistré dans le coffre.
 - Azure Backup active le **soft delete des partages** (14 jours) et pose un **verrou (lease)** sur les snapshots qu'il gère.
 - Le compte de stockage doit autoriser l'accès par clé (*Allow storage account key access*).
 
@@ -257,7 +259,8 @@ Rôles intégrés et portée : [Azure RBAC](../01-identites-gouvernance/02-azure
 |---|---|
 | Une sauvegarde par jour, coût minimal | Standard |
 | RPO de quelques heures | Enhanced (hourly) |
-| VM Trusted Launch, Premium SSD v2, Ultra Disk | Enhanced |
+| VM Premium SSD v2 ou Ultra Disk | Enhanced (obligatoire) |
+| VM Trusted Launch depuis le portail | Enhanced (Standard possible seulement en CLI, PowerShell ou API récents) |
 | Snapshots locaux plus de 5 jours | Enhanced (jusqu'à 30) |
 
 ### Quelle redondance ?
@@ -275,7 +278,7 @@ Rôles intégrés et portée : [Azure RBAC](../01-identites-gouvernance/02-azure
 - **Cross Region Restore** exige un coffre **GRS** et ne se désactive plus une fois la protection démarrée.
 - **Backup vault** ≠ **Recovery Services vault** : les VM et Azure Files vont dans un RSV ; disques et blobs dans un Backup vault.
 - Le soft delete est **toujours actif** : 14 jours gratuits, 14 à 180 jours configurables.
-- **Enhanced** est obligatoire pour Premium SSD v2 et Ultra Disk et on ne revient pas à Standard.
+- **Enhanced** est obligatoire pour Premium SSD v2 et Ultra Disk, et on ne revient pas à Standard. Une VM **Trusted Launch** se protège en Enhanced ; en Standard seulement via CLI, PowerShell ou API récents.
 - Un coffre **immutable locked** ne peut plus être déverrouillé.
 - **Backup Operator** ne peut pas modifier les stratégies ni supprimer des données de sauvegarde.
 - MARS : choisir *On-premises* même pour une VM Azure ; la passphrase perdue = sauvegardes illisibles.
@@ -350,7 +353,10 @@ Un coffre GRS avec Cross Region Restore activé.
 - https://learn.microsoft.com/en-us/azure/backup/backup-vault-overview — Backup vault et charges protégées
 - https://learn.microsoft.com/en-us/azure/backup/backup-azure-backup-faq — tableau RSV vs Backup vault, limites (500 coffres, 1 000 VM, 9 999 points)
 - https://learn.microsoft.com/en-us/azure/backup/backup-create-recovery-services-vault — création, redondance avant protection, CRR, CSR
-- https://learn.microsoft.com/en-us/azure/backup/backup-azure-vms-enhanced-policy — Enhanced policy, fréquences, instant restore 1 à 30 jours
+- https://learn.microsoft.com/en-us/azure/backup/backup-azure-vms-enhanced-policy — Enhanced policy, fréquences, instant restore 1 à 30 jours (17 j à 4 h, 22 j à 6 h), Trusted Launch en Standard via CLI 2.73+, PowerShell Az 14+, REST 2025-01-01+
+- https://learn.microsoft.com/en-us/azure/backup/backup-support-matrix-iaas — Trusted Launch via Enhanced et Standard, Premium SSD v2 et Ultra Disk via Enhanced
+- https://learn.microsoft.com/en-us/azure/backup/backup-managed-disks — rôles Disk Backup Reader et Disk Snapshot Contributor, groupe de snapshots
+- https://learn.microsoft.com/en-us/azure/backup/backup-vault-overview — Backup vault, managed identity, charges protégées
 - https://learn.microsoft.com/en-us/azure/backup/backup-instant-restore-capability — instant restore Standard 1 à 5 jours, défaut 2
 - https://learn.microsoft.com/en-us/azure/backup/azure-file-share-support-matrix — Azure Files : tiers, limites, rétention
 - https://learn.microsoft.com/en-us/azure/backup/secure-by-default — soft delete toujours actif, 14 à 180 jours

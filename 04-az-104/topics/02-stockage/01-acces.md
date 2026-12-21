@@ -2,15 +2,15 @@
 > Fiche détaillée du sujet « Accès » de la mind map de [02 — Stockage](../02-stockage.md). Domaine officiel : **Implement and manage storage (15–20 %)**, sous-domaine **Configure access to storage** (firewalls and virtual networks, SAS tokens, stored access policies, access keys, identity-based access for Azure Files).
 
 ## L'essentiel en 5 lignes
-- Le **pare-feu** du compte (*Networking*) filtre le **plan de données** (REST et SMB), jamais le plan de contrôle ARM : règle par défaut **Deny**, puis exceptions par **VNet rule** (service endpoint, 400 max), **IP rule** (IPv4 **publique**, 400 max), **resource instance rule** (même tenant, 200 max) et **trusted services** (`--bypass AzureServices`).
-- Trois **SAS** : **user delegation** (signé par une clé de délégation Entra, **7 jours** max, recommandé), **service SAS** (clé du compte, un service, seul à accepter une **stored access policy**), **account SAS** (clé du compte, un ou plusieurs services + opérations de niveau service).
-- **Stored access policy** : 5 max par conteneur, partage, file d'attente ou table ; c'est le seul moyen de révoquer un SAS signé par clé **sans tourner la clé** ; effet sous 30 s.
-- Deux **clés d'accès** de 512 bits (`key1`, `key2`) = accès total ; rotation en 4 étapes sans coupure ; régénérer une clé tue les service et account SAS signés avec elle ; **Shared Key désactivable** (`allowSharedKeyAccess = false`), seul le user delegation SAS survit.
-- **Azure Files par identité** (SMB seulement) : une source par compte (AD DS, Entra Domain Services ou Entra Kerberos), puis deux couches cumulées : **RBAC au niveau partage** (*Storage File Data SMB Share …*) et **ACL NTFS** au niveau fichier ; la plus restrictive gagne.
+- Le principe : deux portes successives. Le **réseau** (pare-feu) décide d'où l'on vient, puis l'**autorisation** (Entra, clé ou SAS) décide qui l'on est.
+- **Pare-feu** : règle par défaut **Deny**, puis exceptions (VNet rule, IP rule publique, resource instance, trusted services) ; il filtre le plan de données seulement.
+- Trois **SAS** : **user delegation** (Entra, 7 jours, recommandé), **service** (clé, un service, stored access policy possible), **account** (clé, plusieurs services).
+- Deux **clés** = accès total ; rotation en quatre étapes ; désactiver **Shared Key** ne laisse que Entra et le user delegation SAS.
+- **Azure Files** par identité (SMB) : une source par compte, puis rôle RBAC sur le partage **et** ACL NTFS ; la plus restrictive gagne.
 
-## Pare-feu
+## Pare-feu et réseaux virtuels
 
-### Public network access et règle par défaut
+### Accès public et règle par défaut
 Onglet *Networking* > *Firewalls and virtual networks* (ou *Public network access*) du compte :
 
 | Réglage | Effet | Valeur ARM |
@@ -31,13 +31,13 @@ az storage account update -g rg -n monsa --default-action Deny --bypass AzureSer
 az storage account update -g rg -n monsa --public-network-access Disabled   # Enabled | Disabled | SecuredByPerimeter
 ```
 
-### VNet rule et service endpoint
-- Un sous-réseau doit avoir le **service endpoint** `Microsoft.Storage` (comptes de la **même région**) ou `Microsoft.Storage.Global` (comptes de **toutes les régions**) ; **un seul des deux** par sous-réseau. Le portail l'active pour toi quand tu ajoutes le VNet.
+### VNet rule : le sous-réseau doit avoir un service endpoint
+- Une VNet rule autorise un **sous-réseau** qui a le **service endpoint** `Microsoft.Storage` (comptes de la **même région**) ou `Microsoft.Storage.Global` (comptes de **toutes les régions**) ; **un seul des deux** par sous-réseau. Le portail l'active pour toi quand tu ajoutes le VNet.
 - Le VNet peut être dans **un autre abonnement, un autre tenant, une autre région**. **400 VNet rules** max par compte.
-- Tant que le sous-réseau n'est pas ajouté, ses requêtes prennent un **403**. Avec le service endpoint, le trafic sort avec l'**IP privée** de la VM : les IP rules n'ont alors plus d'effet pour ce sous-réseau.
-- Les service endpoints ne supportent pas **IPv6**.
+- Tant que le sous-réseau n'est pas ajouté, ses requêtes prennent un **403**. Avec le service endpoint, le trafic arrive avec l'**IP privée** de la VM : les IP rules n'ont alors plus d'effet pour ce sous-réseau.
 - Une VNet rule donne aussi accès au **secondaire RA-GRS** : prévois la région pairée dans ton PRA.
 - Supprimer puis recréer un sous-réseau du même nom **fait perdre** l'accès : il faut recréer la règle.
+- Fonctionnement réseau des service endpoints (services couverts, limites, service endpoint policies) : voir [Accès privé](../04-reseau/05-acces-prive.md).
 
 ```bash
 az network vnet subnet update -g rg --vnet-name vnet1 -n snet-app --service-endpoints Microsoft.Storage
@@ -49,7 +49,17 @@ Add-AzStorageAccountNetworkRule -ResourceGroupName rg -Name monsa -VirtualNetwor
 Update-AzStorageAccountNetworkRuleSet -ResourceGroupName rg -Name monsa -DefaultAction Deny
 ```
 
-Pour l'alternative **private endpoint** (IP privée du VNet dans le compte, zone DNS `privatelink.blob.core.windows.net`, fonctionne depuis l'on-prem via VPN/ExpressRoute), voir [Accès privé](../04-reseau/05-acces-prive.md) : c'est la seule option quand l'accès public est *Disabled*. Limite : 200 private endpoints par compte.
+### Service endpoint ou private endpoint pour un compte de stockage ?
+
+| Critère | Service endpoint + VNet rule | Private endpoint |
+|---|---|---|
+| Adresse du compte | Reste **publique** | **IP privée** dans ton VNet (un PE par sous-ressource : blob, file…) |
+| Accès depuis l'on-prem (VPN, ExpressRoute) | Non | **Oui** |
+| Accès public *Disabled* | Ne marche plus | **Seule option** |
+| Coût | Gratuit | Payant (heure + données) |
+| Limite par compte | 400 VNet rules | 200 private endpoints |
+
+- Règle de choix : VM Azure, solution rapide et gratuite → **service endpoint** ; on-prem privé ou accès public coupé → **private endpoint**. DNS `privatelink`, approbation et network policies : voir [Accès privé](../04-reseau/05-acces-prive.md).
 
 ### IP rules : publiques IPv4 seulement
 - Adresses ou plages **publiques IPv4** ; pas de RFC 1918 (`10.x`, `172.16–31.x`, `192.168.x`). Les préfixes **/31 et /32 ne sont pas acceptés** en CIDR : saisis l'adresse seule. **400 IP rules** max.
@@ -65,7 +75,7 @@ az storage account network-rule add -g rg --account-name monsa --ip-address 203.
 az storage account network-rule add -g rg --account-name monsa --ip-address 198.51.100.0/24
 ```
 
-### Resource instances et trusted services
+### Resource instances et services de confiance
 - **Resource instance rule** : autorise une ressource précise (un workspace Synapse, une Data Factory, un Search…) identifiée par son ID, dans le **même tenant** (n'importe quel abonnement). **200 max**. La règle ouvre le **chemin réseau** ; l'accès aux données dépend des **rôles RBAC** de l'identité managée de la ressource.
 - **Exceptions** (`--bypass`, défaut `AzureServices`) :
   - `AzureServices` = *Allow Azure services on the trusted services list to access this storage account* (Backup, Event Grid, Monitor, Site Recovery…) ; l'assistant de création l'active toujours ;
@@ -99,14 +109,14 @@ resource sa 'Microsoft.Storage/storageAccounts@2023-05-01' = {
 }
 ```
 
-## SAS
+## Signatures d'accès partagé (SAS)
 
 ### Les trois types
 
 | | User delegation SAS | Service SAS | Account SAS |
 |---|---|---|---|
 | Signé avec | **Clé de délégation** demandée avec une identité **Entra** | Clé du compte (Shared Key) | Clé du compte (Shared Key) |
-| Services | Blob (et Data Lake), Queue, Table, Azure Files | **Un seul** service | **Un ou plusieurs** services + opérations de niveau service (Get/Set Service Properties, Get Service Stats) |
+| Services | Blob (et Data Lake), Queue, Table, Azure Files (Queue, Table, Files : version de signature 2025-07-05 ou plus) | **Un seul** service | **Un ou plusieurs** services + opérations de niveau service (Get/Set Service Properties, Get Service Stats) |
 | Stored access policy | **Non**, ad hoc uniquement | **Oui** (optionnel) | **Non**, ad hoc uniquement |
 | Durée max | **7 jours** (vie de la clé de délégation) | Pas de plafond technique (voir *SAS expiration policy*) | Idem |
 | Révocation | **Revoke User Delegation Keys** (le plus rapide) ou retrait du rôle RBAC | Supprimer / renommer / expirer la policy ; sinon rotation de la clé | Rotation de la clé |
@@ -121,6 +131,7 @@ resource sa 'Microsoft.Storage/storageAccounts@2023-05-01' = {
 - Étape 1 : obtenir une **clé de délégation** (*Get User Delegation Key*), valable **7 jours max**. Étape 2 : signer le SAS avec. Si `se` dépasse l'expiration de la clé, le SAS meurt quand même à l'expiration de la clé.
 - Permission requise : `Microsoft.Storage/storageAccounts/blobServices/generateUserDelegationKey`, assignée au niveau **compte, groupe de ressources ou abonnement** (pas conteneur). Rôles qui l'incluent : *Contributor*, *Storage Account Contributor*, *Storage Blob Data Owner / Contributor / Reader*, *Storage Blob Delegator* (et *Storage Queue / Table / File Delegator*).
 - Si l'identité n'a un rôle data qu'au niveau **conteneur**, ajoute *Storage Blob Delegator* au niveau compte.
+- Services : Blob et Data Lake depuis toujours ; **Queue, Table et Azure Files** avec une signature de version **2025-07-05** ou plus récente. Une question écrite avant 2025 peut encore supposer « Blob seulement ».
 - Les permissions effectives = intersection des permissions du SAS et des droits RBAC (ou ACL ADLS) de l'identité qui a demandé la clé.
 - Révocation : `az storage account revoke-delegation-keys` (toutes les clés du compte) ou retrait du rôle (effet retardé par le cache).
 - Nouveau (version de service 2025-07-05+) : **user-bound user delegation SAS** avec `sduoid` ; l'utilisateur final doit aussi présenter un jeton Entra. Propriété de compte `requireUserBoundUserDelegationSas` (défaut false). Peu probable à l'examen.
@@ -200,9 +211,9 @@ az storage account update -g rg -n monsa --sas-exp 1.00:00:00 --sas-expiration-a
 Set-AzStorageAccount -ResourceGroupName rg -Name monsa -SasExpirationPeriod 1.00:00:00 -SasExpirationAction Block
 ```
 
-## Clés
+## Clés d'accès
 
-### Rotation key1 key2
+### Rotation des clés key1 et key2 sans coupure
 - Deux clés de **512 bits** : `key1` (primaire) et `key2` (secondaire). Chacune = accès **total** au compte, tous services.
 - **Voir** les clés = action `listkeys` ; **régénérer** = action `regeneratekey`. Rôles : *Owner*, *Contributor*, *Storage Account Contributor*, *Storage Account Key Operator Service Role*. Donc ces rôles « de contrôle » donnent indirectement accès aux données, même sans rôle data.
 - Rotation sans coupure, toujours dans cet ordre :
@@ -223,14 +234,14 @@ New-AzStorageAccountKey -ResourceGroupName rg -Name monsa -KeyName key1
 Set-AzStorageAccount -ResourceGroupName rg -Name monsa -KeyExpirationPeriodInDay 90
 ```
 
-### Shared Key désactivable
+### Désactiver l'autorisation par clé (Shared Key)
 - Propriété `AllowSharedKeyAccess` : **null par défaut = autorisé**. Portail : *Configuration* > *Allow storage account key access* = *Disabled*. Il faut `Microsoft.Storage/storageAccounts/write` (*Owner*, *Contributor*, *Storage Account Contributor*).
 - Effets quand elle vaut `false` :
   - toute requête signée par la clé = **403** ;
   - **service SAS et account SAS refusés** pour tous les services ;
   - seul le **user delegation SAS** et l'accès Entra (OAuth) fonctionnent ;
   - le portail, qui utilise la clé par défaut pour Azure Files, ne peut plus ouvrir les partages ; les fichiers de Cloud Shell stockés dans le compte deviennent inaccessibles ;
-  - Storage Explorer et AzCopy doivent passer en Entra (AzCopy : Entra pour Blob).
+  - Storage Explorer et AzCopy doivent passer en Entra (voir Outils plus bas) ; Storage Explorer n'ouvre plus les partages de fichiers.
 - **Obligatoire** pour que l'**accès conditionnel** Entra s'applique au compte (sinon on contourne Entra avec la clé).
 - Démarche recommandée (DRAG) : **D**etect (métrique *Transactions* filtrée par *Authentication* = *Account Key* / *SAS*, ou KQL sur `StorageBlobLogs` champ `AuthenticationType`), **R**emediate, **A**udit, **G**overn avec Azure Policy *Storage accounts should prevent shared key access* (Audit puis Deny, effet jusqu'à 30 min).
 
@@ -249,7 +260,7 @@ properties: {
 
 Pour les rôles RBAC génériques (portée, héritage, actions vs dataActions), voir [Azure RBAC](../01-identites-gouvernance/02-azure-rbac.md) : retiens que les rôles *Storage … Data …* portent des **dataActions** et que *Owner* n'en a aucune.
 
-## Azure Files identité
+## Azure Files : accès par identité
 
 ### Sources d'identité
 Identité seulement en **SMB** ; **NFS** n'a pas d'authentification par identité (il repose sur le réseau). **Une seule source** par compte, valable pour tous ses partages, et **Kerberos** doit être coché dans les paramètres de sécurité SMB.
@@ -264,7 +275,7 @@ Identité seulement en **SMB** ; **NFS** n'a pas d'authentification par identit�
 - Changer de source plus tard est possible (interruption temporaire).
 - Ordre de mise en place : activer la source → permission niveau partage → ACL fichiers/dossiers → réseau et DNS (port 445) → montage.
 
-### RBAC niveau partage
+### Niveau partage : rôles RBAC
 
 | Rôle | Ce qu'il donne |
 |---|---|
@@ -289,7 +300,7 @@ az storage account update -g rg -n monsa --default-share-permission StorageFileD
 Set-AzStorageAccount -ResourceGroupName rg -Name monsa -DefaultSharePermission StorageFileDataSmbShareContributor
 ```
 
-### NTFS niveau fichier
+### Niveau fichier et dossier : ACL NTFS
 - Les ACL Windows (NTFS) sur dossiers et fichiers s'ajoutent à la couche RBAC : **la plus restrictive des deux gagne** (un Contributor de partage avec une ACL en lecture seule ne fait que lire).
 - Outils : **Explorateur Windows** et **`icacls`** pour AD DS, Entra Domain Services et Entra Kerberos hybride ; **portail** ou **RestSetAcls** pour Entra Kerberos (hybride et cloud-only).
 - Pour poser les ACL, monter avec un accès admin : rôle **SMB Admin** (recommandé) ou **clé du compte** (moins sûr), ou *Elevated Contributor* avec contrôle total. Monter avec `net use` (pas `New-PSDrive`) pour éditer les ACL.
@@ -301,7 +312,7 @@ icacls Z:\finance /grant "CONTOSO\grp-finance:(OI)(CI)M"
 icacls Z:\finance
 ```
 
-### Monter le partage
+### Monter le partage SMB
 - Port **TCP 445** sortant (souvent bloqué par les FAI) ; depuis l'on-prem : VPN/ExpressRoute + private endpoint, ou Azure File Sync.
 - Hors de la région Azure du compte (on-prem, autre région) : **SMB 3.x** obligatoire sur l'endpoint public ; *Encryption in transit* est activé par défaut.
 - Un **SAS ne permet pas** de monter un partage. Méthodes : identité (AD DS / Entra) ou **clé du compte** (NTLMv2, droits admin complets sur le partage, ACL contournées).
@@ -316,6 +327,21 @@ New-PSDrive -Name Z -PSProvider FileSystem -Root "\\monsa.file.core.windows.net\
 ```
 
 Création des partages, niveaux de facturation, snapshots et soft delete : voir [Données](03-donnees.md). Réglages du compte qui conditionnent l'accès (*Enable storage account key access*, TLS, *Default to Microsoft Entra authorization*) : voir [Compte](02-compte.md).
+
+## Outils : quelle méthode d'authentification ?
+Trois façons de prouver qui l'on est au compte : une **identité Entra** (qui doit avoir un rôle data), la **clé du compte** (Shared Key) ou un **SAS**. Chaque outil n'accepte pas tout.
+
+| Outil | Entra ID | Clé du compte | SAS |
+|---|---|---|---|
+| **Storage Explorer** | Comptes, Blob, ADLS Gen2, Queue, Table ; **pas les partages de fichiers** | Oui (*Account name and key*) ; utilisée par défaut si l'identité peut lister les clés | Oui : chaîne de connexion (compte) ou URL (conteneur, partage, file, table) |
+| **AzCopy v10** | `azcopy login` ou `AZCOPY_AUTO_LOGIN_TYPE` : Blob et Files | Non proposée : la doc ne donne que Entra ou SAS | Oui, ajouté à chaque URL |
+| **Portail** | Si *Default to Microsoft Entra authorization* est coché, ou par bascule manuelle | Méthode par défaut, notamment pour Azure Files | Non |
+| **Azure CLI / PowerShell** | `--auth-mode login` / `New-AzStorageContext -UseConnectedAccount` | `--account-key` / contexte créé avec la clé | `--sas-token` / contexte créé avec le SAS |
+
+- **Storage Explorer** : deux façons d'entrer. *Sign in to Azure* parcourt les abonnements et exige des droits **ARM et données**. *Attach* une ressource avec Entra suffit avec des droits **données** seulement. Aussi : accès anonyme (blob) et émulateur **Azurite**.
+- **Partage de fichiers dans Storage Explorer** : il faut un rôle qui liste les clés (*Storage Account Key Operator Service Role*, *Reader and Data Access*, *Contributor*…) ou un SAS. Avec Shared Key désactivé, plus d'accès.
+- **Entra ne donne rien sans rôle data** : *Owner* ne lit pas un blob par Entra (il lit seulement les clés). AzCopy : *Storage Blob Data Reader* pour télécharger, *Contributor* ou *Owner* pour envoyer ; Files : *Storage File Data Privileged Reader / Contributor*.
+- Installation, commandes `copy` et `sync`, génération de SAS : voir [Comptes](02-compte.md#outils-de-transfert--azcopy-et-storage-explorer).
 
 ## Tableaux de comparaison / de décision
 
@@ -360,6 +386,7 @@ Création des partages, niveaux de facturation, snapshots et soft delete : voir 
 - Régénérer la clé encore utilisée par l'application (étape 2 avant l'étape 1) : coupure immédiate.
 - Désactiver Shared Key et s'étonner que les **service/account SAS** et le portail Azure Files renvoient 403.
 - Croire qu'*Owner* ne voit pas les données : il a `listkeys`, donc les clés, donc tout (sauf si Shared Key est désactivé).
+- Ouvrir un **partage de fichiers** dans Storage Explorer avec Entra ID : non supporté ; il faut une clé (rôle avec `listkeys`) ou un SAS.
 - Configurer **Entra Kerberos** pour des clients **Linux**, ou chercher l'auth par identité pour un partage **NFS** : non supporté.
 - Donner *Storage File Data SMB Share Contributor* et oublier les **ACL NTFS** (ou l'inverse) : les deux couches sont nécessaires, la plus restrictive gagne.
 
@@ -441,3 +468,6 @@ Microsoft Entra Kerberos, plus un rôle *Storage File Data SMB Share …* au niv
 - https://learn.microsoft.com/en-us/azure/storage/files/storage-files-identity-configure-file-level-permissions — ACL NTFS, outils, combinaison avec RBAC
 - https://learn.microsoft.com/en-us/azure/storage/files/files-managed-identities — Managed Identity for SMB, rôle SMB MI Admin, OS supportés
 - https://learn.microsoft.com/en-us/azure/storage/files/storage-how-to-use-files-windows — montage, port 445, SMB 3.x, SAS non supporté
+- https://learn.microsoft.com/en-us/azure/storage/storage-explorer/vs-azure-tools-storage-manage-with-storage-explorer — sign-in Azure (ARM + données), attach, méthodes par type de ressource
+- https://learn.microsoft.com/en-us/azure/storage/common/storage-explorer-security — RBAC supporté pour comptes, blobs, files d'attente, tables ; partages de fichiers par clé
+- https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-v10 — AzCopy : Entra ID ou SAS
