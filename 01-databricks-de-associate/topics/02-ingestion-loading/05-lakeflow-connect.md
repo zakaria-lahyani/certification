@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Lakeflow Connect » de la mind map de [02 — Ingestion](../02-ingestion-loading.md). Section(s) du guide officiel : **Section 2 — Data Ingestion and Loading (21 %)**, objectifs « connecteurs Lakeflow Connect standard et managés », « configurer Lakeflow Connect pour des sources d'entreprise » et « choisir entre Auto Loader, Lakeflow Connect, connecteurs partenaires… selon le volume, la fréquence, les types et la gouvernance ».
 
 ## L'essentiel en 5 lignes
-- **Standard** (examen) = **SQL and Spark APIs** (doc actuelle) : Auto Loader, `read_files`, `COPY INTO`, Kafka, Kinesis… **tu écris et maintiens** le pipeline.
-- **Managé** = connecteurs *fully-managed* (SaaS, bases en CDC, fichiers d'entreprise, message buses, query-based) : Databricks gère auth, incrémental, retries, évolution du schéma et maintenance des API ; écrit des **streaming tables** UC.
-- Briques : **connection UC** (auth) → **ingestion pipeline** serverless → streaming tables ; + **gateway** (compute classique, continue) et **staging** (volume, purgé à 30 jours) pour les bases CDC « standard ».
-- **Query-based** : pas de gateway, interrogation planifiée avec une **colonne curseur** (high-water mark), dernier état seulement.
-- Défaut : **SCD type 1** ; SCD type 2 en option (`__START_AT` / `__END_AT`) ; `APPEND_ONLY` pour les query-based. **Partner Connect** = essai partenaire + SQL warehouse + service principal + PAT provisionnés (Premium, admin).
+- **Principe** : plus la couche est managée, moins tu maintiens. Commence par un connecteur managé, et descends aux API SQL/Spark seulement si besoin.
+- **Standard** (examen) = *SQL and Spark APIs* (doc) : Auto Loader, `read_files`, `COPY INTO`, Kafka. Tu écris et maintiens le pipeline.
+- **Managé** : SaaS, bases CDC, fichiers, message buses, query-based. Databricks gère auth, incrémental, retries et schéma, et écrit des streaming tables UC.
+- Briques : connection UC puis pipeline serverless. Bases CDC : plus une gateway continue (compute classique) et un staging purgé à 30 jours.
+- Historique : SCD type 1 par défaut, SCD type 2 en option. Partner Connect provisionne SQL warehouse, service principal et token (Premium, admin).
 
 ## Vocabulaire : standard, managé, partenaire, community, custom
+
 | Terme de l'examen | Terme dans la doc actuelle | Contenu | Qui maintient |
 |---|---|---|---|
 | **Connecteurs standard** | *Ingest with SQL and Spark APIs* (Structured Streaming, Lakeflow pipelines, Databricks SQL) | Stockage objet (Auto Loader, `read_files`, `COPY INTO`), SFTP, Kafka, Kinesis, Pub/Sub, Pulsar, SQS, SharePoint (accès fichiers) | Toi |
@@ -23,6 +24,7 @@
 - Pas de copie voulue → **Lakehouse Federation** ou Delta Sharing / OpenSharing : ce n'est pas de l'ingestion.
 
 ## Connecteurs managés : les types
+
 | Type | Exemples (doc) | Mécanique |
 |---|---|---|
 | **SaaS** | Salesforce, Workday (Reports), ServiceNow, HubSpot, Jira, Google Analytics, Zendesk Support, Confluence, Meta Ads, Google Ads, TikTok Ads, Slack… | Appels d'API depuis le serverless ; incrémental via curseur (ex. Salesforce : colonne curseur choisie dans une liste fixe) |
@@ -32,9 +34,10 @@
 | **Streaming** | Apache Kafka, RabbitMQ | Pipelines serverless ; la connection stocke endpoint et credentials |
 
 - Connecteurs à **OAuth navigateur (U2M) uniquement** (Confluence, Google Ads, HubSpot, Meta Ads, Slack, Slack Audit Logs, TikTok Ads, Zendesk Support) : **pas de création programmatique**.
-- Statuts variés (Beta, Public Preview, GA) selon le connecteur : vérifier la page du connecteur.
+- Statuts variés (Beta, Public Preview, GA) selon le connecteur : la page de chaque connecteur donne le sien.
 
 ## Les briques
+
 | Brique | Rôle | Compute | Détails |
 |---|---|---|---|
 | **Connection** (securable UC) | Stocke l'authentification (et l'endpoint) | — | `CREATE CONNECTION` exige le privilège **`CREATE CONNECTION` sur le metastore** ; réutiliser : **`USE CONNECTION`** (ou `ALL PRIVILEGES`) |
@@ -108,7 +111,8 @@ databricks bundle validate && databricks bundle deploy -t prod
 - **Monitoring** : event logs, métriques de santé du pipeline, qualité ; pour les bases : event log de la gateway, fraîcheur CDC, statut snapshot/CDC. **Coût** : table système `system.billing.usage`.
 - **Pas de logique de transformation** sur mesure dans un connecteur managé : transformer en aval (Lakeflow pipelines) ou descendre aux SQL/Spark APIs.
 
-### Évolution du schéma (exemple SQL Server)
+### Évolution du schéma, exemple SQL Server (approfondissement)
+
 | Changement source | Supporté ? |
 |---|---|
 | Nouvelle colonne, colonne supprimée | Oui |
@@ -118,11 +122,12 @@ databricks bundle validate && databricks bundle deploy -t prod
 
 - Limite SQL Server et Oracle : **250 tables par pipeline**. Oracle : seulement les élargissements de type ; renommages non supportés.
 
-## Bases CDC : gateway vs integrated CDC
+## Bases CDC : gateway vs integrated CDC (approfondissement)
+
 | Critère | Gateway (« standard CDC ») | Integrated CDC |
 |---|---|---|
 | Pipelines | 2 : gateway (continue) + ingestion pipeline (`ingestion_gateway_id`) | 1 : le pipeline embarque l'extraction à chaque update |
-| Compute | Gateway sur compute classique, toujours allumée | *(à vérifier selon le connecteur)* |
+| Compute | Gateway sur compute classique, toujours allumée | Pas de gateway séparée : l'extraction se fait à chaque update du pipeline |
 | Staging | Géré par la gateway | `data_staging_options` (créé auto si absent) — SQL Server |
 | Connecteurs | MySQL, PostgreSQL, SQL Server | SQL Server (`connector_type: CDC`), **Oracle** (Beta, LogMiner) |
 | Sélection de colonnes | Oui | Non (SQL Server) |
@@ -141,6 +146,7 @@ databricks bundle validate && databricks bundle deploy -t prod
 - Limites : ne capte que le **dernier état** (pas les états intermédiaires entre deux runs), charge les tables source (requêtes directes, pas de lecture du binlog).
 
 ## Historique (SCD)
+
 | Mode | Effet | Disponibilité |
 |---|---|---|
 | **SCD type 1** (défaut, « *history tracking is off* ») | Écrase les lignes modifiées/supprimées | Tous |
@@ -261,6 +267,9 @@ Un job Lakeflow Jobs dont le pipeline est une tâche.
 
 La page a été renommée « Ingest with SQL and Spark APIs » : ce sont les API Auto Loader, `read_files`, `COPY INTO`, Kafka, etc.
 </details>
+
+## Points non confirmés
+- Type de compute de l'*integrated CDC* (serverless ou classique) : les pages SQL Server et Oracle ne le précisent pas. Règle ferme : pas de gateway séparée, extraction intégrée à chaque update du pipeline.
 
 ## Sources
 - https://docs.databricks.com/aws/en/ingestion/ — SQL and Spark APIs, 3 couches, règle de la couche la plus managée

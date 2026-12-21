@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Predictive Optimization » de la mind map de [06 — Troubleshooting et optimisation](../06-troubleshooting-optimization.md). Section(s) du guide officiel : **6.4** *Understand the features of Liquid Clustering and predictive optimization*.
 
 ## L'essentiel en 5 lignes
-1. Predictive Optimization (PO) lance tout seul **`OPTIMIZE`**, **`VACUUM`**, **`ANALYZE`** et **`REFRESH INDEX`**, quand l'IA de Databricks estime que le gain dépasse le coût.
-2. **Tables managées Unity Catalog uniquement** (Delta et Iceberg). **Jamais** les tables externes.
-3. Son `OPTIMIZE` fait la compaction et le **clustering incrémental** des tables liquid ; il ne fait **jamais de `ZORDER`**.
-4. Activation par héritage **compte → catalog → schema → table** (`ENABLE | DISABLE | INHERIT`). **Activée par défaut** sur les comptes récents, déploiement progressif sur les anciens.
-5. Tourne sur du **serverless jobs** (SKU serverless jobs) ; historique dans **`system.storage.predictive_optimization_operations_history`**.
+- **Principe** : Databricks fait la maintenance des tables managées UC à votre place, quand le gain estimé dépasse le coût.
+- Opérations : **`OPTIMIZE`** (compaction et clustering incrémental, **jamais `ZORDER`**), **`VACUUM`**, **`ANALYZE`**, **`REFRESH INDEX`**.
+- **Tables managées Unity Catalog uniquement** (Delta et Iceberg). **Jamais** les tables externes ni les tables reçues par partage.
+- Héritage **compte → catalog → schema → table** (`ENABLE | DISABLE | INHERIT`). **Activée par défaut** sur les comptes créés depuis novembre 2024.
+- Tourne sur du **serverless jobs** (SKU serverless jobs) ; historique dans **`system.storage.predictive_optimization_operations_history`**.
 
 ## Ce que PO exécute
+
 | Opération | Ce qu'elle fait | Nom dans la system table |
 |---|---|---|
 | **`OPTIMIZE`** | Compaction (taille de fichiers) et **clustering incrémental** des tables liquid | `COMPACTION`, `CLUSTERING` |
@@ -24,6 +25,7 @@
 - Autres types visibles dans la table : `COMPATIBILITY_MODE_REFRESH`, `DELETE`, `PURGE` (liés à d'autres fonctions, par exemple l'auto time-to-live).
 
 ## Tables éligibles
+
 | Table | PO ? |
 |---|---|
 | Table **managée UC** Delta | ✅ |
@@ -56,9 +58,8 @@ ALTER TABLE main.sandbox.tmp_scores INHERIT PREDICTIVE OPTIMIZATION;
 
 -- Vérifier l'état et son origine
 DESCRIBE CATALOG EXTENDED main;
-DESCRIBE SCHEMA EXTENDED main.sandbox;    -- champ « Predictive Optimization » : valeur + origine
+DESCRIBE SCHEMA EXTENDED main.sandbox;    -- champ « Predictive Optimization » : valeur, et si elle est héritée du parent
 DESCRIBE TABLE EXTENDED main.sandbox.tmp_scores;
--- ex. « ENABLE (inherited from … ) » (libellé exact à vérifier)
 ```
 
 **Règles d'héritage** :
@@ -68,7 +69,7 @@ DESCRIBE TABLE EXTENDED main.sandbox.tmp_scores;
 
 **Activation par défaut** :
 - Activée par défaut pour les comptes créés **à partir du 11 novembre 2024** (release notes de novembre 2024).
-- Pour les comptes existants, Databricks déploie l'activation par défaut progressivement (calendrier différent selon le cloud, à vérifier dans la doc de votre cloud).
+- Pour les comptes plus anciens, l'activation par défaut est déployée progressivement par Databricks (voir « Points non confirmés »).
 
 **Pourquoi l'état effectif ?** À partir du DBR 18 LTS, `DESCRIBE TABLE EXTENDED … AS JSON` renvoie un champ `predictive_optimization_evaluations` avec le dernier résultat par type d'opération : `COMPACTION`, `CLUSTERING`, `AUTO_CLUSTERING_COLUMN_SELECTION`, `VACUUM` (pas les raisons de saut d'`ANALYZE`).
 
@@ -148,23 +149,25 @@ ALTER TABLE main.silver.events SET TBLPROPERTIES ('delta.deletedFileRetentionDur
 - Insight `MANUAL_DATA_LAYOUT` du query profile : suggère de passer en table managée, d'activer PO et `CLUSTER BY AUTO`.
 - `OPTIMIZE t EXTENDED` (**Beta**, à activer par un admin dans *Previews*) : sur une table en clustering automatique, lance sélection des clés et clustering à la demande (par défaut sur le dernier jour d'historique de requêtes) ; sur une autre table, renvoie une **recommandation** de clustering.
 
-## Conflits de transaction
+## Conflits de transaction (approfondissement)
 - Échec `FAILED: TRANSACTION_CONFLICT_ERROR` : PO réessaie plus tard.
 - Pour les réduire : **deletion vectors** activés (la row-level concurrency demande aussi une table **non partitionnée**) ; sur les tables liquid, garder deletion vectors **et** row tracking ; Iceberg managé : passer en v3.
 - Les changements de métadonnées (`ALTER TABLE`) peuvent encore provoquer des conflits.
 
 ## Ce qu'on fait encore à la main
+
 | Cas | Action manuelle |
 |---|---|
 | Tables **externes** | `OPTIMIZE`, `VACUUM`, `ANALYZE` planifiés (ou convertir en table managée) |
 | Tables Hive metastore | Maintenance manuelle (ou migrer vers UC) |
-| Changement de clés de clustering sur une grosse table | `OPTIMIZE … FULL` pour reclusteriser l'historique (la doc ne dit pas que PO lance un `FULL` : à vérifier) |
+| Changement de clés de clustering sur une grosse table | `OPTIMIZE … FULL` lancé à la main pour reclusteriser l'historique (la doc PO ne décrit que l'`OPTIMIZE` incrémental) |
 | Rétention de time travel plus longue | Régler `delta.deletedFileRetentionDuration` **avant** l'activation |
 | Exclure une table ou un schéma | `ALTER … DISABLE PREDICTIVE OPTIMIZATION` |
 | Tables Z-ordonnées héritées | Migrer vers le liquid clustering (PO ne fait pas de ZORDER) |
 | Supprimer les doublons de maintenance | Retirer les jobs `OPTIMIZE` / `VACUUM` / `ANALYZE` planifiés sur les tables couvertes |
 
 ## Tableaux de comparaison / de décision
+
 | | Maintenance manuelle | **Predictive Optimization** |
 |---|---|---|
 | Déclenchement | Planning fixe (job) | Selon l'estimation gain/coût |
@@ -253,6 +256,10 @@ Serverless compute for jobs, SKU serverless jobs (`billing_origin_product = 'PRE
 
 PO est asynchrone : une table doit recevoir un commit depuis un compute Databricks pour être évaluée (sinon un `VACUUM` manuel), puis l'évaluation est quotidienne ; les lignes de la system table arrivent sous ~12 h.
 </details>
+
+## Points non confirmés
+- Libellé exact du champ *Predictive Optimization* renvoyé par `DESCRIBE … EXTENDED` (la doc indique seulement qu'il montre la valeur et si elle est héritée d'un parent ; forme supposée : « ENABLE (inherited from … ) »).
+- Calendrier de l'activation par défaut pour les comptes créés avant le 11 novembre 2024 : la page Predictive Optimization dit seulement « enabled by default », sans date par cloud.
 
 ## Sources
 - https://docs.databricks.com/aws/en/optimizations/predictive-optimization — opérations, prérequis, activation, héritage, VACUUM, conflits, limites

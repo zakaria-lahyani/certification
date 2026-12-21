@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Modes » de la mind map de [02 — Ingestion](../02-ingestion-loading.md). Section(s) du guide officiel : **Section 2 — Data Ingestion and Loading (21 %)**, objectif « modes d'ingestion batch, streaming et incrémental ; fichiers locaux, connecteurs Lakeflow Connect standard et managés ».
 
 ## L'essentiel en 5 lignes
-- **Batch complet** : relit toute la source à chaque run, sans état. Simple, mais coûteux et source de doublons si on fait de l'`append`.
-- **Incrémental** : ne traite que le nouveau grâce à un **état** (checkpoint, liste des fichiers déjà chargés, high-water mark, position CDC). C'est le mode par défaut à viser.
-- **Streaming** : traitement continu en micro-batches (Structured Streaming). Le **même code** devient du batch incrémental avec `trigger(availableNow=True)`.
-- Le **checkpoint** porte l'exactly-once : un par requête, jamais partagé, le supprimer = tout retraiter.
-- **Upload local** (UI *Add data*) = one-shot manuel : table Delta managée (< 2 Go, 10 fichiers, pas de zip) ou fichiers dans un volume (5 Go par fichier dans l'UI). Ce n'est **pas** un pipeline.
+- **Principe** : un mode se définit par ce qu'il retient entre deux runs. Sans état, on relit tout ; avec un état, seulement le nouveau.
+- **Batch complet** : relit toute la source à chaque run. Simple, mais coûteux, et un `append` crée des doublons à chaque run.
+- **Incrémental** : un état (checkpoint, fichiers chargés, curseur, position CDC) limite chaque run au nouveau. C'est le mode à viser par défaut.
+- **Streaming** : micro-batches continus ; le même code devient du batch incrémental avec `trigger(availableNow=True)`. Un checkpoint par requête, jamais partagé.
+- **Upload local** (UI *Add data*) : one-shot manuel vers une table (< 2 Go, 10 fichiers) ou un volume (5 Go par fichier), pas un pipeline.
 
 ## Le cadre : 3 couches et une règle
 La doc classe les outils d'ingestion en trois couches, de la plus personnalisable à la plus automatisée :
@@ -103,6 +103,7 @@ Contenu d'un checkpoint (doc *Structured Streaming checkpoints*) :
 - Nouveauté : *source evolution* (DBR 18.2+, sources nommées avec `.name()`) permet d'ajouter/retirer des sources sans nouveau checkpoint ; c'est irréversible pour le checkpoint. Hors périmètre Associate, à connaître de nom.
 
 ### Triggers
+
 | Trigger | Syntaxe PySpark | Comportement |
 |---|---|---|
 | Défaut (aucun) | — | Équivaut à `processingTime` à **0 ms** : un micro-batch démarre dès que le précédent finit. Sonde la source en permanence (coûts d'API de stockage) |
@@ -134,14 +135,15 @@ parsed = raw.select(F.col("key").cast("string").alias("k"),
 - Schéma fixe : `key` (binary), `value` (binary), `topic` (string), `partition` (int), `offset` (long), `timestamp` (timestamp), `timestampType` (int). « *The key and the value are always deserialized as byte arrays* » → `cast("string")`, `from_json`, `from_avro` ou `from_protobuf`.
 - Exactement **une** option d'abonnement parmi `subscribe`, `subscribePattern`, `assign` (`{"topicA":[0,1]}`).
 - Offsets : en streaming, `startingOffsets` vaut `latest` par défaut ; en batch (`spark.read`), `startingOffsets` vaut `earliest` et `endingOffsets` vaut `latest` (comportement Spark standard ; la doc Databricks montre ces valeurs dans ses exemples).
-- `failOnDataLoss` (défaut `true` côté Spark) : échoue si des offsets ont disparu (rétention Kafka dépassée). *(défaut Spark standard, non repris sur la page Databricks)*
+- `failOnDataLoss` (défaut `true`, option Apache Spark) : la requête échoue si des offsets ont disparu (rétention Kafka dépassée).
 - Robustesse au schéma : stocker `value` en **VARIANT** avec `parse_json(cast(value as string))` (exemple de la doc ingestion VARIANT).
-- SQL : `read_kafka(...)` (DBR 13.3 LTS+), **uniquement** dans un Lakeflow pipeline ou une streaming table Databricks SQL.
+- SQL : `read_kafka(bootstrapServers => '…', subscribe => '…')` (DBR 13.3 LTS+, Databricks SQL). En **batch** (`SELECT … FROM read_kafka(...) LIMIT 10`), il marche partout ; en **streaming** (`STREAM read_kafka`), seulement dans un Lakeflow pipeline ou une streaming table.
 - Auth : plusieurs méthodes (SSL, SASL…) ; la doc montre l'option `databricks.serviceCredential` (service credential UC).
 - Écriture vers Kafka : colonne `value` obligatoire (STRING ou BINARY), `key`, `topic`, `partition`, `headers` optionnels ; écritures idempotentes par défaut depuis DBR 13.3 LTS (broker ≥ 2.8.0 si ACLs).
 - Recommandations : incrémental planifié → `Trigger.AvailableNow` ; faible latence → Lakeflow pipeline en mode **continuous**.
 
-### Autres message buses
+### Autres message buses (approfondissement)
+
 | Source | API standard | Remarque |
 |---|---|---|
 | Amazon Kinesis | Structured Streaming, Lakeflow pipelines, Databricks SQL | `availableNow` DBR 13.1+ |
@@ -150,6 +152,7 @@ parsed = raw.select(F.col("key").cast("string").alias("k"),
 | Kafka, RabbitMQ | **Connecteur managé** streaming (serverless) | Alternative sans code au Structured Streaming |
 
 ## Lakeflow pipelines : triggered vs continuous
+
 | Mode | Comportement | Usage |
 |---|---|---|
 | **Triggered** | Le pipeline traite ce qui est disponible puis s'arrête ; lancé à la main, par un job ou par un planning | Batch incrémental, le moins cher |
@@ -161,7 +164,7 @@ parsed = raw.select(F.col("key").cast("string").alias("k"),
 ### Créer ou modifier une table
 Chemin : *New → Add or upload data → Create or modify a table* (ou Catalog Explorer → *Add data*).
 
-| Point | Détail vérifié |
+| Point | Détail |
 |---|---|
 | Formats | CSV, TSV, JSON, Avro, Parquet, Excel (`.xlsx`, `.xls`, `.xlsm`), texte (`.txt`) |
 | Limites | **10 fichiers max** par upload, **< 2 Go** au total ; **un seul fichier Excel** à la fois |
@@ -221,6 +224,7 @@ Chemin : *New → Add or upload data → Upload files to a volume*, Catalog Expl
 - Faire un batch complet en `append` : doublons à chaque run.
 - Prendre l'upload UI pour un pipeline récurrent, ou y glisser un zip / plus de 2 Go / plus de 10 fichiers.
 - Oublier que `value` Kafka est binaire.
+- Croire que `read_kafka` est interdit hors pipeline : la lecture batch marche partout ; seul le streaming SQL exige un pipeline ou une streaming table.
 - Choisir le trigger `continuous` de Spark : non supporté sur Databricks.
 - Croire que les fichiers de logs d'audit sont immuables.
 
@@ -290,7 +294,9 @@ Commencer par la plus managée (connecteurs managés), puis descendre à Lakeflo
 - https://docs.databricks.com/aws/en/ingestion/overview — catégories de connecteurs, upload local
 - https://docs.databricks.com/aws/en/structured-streaming/triggers — types de triggers, défaut 0 ms, `once` déprécié, serverless, real-time mode
 - https://docs.databricks.com/aws/en/structured-streaming/checkpoints — contenu du checkpoint, règles, changements autorisés
-- https://docs.databricks.com/aws/en/connect/streaming/kafka — options Kafka, schéma, `read_kafka`, recommandations
+- https://docs.databricks.com/aws/en/connect/streaming/kafka — options Kafka, schéma, « *Streaming with SQL is supported only in Lakeflow pipelines or with streaming tables* », recommandations
+- https://docs.databricks.com/aws/en/sql/language-manual/functions/read_kafka — arguments `bootstrapServers`, `subscribe`, batch et streaming
+- https://spark.apache.org/docs/latest/structured-streaming-kafka-integration.html — options Spark Kafka (`failOnDataLoss`, offsets par défaut)
 - https://docs.databricks.com/aws/en/ingestion/variant — Kafka + `parse_json`
 - https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production — `availableNow`, checkpoint sans lifecycle policy
 - https://docs.databricks.com/aws/en/compute/serverless/limitations — triggers en serverless

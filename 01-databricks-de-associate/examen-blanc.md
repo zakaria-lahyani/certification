@@ -730,7 +730,7 @@ Doc : https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-pr
 ### Q5 — B
 Le serverless ne supporte ni les **init scripts au niveau du compute** ni les **cluster policies**. Le *classic jobs compute* est fait pour les jobs non SQL qui ont besoin de réglages de cluster personnalisés. Il est créé pour le run puis détruit, donc on ne paie pas de cluster inactif.
 A : bloqué par les limitations du serverless. C : un cluster all-purpose est « à éviter » pour les workloads automatisés (tarif plus élevé, cluster allumé en permanence). D : un SQL warehouse n'exécute que du SQL, pas du PySpark avec init script.
-Doc : https://docs.databricks.com/aws/en/compute/choose-compute (+ https://docs.databricks.com/aws/en/compute/serverless/limitations)
+Doc : https://docs.databricks.com/aws/en/compute/ (+ https://docs.databricks.com/aws/en/compute/serverless/limitations)
 
 ### Q6 — C
 Ordre de priorité des variables : `--var` > variable d'env `BUNDLE_VAR_*` > `variable-overrides.json` > `variables` sous `targets` > `default`. Comme rien n'est passé en CLI ni en variable d'environnement, la valeur de la cible `prod` (`prod_catalog`) l'emporte sur le `default`.
@@ -748,7 +748,7 @@ A : plus de partitions ne supprime pas le shuffle. B : un cross join produit un 
 Doc : https://spark.apache.org/docs/latest/sql-performance-tuning.html
 
 ### Q9 — B
-La durée des tâches est homogène (le max est proche du 75e percentile), donc **pas de skew**. Le spill important vient de partitions trop grosses : 2 TB / 50 ≈ 40 GB par partition. Les remèdes documentés sont `spark.sql.shuffle.partitions=auto` (ou une valeur plus élevée), réduire les données en mémoire, ou des instances avec plus de mémoire.
+La durée des tâches est homogène, donc **pas de skew** : le Max (52 s) reste proche de la médiane (règle d'examen : skew si Max ≫ Median) et sous 1,5 × P75 = 72 s (seuil de la doc). Le spill important vient de partitions trop grosses : 2 TB / 50 ≈ 40 GB par partition. Les remèdes documentés sont `spark.sql.shuffle.partitions=auto` (ou une valeur plus élevée), réduire les données en mémoire, ou des instances avec plus de mémoire.
 A : le salting corrige le skew, absent ici. C : rien n'indique un problème de driver. D : moins de partitions donnerait des partitions encore plus grosses, donc plus de spill.
 Doc : https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page
 
@@ -763,8 +763,8 @@ B : les connecteurs managés visent des SaaS et des bases de données, pas un po
 Doc : https://docs.databricks.com/aws/en/ingestion/overview
 
 ### Q12 — C
-**Unity Catalog ne supporte pas `DENY` sur `SELECT`** : les privilèges sont additifs et hérités. `DENY` n'existe que dans le Hive metastore legacy. Les politiques ABAC DENY (Beta) ne couvrent que `MANAGE ACCESS CONTROL`. Il faut donc restructurer : retirer le grant au niveau schéma, puis accorder table par table, ou isoler `salaries` dans un autre schéma.
-A : erreur en UC. B : un REVOKE au niveau table ne retire pas un privilège hérité du schéma. D : changer le propriétaire ne touche pas aux grants hérités.
+**`DENY` n'existe pas en Unity Catalog** : les privilèges sont additifs et hérités. `DENY` n'existe que dans le Hive metastore legacy. Les politiques ABAC DENY (Beta) ne couvrent que `MANAGE ACCESS CONTROL`. Il faut donc restructurer : retirer le grant au niveau schéma, puis accorder table par table, ou isoler `salaries` dans un autre schéma.
+A : `DENY` n'existe pas en UC, la commande échoue. B : un REVOKE au niveau table ne retire pas un privilège hérité du schéma. D : changer le propriétaire ne touche pas aux grants hérités.
 Doc : https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges (+ https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/deny-policies)
 
 ### Q13 — B
@@ -790,7 +790,7 @@ Doc : https://docs.databricks.com/aws/en/jobs/dynamic-value-references
 ### Q17 — B
 Une **materialized view** stocke le résultat précalculé (c'est une table Delta spéciale), se rafraîchit **de manière incrémentale** quand c'est possible et reste correcte quand la source change. C'est idéal pour un agrégat gold très consulté.
 A : une vue recalcule tout à chaque requête. C : une streaming table est faite pour des sources *append-only* et traite chaque ligne une seule fois, donc elle ne reflète pas les updates ni les deletes. D : une vue temporaire est limitée à la session.
-Doc : https://docs.databricks.com/aws/en/views/ (+ https://docs.databricks.com/aws/en/ldp/streaming-tables)
+Doc : https://docs.databricks.com/aws/en/views/ (+ https://docs.databricks.com/aws/en/ldp/dbsql/materialized)
 
 ### Q18 — D
 Le **journal de transactions Delta** (`_delta_log`) enregistre chaque commit sous forme ordonnée. C'est lui qui fournit l'ACID et le time travel (`VERSION AS OF`, `RESTORE`).
@@ -800,7 +800,7 @@ Doc : https://docs.databricks.com/aws/en/delta/
 ### Q19 — A
 Le filtre renvoie TRUE si l'utilisateur est membre de `global_sales` **ou** si `region = 'EMEA'`. Pour un membre de `emea_sales` seulement, la première condition est fausse, donc il ne voit que les lignes EMEA. Les lignes pour lesquelles la fonction renvoie FALSE sont exclues.
 B : le filtre s'applique à tous les utilisateurs. C : c'est l'inverse de la logique. D : ce serait un column mask, pas un row filter.
-Doc : https://docs.databricks.com/aws/en/tables/row-and-column-filters
+Doc : https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply
 
 ### Q20 — C
 `lowerBound` et `upperBound` servent uniquement à calculer le **pas de découpage** des partitions. Ils ne filtrent pas les lignes : les ids au-delà de 1 000 000 tombent dans la dernière partition. On lit tout en 8 requêtes parallèles.
@@ -854,9 +854,9 @@ A : 40 tâches à maintenir. B : un trigger continu relance le job, il n'itère 
 Doc : https://docs.databricks.com/aws/en/jobs/for-each
 
 ### Q30 — A
-Le liquid clustering automatique (`CLUSTER BY AUTO`) **exige la predictive optimization**, qui choisit les clés et lance `OPTIMIZE`, `VACUUM` et `ANALYZE` sur les tables managées UC. Le liquid clustering est **incompatible avec le partitionnement et ZORDER**, d'où la reconstruction (par exemple `CREATE OR REPLACE TABLE … CLUSTER BY AUTO AS SELECT …`).
+Le liquid clustering automatique (`CLUSTER BY AUTO`) **exige la predictive optimization**, qui choisit les clés et lance `OPTIMIZE`, `VACUUM`, `ANALYZE` et `REFRESH INDEX` sur les tables managées UC (jamais de `ZORDER`). Le liquid clustering est **incompatible avec le partitionnement et ZORDER**, d'où la reconstruction (par exemple `CREATE OR REPLACE TABLE … CLUSTER BY AUTO AS SELECT …`).
 B : partitionnement et clustering ne peuvent pas être combinés. C : un ZORDER sur toutes les colonnes est inefficace et à planifier à la main. D : partitionner sur une colonne à forte cardinalité crée une explosion de petits fichiers.
-Doc : https://docs.databricks.com/aws/en/delta/clustering
+Doc : https://docs.databricks.com/aws/en/tables/clustering (+ https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering)
 
 ### Q31 — D
 `row_number()` sur une fenêtre partitionnée par client et triée par `updated_at` décroissant, avec un filtre `= 1`, garde **la ligne complète la plus récente**.
@@ -865,7 +865,7 @@ Doc : https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/
 
 ### Q32 — B
 Une politique **ABAC** s'attache au catalogue (ou au schéma), s'applique automatiquement aux objets qui portent le **governed tag** visé, y compris les tables futures, et peut exempter des principals (`EXCEPT`). Databricks la recommande pour masquer de façon cohérente sur de nombreuses tables.
-A : fonctionne, mais c'est fragile et non centralisé. C : une vue par table, donc une maintenance lourde. D : `DENY` n'existe pas pour `SELECT` dans UC.
+A : fonctionne, mais c'est fragile et non centralisé. C : une vue par table, donc une maintenance lourde. D : `DENY` n'existe pas en Unity Catalog.
 Doc : https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/
 
 ### Q33 — A
@@ -911,12 +911,12 @@ Doc : https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/
 ### Q41 — A
 `collect()` rapatrie **toutes les données sur le driver**, d'où l'OOM du driver alors que les executors vont bien. La solution est de garder le traitement distribué (écrire dans une table, agréger, utiliser `limit`) et de n'augmenter la mémoire du driver que si un gros résultat local est vraiment nécessaire.
 B : plus de workers ne soulage pas le driver. C : les shuffle partitions concernent les executors. D : le stockage local des workers n'a aucun effet sur la mémoire du driver.
-Doc : https://spark.apache.org/docs/latest/rdd-programming-guide.html#printing-elements-of-an-rdd
+Doc : https://kb.databricks.com/cloud/apache-spark-driver-failing-with-unexpected-stop-and-restart-message (+ https://spark.apache.org/docs/latest/rdd-programming-guide.html#printing-elements-of-an-rdd)
 
 ### Q42 — C
 Ici, le besoin est une **heure fixe** et la donnée est garantie disponible bien avant. Un déclencheur horaire (cron du lundi au vendredi à 06:30) convient donc. Les déclencheurs pilotés par la donnée relanceraient le job à chaque changement dans la journée, ce qui est explicitement exclu.
 A et B : ils relancent le job à chaque arrivée de fichier ou mise à jour de table. D : un trigger continu tourne en boucle.
-Doc : https://docs.databricks.com/aws/en/jobs/triggers
+Doc : https://docs.databricks.com/aws/en/jobs/scheduled (+ https://docs.databricks.com/aws/en/jobs/triggers)
 
 ### Q43 — D
 `run_as` avec `service_principal_name` (l'application ID) fait tourner les jobs de prod sous une identité non humaine. Databricks recommande les service principals pour `mode: production`.

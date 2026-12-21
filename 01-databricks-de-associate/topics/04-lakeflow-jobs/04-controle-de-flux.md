@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Contrôle » de la mind map de [04 — Lakeflow Jobs](../04-lakeflow-jobs.md). Section(s) du guide officiel : **Section 4 — Working with Lakeflow Jobs** (flux de contrôle : retries, tâches conditionnelles If/Else, boucles For Each).
 
 ## L'essentiel en 5 lignes
-- **Retries** par tâche : `max_retries` (0 par défaut, `-1` = infini), intervalle `min_retry_interval_millis` en **millisecondes** mesuré depuis le **début** de la tentative échouée ; un *Timed Out* n'est relancé qu'avec `retry_on_timeout: true`.
-- **Timeout** (`timeout_seconds`) **tue** la tâche → *Timed Out*, et s'applique à **chaque** tentative ; le **duration warning** (`health.rules`) **notifie sans tuer**.
-- **Notifications** : e-mail ou **system destinations** (Slack, Teams, PagerDuty, webhook) créées par un admin, max **3** par type d'événement ; les notifications **job** ne partent pas à chaque retry → notifier **sur la tâche**.
-- **If/else** : `left op right` sans compute ; `==` / `!=` comparent des **chaînes**, `>` `>=` `<` `<=` des **nombres** ; la branche non prise est **Excluded**.
-- **For each** : boucle une tâche imbriquée sur un tableau (`{{input}}`), `concurrency` défaut **1** ; pas de For each dans un For each. **Task values** : `dbutils.jobs.taskValues.set/get`, JSON, **48 KiB** max.
+- **Retries** pour l'erreur passagère, **timeout** pour la tâche bloquée, **warning** pour prévenir ; **If/else** aiguille, **For each** boucle.
+- `max_retries` (0 par défaut, `-1` infini) ; intervalle en **millisecondes** ; un *Timed Out* n'est relancé qu'avec `retry_on_timeout: true`.
+- **Timeout** tue la tâche (*Timed Out*), à chaque tentative ; **duration warning** notifie sans tuer. Alerte à chaque échec : notification **de tâche**.
+- **If/else**, sans compute : `==` et `!=` comparent des **chaînes**, `>` `>=` `<` `<=` des **nombres** ; branche non prise → **Excluded**.
+- **For each** : `{{input}}`, `concurrency` défaut 1, jamais imbriqué. **Task values** (`dbutils.jobs.taskValues`) : JSON, **48 KiB** max.
 
-## Retries
+## Retries : relancer une tâche en échec
+
 | Réglage (UI) | Champ | Défaut | À retenir |
 |---|---|---|---|
 | Retries | `max_retries` | `0` | `-1` = relancer indéfiniment |
@@ -34,16 +35,16 @@
   notification_settings: { alert_on_last_attempt: true }
   email_notifications: { on_failure: [data-oncall@example.com] }
 ```
-Lecture : jusqu'à **4 tentatives** (1 + 3 retries) de 30 min chacune au plus. Comme l'intervalle se mesure depuis le **début** de la tentative échouée, une tentative qui a échoué après plus de 5 min est relancée presque aussitôt (déduction de la définition, à vérifier en lab).
+Lecture : jusqu'à **4 tentatives** (1 + 3 retries) de 30 min chacune au plus. L'API définit l'intervalle comme le délai minimal entre le **début** de la tentative échouée et le retry : une tentative qui a échoué après plus de 5 min peut donc être relancée sans attente supplémentaire.
 
-## Timeout
+## Timeout : arrêter une tâche trop longue
 - `timeout_seconds` sur la tâche : `0` = pas de timeout (défaut). Dépassé → statut **Timed Out** ; les tâches aval en *All succeeded* passent en **Upstream failed**.
 - Le timeout s'applique à **chaque tentative** quand retries et timeout sont réglés.
 - **Timeout du job** (Job details → *Duration and streaming backlog thresholds*) : s'applique au **run entier** ; dépassé → run *Timed Out*.
 - UI : tâche → **Duration threshold** → champ **Timeout** (et **Warning**).
 - Corriger un *Timed Out* légitime : **augmenter le timeout** de la tâche avec de la marge ; l'auto-termination du cluster ou `max_concurrent_runs` n'ont rien à voir.
 
-## Duration warning et streaming backlog
+## Duration warning et streaming backlog : prévenir sans arrêter
 ```yaml
 health:
   rules:
@@ -59,6 +60,7 @@ email_notifications:
 
 ## Notifications
 ### Événements et destinations
+
 | Événement | Champ e-mail | Webhook (system destination) |
 |---|---|---|
 | Start | `on_start` | `jobs.on_start` |
@@ -73,7 +75,8 @@ email_notifications:
 - Contenu Slack/Teams non contractuel : pour un schéma fixe, un **webhook** (payload : `event_type`, `workspace_id`, détails du run et du job, tableau `links`).
 - Ajouter ou modifier les notifications d'un job : **CAN MANAGE** ou **IS OWNER**.
 
-### Job ou tâche ?
+### Notification de job ou de tâche ?
+
 | | Notification **job** | Notification **tâche** |
 |---|---|---|
 | Où | Job details → *Job notifications* | Tâche → *Notifications* |
@@ -127,7 +130,8 @@ notification_settings:
   notebook_task: { notebook_path: ../src/log_empty.ipynb }
 ```
 
-## For each
+## For each : boucler sur une liste
+
 | Élément | Détail |
 |---|---|
 | `inputs` | Tableau JSON **statique** (5 000 caractères max dans le champ), **task value** (`{{tasks.<t>.values.<k>}}`, valeur ≤ **48 KB**), **job parameter** (≤ **10 000** caractères), ou lignes d'une tâche SQL (`{{tasks.<t>.output.rows}}`) |
@@ -137,7 +141,7 @@ notification_settings:
 
 - Éléments possibles : chaînes, nombres, booléens, objets JSON arbitraires. Au-delà de 48 KB : passer le chemin d'un **fichier de config** et le lire dans la tâche.
 - Retries, timeout, notifications se règlent sur la **tâche imbriquée** (par itération) ; des notifications start/success/failure existent aussi sur le For each.
-- L'aval dépend du **For each**, jamais de la tâche imbriquée. Une itération en échec fait échouer le For each (constaté en lab : l'aval passe en *Upstream failed*).
+- L'aval dépend du **For each**, jamais de la tâche imbriquée. Une itération en échec fait échouer le For each ; l'aval en *All succeeded* passe alors en *Upstream failed*.
 - Une **tâche pipeline** imbriquée est plafonnée à **1 itération** à la fois, quelle que soit la concurrence.
 - Historique : un **tableau des itérations** ; on bascule For each / tâche imbriquée en cliquant dans le graphe.
 - **Repair** : le For each est relancé **en entier** (toutes ses itérations), pas une itération isolée.
@@ -177,6 +181,7 @@ n = dbutils.jobs.taskValues.get(taskKey="check", key="row_count", debugValue=0)
 - Valeurs visibles dans le panneau *Output* du détail du task run.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Mécanisme |
 |---|---|
 | Erreur transitoire (API 503, conflit d'écriture) | **Retries** + intervalle |

@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Bundles » de la mind map de [05 — CI/CD](../05-cicd.md). Section du guide officiel : **Section 5 — Implementing CI/CD**, objectifs 2 et 3 (configurer et déployer des bundles pour packager et promouvoir jobs, pipelines et autres assets).
 
 ## L'essentiel en 5 lignes
-1. Nom actuel : **Declarative Automation Bundles** ; ancien nom : **Databricks Asset Bundles (DABs)**. L'examen et des docs plus anciennes peuvent utiliser les deux.
-2. Un bundle = **infrastructure as code** : jobs, pipelines, dashboards, schémas, volumes… et leur code, décrits en **YAML**, versionnés dans Git, déployés par le **Databricks CLI**.
-3. **Un seul `databricks.yml` à la racine** ; les autres YAML (souvent `resources/*.yml`) sont chargés par **`include`**.
-4. `resources` décrit les objets ; `run_as` fixe l'identité d'exécution ; `permissions` donne `CAN_VIEW` / `CAN_RUN` / `CAN_MANAGE` sur toutes les ressources.
-5. Déploiement par défaut sous `/Workspace/Users/<user>/.bundle/<bundle>/<target>` ; on démarre avec **`databricks bundle init <template>`**.
+- **Principe :** un bundle décrit en YAML les ressources d'un projet (jobs, pipelines, schémas…) et leur code ; le CLI les déploie par target.
+- Nom actuel **Declarative Automation Bundles**, ex-**Databricks Asset Bundles (DABs)** ; l'examen peut utiliser les deux noms.
+- **Un seul `databricks.yml` à la racine** ; les autres YAML (souvent `resources/*.yml`) sont chargés par **`include`**.
+- `resources` décrit les objets ; `run_as` fixe l'identité d'exécution ; `permissions` donne `CAN_VIEW` / `CAN_RUN` / `CAN_MANAGE` partout.
+- Déploiement par défaut sous `/Workspace/Users/<user>/.bundle/<bundle>/<target>` ; on démarre avec **`databricks bundle init <template>`**.
 
 ## Nom et positionnement
 - La doc actuelle s'intitule « **Declarative Automation Bundles** (formerly known as Databricks Asset Bundles) ». Les commandes ne changent pas : toujours **`databricks bundle …`** et le fichier **`databricks.yml`**.
@@ -16,6 +16,7 @@
 - Prérequis : **workspace files** activés (défaut en DBR 11.3 LTS+), **Databricks CLI ≥ 0.218.0**, CLI authentifié (OAuth U2M recommandé en interactif).
 
 ### Ce qu'un bundle n'est pas
+
 | Mauvaise réponse classique | Pourquoi |
 |---|---|
 | Wheel déposé dans un volume | Déploie une **librairie**, pas les jobs ni les pipelines |
@@ -24,6 +25,7 @@
 | Git folder seul | Synchronise du **code**, ne crée pas les jobs |
 
 ## Cycle de vie
+
 | Étape | Commande | Effet |
 |---|---|---|
 | Init | `databricks bundle init [template]` | Squelette du projet |
@@ -36,7 +38,7 @@
 
 Détail des commandes dans [05 — CLI](05-cli.md).
 
-## `databricks.yml` à la racine
+## Le fichier `databricks.yml` à la racine
 - Un bundle contient **un et un seul** fichier de configuration nommé **`databricks.yml`**, à la **racine** du projet. C'est sa présence qui fait d'un dossier un bundle (y compris dans un Git folder).
 - Les commandes `databricks bundle` se lancent depuis ce dossier (ou un sous-dossier).
 - Arborescence typique :
@@ -57,6 +59,7 @@ sales_etl/
 - Le dossier local **`.databricks/`** (cache de déploiement, `variable-overrides.json`) ne se commite pas.
 
 ## Mappings top-level
+
 | Mapping | Rôle | Points clés |
 |---|---|---|
 | `bundle` | Identité du bundle | `name` **obligatoire** ; `databricks_cli_version` ; `cluster_id` (dev seulement) ; `git` (`branch`, `origin_url`, remplis automatiquement) ; `deployment` (`fail_on_active_runs`, `lock.enabled`, `lock.force`) ; `uuid` (généré par `init`) ; `engine` |
@@ -73,9 +76,8 @@ sales_etl/
 
 - Vieux vocabulaire : `environments:` → **`targets:`** ; `${bundle.environment}` → **`${bundle.target}`**.
 - `bundle.databricks_cli_version` fixe une contrainte de version, ex. `">= 0.218.0, <= 1.0.0"`.
-- Moteur de déploiement : historiquement **Terraform**, désormais **`direct`** (le CLI récent n'accepte plus que `direct` ; `bundle deployment migrate` migre un bundle). Détail peu probable à l'examen.
 
-## `include` et fichiers de ressources
+## Charger les fichiers de ressources avec `include`
 - Tout fichier de config autre que `databricks.yml` **doit être listé** dans `include`, sinon il est ignoré.
 - Les globs sont **relatifs à l'emplacement du `databricks.yml`**.
 
@@ -89,8 +91,9 @@ include:
 - Convention des templates : un fichier par ressource, suffixé par le type (`*.job.yml`, `*.pipeline.yml`).
 - **Chemins relatifs** dans une ressource (`notebook_path`, `libraries.file.path`…) : **relatifs au fichier YAML où ils sont écrits**. Depuis `resources/sales.job.yml`, le notebook `src/ingest.py` s'écrit `../src/ingest.py`.
 
-## `resources`
+## Les ressources (`resources`)
 ### Types de ressources
+
 | Famille | Clés sous `resources` |
 |---|---|
 | Orchestration | `jobs`, `pipelines` |
@@ -107,6 +110,8 @@ include:
 - Le bundle garde l'association **clé ↔ ID** dans son **état de déploiement** (`state_path`). Un job du même nom créé à la main n'est **pas** repris : il faut `bundle deployment bind` (voir [05 — CLI](05-cli.md)).
 
 ### Exemple job + pipeline
+Ces deux fichiers sont ceux du lab de la [fiche de topic](../05-cicd.md#lab-guidé).
+
 ```yaml
 # resources/sales.pipeline.yml
 resources:
@@ -133,6 +138,10 @@ resources:
       parameters:
         - name: catalog
           default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+        - name: row_limit
+          default: ${var.row_limit}
       tasks:
         - task_key: ingest
           notebook_task:
@@ -162,7 +171,7 @@ resources:
       volume_type: MANAGED
 ```
 
-## `run_as`
+## Identité d'exécution (`run_as`)
 - Sépare **qui déploie** de **qui exécute** les jobs et pipelines.
 - Clés : `user_name` (email d'un utilisateur actif) ou `service_principal_name` (**application ID** d'un SP actif). `group_name` n'est accepté que dans le `run_as` **d'une ressource** job ou pipeline, pas au top-level ni dans un target.
 - Se place au top-level ou dans un target (le plus courant : un `run_as` par target).
@@ -185,7 +194,7 @@ targets:
       service_principal_name: "<application-id>"
 ```
 
-## `permissions`
+## Droits sur les ressources (`permissions`)
 - Le mapping **top-level** `permissions` s'applique à **toutes les ressources supportées** ; c'est l'approche recommandée.
 - Niveaux top-level : **`CAN_VIEW`**, **`CAN_RUN`**, **`CAN_MANAGE`**, attribués à `user_name`, `group_name` ou `service_principal_name`. Ils sont traduits pour chaque type (ex. pour un job : `CAN_VIEW`, `CAN_MANAGE_RUN`, `CAN_MANAGE`).
 - On peut aussi mettre `permissions` **sous une ressource** avec les niveaux propres à son type :
@@ -211,7 +220,7 @@ permissions:
 
 - En `mode: production` **sans** service principal dans `run_as`, `run_as` **et** `permissions` doivent être définis (voir [03 — Targets](03-targets.md)).
 
-## `artifacts`
+## Artefacts construits (`artifacts`)
 - Pour **construire** un artefact local et le déployer avec le bundle (wheel Python, JAR).
 
 ```yaml
@@ -236,7 +245,8 @@ resources:
 - Les artefacts sont uploadés sous `workspace.artifact_path` (défaut `${workspace.root_path}/artifacts`, pas de DBFS).
 - `dynamic_version: true` (whl) ajoute un suffixe de version à chaque déploiement pour forcer la mise à jour de la librairie. Preset équivalent : `artifacts_dynamic_version`.
 
-## `workspace` et `root_path`
+## Chemins de déploiement (`workspace`, `root_path`)
+
 | Clé | Défaut |
 |---|---|
 | `root_path` | `/Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}` |
@@ -249,7 +259,7 @@ resources:
 - Prod : remplacer le `root_path` par un dossier **partagé ou du SP**, ex. `/Workspace/Shared/.bundle/${bundle.name}/${bundle.target}` ; en mode production sans SP, ces chemins ne doivent **pas** pointer vers un dossier utilisateur.
 - `sync_mode` : `overwrite` (défaut), `in-place` (défaut des bundles déployés depuis le workspace, édition directe des sources), `immutable`. Remplace le preset déprécié `source_linked_deployment`.
 
-## `sync` et `scripts`
+## Fichiers synchronisés et scripts (approfondissement)
 ```yaml
 sync:
   exclude:
@@ -261,7 +271,8 @@ scripts:
 ```
 - Par défaut, tout le dossier du bundle est synchronisé (hors fichiers ignorés par `.gitignore`).
 
-## `bundle init` et templates
+## Démarrer avec `bundle init` et les templates
+
 | Template | Contenu |
 |---|---|
 | `default-python` | Projet Python avec un **job** et un **pipeline ETL** ; demande **`uv`** |
@@ -275,12 +286,17 @@ scripts:
 - Sans nom de template, `bundle init` propose une liste.
 - **Templates custom** : `databricks_template_schema.json` (questions posées, ex. `project_name`) + dossier `template/` avec `databricks.yml.tmpl` (syntaxe Go `text/template`, helpers `{{workspace_host}}`, `{{user_name}}`, `{{default_catalog}}`). Source locale ou URL Git (`--template-dir` si le schéma n'est pas à la racine du repo), réponses non interactives avec `--config-file`.
 
+## Moteur de déploiement (approfondissement)
+- Historiquement **Terraform**, désormais le moteur **`direct`** : le CLI récent n'accepte plus que `direct`, et `databricks bundle deployment migrate` migre un bundle existant.
+- Clé associée : `bundle.engine`.
+
 ## Bundles dans le workspace
 - Un dossier avec `databricks.yml` à la racine (dans un **Git folder**) est un bundle éditable dans l'UI : changer de target, **Deploy**, lancer une ressource (icône play dans **Bundle resources**).
 - Prérequis : workspace files, **Git folder**, **serverless** activé. Aucun CLI local requis.
 - S'exécute **en tant qu'utilisateur courant** ; **pas de déploiement vers un autre workspace** depuis l'UI (utiliser une CI).
 
 ## Tableaux de comparaison / de décision
+
 | Question | Réponse |
 |---|---|
 | Où déclarer un nouveau fichier YAML ? | Dans `include` du `databricks.yml` |

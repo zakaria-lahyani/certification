@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Unity Catalog » de la mind map de [01 — Platform](../01-platform.md). Section(s) du guide officiel : Section 1 « Databricks Intelligence Platform » (6 %), objectif « composants clés : architecture, Delta Lake, Unity Catalog » (la sécurité fine — GRANT, row filters, masks — est en Section 7, voir [fiche 07](../07-governance-security.md)).
 
 ## L'essentiel en 5 lignes
-1. UC = gouvernance **centralisée au niveau du compte**, un **metastore par région**, namespace à 3 niveaux **`catalog.schema.objet`**.
-2. Table **managée** = **défaut et recommandé** : UC gère fichiers, emplacement, optimisation ; `DROP` → fichiers supprimés **après 7 jours** (récupérables par `UNDROP`).
-3. Table **external** = `LOCATION` dans une **external location** ; `DROP` supprime les **métadonnées seulement**, les fichiers restent.
-4. **Managed storage location** à 3 niveaux : **schema > catalog > metastore** (le plus bas gagne) ; Databricks recommande le niveau **catalog**.
-5. **Volumes** = fichiers gouvernés (`/Volumes/<cat>/<schema>/<vol>/…`) ; **lignage**, **audit** et **system tables** (`system.access.*`, `system.billing.*`…) viennent automatiquement.
+- **Principe** : UC gouverne toutes les données du compte en un seul endroit : un metastore par région, des noms à 3 niveaux `catalog.schema.objet`.
+- Table **managée** (défaut, recommandé) : UC gère les fichiers ; `DROP` les supprime après **7 jours**, récupérables par `UNDROP`.
+- Table **external** : `LOCATION` dans une external location ; `DROP` supprime seulement les métadonnées, les fichiers restent.
+- **Managed storage location** : le niveau le plus bas l'emporte, schema > catalog > metastore ; Databricks recommande le niveau catalog.
+- **Volumes** gouvernent les fichiers (`/Volumes/cat/sch/vol/…`) ; lignage, audit et system tables sont fournis automatiquement.
 
-## Catalog.schema.objet
+## Le namespace catalog.schema.objet
 ### Hiérarchie des securables
 ```
 Metastore (1 par région, niveau compte)
@@ -22,6 +22,7 @@ Metastore (1 par région, niveau compte)
     Storage credential · External location · Service credential · Connection ·
     Share · Recipient · Provider · Clean room · External metadata
 ```
+
 | Objet | Rôle |
 |---|---|
 | **Storage credential** | Authentification vers le stockage cloud (rôle IAM AWS, managed identity Azure, service account GCP) |
@@ -33,11 +34,11 @@ Metastore (1 par région, niveau compte)
 | **Metric view** | Objet lecture seule qui définit des métriques réutilisables, requêté comme une vue |
 
 ### Catalogs que l'on voit couramment
+
 | Catalog | Contenu |
 |---|---|
 | Workspace catalog (`workspace` sur Free Edition) | Créé automatiquement pour un workspace auto-activé UC, schéma `default`, bindé à ce workspace |
 | `system` | System tables (lecture seule), géré par Databricks |
-| `samples` | Jeux de données d'exemple (à vérifier selon le workspace) |
 | `hive_metastore` | Metastore Hive **legacy** du workspace, hors gouvernance UC |
 
 ### Syntaxe de base
@@ -61,14 +62,17 @@ spark.catalog.setCurrentCatalog("sales")
 ### Privilèges (vue d'ensemble — détail en fiche 07)
 - Modèle **hérité vers le bas** : un `GRANT` sur un catalog vaut pour ses schémas et objets, actuels et futurs.
 - Pour lire une table il faut **les trois** : `USE CATALOG` sur le catalog, `USE SCHEMA` sur le schéma, `SELECT` sur la table.
-- Privilèges fréquents : `SELECT`, `MODIFY` (INSERT/UPDATE/DELETE/MERGE, RESTORE), `CREATE TABLE`, `CREATE SCHEMA`, `CREATE VOLUME`, `READ VOLUME`, `WRITE VOLUME`, `BROWSE` (voir les métadonnées et le lignage), `MANAGE`, `ALL PRIVILEGES`, et sur les external locations `CREATE EXTERNAL TABLE`, `CREATE EXTERNAL VOLUME`, `CREATE MANAGED STORAGE`, `READ FILES`, `WRITE FILES`.
+- Privilèges fréquents :
+  - sur les objets : `SELECT`, `MODIFY` (INSERT/UPDATE/DELETE/MERGE, RESTORE), `CREATE TABLE`, `CREATE SCHEMA`, `CREATE VOLUME`, `READ VOLUME`, `WRITE VOLUME` ;
+  - transverses : `BROWSE` (voir les métadonnées et le lignage), `MANAGE`, `ALL PRIVILEGES` ;
+  - sur les external locations : `CREATE EXTERNAL TABLE`, `CREATE EXTERNAL VOLUME`, `CREATE MANAGED STORAGE`, `READ FILES`, `WRITE FILES`.
 - Le **propriétaire** (owner), les metastore admins et les détenteurs de `MANAGE` peuvent accorder des droits sur un objet.
 ```sql
 GRANT USE CATALOG ON CATALOG sales TO `analysts`;
 GRANT USE SCHEMA, SELECT ON SCHEMA sales.gold TO `analysts`;   -- SELECT hérité par toutes les tables du schéma
 ```
 
-## Managed par défaut
+## Tables managées : le choix par défaut
 - **Définition** : UC gère lecture, écriture, **stockage** et **optimisation** ; les fichiers vivent dans la **managed storage location** du schéma ou du catalog (sous-dossiers hachés `__unitystorage/...`).
 - **Type par défaut et recommandé** pour toutes les nouvelles tables ; un `CREATE TABLE` **sans `LOCATION`** crée une table managée.
 - **Formats** : **Delta** (défaut) ou **Iceberg** (`USING iceberg`, format v2 par défaut).
@@ -85,9 +89,10 @@ UNDROP TABLE sales.silver.orders;             -- récupère la plus récemment s
 UNDROP TABLE WITH ID '6d6a…-uuid';            -- en cas d'homonymes
 UNDROP VOLUME sales.raw.landing;              -- pour un volume
 ```
-- `UNDROP` : DBR **12.2 LTS+** ; marche sur tables **managées et external**, materialized views et streaming tables UC (si leur pipeline existe encore), pas sur les tables temporaires. Récupère privilèges, colonnes, propriétés, mais **pas** les contraintes PK/FK. Si une table du même nom existe, la renommer d'abord.
+- `UNDROP` : DBR **12.2 LTS+** ; marche sur tables **managées et external**, materialized views et streaming tables UC (si leur pipeline existe encore), pas sur les tables temporaires.
+- Il récupère privilèges, colonnes et propriétés, mais **pas** les contraintes PK/FK. Si une table du même nom existe, la renommer d'abord.
 
-## External garde les fichiers
+## Tables external : les fichiers restent
 - **Définition** : les fichiers sont dans **ton** stockage cloud, à un chemin choisi (`LOCATION`) **inclus dans une external location** UC. UC gère les **métadonnées** et les droits, pas le cycle de vie, l'emplacement ni l'optimisation des fichiers.
 - **Formats** : `DELTA`, `CSV`, `JSON`, `AVRO`, `PARQUET`, `ORC`, `TEXT`.
 - **Privilèges** : `CREATE EXTERNAL TABLE` sur l'external location qui couvre le chemin, + `USE CATALOG`, `USE SCHEMA`, `CREATE TABLE`.
@@ -106,7 +111,7 @@ LOCATION 's3://corp-landing/events/';
 - **Quand l'utiliser** : format non supporté en managé (CSV, JSON, Avro, Parquet brut), outils non-Databricks qui doivent accéder **directement** aux fichiers, migration depuis Hive metastore, besoins de DR spécifiques. Sinon, managé.
 - **Limites** : les droits UC ne s'appliquent pas quand un système externe lit directement les fichiers ; une table = un répertoire unique ; les changements de métadonnées faits hors UC ne sont pas synchronisés → `MSCK REPAIR TABLE <t> SYNC METADATA`.
 - Bonne pratique : ne **jamais** créer une table ou un volume external **à la racine** d'une external location (conflits de chemins) ; ne pas donner `READ FILES` / `WRITE FILES` aux utilisateurs finaux.
-- Conversion external → managed possible (`ALTER TABLE ... SET MANAGED` — syntaxe et statut à vérifier).
+- Conversion external → managed : `ALTER TABLE cat.sch.t SET MANAGED` (DBR **17.3 LTS+** ou serverless), méthode recommandée par Databricks plutôt qu'un CTAS.
 
 ### Storage credential et external location
 ```sql
@@ -119,7 +124,8 @@ GRANT CREATE EXTERNAL TABLE, READ FILES ON EXTERNAL LOCATION corp_landing TO `da
 - External location = **storage credential + chemin**. Toute managed location de catalog/schéma et toute table/volume external doit se trouver **dans** une external location.
 - Databricks recommande les external locations UC plutôt que les **instance profiles** pour accéder à S3 depuis le compute.
 
-## Location : schema sur catalog (managed storage)
+## Managed storage : le niveau le plus bas l'emporte
+
 | Niveau | Obligatoire ? | Remarques |
 |---|---|---|
 | **Metastore** | Non (était requis au début d'UC) | Absent sur les workspaces auto-activés ; bucket dédié, pas celui du DBFS root ; ne doit pas chevaucher une external location |
@@ -137,7 +143,7 @@ ALTER SCHEMA finance.payroll SET MANAGED LOCATION 's3://fin-payroll-v2'; -- DBR 
 - UC crée sous la racine des sous-dossiers hachés : `__unitystorage/catalogs/<id>` ou `__unitystorage/schemas/<id>`.
 - Workspace serverless : les managed tables peuvent aller dans le **default storage** géré par Databricks.
 
-## Volumes pour fichiers
+## Volumes : gouverner les fichiers
 - **Définition** : objet UC (niveau schéma) qui gouverne l'accès à des **fichiers non tabulaires** ou bruts (CSV, JSON, Parquet, images, PDF, audio, JAR/wheel, checkpoints, logs).
 - **Chemin** : `/Volumes/<catalog>/<schema>/<volume>/<chemin>/<fichier>` (préfixe `dbfs:/Volumes/...` accepté par Spark).
 - **Types** :
@@ -168,16 +174,22 @@ df = spark.read.format("json").load("/Volumes/sales/raw/landing/events/")
    .option("cloudFiles.schemaLocation", "/Volumes/sales/raw/checkpoints/events_schema")
    .load("/Volumes/sales/raw/landing/events/"))
 ```
-- **Limites** : on ne **requête pas** un volume comme une table (`SELECT * FROM volume` n'existe pas) ; on ne peut **pas enregistrer des fichiers d'un volume comme table UC** ; compute UC requis (SQL warehouse ou DBR **13.3 LTS+**) ; impossible de lister `/Volumes/<catalog>` ou `/Volumes/<catalog>/<schema>` (il faut le nom du volume) ; `dbutils.fs` ne s'exécute pas sur les executors ; `%sh mv` entre volumes ne marche pas (utiliser `dbutils.fs.mv`).
+- **Limites** :
+  - on ne **requête pas** un volume comme une table (`SELECT * FROM volume` n'existe pas) ;
+  - on ne peut **pas enregistrer des fichiers d'un volume comme table UC** ;
+  - compute UC requis (SQL warehouse ou DBR **13.3 LTS+**) ;
+  - impossible de lister `/Volumes/<catalog>` ou `/Volumes/<catalog>/<schema>` : il faut le nom du volume ;
+  - `dbutils.fs` ne s'exécute pas sur les executors ; `%sh mv` entre volumes ne marche pas (utiliser `dbutils.fs.mv`).
 - Remplacent **DBFS root et mounts** (legacy) pour tout stockage de fichiers.
 
-## Lignage, audit, system tables
+## Lignage, audit et system tables
 ### Lignage (lineage)
 - **Capturé automatiquement** pour les requêtes exécutées sur Databricks (DataFrame Spark, SQL), **agrégé sur tous les workspaces** du metastore, au niveau **table et colonne**.
 - Relie aussi notebooks, jobs, pipelines, dashboards, modèles, chemins de fichiers, UDF.
 - **Consultation** : Catalog Explorer → table → onglet **Lineage** → *See Lineage Graph* ; ou system tables `system.access.table_lineage` et `system.access.column_lineage` (395 jours glissants).
 - **Droits** : `BROWSE` (ou `SELECT`) pour explorer ; sinon les nœuds apparaissent masqués.
-- **Non capturé** : objets **renommés**, **RDD**, global temp views, tables `information_schema`, données antérieures au 1ᵉʳ sept. 2024 ; pas de lignage colonne pour les références par chemin dans Catalog Explorer ni pour les UDF ; jobs lancés par `runs submit` / `spark submit` non reliés au run.
+- **Non capturé** : objets **renommés**, **RDD**, global temp views, tables `information_schema`, données antérieures au 1ᵉʳ sept. 2024.
+- Pas de lignage colonne pour les références par chemin dans Catalog Explorer ni pour les UDF ; jobs lancés par `runs submit` / `spark submit` non reliés au run.
 - Prérequis : tables enregistrées dans UC (DBR 11.3 LTS+ pour le streaming entre tables Delta).
 
 ### Audit
@@ -187,9 +199,10 @@ SELECT event_time, user_identity.email, service_name, action_name, request_param
 FROM system.access.audit
 WHERE action_name IN ('getTable', 'updatePermissions') AND event_date >= current_date() - 7;
 ```
-(les noms d'actions exacts dépendent des services — à vérifier dans la référence audit)
+Les valeurs de `action_name` dépendent du service : les chercher dans la référence des événements d'audit.
 
 ### System tables
+
 | Table | Contenu | Rétention |
 |---|---|---|
 | `system.access.audit` | Journaux d'audit | 395 j |
@@ -207,8 +220,9 @@ WHERE action_name IN ('getTable', 'updatePermissions') AND event_date >= current
 - **Gratuit** à la consultation (on paie le compute de la requête) ; rétention gratuite 395 jours, réglable de 30 à 3 650 jours par un account admin.
 - Tables **régionales** (workspaces de la région du metastore) vs **globales** (billing : tout le compte).
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
 ### Managed vs external
+
 | | **Managed** (défaut) | **External** |
 |---|---|---|
 | Emplacement | Managed location (schema > catalog > metastore) | `LOCATION` dans une external location |
@@ -219,6 +233,7 @@ WHERE action_name IN ('getTable', 'updatePermissions') AND event_date >= current
 | Recommandé pour | Toutes les nouvelles tables | Formats non Delta/Iceberg, accès direct d'outils tiers, migration |
 
 ### Table vs volume vs vue
+
 | Besoin | Objet |
 |---|---|
 | Données tabulaires requêtables en SQL | Table |
@@ -228,12 +243,13 @@ WHERE action_name IN ('getTable', 'updatePermissions') AND event_date >= current
 | Pré-agrégat rafraîchi automatiquement | Materialized view |
 
 ### Où un objet managé atterrit-il ?
+
 | Location schema | Location catalog | Location metastore | Résultat |
 |---|---|---|---|
 | ✅ | ✅ | ✅ | Schema |
 | — | ✅ | ✅ | Catalog |
 | — | — | ✅ | Metastore |
-| — | — | — | Erreur à la création (à vérifier) ou default storage sur workspace serverless |
+| — | — | — | Workspace serverless : default storage géré par Databricks |
 
 ## Pièges d'examen
 - « `DROP TABLE` sur une external supprime les données » → **faux**, métadonnées seulement.
@@ -309,6 +325,10 @@ Onglet Lineage du Catalog Explorer (ou `system.access.table_lineage`).
 External (format Parquet et accès direct aux fichiers par un outil non-Databricks).
 </details>
 
+## Points non confirmés
+- Créer un objet managé alors qu'aucune managed location n'existe (ni schema, ni catalog, ni metastore) sur un workspace classique devrait échouer : la page *managed storage* ne décrit pas ce cas.
+- Un catalog `samples` (jeux de données d'exemple) apparaît dans beaucoup de workspaces ; sa présence n'est pas documentée sur la page *catalogs*.
+
 ## Sources
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/ — UC, metastore, activation automatique
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/securable-objects — hiérarchie et rôle des securables
@@ -316,6 +336,7 @@ External (format Parquet et accès direct aux fichiers par un outil non-Databric
 - https://docs.databricks.com/aws/en/tables/managed — tables managées, DROP 7 jours, RETAIN DROPPED, fonctionnalités exclusives, accès par chemin
 - https://docs.databricks.com/aws/en/tables/external — tables external, formats, privilèges, DROP, MSCK REPAIR
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-undrop-table — UNDROP, SHOW TABLES DROPPED, privilèges, DBR 12.2
+- https://docs.databricks.com/aws/en/tables/convert-external-managed — `ALTER TABLE ... SET MANAGED`, DBR 17.3 LTS+ ou serverless
 - https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/managed-storage — managed locations, précédence, CREATE MANAGED STORAGE, ALTER ... SET MANAGED LOCATION
 - https://docs.databricks.com/aws/en/volumes/ — volumes managés / external, chemin, limites, DROP
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage — lignage, droits, limites

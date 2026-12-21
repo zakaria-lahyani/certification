@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Coûts » de la mind map de [01 — Platform](../01-platform.md). Section(s) du guide officiel : Section 1 « Databricks Intelligence Platform » (6 %), objectif « offres de compute : caractéristiques, limites, **modèle de coût**, quel choix pour quel cas ».
 
 ## L'essentiel en 5 lignes
-1. **DBU** (Databricks Unit) = unité normalisée de puissance de calcul, facturée **à la seconde** ; le **prix d'un DBU dépend du SKU** (type de compute, plan, cloud, région).
-2. **Classique** = **2 factures** : DBU (Databricks) **+** VMs/disques/réseau (fournisseur cloud).
-3. **Serverless** = **1 facture** : le DBU serverless **inclut l'infrastructure** (tarif par DBU plus élevé, mais ni idle ni démarrage à payer).
-4. Un compute **allumé et inactif coûte** → **auto-termination** (all-purpose), **auto stop** (SQL warehouse), job compute qui meurt à la fin du run.
-5. Suivi : **`system.billing.usage`** (+ `system.billing.list_prices`), **tags** et **serverless usage policies**, **budgets**. Le **stockage** reste facturé par le cloud (ou en default storage).
+- **Principe** : on paie le calcul en DBU à la seconde ; en classique on paie en plus les VMs au cloud, en serverless non.
+- Le **prix d'un DBU dépend du SKU** (type de compute, plan, cloud, région) ; ordre à retenir : Jobs < SQL < Interactive.
+- **Classique** = 2 factures (DBU + VMs) ; **serverless** = 1 facture, DBU plus cher mais infra incluse, sans idle ni démarrage payés.
+- Un compute **allumé et inactif coûte** : auto-termination (all-purpose), auto stop (SQL warehouse), job compute détruit en fin de run.
+- Suivi : `system.billing.usage`, `list_prices`, tags, usage policies, budgets ; le **stockage** reste facturé à part par le cloud.
 
-## DBU à la seconde
+## Le DBU, facturé à la seconde
 - **Définition** (page pricing) : « unité normalisée de puissance de traitement » utilisée pour mesurer et facturer.
 - **Pay-as-you-go**, sans engagement initial, **granularité à la seconde** (engagements / remises possibles par contrat, hors programme).
 - **Coût d'un workload ≈ DBU consommés × prix du DBU du SKU** (+ VMs en classique).
@@ -24,7 +24,8 @@
 - **Photon** sur le classique : les instances consomment des DBU à un **taux différent** (plus élevé) ; la durée plus courte compense souvent.
 - Exemples de **SKU** visibles dans `sku_name` : `STANDARD_ALL_PURPOSE_COMPUTE` (exemple de la doc), `JOBS_SERVERLESS_COMPUTE`, SKUs contenant `SERVERLESS`… (la liste exacte dépend du cloud et du plan).
 
-## Classique = DBU + VM
+## Compute classique : DBU plus VMs
+
 | Poste | Qui facture | Remarque |
 |---|---|---|
 | DBU du compute | Databricks (sur Azure : facture Microsoft unique) | Selon le SKU (all-purpose, jobs, SQL pro/classic, pipelines) |
@@ -34,9 +35,9 @@
 
 - Les **instances idle d'un pool** : **pas de DBU**, mais **VMs facturées** par le cloud.
 - **Spot** (classique) : VMs moins chères mais révocables ; le driver reste on-demand.
-- **Démarrage** : les minutes de démarrage d'un cluster classique sont des VMs déjà facturées par le cloud (à vérifier pour la facturation DBU pendant le démarrage).
+- **Démarrage** : pendant les minutes de démarrage d'un cluster classique, les VMs tournent déjà dans ton compte cloud.
 
-## Serverless = DBU inclut l'infra
+## Serverless : l'infrastructure incluse dans le DBU
 - Le compute tourne dans le **compte Databricks** : **pas de facture VM** dans ton compte cloud ; le prix du DBU serverless **inclut** les ressources de calcul.
 - Avantages coût : démarrage en secondes (pas de minutes payées à attendre), **scale-to-zero** / pas d'idle, pas de surdimensionnement manuel.
 - **Serverless jobs** : mode **standard** = **moins de DBU** (démarrage 4–6 min) ; **performance-optimized** = plus cher, démarrage rapide.
@@ -51,7 +52,8 @@ Un job classique de 30 min sur 1 driver + 4 workers consommant au total 10 DBU/h
 - Sur un **all-purpose** (prix interactive ~0,40 $/DBU) laissé allumé 2 h de plus en idle : prix par DBU ≈ × 2,7, plus 2 h de DBU et de VMs payées pour rien.
 - En **serverless**, une seule ligne DBU (tarif plus élevé), sans VMs ni idle.
 
-## Auto stop contre idle
+## Auto stop et auto-termination contre l'idle
+
 | Compute | Mécanisme | Valeurs |
 |---|---|---|
 | **All-purpose** | **Auto-termination** après N min d'inactivité | 10 à 43 200 min, désactivable (à éviter) |
@@ -66,6 +68,7 @@ Un job classique de 30 min sur 1 driver + 4 workers consommant au total 10 DBU/h
 - Ne pas confondre avec le **timeout d'une tâche** de job (durée max d'exécution) ou le `statement_timeout` d'un warehouse.
 
 ## Leviers d'optimisation des coûts
+
 | Levier | Effet |
 |---|---|
 | **Job compute** (ou serverless jobs) au lieu d'all-purpose pour la prod | Tarif DBU plus bas, pas d'idle |
@@ -82,8 +85,9 @@ Un job classique de 30 min sur 1 driver + 4 workers consommant au total 10 DBU/h
 | **Predictive Optimization / OPTIMIZE / VACUUM** | Moins de fichiers lus, moins de stockage |
 | **Liquid clustering, data skipping** | Moins de données scannées |
 
-## Suivre les coûts : system tables
+## Suivre les coûts avec les system tables (approfondissement)
 ### `system.billing.usage` (globale, rétention indéfinie)
+
 | Colonne | Contenu |
 |---|---|
 | `usage_date`, `usage_start_time`, `usage_end_time` | Période (UTC) |
@@ -103,7 +107,8 @@ Un job classique de 30 min sur 1 driver + 4 workers consommant au total 10 DBU/h
 - Accès : account admins ; vue filtrée `system.billing_by_principal.usage` pour les autres (DBR 19+).
 
 ### `system.billing.list_prices`
-- Colonnes : `price_start_time`, `price_end_time`, `sku_name`, `cloud`, `currency_code`, `usage_unit`, `pricing` (struct : `default`, `promotional`, **`effective_list`** = prix utilisé pour calculer le coût).
+- Colonnes : `price_start_time`, `price_end_time`, `sku_name`, `cloud`, `currency_code`, `usage_unit`, `pricing`.
+- `pricing` est une struct : **`default`** = prix catalogue unique pour les estimations (utilisé par les exemples officiels), `promotional` = prix promotionnel temporaire, `effective_list` = prix catalogue effectif, promotions comprises.
 - `system.billing.cost` (Beta) fournit directement des coûts pré-calculés.
 
 ```sql
@@ -115,7 +120,7 @@ GROUP BY ALL ORDER BY dbu DESC;
 
 -- Coût catalogue estimé (jointure sur la période de validité du prix)
 SELECT u.usage_date, u.billing_origin_product,
-       sum(u.usage_quantity * p.pricing.effective_list.default) AS list_cost_usd
+       sum(u.usage_quantity * p.pricing.default) AS list_cost_usd
 FROM system.billing.usage u
 JOIN system.billing.list_prices p
   ON u.sku_name = p.sku_name AND u.cloud = p.cloud
@@ -137,15 +142,16 @@ FROM system.billing.usage
 WHERE usage_date >= current_date() - 30
 GROUP BY ALL;
 ```
-> Le champ `pricing.effective_list.default` suit l'usage des exemples Databricks ; la page `list_prices` décrit `effective_list` comme le prix de calcul (structure interne exacte à vérifier).
+> Les requêtes d'exemple de la doc (alertes de dépense serverless) utilisent `pricing.default`. Pour des coûts déjà calculés sans jointure : `system.billing.cost` (Beta).
 
 ### Autres outils
 - **Usage dashboards** (cost management AI/BI) importables par un account admin dans un workspace UC.
 - **Governance Hub → Cost** (Beta) : vue consolidée des dépenses.
 - `system.compute.clusters`, `system.compute.warehouses`, `system.lakeflow.job_run_timeline` : relier la consommation aux objets.
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
 ### Qui facture quoi ?
+
 | Élément | Classique | Serverless |
 |---|---|---|
 | DBU | Databricks | Databricks (tarif incluant l'infra) |
@@ -155,6 +161,7 @@ GROUP BY ALL;
 | Stockage des données | Fournisseur cloud | Fournisseur cloud (ou default storage Databricks) |
 
 ### Scénario → option la moins chère adaptée
+
 | Scénario | Option |
 |---|---|
 | Batch nocturne, 20 min, fenêtre de 5 h | Serverless jobs **mode standard** |
@@ -238,13 +245,16 @@ SKU serverless jobs (`billing_origin_product = 'PREDICTIVE_OPTIMIZATION'`).
 Les DBU all-purpose et les VMs cloud pendant tout le week-end.
 </details>
 
+## Points non confirmés
+- Facturation des DBU pendant les minutes de démarrage d'un cluster classique : non précisée par les pages consultées.
+
 ## Sources
 - https://www.databricks.com/product/pricing — définition du DBU, facturation à la seconde, prix « à partir de »
 - https://docs.databricks.com/aws/en/getting-started/high-level-architecture — classique dans le compte client, serverless dans le compte Databricks
 - https://docs.databricks.com/aws/en/admin/usage/ — outils de suivi des coûts, budgets, tags, usage policies, limites d'autoscaling serverless, timeout notebook
 - https://docs.databricks.com/aws/en/admin/system-tables/billing — colonnes de `system.billing.usage`, `billing_origin_product`, `record_type`
-- https://docs.databricks.com/aws/en/admin/system-tables/pricing — colonnes de `system.billing.list_prices`, `pricing.effective_list`
-- https://docs.databricks.com/aws/en/admin/system-tables/serverless-billing — usage serverless, `is_serverless`, `performance_target`, `custom_tags`
+- https://docs.databricks.com/aws/en/admin/system-tables/pricing — colonnes de `system.billing.list_prices`, struct `pricing` (default, promotional, effective_list)
+- https://docs.databricks.com/aws/en/admin/system-tables/serverless-billing — usage serverless, `is_serverless`, `performance_target`, `custom_tags`, requêtes d'exemple avec `pricing.default`
 - https://docs.databricks.com/aws/en/admin/system-tables/ — coût des system tables, rétention, DSU
 - https://docs.databricks.com/aws/en/jobs/run-serverless-jobs — mode standard vs performance-optimized
 - https://docs.databricks.com/aws/en/compute/pool-index — pas de DBU pour les instances idle

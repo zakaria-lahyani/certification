@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Liquid Clustering » de la mind map de [06 — Troubleshooting et optimisation](../06-troubleshooting-optimization.md). Section(s) du guide officiel : **6.4** *Understand the features of Liquid Clustering and predictive optimization*.
 
 ## L'essentiel en 5 lignes
-1. `CLUSTER BY (c1, …)` remplace le partitionnement et `ZORDER` : **4 clés maximum**, ordre indifférent, **incompatible** avec `PARTITIONED BY` et `ZORDER`.
-2. Changer les clés (`ALTER TABLE … CLUSTER BY`) **ne réécrit rien** : seules les écritures et `OPTIMIZE` suivants utilisent les nouvelles clés ; **`OPTIMIZE … FULL`** (DBR 16.0+) reclusterise l'historique.
-3. `OPTIMIZE` est **incrémental** : il ne réécrit que ce qui doit l'être. Avec Predictive Optimization, il tourne tout seul.
-4. **`CLUSTER BY AUTO`** : Databricks choisit les clés d'après l'historique des requêtes. Conditions : **table managée UC**, **DBR 15.4 LTS+**, **Predictive Optimization activée**.
-5. Recommandé pour **toutes les nouvelles tables**, y compris streaming tables et materialized views.
+- **Principe** : ranger physiquement les données selon des clés modifiables, pour que les requêtes sautent les fichiers inutiles. Remplace le partitionnement et `ZORDER`.
+- `CLUSTER BY (c1, …)` : **4 clés maximum**, ordre indifférent, **incompatible** avec `PARTITIONED BY` et `ZORDER`.
+- Changer les clés **ne réécrit rien** ; **`OPTIMIZE … FULL`** (DBR 16.0+) reclusterise l'historique. `OPTIMIZE` simple est **incrémental**.
+- **`CLUSTER BY AUTO`** : clés choisies d'après l'historique des requêtes. Conditions : table **managée UC**, **DBR 15.4 LTS+**, **Predictive Optimization** activée.
+- Recommandé pour **toutes les nouvelles tables**, y compris streaming tables et materialized views. Avec Predictive Optimization, `OPTIMIZE` tourne tout seul.
 
 ## Le problème que résout le liquid clustering
+
 | Technique | Limite |
 |---|---|
 | Partitionnement (`PARTITIONED BY`) | Clé figée (changer = réécrire la table) ; forte cardinalité = petits fichiers ; partitions déséquilibrées |
@@ -18,6 +19,7 @@
 **Principe** : les données sont regroupées physiquement selon les clés de clustering. Les **statistiques min/max par fichier** permettent au moteur de **sauter les fichiers** (data skipping) qui ne peuvent pas contenir les valeurs filtrées. On le vérifie dans le query profile : l'icône de filtre du scan indique le pourcentage de fichiers élagués.
 
 ## Prérequis et versions
+
 | Fonction | Version minimale |
 |---|---|
 | GA pour les tables Delta | DBR **15.4 LTS** |
@@ -99,7 +101,7 @@ df.write.option("clusterByAuto", "true").saveAsTable("main.gold.kpis")
 - Ne pas créer de colonne générée pour réduire la cardinalité (ex. `year(ts)`) : garder la colonne d'origine.
 - **Migration** : les colonnes de partition deviennent des clés ; les colonnes `ZORDER` deviennent des clés ; si les deux étaient utilisés, on prend les deux.
 
-**Bons candidats** (d'après la doc) :
+**Bons candidats** (liste de la doc *clustering*) :
 - colonnes très utilisées dans les **filtres** (`WHERE`, jointures) ;
 - colonnes à **forte cardinalité** ;
 - données très **déséquilibrées** (skew) ;
@@ -138,6 +140,7 @@ DESCRIBE HISTORY main.silver.events;                           -- ligne OPTIMIZE
 - `OPTIMIZE … ZORDER BY` sur une table liquid : **erreur**.
 
 ## Changer, désactiver, convertir
+
 | Action | Commande | Réécriture immédiate ? |
 |---|---|---|
 | Activer sur une table non partitionnée | `ALTER TABLE t CLUSTER BY (a)` | Non (puis `OPTIMIZE FULL`) |
@@ -177,16 +180,17 @@ ALTER TABLE t CLUSTER BY (col1, col2);
 - Disponible sur les **materialized views** et **streaming tables** (pipelines Lakeflow) : `CLUSTER BY AUTO` dans la définition.
 - `OPTIMIZE t EXTENDED` (**Beta**, à activer par un admin dans *Previews*) : sélection des clés et clustering à la demande.
 
-## Concurrence et features liées
+## Concurrence et fonctions liées (approfondissement)
 - Les tables liquid bénéficient de la **row-level concurrency** (moins de conflits entre écritures concurrentes), qui repose sur les **deletion vectors** et le **row tracking**.
 - Désactiver les deletion vectors désactive la row-level concurrency (DELETE, MERGE, UPDATE plus lents, plus de conflits). Désactiver le row tracking rend les conflits plus probables.
 - Ces surcharges de propriétés doivent être posées **avant** d'activer le clustering sur une table existante.
 
-## Hierarchical clustering (aperçu)
+## Clustering hiérarchique (approfondissement)
 - DBR 17.1+, propriété `delta.liquid.hierarchicalClusteringColumns`. Chaque colonne listée doit aussi être une clé ; la première a la priorité.
 - Pour des colonnes à **faible** cardinalité, de la plus faible à la plus forte. Les colonnes à forte cardinalité restent des clés standard.
 
 ## Tableaux de comparaison / de décision
+
 | | Partitionnement | ZORDER | **Liquid clustering** |
 |---|---|---|---|
 | Changer les clés | Réécriture complète | À repréciser à chaque `OPTIMIZE` | `ALTER TABLE … CLUSTER BY`, sans réécriture |

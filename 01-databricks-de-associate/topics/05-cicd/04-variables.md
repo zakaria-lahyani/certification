@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Variables » de la mind map de [05 — CI/CD](../05-cicd.md). Section du guide officiel : **Section 5 — Implementing CI/CD**, objectif 2 (configuration par environnement avec les variables et overrides de targets des bundles).
 
 ## L'essentiel en 5 lignes
-1. On déclare sous **`variables:`** (`description`, `default`, `lookup`, `type`, `sensitive`) et on référence avec **`${var.<nom>}`**.
-2. **`lookup`** résout un **nom** (warehouse, cluster, job, pipeline, policy…) en **ID** au déploiement, dans le workspace du target.
-3. **`type: complex`** (seule valeur possible de `type`) pour un objet ou une liste ; **jamais** via `--var` ni `BUNDLE_VAR_`.
-4. Priorité : **`--var` > `BUNDLE_VAR_<nom>` > `.databricks/bundle/<target>/variable-overrides.json` > `targets.<t>.variables` > `default`**.
-5. Les variables et substitutions (`${bundle.target}`, `${workspace.current_user.short_name}`…) sont résolues **au déploiement** ; pour une valeur qui change à chaque run → **job parameters**.
+- **Principe :** une variable met dans le YAML ce qui change d'un environnement à l'autre ; le CLI la résout au moment du déploiement.
+- Déclaration sous **`variables:`**, référence **`${var.<nom>}`** ; sans `default` ni autre source, le déploiement échoue.
+- **`lookup`** : nom d'objet → ID au déploiement ; **`type: complex`** pour un objet ou une liste, jamais via `--var` ni `BUNDLE_VAR_`.
+- Priorité : **`--var` > `BUNDLE_VAR_<nom>` > `variable-overrides.json` > variables du target > `default`** : le plus près du clavier gagne.
+- Valeur différente à chaque run → **job parameters** ; variables et substitutions (`${bundle.target}`…) sont figées au `deploy`.
 
 ## Déclarer une variable
 ```yaml
@@ -53,7 +53,7 @@ resources:
 - Syntaxe : **`${var.<nom>}`**, n'importe où dans une valeur YAML (seule ou dans une chaîne : `sales_${var.schema}`).
 - Une variable n'est **pas** visible par le code Python ou SQL : on la transmet via un **paramètre de job**, un `base_parameters`, une conf de pipeline (`configuration:`), etc.
 
-## `lookup` : nom → ID
+## Résoudre un nom en ID avec `lookup`
 ```yaml
 variables:
   warehouse_id:
@@ -89,7 +89,7 @@ targets:
           warehouse: "Prod SQL"
 ```
 
-## `type: complex`
+## Variables complexes (`type: complex`)
 ```yaml
 variables:
   job_cluster:
@@ -113,7 +113,7 @@ resources:
 - Pour une **map** (définition de cluster, tags) ou une **liste** (emails de notification, librairies).
 - **`type` doit être déclaré** : la validation échoue si `type: complex` a un `default` scalaire, et une valeur complexe sans `type: complex` est refusée.
 - **Où lui donner une valeur** : `default`, `targets.<t>.variables`, ou `variable-overrides.json` (objet JSON).
-- **Pas par `--var`** et **pas par `BUNDLE_VAR_`** : vérifié dans le code source du CLI (`setting variables of complex type via --var flag is not supported` ; `setting via environment variables (...) is not supported for complex variable ...`). La doc officielle dit seulement que les complexes peuvent être définies dans `variable-overrides.json`.
+- **Pas par `--var`** et **pas par `BUNDLE_VAR_`** : le CLI refuse avec `setting variables of complex type via --var flag is not supported` ou `setting via environment variables (...) is not supported for complex variable` (source : code du CLI, `root.go` et `set_variables.go`). Image : un objet ne tient pas sur une ligne de commande.
 
 ```yaml
 targets:
@@ -136,7 +136,7 @@ Le CLI s'arrête à la **première** source trouvée, dans cet ordre :
 | 4 | **`variables:` sous le target** | `targets.prod.variables.catalog: prod_catalog` | Oui |
 | 5 | **`default`** de la variable | `variables.catalog.default: dev_catalog` | Oui |
 
-Moyen mnémo du parent : **« CLI > ENV > fichier > target > default »**.
+À retenir : **le plus près du clavier gagne** (ce qu'on tape > ce que la CI exporte > le fichier local > le YAML du target > le default).
 
 ### `--var`
 ```bash
@@ -186,6 +186,7 @@ targets:
 ```
 
 ## Substitutions prédéfinies
+
 | Famille | Substitution | Valeur |
 |---|---|---|
 | Bundle | `${bundle.name}` | Nom du bundle |
@@ -220,6 +221,7 @@ targets:
 | Lue dans le code | Via paramètre | Via paramètre | `dbutils.widgets.get` | Via paramètre |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Mécanisme |
 |---|---|
 | Catalog différent par environnement | `targets.<t>.variables.catalog` |

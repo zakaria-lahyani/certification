@@ -1,6 +1,26 @@
 # 4. Working with Lakeflow Jobs — 16 %
 > Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** un job est un DAG de tâches : la tâche dit quoi exécuter et où, le DAG dans quel ordre, le trigger quand démarrer.
+- **L'image à retenir :** une chaîne de montage. Les postes sont les tâches, le tapis qui les relie est le DAG (Run if), la sonnette qui lance la chaîne est le trigger (horloge, livraison de colis, table prête), et le chef d'atelier gère les pannes (retries, timeout, alertes).
+- **La question à se poser à l'examen :** qu'est-ce qui doit faire partir ce traitement : l'heure, l'arrivée de la donnée, ou l'issue de la tâche d'avant ? Et en cas de souci, faut-il relancer, prévenir ou arrêter ?
+
+### Arbre de décision
+Choisir le déclencheur, dans cet ordre :
+1. Si **l'heure est le contrat** (rapport à 6 h, calendrier métier) → **Scheduled** avec le fuseau métier (l'heure prime sur la donnée).
+2. Si un rythme **absolu** sans effet heure d'été est demandé → Scheduled en **UTC** (pas de saut au changement d'heure).
+3. Si une latence de **quelques secondes en permanence** est exigée → **Continuous** (un run toujours actif, compute permanent).
+4. Si des **fichiers** arrivent à des heures **imprévisibles** → **File arrival** (pas de run à vide, pas de compute au repos).
+5. Si ces fichiers arrivent **en rafale** → ajouter **Wait after last change** (un seul run par lot).
+6. Si on veut **au plus un run par intervalle** → ajouter **Minimum time between triggers** (refroidissement).
+7. Si on attend qu'une **table UC** (autre équipe, pipeline) soit mise à jour → **Table update** (la donnée prête déclenche).
+8. Si **plusieurs tables** doivent **toutes** être prêtes → Table update en **All** (Any partirait trop tôt).
+9. Si ce sont des **étapes du même flux** → dépendances dans **un seul job**, ou tâche **Run Job** (pas de trigger).
+10. Si le lancement se fait **à la demande** → aucun trigger : **Run now**, API, CLI (le job attend).
+
+Détail et tableaux de comparaison : [Les déclencheurs](04-lakeflow-jobs/05-declencheurs.md#tableaux-de-comparaison--de-décision).
+
 ## Fiches détaillées par sujet
 - [Les tâches](04-lakeflow-jobs/01-taches.md) — chaque type de tâche, ses champs, son compute, les paramètres et toutes les références dynamiques
 - [Le compute des jobs](04-lakeflow-jobs/02-compute-des-jobs.md) — serverless (modes, environnements), job cluster partagé, all-purpose, warehouses, librairies
@@ -15,38 +35,31 @@
 - **Lakeflow Jobs** (ex-*Databricks Workflows* / *Jobs*) = l'orchestrateur natif. Un **job** = un **DAG de tâches**.
 - **Tâche** = une unité de travail : un type, un compute, des dépendances (`depends_on`), une condition **Run if**, des retries, un timeout, des notifications.
 - **Run** = une exécution du job ; chaque tâche a son **task run**. Historique conservé **60 jours**.
-- **Repair run** = relance des tâches **non réussies** (échouées, annulées, ou sautées à cause d'un échec amont) et de leurs dépendantes, depuis le début de chaque tâche, avec les réglages **actuels** (détails en fiche 06).
-- **Trigger** = ce qui lance un run : manuel/API, **schedule**, **file arrival**, **table update**, **continuous**. Sans trigger, le job ne part que par *Run now* ou l'API.
+- **Repair run** = relance des tâches **non réussies** (échouées, annulées, ou sautées à cause d'un échec amont) et de leurs dépendantes, depuis le début de chaque tâche, avec les réglages **actuels** ([fiche 03](04-lakeflow-jobs/03-dag-et-dependances.md#repair-run)).
+- **Trigger** = ce qui lance un run : **schedule**, **file arrival**, **table update**, **continuous**. Sans trigger, le job ne part que par *Run now*, l'API ou une tâche Run Job.
 
-### Types de tâches
-| Type (UI) | Champ API / bundle | Exécute | À retenir |
-|---|---|---|---|
-| **Notebook** | `notebook_task` | Un notebook du workspace ou d'un repo Git (`source: GIT`) | Paramètres = widgets (`dbutils.widgets.get`) ; `base_parameters` |
-| **Python script** | `spark_python_task` | Un fichier `.py` | Paramètres = arguments de ligne de commande |
-| **Python wheel** | `python_wheel_task` | `package_name` + `entry_point` | Sur serverless, `environment_key` obligatoire (idem script et dbt) |
-| **SQL** | `sql_task` | **Query** (requête enregistrée), **File** (`.sql` workspace ou Git), **Alert** ; dashboard *legacy* | Exige un **SQL warehouse serverless ou pro** |
-| **SQL Alert** | `alert_task` | Évalue une alerte et notifie | Public Preview |
-| **Dashboard** | `dashboard_task` | Rafraîchit un **dashboard AI/BI publié** et envoie un e-mail (PDF de pages, données de widgets) aux abonnés | Warehouse serverless ou pro ; max 15 pages, 5 widgets |
-| **Pipeline** | `pipeline_task` | Une mise à jour d'un **Lakeflow Declarative Pipeline** (option `full_refresh`) | Le pipeline garde **son propre compute**. Job planifié = une mise à jour puis stop ; job continu = pipeline continu |
-| **dbt** | `dbt_task` | Jusqu'à 10 commandes `dbt …` | Exige un SQL warehouse serverless ou pro |
-| **JAR / Spark Submit** | `spark_jar_task` / `spark_submit_task` | Code JVM | Spark Submit = legacy |
-| **Run Job** | `run_job_task` | Un **autre job** du workspace | Les job parameters sont transmis ; pas de cycle, **max 3 niveaux** d'imbrication |
-| **If/else condition** | `condition_task` | Évalue une expression booléenne | **Sans compute**, sans retries ni notifications |
-| **For each** | `for_each_task` | Boucle une tâche imbriquée sur un tableau | Voir plus bas |
+### Les tâches : quoi exécuter ([fiche 01](04-lakeflow-jobs/01-taches.md))
 
-> Les autres types (Power BI, Clean Room, AI Function, Genie Code…) existent mais sortent du périmètre de l'Associate.
+| Type (champ API) | À retenir |
+|---|---|
+| **Notebook** (`notebook_task`) | Paramètres = widgets (`dbutils.widgets.get`) ; notebook du workspace ou d'un dépôt Git |
+| **Python script / wheel** (`spark_python_task`, `python_wheel_task`) | Paramètres en arguments ; sur serverless, `environment_key` obligatoire |
+| **SQL** (`sql_task`) : query, file, alert | Exige un warehouse **serverless ou pro** |
+| **Dashboard** (`dashboard_task`) | Rafraîchit un dashboard AI/BI **publié** et l'envoie par e-mail (PDF de 15 pages max, données de 5 widgets max) |
+| **Pipeline** (`pipeline_task`) | Garde **son propre compute** ; job planifié = une mise à jour puis arrêt, job continu = pipeline continu |
+| **Run Job** (`run_job_task`) | Lance un autre job, job parameters transmis ; pas de cycle, **3 niveaux** max |
+| **dbt**, **JAR**, Spark Submit | dbt : warehouse serverless ou pro, 10 commandes max ; Spark Submit = legacy |
+| **If/else**, **For each** | Contrôle de flux (plus bas) ; If/else n'a pas de compute |
 
-### Compute des tâches
-| Option | Quand | À retenir |
-|---|---|---|
-| **Serverless jobs** | Défaut recommandé quand c'est possible | Rien à configurer, démarrage rapide ; mode **performance optimized** (défaut) ou **standard** (moins cher, démarre en quelques minutes) ; retries auto-optimisés |
-| **Jobs compute** (job cluster) | Contrôle fin (type de VM, Spark conf, init scripts) | Créé pour le run, détruit à la fin, DBU moins cher. Un **job cluster partagé** (`job_cluster_key`) peut servir plusieurs tâches du même job ; les librairies se déclarent alors **dans chaque tâche** |
-| **All-purpose** (`existing_cluster_id`) | Dev / debug uniquement | Plus cher, partagé avec des humains : à éviter en prod |
-| **SQL warehouse** | Tâches SQL, dashboard, dbt, alertes | Serverless ou pro |
+Les autres types (Power BI, Clean Room, AI Function, Genie Code…) sortent du périmètre de l'Associate.
 
-### Dépendances et DAG
-- `depends_on: [{task_key: …}]`. Les tâches sans dépendance entre elles tournent **en parallèle**.
-- Condition **Run if** (`run_if`) sur la tâche aval :
+### Le compute : où exécuter ([fiche 02](04-lakeflow-jobs/02-compute-des-jobs.md))
+- **Serverless jobs** = défaut recommandé : rien à configurer ; mode **performance optimized** (défaut) ou **standard** (moins cher, démarre en quelques minutes) ; retries auto-optimisés.
+- **Job cluster** (jobs compute) quand il faut du contrôle (type de VM, Spark conf, init scripts) : créé pour le run, détruit à la fin, DBU moins cher. **Partagé** entre tâches du même run via `job_cluster_key`, avec les librairies déclarées **dans chaque tâche**.
+- **All-purpose** (`existing_cluster_id`) : dev et debug seulement (plus cher, partagé avec des humains). **SQL warehouse** serverless ou pro : tâches SQL, Dashboard, dbt, alertes.
+
+### Le DAG : dans quel ordre ([fiche 03](04-lakeflow-jobs/03-dag-et-dependances.md))
+`depends_on: [{task_key: …}]` ; les tâches sans dépendance entre elles tournent **en parallèle**. La condition **Run if** se règle sur la tâche **aval** :
 
 | Run if (UI) | Valeur API | La tâche s'exécute si… | Sinon |
 |---|---|---|---|
@@ -57,277 +70,170 @@
 | At least one failed | `AT_LEAST_ONE_FAILED` | au moins une a échoué | **Excluded** |
 | All failed | `ALL_FAILED` | toutes ont échoué | **Excluded** |
 
-Règles d'évaluation :
-- Une tâche **Excluded** est sautée et compte comme **réussie** pour les tâches aval.
-- *Upstream failed* et *Upstream canceled* comptent comme des **échecs**.
-- Si **toutes** les dépendances sont Excluded, la tâche est Excluded aussi, quel que soit son Run if (cascade A → B → C).
-- Annuler un run se propage en aval, mais les tâches de gestion d'échec (`All done`, `At least one failed`…) tournent quand même, pour faire le ménage.
-- Une tâche **désactivée** (`disabled: true`) est sautée en gardant sa config et son historique. Un If/else ou un For each dont la tâche source des valeurs est désactivée **échoue**.
+- **Excluded** compte comme **réussi** pour l'aval ; *Upstream failed* et *Upstream canceled* comptent comme des **échecs**. Si **toutes** les dépendances sont Excluded, la tâche l'est aussi (cascade).
+- Annuler un run se propage en aval, mais les tâches de gestion d'échec (`All done`, `At least one failed`…) tournent quand même. Une tâche **désactivée** est sautée en gardant sa config ; un If/else ou un For each dont la tâche source est désactivée **échoue**.
+- Le statut du **run** vient des **feuilles** : une feuille en échec → **Failed** ; feuilles vertes mais d'autres tâches rouges → **Succeeded with failures** (un succès pour les notifications) ; **Skipped** = run jamais démarré (concurrence) ; sinon Timed Out ou Canceled.
+- Patrons : nettoyage ou audit en `All done` ; alerte ou rollback en `At least one failed` ; fan-in tolérant en `At least one succeeded` ou `None failed`.
 
-Statut du **run** (dérivé des tâches **feuilles**, celles sans aval) :
-| Statut | Signification |
-|---|---|
-| Succeeded | toutes les tâches ont réussi |
-| **Succeeded with failures** | des tâches ont échoué mais **toutes les feuilles** ont réussi (compte comme un succès pour les notifications) |
-| Failed | au moins une feuille a échoué |
-| **Skipped** | le run n'a pas démarré (max concurrent runs atteint, file d'attente désactivée) |
-| Timed Out / Canceled | timeout dépassé / annulation |
+### Le contrôle de flux : quand ça casse ([fiche 04](04-lakeflow-jobs/04-controle-de-flux.md))
 
-Patrons classiques :
-- tâche de **nettoyage** ou d'audit en `All done` ;
-- tâche d'**alerte / rollback** en `At least one failed` ;
-- **fan-in** tolérant (consolider ce qui a marché) en `At least one succeeded` ou `None failed`.
+| Besoin | Réglage | À retenir |
+|---|---|---|
+| Erreur passagère | `max_retries` (0 par défaut, `-1` = infini) + `min_retry_interval_millis` | Intervalle en **millisecondes**, mesuré depuis le **début** de la tentative échouée |
+| Tâche bloquée | `timeout_seconds` (`0` = aucun) → **Timed Out** | S'applique à **chaque** tentative ; pas de retry sans `retry_on_timeout: true` |
+| Être prévenu d'une lenteur | **Duration warning** (`health.rules`, `RUN_DURATION_SECONDS`) | **Notifie sans tuer** |
+| Alerte à chaque échec de tâche | Notification **de tâche** (option *Mute until the last retry*) | Une notification **job** ne part pas à chaque retry |
 
-### Retries, timeouts et seuils
-| Réglage (UI) | Champ | Défaut | À retenir |
-|---|---|---|---|
-| Retries | `max_retries` | 0 (pas de retry) | `-1` = à l'infini ; un échec = `FAILED` ou `INTERNAL_ERROR` |
-| Intervalle entre retries | `min_retry_interval_millis` | retry immédiat | En **millisecondes**, mesuré depuis le **début** du run échoué |
-| Retry on timeout | `retry_on_timeout` | `false` | Par défaut un *Timed Out* n'est **pas** relancé |
-| **Timeout** (seuil de durée) | `timeout_seconds` | `0` = aucun | Dépassé → **Timed Out**. S'applique à **chaque** tentative |
-| **Duration warning** | `health.rules` : `RUN_DURATION_SECONDS` `GREATER_THAN` | aucun | **Notifie sans tuer** (`on_duration_warning_threshold_exceeded`) |
-| Streaming backlog | `STREAMING_BACKLOG_BYTES / RECORDS / SECONDS / FILES` | aucun | Public Preview ; pas pour les tâches pipeline |
+- Timeout, warning et notifications existent aussi **au niveau job** (le timeout job couvre le run entier). Seuils *streaming backlog* : Public Preview, pas pour les tâches pipeline.
+- Notifications : Start, Success, Failure, Duration warning, Streaming backlog ; par e-mail ou via des **system destinations** (Slack, Teams, PagerDuty, webhook) créées par un **admin**, 3 max par type d'événement. Silences du job : *skipped runs*, *canceled runs*.
+- Serverless : retries **auto-optimisés** par défaut. Job continu : backoff exponentiel du job entier.
 
-- Les mêmes timeout, warning et notifications existent **au niveau job** (le timeout job s'applique au run entier).
-- Serverless : retries **auto-optimisés** par défaut. Continuous : backoff exponentiel.
+### Paramètres et valeurs : quoi transmettre ([fiches 01](04-lakeflow-jobs/01-taches.md#paramètres--job-tâche-override) et [04](04-lakeflow-jobs/04-controle-de-flux.md#task-values))
 
-### Notifications
-- Événements : **Start**, **Success**, **Failure**, **Duration warning**, **Streaming backlog** (plus maintenance pour les jobs continus).
-- Destinations : **e-mail** ou **system destinations** (Slack, Teams, PagerDuty, webhook) créées par un **admin** ; max **3 system destinations** par type d'événement.
-- Niveau **job** ou **tâche**. ⚠️ Les notifications **job** ne partent **pas** à chaque retry de tâche : pour être alerté à chaque échec de tâche, mets une notification **sur la tâche**.
-- Options de silence : job → *skipped runs*, *canceled runs* ; tâche → **Mute until the last retry** (`alert_on_last_attempt`).
-
-### Paramètres et valeurs dynamiques
-| | Job parameters | Task parameters | Task values |
-|---|---|---|---|
-| Défini où | Au niveau job (`parameters: [{name, default}]`) | Sur une tâche | **Dans le code** d'une tâche, au runtime |
-| Portée | **Poussés** à toutes les tâches clé-valeur (notebook → widgets) ; référence `{{job.parameters.<nom>}}` ailleurs | La tâche seule | Tâches **aval** |
-| Surcharge | *Run now with different parameters*, API, Run Job | Uniquement en modifiant la tâche (si statique) | — |
-| Conflit de clé | **Le job parameter l'emporte** sur le task parameter | | |
+| Valeur à transmettre | Mécanisme | Comment la lire |
+|---|---|---|
+| Configuration connue avant le run | **Job parameter** (l'emporte sur un task parameter de même clé) | Poussé aux tâches clé-valeur (widgets) ; ailleurs `{{job.parameters.<nom>}}` |
+| Réglage propre à une tâche | Task parameter | Widget, argument |
+| Résultat calculé par une tâche amont | **Task value** : `dbutils.jobs.taskValues.set(key=…, value=…)` (JSON, **48 KiB** max) | `{{tasks.<tâche>.values.<clé>}}` ou `taskValues.get(taskKey=…, key=…, debugValue=…)` |
+| Métadonnée du run | Référence dynamique | `{{job.run_id}}`, `{{job.trigger.type}}`, `{{task.execution_count}}`… |
 
 - Tâches à paramètres en **tableau JSON** (Python script…) : les job parameters ne sont **pas** poussés, il faut `{{job.parameters.x}}`.
 - Un paramètre par défaut n'est **pas** une sécurité : `CAN MANAGE RUN` suffit pour le surcharger.
+- Autres références utiles : `{{input}}` (For each), `{{tasks.<t>.output.rows}}` (lignes SQL, 1 000 lignes et 48 KB max), `{{job.trigger.file_arrival.location}}`, `{{job.trigger.table_update.updated_tables}}`. Heures en UTC.
+- Syntaxes **dépréciées** : `{{job_id}}`, `{{run_id}}`, `{{task_key}}`, `{{start_date}}`, `{{parent_run_id}}`, `{{task_retry_count}}`.
 
-**Task values** (les valeurs doivent être sérialisables en JSON, **48 KiB max**) :
-```python
-# tâche "check"
-dbutils.jobs.taskValues.set(key="row_count", value=n)
-dbutils.jobs.taskValues.set(key="countries", value=["FR", "DE", "ES"])
+### If/else et For each : aiguiller et boucler ([fiche 04](04-lakeflow-jobs/04-controle-de-flux.md#ifelse-condition))
+- **If/else** (`condition_task` : `left`, `op`, `right`) : sans compute, sans retries ni notifications. ⚠️ `==` et `!=` comparent des **chaînes** (`12.0 == 12` → faux) ; `>`, `>=`, `<`, `<=` comparent des **nombres**.
+- L'aval choisit sa branche : `depends_on: [{task_key: has_rows, outcome: "true"}]` ; la branche non prise passe en **Excluded**.
+- **For each** (`for_each_task`) : `inputs` (tableau statique, task value ou job parameter), `concurrency` (défaut **1**), une tâche imbriquée qui lit `{{input}}` ou `{{input.<clé>}}`.
+- Pas de For each dans un For each ; l'aval dépend du **For each**, jamais de la tâche imbriquée, et lit les task values des itérations comme **une liste** ordonnée. ⚠️ Pas de repair d'une itération isolée.
+- Limites des inputs : 5 000 caractères en statique, 48 KB par task value, 10 000 caractères par job parameter ; au-delà, passer le chemin d'un fichier de config.
 
-# tâche aval, en Python
-n = dbutils.jobs.taskValues.get(taskKey="check", key="row_count", debugValue=0)
-# debugValue = valeur renvoyée quand le notebook tourne hors job (interactif)
-```
+### Les déclencheurs : quand démarrer ([fiche 05](04-lakeflow-jobs/05-declencheurs.md))
 
-**Références dynamiques** utiles (`{{…}}`, identifiants alphanumériques + `_`, sinon backticks) :
-| Référence | Valeur |
-|---|---|
-| `{{tasks.<tâche>.values.<clé>}}` | Task value (pour un For each : utiliser la clé de la tâche **imbriquée** → liste ordonnée par itération) |
-| `{{job.parameters.<nom>}}` | Job parameter |
-| `{{input}}` / `{{input.<clé>}}` | Élément courant d'un **For each** |
-| `{{job.id}}`, `{{job.run_id}}`, `{{job.repair_count}}` | Identifiants du job et du run |
-| `{{job.start_time.iso_date}}`, `{{job.trigger.time.iso_date}}` | Dates (UTC) |
-| `{{job.trigger.type}}` | `periodic`, `one_time`, `file_arrival`, `table`, `continuous`, `run_job_task`… |
-| `{{job.trigger.file_arrival.location}}` | Emplacement surveillé par le file arrival |
-| `{{job.trigger.table_update.updated_tables}}` | Tables mises à jour depuis le dernier run |
-| `{{task.name}}`, `{{task.run_id}}`, `{{task.execution_count}}` | Tâche courante (le compteur inclut retries et repairs) |
-| `{{tasks.<tâche>.result_state}}` | `success`, `failed`, `excluded`, `timedout`, `upstream_failed`… |
-| `{{tasks.<tâche>.output.rows}}` | Lignes renvoyées par une tâche SQL (1 000 lignes / 48 KB max) |
-
-Anciennes syntaxes **dépréciées** : `{{job_id}}`, `{{run_id}}`, `{{task_key}}`, `{{start_date}}`, `{{parent_run_id}}`, `{{task_retry_count}}`.
-
-### If/else condition
-- `condition_task` : `left`, `op`, `right`. Opérateurs : `==` `!=` `>` `>=` `<` `<=` (`EQUAL_TO`, `NOT_EQUAL`, `GREATER_THAN`, `GREATER_THAN_OR_EQUAL`, `LESS_THAN`, `LESS_THAN_OR_EQUAL`).
-- ⚠️ `==` et `!=` comparent des **chaînes** (`12.0 == 12` → **faux**) ; `>`, `>=`, `<`, `<=` comparent des **nombres** (`12.0 >= 12` → vrai).
-- Opérandes : constantes ou références dynamiques. Task values autorisées : nombre, chaîne ou booléen (un booléen devient `"true"` / `"false"`).
-- Les tâches aval choisissent la branche : `depends_on: [{task_key: has_rows, outcome: "true"}]` (défaut `true` dans l'UI) ou `"false"`.
-- La branche non prise ne s'exécute pas ; ses tâches apparaissent **Excluded** (statut `excluded`, à constater en lab). Le résultat de l'évaluation est visible dans le détail du run.
-- Pas de compute, donc pas de coût, mais **pas de retries ni de notifications** sur cette tâche.
-
-### For each
-- `for_each_task` : `inputs` (tableau JSON statique, task value ou job parameter), `concurrency` (défaut **1**), `task` (la tâche imbriquée).
-- Dans la tâche imbriquée : `{{input}}` (élément) ou `{{input.<clé>}}` (tableau d'objets).
-- Limites : 5 000 caractères dans le champ Inputs ; **48 KB** pour une valeur résolue via task value ; 10 000 caractères pour un job parameter. Au-delà : passer le chemin d'un fichier de config.
-- La tâche imbriquée est un type standard (notebook, SQL, Run Job…) avec ses retries et notifications ; **pas de For each dans un For each**.
-- L'aval dépend de la tâche **For each**, jamais directement de la tâche imbriquée ; il lit les task values des itérations comme **une liste** ordonnée (`null` si une itération n'a rien posé).
-- Historique : un tableau des itérations. ⚠️ On ne peut **pas** réparer une itération isolée.
-
-### Exemple (YAML de bundle, champs vérifiés dans le schéma Jobs)
-```yaml
-resources:
-  jobs:
-    daily_sales:
-      name: daily-sales
-      max_concurrent_runs: 1
-      queue: { enabled: true }
-      parameters:
-        - { name: env, default: dev }
-      trigger:
-        pause_status: UNPAUSED
-        file_arrival:
-          url: /Volumes/main/raw/landing/sales/
-          min_time_between_triggers_seconds: 300   # >= 60
-          wait_after_last_change_seconds: 120      # >= 60
-      tasks:
-        - task_key: ingest
-          notebook_task: { notebook_path: ../src/ingest.ipynb }
-          max_retries: 2
-          min_retry_interval_millis: 60000
-          retry_on_timeout: false
-          timeout_seconds: 5400
-          health:
-            rules: [{ metric: RUN_DURATION_SECONDS, op: GREATER_THAN, value: 3600 }]
-        - task_key: has_rows
-          depends_on: [{ task_key: ingest }]
-          condition_task: { op: GREATER_THAN, left: "{{tasks.ingest.values.row_count}}", right: "0" }
-        - task_key: per_country
-          depends_on: [{ task_key: has_rows, outcome: "true" }]
-          for_each_task:
-            inputs: "{{tasks.ingest.values.countries}}"
-            concurrency: 4
-            task:
-              task_key: per_country_iteration
-              notebook_task:
-                notebook_path: ../src/country.ipynb
-                base_parameters: { country: "{{input}}" }
-        - task_key: refresh_pipeline
-          depends_on: [{ task_key: per_country }]
-          pipeline_task: { pipeline_id: "${resources.pipelines.sales_pipeline.id}" }
-        - task_key: audit
-          depends_on: [{ task_key: refresh_pipeline }]
-          run_if: ALL_DONE
-          notebook_task: { notebook_path: ../src/audit.ipynb }
-```
-Variantes de `trigger` (une seule par job avec ces champs classiques ; la préversion *Multiple triggers* autorise jusqu'à 5 triggers via le tableau `triggers`, jamais avec Continuous) :
-```yaml
-trigger: { table_update: { table_names: [main.silver.orders, main.silver.customers], condition: ALL_UPDATED } }
-schedule: { quartz_cron_expression: "0 0 6 ? * MON-FRI", timezone_id: Europe/Paris, pause_status: UNPAUSED }
-trigger: { periodic: { interval: 4, unit: HOURS } }   # MINUTES, HOURS, DAYS, WEEKS
-continuous: { pause_status: UNPAUSED }                # exclusif avec schedule
-```
-
-### Déclencheurs
 | Déclencheur | Lance un run quand… | À retenir |
 |---|---|---|
-| **Scheduled** | Une heure donnée : *simple* (intervalle) ou *advanced* (**Quartz cron** + **fuseau**) | Minimum **10 s** entre deux runs. Fuseau avec heure d'été : des runs horaires peuvent sauter ou glisser (choisir **UTC** pour un rythme absolu). Peut avoir quelques minutes de retard : pas fait pour la faible latence. **Pause** possible |
-| **File arrival** | De **nouveaux fichiers** arrivent dans une **external location** ou un **volume** UC (racine ou sous-dossier, **récursif**) | Vérification *best effort* environ **chaque minute** ; aucun coût Databricks (seulement le listing cloud). **Pas de wildcards**. Seuls les **nouveaux** fichiers comptent (un fichier écrasé sous le même nom ne déclenche pas). Sans **file events** : 10 000 fichiers max par emplacement et **50 jobs** max par workspace ; avec file events : pas de limite de fichiers |
-| **Table update** | Une ou plusieurs tables sont modifiées (update, merge, delete) : **Any** (`ANY_UPDATED`) ou **All** (`ALL_UPDATED`) | Tables UC Delta/Iceberg managées, externes Delta, **MV**, **ST**, vues et metric views (comptées par table source), tables partagées, system tables. **25 tables max**, **10 sans file events**. Le *Run as* doit avoir `SELECT` + `USE CATALOG` + `USE SCHEMA`, sinon le trigger échoue silencieusement : ajouter une notification d'échec |
-| **Continuous** | Toujours un run actif ; un nouveau démarre **< 60 s** après la fin du précédent | **Un seul** run à la fois ; pas de retry policy au niveau job (backoff exponentiel), retries au niveau tâche possibles ; compute permanent. Un pipeline lancé par un job continu tourne en continu |
-| Manuel / API | `Run now`, `databricks jobs run-now`, tâche **Run Job** | |
+| **Scheduled** | une heure arrive : intervalle *simple* ou cron **Quartz** + **fuseau** | 10 s minimum entre deux runs ; quelques minutes de retard possibles ; **Pause** possible |
+| **File arrival** | de **nouveaux fichiers** arrivent dans un **volume** ou une **external location** UC | Récursif, **sans wildcard**, vérifié environ chaque minute, sans coût Databricks ; un fichier réécrit ne compte pas |
+| **Table update** | des tables UC sont modifiées : **Any** (`ANY_UPDATED`) ou **All** (`ALL_UPDATED`) | Tables Delta/Iceberg, MV, ST, vues ; le *Run as* a besoin de `SELECT` + `USE CATALOG` + `USE SCHEMA`, sinon échec silencieux |
+| **Continuous** | le run précédent se termine (relance en moins de 60 s) | **Un seul** run à la fois, backoff exponentiel, compute permanent |
 
-Réglages avancés de **file arrival** et **table update** (chacun ≥ **60 s**) :
-- **Minimum time between triggers** (`min_time_between_triggers_seconds`) : délai de refroidissement, au plus un run par intervalle ; les changements entre-temps sont gardés pour le run suivant.
-- **Wait after last change** (`wait_after_last_change_seconds`) : minuterie relancée à chaque nouveau fichier ou commit ; on attend la **fin de la rafale** pour un seul run.
-- Si les deux sont réglés : le minimum d'abord, puis l'attente après le dernier changement.
+- Limites : file arrival sans **file events** = 10 000 fichiers par emplacement et 50 jobs par workspace ; table update = 25 tables par trigger, 10 sans file events.
+- Réglages avancés de file arrival et table update, chacun **≥ 60 s** : **Minimum time between triggers** (refroidissement) et **Wait after last change** (attendre la fin de la rafale). Les deux réglés : le minimum d'abord, puis l'attente.
 - Permissions file arrival : `READ` sur l'emplacement + **CAN MANAGE** sur le job.
+- **Un trigger par job** ; la préversion *Multiple triggers* en autorise 5, jamais avec Continuous.
 
-### Concurrence et file d'attente
-- **Max concurrent runs** (`max_concurrent_runs`) : **1 par défaut**, max 1 000 ; `0` = tous les nouveaux runs sautés.
-- Limite atteinte et **queue désactivée** → le nouveau run est **Skipped**.
-- **Queue activée** (défaut des jobs créés dans l'UI depuis avril 2024) → le run attend jusqu'à **48 h**. La file s'applique aussi aux limites de concurrence du workspace.
-- Un job qui contient une **tâche pipeline** est limité à **1 run concurrent** (un pipeline = une mise à jour à la fois).
-- Free Edition : **5 tâches de job concurrentes** par compte.
-
-### Permissions du job et identité *Run as*
-| Niveau (cumulatif) | Permet |
-|---|---|
-| **CAN VIEW** | Voir résultats, détails, historique et statut des runs |
-| **CAN MANAGE RUN** | + **lancer** (*Run now*, avec d'autres paramètres) et **annuler** des runs |
-| CAN EDIT (Beta) | + modifier réglages et tâches, sans changer le *Run as*, supprimer le job ni gérer les droits |
-| **CAN MANAGE** | + modifier la définition, gérer les permissions, mettre en pause / reprendre le planning |
-| **IS OWNER** | Propriétaire ; **identité *Run as* par défaut**. **Un groupe ne peut pas être owner** |
-- ***Run as*** = l'identité sous laquelle le job s'exécute : ses droits UC, secrets et ACL de compute s'appliquent. Par défaut = le **créateur** (aussi owner).
-- Production : mettre un **service principal** en *Run as*. Pour le choisir, il faut **CAN MANAGE** ou **IS OWNER** sur le job **et** le rôle **Service Principal User** sur ce SP (un admin workspace peut tout changer).
-- Un **groupe de compte** peut être *Run as* si tu en es membre (ou as la permission *Assume*).
-
-### Horaire ou piloté par les données ?
-| Situation | Déclencheur |
-|---|---|
-| Fichiers à intervalles **imprévisibles**, pas de compute au repos, pas de runs à vide | **File arrival** |
-| Fichiers par **rafales** | File arrival + **Wait after last change** |
-| Job aval à lancer quand une table amont (autre équipe, autre job, pipeline) est à jour | **Table update** (`All` si plusieurs tables doivent être prêtes) |
-| Rapport attendu à 7 h quoi qu'il arrive, source chargée à heure fixe connue | **Scheduled** |
-| Latence de quelques secondes exigée en permanence | **Continuous** (ou pipeline continu) |
-| Étapes du même flux | Dépendances **dans un seul job**, ou tâche **Run Job** |
-
-Règle : **time-based** quand l'heure est le contrat (SLA, calendrier métier) ; **data-driven** quand c'est la **disponibilité de la donnée** qui compte, ou quand la dépendance est sur une table ou des fichiers produits ailleurs.
+### Concurrence et permissions ([fiche 06](04-lakeflow-jobs/06-concurrence.md))
+- **Max concurrent runs** : **1 par défaut** (1 000 max, `0` = tout nouveau run sauté). Limite atteinte : **queue** désactivée → run **Skipped** ; queue activée (défaut des jobs créés dans l'UI depuis avril 2024) → le run attend jusqu'à **48 h**.
+- Un job qui contient une **tâche pipeline** est limité à **1 run concurrent**. Free Edition : 5 tâches de job concurrentes par compte.
+- Permissions **cumulatives** : **CAN VIEW** (voir) < **CAN MANAGE RUN** (+ lancer, annuler) < CAN EDIT, Beta (+ modifier les tâches, sans *Run as* ni droits) < **CAN MANAGE** (+ définition, permissions, pause) < **IS OWNER** (*Run as* par défaut ; **jamais un groupe**).
+- ***Run as*** = l'identité dont les droits UC, secrets et computes s'appliquent ; par défaut le créateur. En production, un **service principal** : il faut **CAN MANAGE** ou **IS OWNER** sur le job **et** le rôle **Service Principal User** sur le SP. Un groupe de compte peut être *Run as* si tu en es membre.
 
 ## Mind map
 ```mermaid
 mindmap
   root((Lakeflow Jobs))
     Taches
-      Notebook et script
-      SQL sur warehouse pro
-      Dashboard AI BI
-      Pipeline compute propre
-      Run Job max 3 niveaux
+      Notebook lit les widgets
+      SQL sur warehouse pro ou serverless
+      Dashboard envoye en PDF
+      Pipeline garde son compute
+      Run Job sur trois niveaux max
     Compute
       Serverless par defaut
-      Job cluster partage
-      All purpose dev seulement
+      Mode standard moins cher
+      Job cluster partage dans un run
+      All purpose pour le dev
+      Warehouse pour SQL et dbt
     DAG
-      Run if
-        All succeeded par defaut
-        All done pour menage
-        Failed donne Excluded
-      Upstream failed
+      Run if defaut All succeeded
+      All done pour le menage
+      Condition d echec ratee Excluded
       Feuilles fixent le statut
-      Repair run
+      Repair relance les rouges
     Controle
       Retries en millisecondes
-      Timeout tue Timed Out
-      Warning notifie seulement
-      If else compare chaines
-      For each sans imbrication
-      Task values 48 KiB
+      Timeout tue la tache
+      Warning previent seulement
+      If else egal compare des chaines
+      For each jamais imbrique
+      Task values limitees a 48 KiB
     Declencheurs
-      Scheduled cron Quartz
-      File arrival volume
-      Table update any all
-      Continuous un seul run
-      Min 60 secondes
+      Scheduled cron Quartz et fuseau
+      File arrival sans wildcard
+      Table update Any ou All
+      Continuous un seul run actif
+      Attente mini 60 secondes
     Concurrence
-      Max runs defaut 1
-      Queue 48 heures
-      Sinon Skipped
+      Max runs un par defaut
+      Queue attend 48 heures
+      Sans queue run Skipped
+      Run as service principal
+      Owner jamais un groupe
 ```
 
 ## Cheat codes
-- **« Imprévisible → File arrival ».**
-  Arrivées irrégulières, pas de compute au repos, pas de run à vide : jamais un cron toutes les 5 min.
-- **« Rafale → Wait after last change ».** La minuterie repart à chaque fichier ; un seul run par lot.
-- **« Table amont prête → Table update ; toutes prêtes → All ».**
-- **« Heure fixe → Schedule ; Quartz = seconde en premier, `?` en jour du mois ou en jour de semaine ».** `0 0 6 ? * MON-FRI` = 6 h du lundi au vendredi.
-- **« Timed Out → Timeout de la tâche ».**
-  Jamais l'auto-termination du cluster ni les max concurrent runs. Et un Timed Out n'est pas relancé sans `retry_on_timeout`.
-- **« Warning prévient, Timeout punit ».** Duration warning = notification ; timeout = tâche tuée.
-- **« ADS » = All succeeded par Défaut ; All Done = Ménage.**
-  Une tâche de nettoyage qui doit toujours tourner = `All done`.
-- **« Condition ratée : Succès → Upstream failed ; Échec → Excluded ».**
-  Les Run if orientés succès donnent *Upstream failed*, les orientés échec donnent *Excluded* (et Excluded compte comme réussi).
-- **« Les feuilles décident ».** Une feuille rouge = Failed ; feuilles vertes mais des tâches rouges = *Succeeded with failures*.
-- **« Repair = Relancer les Rouges ».** Tâches non réussies + leurs dépendantes, jamais une itération de For each seule.
-- **« Égal = chaîne, plus grand = nombre ».** `==` compare des chaînes dans un If/else.
-- **For each → `{{input}}` ; task values → `{{tasks.<t>.values.<k>}}` ; job param → `{{job.parameters.<p>}}`.**
-- **« Le job gagne ».** Même clé en job parameter et en task parameter : le job parameter l'emporte.
-- **« 1 – 48 – 1000 ».** Max concurrent runs = 1 par défaut, file d'attente 48 h, plafond 1 000.
-- **« View voit, Manage Run lance, Manage gère, Owner exécute ».** Owner = *Run as* par défaut ; en prod, *Run as* = service principal.
-- **« 25 / 10 / 50 / 10 000 / 60 ».** Table update : 25 tables (10 sans file events). File arrival sans file events : 50 jobs, 10 000 fichiers. Réglages de déclencheur : 60 s minimum.
+- **« L'horloge, la boîte aux lettres, la sonnette, le moteur ».**
+  Scheduled = horloge (l'heure), File arrival = boîte aux lettres (un colis arrive), Table update = sonnette de la table (une table change), Continuous = moteur qui ne s'arrête jamais (compute permanent).
+- **« La boîte aux lettres attend que le facteur ait fini ».**
+  Fichiers en rafale → *Wait after last change* : la minuterie repart à chaque fichier, un seul run quand la tournée est finie.
+- **« Warning prévient, Timeout punit ».**
+  Duration warning = notification, la tâche continue ; timeout = tâche tuée en *Timed Out*, non relancée sans `retry_on_timeout`.
+- **« Raté côté succès : Upstream failed ; raté côté échec : Excluded ».**
+  Une condition Run if orientée succès non remplie donne *Upstream failed* (un échec) ; orientée échec, elle donne *Excluded* (compté comme réussi).
+- **« Les feuilles décident ».**
+  Une feuille rouge = run *Failed* ; feuilles vertes mais tâches rouges ailleurs = *Succeeded with failures*.
+- **« Repair Relance les Rouges ».**
+  Le repair reprend les tâches non réussies et leurs dépendantes, du début, avec les réglages actuels ; jamais une itération de For each seule.
+- **« Égal compare des mots, plus grand compare des nombres ».**
+  Dans un If/else, `==` et `!=` comparent des chaînes (`12.0 == 12` est faux) ; `>`, `>=`, `<`, `<=` comparent des nombres.
+- **« View voit, Manage Run lance, Manage gère, Owner exécute ».**
+  Chaque niveau ajoute un pouvoir ; l'owner est le *Run as* par défaut, et en prod le *Run as* est un service principal.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| **60 jours** | Historique des runs dans l'UI | Au-delà : tables `system.lakeflow`, **395 jours** |
+| **3 niveaux** | Imbrication max de tâches Run Job | Pas de cycle non plus |
+| **15 pages / 5 widgets** | PDF et données joints par une tâche Dashboard | |
+| **10** | Commandes max d'une tâche dbt | |
+| **0 / -1** | `max_retries` : défaut (pas de retry) / infini | |
+| **300 000** | 5 min dans `min_retry_interval_millis` | Le champ est en **millisecondes** |
+| **0** | `timeout_seconds` par défaut = aucun timeout | |
+| **3** | System destinations max par type d'événement | |
+| **48 KiB** | Taille max d'une task value (JSON) | Même ordre que la sortie SQL : 1 000 lignes, 48 KB |
+| **1 / 100** | `concurrency` d'un For each : défaut / max API | |
+| **5 000 / 10 000** | Caractères max des inputs For each : statique / job parameter | |
+| **1 / 1 000 / 0** | `max_concurrent_runs` : défaut / max / tout nouveau run sauté | |
+| **48 h** | Attente max d'un run dans la file d'attente | Défaut des jobs UI depuis avril 2024 |
+| **10 s** | Intervalle minimal entre deux runs planifiés | |
+| **≈ 1 min** | Fréquence de vérification du file arrival | |
+| **10 000 / 50** | File arrival sans file events : fichiers par emplacement / jobs par workspace | |
+| **25 / 10** | Tables par trigger table update : max / sans file events | |
+| **≥ 60 s** | *Minimum time between triggers* et *Wait after last change* | Une minute, comme la vérification du file arrival |
+| **< 60 s** | Délai de relance d'un job continu | |
+| **5** | Triggers max par job (préversion *Multiple triggers*) | Jamais avec Continuous |
+| **25** | Tags max par job | |
+| **5** | Tâches de job concurrentes en Free Edition | |
+| **4 à 6 min** | Démarrage typique du serverless en mode standard | |
 
 ## Pièges d'examen
 - Planifier un cron « toutes les 5 min » pour des fichiers imprévisibles : coût et runs vides ; la bonne réponse est **file arrival**.
 - Choisir **continuous** pour des arrivées rares : le compute tourne en permanence.
+- Écrire un cron Unix à 5 champs (`0 6 * * 1-5`) : le cron **Quartz** commence par les **secondes** et exige `?` en jour du mois ou en jour de semaine (`0 0 6 ? * MON-FRI`).
 - Régler l'**auto-termination** du compute pour corriger un *Timed Out* : c'est le **timeout de la tâche** qu'il faut augmenter, avec de la marge.
 - Confondre **duration warning** (notifie) et **timeout** (tue).
 - Croire qu'un retry relance automatiquement une tâche en *Timed Out* : il faut `retry_on_timeout`.
-- Croire qu'une tâche aval s'exécute après un échec amont avec la condition par défaut : elle passe en **Upstream failed**.
+- Croire qu'une tâche aval s'exécute après un échec amont avec la condition par défaut : elle passe en **Upstream failed**. Une tâche de nettoyage qui doit toujours tourner se met en **All done**.
 - Croire que `max_concurrent_runs` limite le parallélisme **des tâches** d'un run : il limite les **runs simultanés du job**. Pour paralléliser une boucle, c'est la **concurrency du For each**.
 - Écrire `{{job.parameters.seuil}} == 10` avec une valeur `10.0` : c'est faux (comparaison de chaînes) ; utiliser `>=` / `<=` pour du numérique.
 - Faire dépendre une tâche aval de la tâche **imbriquée** d'un For each : impossible, on dépend du For each.
+- Croire qu'un task parameter l'emporte sur un job parameter de même clé : c'est le **job parameter** qui gagne.
 - Relancer tout le job après l'échec d'une seule tâche au lieu de faire un **repair run**.
 - Croire que le file arrival surveille n'importe quel chemin : il faut une **external location** ou un **volume** UC, sans wildcards.
 - Attendre qu'un fichier **écrasé** sous le même nom relance le job : seuls les nouveaux fichiers déclenchent.
+- Régler *Wait after last change* à 30 s : le minimum est **60 s**.
 - Oublier les droits du *Run as* sur un trigger table update : sans `SELECT`, le trigger échoue et rien ne tourne.
 - Voir des runs **Skipped** et augmenter le timeout : la cause est `max_concurrent_runs` atteint sans file d'attente.
 - Mettre une notification d'échec **au niveau job** et s'étonner de ne rien recevoir pendant les retries : utiliser une notification de **tâche**.
@@ -436,7 +342,7 @@ FROM workspace.jobs_lab.silver_country_stats;
 18. **File arrival** : *Schedules & Triggers → Add trigger → File arrival*, emplacement `/Volumes/workspace/jobs_lab/landing/orders/`, *Test connection*, réglages avancés : **Wait after last change** = 60 s, **Minimum time between triggers** = 60 s. Sauvegarde.
 19. Relance la cellule de `00_setup` deux fois, à quelques secondes d'intervalle (2 nouveaux fichiers).
    ➜ *Après ~1–3 min, **un seul** run démarre (déclencheur `file_arrival`), qui lit les 3 fichiers. Réécrire un fichier existant sous le même nom ne déclencherait rien.*
-   ⚠️ Disponibilité des triggers sur un volume managé du stockage par défaut de Free Edition : **à vérifier**. Si l'enregistrement échoue, refais cette partie dans un workspace Premium avec un volume externe.
+   ⚠️ La page des limites de Free Edition ne documente pas les triggers. Si l'enregistrement du trigger échoue sur le volume du stockage par défaut, refais cette partie dans un workspace Premium avec un volume externe.
 20. **Table update** : crée un second job `jobs_lab_report` avec une tâche notebook `05_report` :
 ```python
 dbutils.widgets.text("updated", "")
@@ -449,7 +355,7 @@ print("Tables mises à jour :", dbutils.widgets.get("updated"), "version :", dbu
 22. Remarque : sans la préversion *Multiple triggers*, un job n'a **qu'un** trigger. Pour passer `jobs_lab_orders` en planifié, remplace le file arrival par un *Scheduled* (`0 0 6 ? * MON-FRI`, Europe/Paris) et observe le prochain run prévu.
 
 ### Partie F — Lien avec la CI/CD et nettoyage (5 min)
-23. Dans le menu ⋮ du job, ouvre l'affichage du job en code YAML (intitulé exact du menu à vérifier). Retrouve `condition_task`, `outcome: "true"`, `for_each_task.inputs`, `max_retries`, `min_retry_interval_millis`, `timeout_seconds`, `health`, `trigger.file_arrival.url`. En CLI : `databricks bundle generate job --existing-job-id <id>`.
+23. Dans le menu ⋮ à gauche de **Run now**, clique **Switch to code version (YAML)**. Retrouve `condition_task`, `outcome: "true"`, `for_each_task.inputs`, `max_retries`, `min_retry_interval_millis`, `timeout_seconds`, `health`, `trigger.file_arrival.url`. En CLI : `databricks bundle generate job --existing-job-id <id>`.
 24. **Pause** les triggers des deux jobs (ou supprime-les), puis `DROP SCHEMA workspace.jobs_lab CASCADE`.
 
 ## Questions d'entraînement
@@ -636,7 +542,7 @@ Un déclencheur **file arrival** avec **Wait after last change** (60 s minimum, 
 - https://docs.databricks.com/aws/en/jobs/dynamic-value-references — références dynamiques, syntaxes dépréciées
 - https://docs.databricks.com/aws/en/jobs/parameters — job vs task parameters
 - https://docs.databricks.com/aws/en/jobs/job-parameters — priorité du job parameter, pushdown
-- https://docs.databricks.com/aws/en/jobs/configure-job — max concurrent runs, queue 48 h, performance mode serverless
+- https://docs.databricks.com/aws/en/jobs/configure-job — max concurrent runs, queue 48 h, performance mode serverless, *Switch to code version (YAML)*
 - https://docs.databricks.com/aws/en/jobs/scheduled — schedule simple/advanced, Quartz, fuseau, 10 s minimum
 - https://docs.databricks.com/aws/en/jobs/file-arrival-triggers — file arrival : emplacements, limites, réglages, permissions
 - https://docs.databricks.com/aws/en/jobs/trigger-table-update — table update : objets, 25/10 tables, Any/All, permissions
@@ -649,4 +555,4 @@ Un déclencheur **file arrival** avec **Wait after last change** (60 s minimum, 
 - https://docs.databricks.com/aws/en/jobs/monitor — statuts de run, rétention 60 jours
 - https://docs.databricks.com/aws/en/jobs/repair-job-failures — repair run, pas d'itération isolée
 - https://docs.databricks.com/aws/en/getting-started/free-edition-limitations — limites Free Edition (5 tâches concurrentes, serverless)
-- https://github.com/databricks/cli/blob/main/bundle/schema/jsonschema.json — schéma bundle/Jobs : noms de champs et enums vérifiés
+- https://github.com/databricks/cli/blob/main/bundle/schema/jsonschema.json — schéma bundle/Jobs : noms de champs, enums, minimum de 60 s des réglages de trigger

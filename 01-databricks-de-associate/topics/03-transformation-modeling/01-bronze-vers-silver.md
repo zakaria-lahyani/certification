@@ -2,11 +2,41 @@
 > Fiche détaillée du sujet « Bronze vers Silver » de la mind map de [03 — Transformation](../03-transformation-modeling.md). Section(s) du guide officiel : **3. Data Transformation and Modeling** — « Implement data cleaning by reading bronze tables with PySpark/SQL, cleaning nulls, standardizing data types, and writing to new silver tables ».
 
 ## L'essentiel en 5 lignes
-1. **Lire** le bronze (`spark.read.table` / `SELECT ... FROM`), **filtrer** les clés NULL, **typer** chaque colonne, **normaliser** le texte, **dédoublonner** ([fiche 04](04-dedup-et-agregats.md)), **écrire** la table silver.
-2. NULL : `dropna` / `na.drop` (supprimer des lignes), `fillna` / `na.fill` (remplacer), `coalesce` (premier non-NULL) ; `fillna` **ignore silencieusement** les colonnes d'un autre type.
-3. Types : `cast` **échoue** sur une valeur invalide quand **ANSI** est actif (défaut serverless, SQL warehouses, DBR 17.0+) ; `try_cast` renvoie **NULL**.
-4. Dates : `to_date` / `to_timestamp` avec un **pattern** (`dd/MM/yyyy`, `HH:mm:ss`) ; `MM` = mois, `mm` = minutes.
-5. Écriture : CTAS / `CREATE OR REPLACE TABLE` (atomique, historique conservé), `INSERT INTO` / `OVERWRITE`, `REPLACE WHERE`, `MERGE INTO` (upsert, **une seule ligne source par cible**), `saveAsTable` avec un **mode** (défaut `errorifexists`).
+- Le Silver, c'est le bronze **lu, filtré, typé, normalisé, dédoublonné puis écrit** : chaque colonne reçoit son vrai type, les clés NULL sont écartées.
+- NULL : `dropna` supprime des lignes, `fillna` remplace (ignore en silence les colonnes d'un autre type), `coalesce` prend le premier non-NULL.
+- Types : `cast` **échoue** sur une valeur invalide quand ANSI est actif (serverless, SQL warehouses, DBR 17.0+) ; `try_cast` renvoie **NULL**.
+- Dates : `to_date` / `to_timestamp` avec un **pattern** (`dd/MM/yyyy`, `HH:mm:ss`) ; `MM` = mois, `mm` = minutes.
+- Écrire : `CREATE OR REPLACE` (atomique, historique gardé), `INSERT`, `REPLACE WHERE`, `MERGE` (une ligne source par cible), `saveAsTable` (défaut `errorifexists`).
+
+## Le pattern complet en PySpark et en SQL
+Lire → filtrer les clés NULL → typer → normaliser le texte → remplir les NULL → garder la dernière version → écrire.
+
+```python
+from pyspark.sql import functions as F, Window as W
+bronze = spark.read.table("main.bronze.orders")
+w = W.partitionBy("order_id").orderBy(F.desc("ingest_ts"))
+silver = (bronze
+  .filter(F.col("order_id").isNotNull())                         # clé obligatoire
+  .withColumn("order_id", F.col("order_id").cast("bigint"))
+  .withColumn("amount",   F.col("amount").cast("decimal(10,2)"))
+  .withColumn("order_ts", F.to_timestamp("order_ts", "yyyy-MM-dd HH:mm:ss"))
+  .withColumn("status",   F.upper(F.trim("status")))
+  .fillna({"country": "UNKNOWN"})                                # dict = par colonne
+  .withColumn("rn", F.row_number().over(w)).filter("rn = 1").drop("rn"))  # dernière version
+silver.write.mode("overwrite").saveAsTable("main.silver.orders")
+```
+```sql
+CREATE OR REPLACE TABLE main.silver.orders AS
+SELECT CAST(order_id AS BIGINT)                          AS order_id,
+       CAST(amount AS DECIMAL(10,2))                     AS amount,
+       to_timestamp(order_ts, 'yyyy-MM-dd HH:mm:ss')     AS order_ts,
+       upper(trim(status))                               AS status,
+       coalesce(country, 'UNKNOWN')                      AS country
+FROM main.bronze.orders
+WHERE order_id IS NOT NULL
+QUALIFY row_number() OVER (PARTITION BY order_id ORDER BY ingest_ts DESC) = 1;
+```
+- `SELECT DISTINCT` (toutes les colonnes) ≠ dédoublonnage sur la clé : deux versions d'une même commande avec un montant différent survivent à un `DISTINCT` ([fiche 04](04-dedup-et-agregats.md)).
 
 ## 1. Lire le bronze
 ```python
@@ -56,6 +86,7 @@ SELECT nullif(country, 'N/A') AS country FROM bronze;   -- NULL si égal à 'N/A
 ```
 
 ### 2.4 Fonctions NULL côté SQL / `functions`
+
 | Fonction | Rôle | Exemple |
 |---|---|---|
 | `coalesce(a, b, ...)` | Premier argument non-NULL | `coalesce(country, 'UNKNOWN')` |
@@ -90,6 +121,7 @@ SELECT CAST(order_id AS BIGINT), amount::DECIMAL(10,2), CAST(order_dt AS DATE) F
 - `DECIMAL(10,2)` = 10 chiffres au total dont 2 après la virgule. Une valeur qui dépasse la précision → **erreur** en ANSI, NULL sinon.
 
 ### 3.2 ANSI mode et `try_cast`
+
 | Situation | ANSI actif (`spark.sql.ansi.enabled=true`) | ANSI inactif |
 |---|---|---|
 | `CAST('abc' AS INT)` | **Erreur** `CAST_INVALID_INPUT` | NULL |
@@ -136,6 +168,7 @@ SELECT to_date('31/12/2016', 'dd/MM/yyyy'),            -- 2016-12-31
 - Fuseau : `spark.sql.session.timeZone` (serverless : `Etc/UTC` par défaut, modifiable). Parser : `spark.sql.legacy.timeParserPolicy` (`CORRECTED` par défaut en serverless).
 
 ### 3.4 Nettoyer le texte
+
 | Besoin | PySpark | SQL |
 |---|---|---|
 | Espaces | `F.trim`, `F.ltrim`, `F.rtrim` | `trim(c)` |
@@ -213,7 +246,7 @@ Règles à connaître :
 - Clauses du même type évaluées **dans l'ordre** ; toutes sauf la dernière doivent avoir une condition (`NON_LAST_MATCHED_CLAUSE_OMIT_CONDITION`).
 - `WHEN MATCHED` : `UPDATE` ou `DELETE`. `WHEN NOT MATCHED [BY TARGET]` : `INSERT` uniquement (colonnes non listées → NULL). `WHEN NOT MATCHED BY SOURCE` : `UPDATE` ou `DELETE`, **sans référencer la source** (littéraux ou colonnes cible).
 - `UPDATE SET *` / `INSERT *` associent **par nom** ; la source doit avoir les mêmes colonnes, sinon erreur d'analyse (sauf schema evolution). Variante `UPDATE SET * EXCEPT (c)` / `INSERT * EXCEPT (c)` : les colonnes exclues sont mises à NULL côté insertion.
-- Schema evolution : `MERGE WITH SCHEMA EVOLUTION INTO ...` (DBR 15.2+ d'après la référence SQL, 15.4 LTS d'après la page *schema evolution*), Python `.withSchemaEvolution()` (DBR 16.0+). Ancienne méthode, déconseillée en prod : `spark.databricks.delta.schema.autoMerge.enabled=true`.
+- Schema evolution : `MERGE WITH SCHEMA EVOLUTION INTO ...` disponible à partir de DBR 15.2 (référence SQL `MERGE INTO`), donc en 15.4 LTS, première LTS concernée (page *schema evolution*) ; Python `.withSchemaEvolution()` (DBR 16.0+). Ancienne méthode, déconseillée en prod : `spark.databricks.delta.schema.autoMerge.enabled=true`.
 - **Insert-only merge** (dédoublonnage contre la cible) : seulement `WHEN NOT MATCHED THEN INSERT *` → les clés déjà présentes sont ignorées ; les doublons **internes** à la source sont quand même insérés.
 
 ### 4.4 Écrire depuis PySpark : `saveAsTable`, `insertInto`, `writeTo`
@@ -226,6 +259,7 @@ silver.write.mode("overwrite").option("replaceWhere", "order_date >= '2026-12-01
 silver.write.insertInto("main.silver.orders")                              # résolution PAR POSITION !
 silver.writeTo("main.silver.orders").createOrReplace()                     # API v2 (= CREATE OR REPLACE)
 ```
+
 | Mode | Table absente | Table présente |
 |---|---|---|
 | `errorifexists` / `error` (**défaut**) | Créée | **Erreur** |
@@ -237,6 +271,7 @@ silver.writeTo("main.silver.orders").createOrReplace()                     # API
 - Format par défaut sur Databricks : **Delta**. `mergeSchema` ajoute les nouvelles colonnes ; `overwriteSchema` remplace schéma et partitionnement (incompatible avec le dynamic partition overwrite).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Choix |
 |---|---|
 | Écarter les lignes sans clé | `filter(col.isNotNull())` / `WHERE k IS NOT NULL` / `dropna(subset=[k])` |

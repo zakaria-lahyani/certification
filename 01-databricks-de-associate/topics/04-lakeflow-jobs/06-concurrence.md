@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Concurrence » de la mind map de [04 — Lakeflow Jobs](../04-lakeflow-jobs.md). Section(s) du guide officiel : **Section 4 — Working with Lakeflow Jobs** (planification et exécution des jobs), **Section 6 — Troubleshooting, Monitoring, and Optimization** (suivi des runs, tables système) et **Section 7 — Governance and Security** (permissions, identité d'exécution).
 
 ## L'essentiel en 5 lignes
-- **Max concurrent runs** (`max_concurrent_runs`) = nombre de **runs simultanés du job** : **1 par défaut**, **1 000 max**, `0` = tous les nouveaux runs sautés.
-- Limite atteinte : avec la **file d'attente** (`queue.enabled`, défaut des jobs créés dans l'UI depuis le 15 avril 2024) le run attend jusqu'à **48 h** ; sans file, il est **Skipped**.
-- Permissions cumulatives : **CAN VIEW** (voir) < **CAN MANAGE RUN** (lancer, annuler) < CAN EDIT (Beta) < **CAN MANAGE** (modifier, gérer les droits, pause) < **IS OWNER** (un seul, jamais un groupe).
-- **Run as** = l'identité dont les droits s'appliquent au run ; par défaut le **créateur** ; en prod, un **service principal** (il faut CAN MANAGE / IS OWNER + le rôle *Service Principal User*).
-- Suivi : UI (60 jours d'historique), **tags** de job (25 max, propagés aux job clusters), tables **`system.lakeflow`** (395 jours, régionales, latence ~1 h) jointes à `system.billing.usage` pour les coûts.
+- `max_concurrent_runs` limite les **runs simultanés du job** (1 par défaut, 1 000 max), pas les tâches à l'intérieur d'un run.
+- Limite atteinte : **file d'attente** activée → le run attend jusqu'à **48 h** ; désactivée → le run est **Skipped**.
+- Permissions cumulatives : **CAN VIEW** < **CAN MANAGE RUN** (lancer, annuler) < CAN EDIT < **CAN MANAGE** < **IS OWNER** (jamais un groupe).
+- ***Run as*** = l'identité dont les droits s'appliquent au run ; par défaut le créateur ; en production, un **service principal**.
+- Suivi : UI sur 60 jours ; **tags** (25, propagés aux job clusters) ; tables **`system.lakeflow`** (395 jours) jointes à `system.billing.usage`.
 
-## Max concurrent runs
+## Max concurrent runs : combien de runs en même temps
+
 | Valeur | Effet |
 |---|---|
 | `1` (défaut) | Jamais deux runs du job en même temps |
@@ -20,7 +21,7 @@
 - Plafonds automatiques : job contenant une **tâche pipeline** → **1** run concurrent (un pipeline = une mise à jour à la fois) ; job **continu** → **1**.
 - Augmenter la concurrence a du sens pour des runs **indépendants** (ex. un run par fichier ou par paramètre `country`), pas pour un job qui réécrit les mêmes tables.
 
-## File d'attente (queue)
+## File d'attente : attendre au lieu d'être sauté
 - Activée → un run qui ne peut pas démarrer passe en **Queued** et attend **jusqu'à 48 h** ; il démarre dès qu'une place se libère.
 - Un run est mis en file quand il atteint : la limite de **runs actifs concurrents du workspace**, la limite de **runs de tâches Run Job concurrents**, ou le **`max_concurrent_runs` du job**.
 - Désactivée → le run est **Skipped** (code de terminaison `MAX_CONCURRENT_RUNS_EXCEEDED` dans les tables système). Exception : les triggers **job completion** conservent les complétions prêtes jusqu'à ce qu'un run puisse partir.
@@ -42,9 +43,10 @@ resources:
 | Même chose, queue **on** | Run suivant **Queued**, démarre à la fin du précédent |
 | Même chose, max = 2 | Deux runs **se chevauchent** |
 
-Autres limites : Databricks Free Edition limite à **5 tâches de job concurrentes** par compte ; les quotas de runs actifs par workspace figurent sur la page *Resource limits* (valeurs à vérifier, hors périmètre).
+Autres limites : Databricks Free Edition limite à **5 tâches de job concurrentes** par compte ; les quotas de runs actifs par workspace figurent sur la page *Resource limits* (hors périmètre de l'examen).
 
 ## Permissions des jobs
+
 | Niveau (cumulatif) | Permet |
 |---|---|
 | **CAN VIEW** | Voir résultats, détails, historique et statut des runs |
@@ -73,7 +75,7 @@ resources:
 
 Bonnes pratiques (moindre privilège) : **CAN VIEW** pour ceux qui surveillent, **CAN MANAGE RUN** pour ceux qui lancent/arrêtent, CAN EDIT / CAN MANAGE / IS OWNER seulement aux personnes de confiance, car elles peuvent de fait **exécuter du code sous l'identité Run as**.
 
-## Run as
+## Run as : l'identité d'exécution
 - L'identité dont les **droits UC**, l'accès aux **secrets** et aux **computes** s'appliquent pendant le run. Par défaut : le **créateur** du job.
 - **Run now** s'exécute sous le *Run as*, pas sous l'utilisateur qui clique.
 - Qui peut le changer : **CAN MANAGE** ou **IS OWNER** sur le job ; on peut choisir **soi-même** ou un **service principal** sur lequel on a le rôle **Service Principal User** (`servicePrincipal/user`). Les admins workspace peuvent choisir n'importe quel utilisateur ou SP.
@@ -115,12 +117,13 @@ tags:
   env: prod
 ```
 
-## Suivre les jobs
-### Dans l'UI
+## Suivre les jobs : UI et tables système
+### Dans l'interface
 - **Jobs & Pipelines** : résultat des **5 derniers runs** par job ; onglet **Runs** (vues matrice, liste, timeline, graphe), graphique *Finished runs* sur **48 h**, *Top 5 error types*.
 - Historique des runs conservé **60 jours** : exporter au-delà (HTML de notebook, `cluster_log_conf` pour les logs) ou s'appuyer sur les tables système.
 
 ### Tables système `system.lakeflow`
+
 | Table | Type | Contenu | Rétention |
 |---|---|---|---|
 | `jobs` | SCD2 | Définitions de jobs (nom, tags, `run_as`, triggers…) | 395 j |
@@ -161,6 +164,7 @@ ORDER BY dbus DESC;
 - Runs skippés pour concurrence : `termination_code = 'MAX_CONCURRENT_RUNS_EXCEEDED'`.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réglage |
 |---|---|
 | Run en retard doit attendre au lieu d'être perdu | **Queue** activée, max = 1 |

@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Compute » de la mind map de [01 — Platform](../01-platform.md). Section(s) du guide officiel : Section 1 « Databricks Intelligence Platform » (6 %), objectif « offres de compute (all-purpose, job, serverless, SQL warehouse) : caractéristiques, limites, modèle de coût, quel choix pour quel cas ».
 
 ## L'essentiel en 5 lignes
-1. **All-purpose** = interactif, partageable, redémarrable, tarif DBU le plus élevé ; **job compute** = créé pour un run puis détruit, moins cher, pour la production classique.
-2. **Serverless** (notebooks, jobs, pipelines) = démarrage en secondes, aucune infra à gérer, UC obligatoire — mais **ni Scala/R, ni RDD, ni init scripts, ni Spark UI, ni pools**.
-3. **SQL warehouse** = SQL/BI ; **taille = latence** d'une requête, **nombre de clusters = concurrence** ; types **serverless** (2–6 s) / **pro** / **classic** ; **auto stop**.
-4. Access modes du classique UC : **Standard** (ex-Shared, multi-utilisateurs via Lakeguard, recommandé) / **Dedicated** (ex-Single user, 1 utilisateur ou groupe, R, RDD, GPU, ML).
-5. **Photon** = moteur vectorisé C++ (SQL/DataFrame), pas pour UDF/RDD ; **pools** = VMs pré-allouées, pas de DBU en idle mais VMs facturées.
+- **Principe** : on choisit le compute selon l'usage (interactif, planifié ou SQL), puis selon le besoin de contrôler l'infrastructure (classique) ou non (serverless).
+- **All-purpose** : interactif, redémarrable, tarif DBU le plus élevé ; **job compute** : créé pour un run puis détruit, moins cher.
+- **Serverless** : démarrage en secondes, UC obligatoire, mais ni Scala/R, ni RDD, ni init scripts, ni Spark UI, ni pools.
+- **SQL warehouse** : taille = latence d'une requête, nombre de clusters = concurrence ; types serverless, pro, classic ; auto stop.
+- Access modes : **Standard** partagé via Lakeguard, **Dedicated** pour R, RDD, GPU, ML ; **Photon** accélère SQL et DataFrame, pas les UDF.
 
-## Panorama
+## Panorama des offres de compute
+
 | Compute | Plan | Pour quoi | Démarrage | Gestion |
 |---|---|---|---|---|
 | **All-purpose** | Classique | Dev interactif, notebooks partagés | Minutes | Créé à la main (UI/API), redémarrable |
@@ -18,7 +19,7 @@
 | **Serverless pipelines** | Serverless | Lakeflow pipelines | Secondes | Databricks |
 | **SQL warehouse** | Serverless ou classique | SQL, BI, dashboards, tâches SQL/dbt | 2–6 s (serverless) / ~4 min (pro, classic) | Databricks (serverless) ou ton compte |
 
-## All-purpose interactif
+## All-purpose : le compute interactif
 - Créé depuis **Compute → Create compute** ou l'API Clusters ; **partageable** par plusieurs utilisateurs (selon l'access mode) ; on y **attache** des notebooks.
 - **Auto-termination** : arrêt après N minutes d'inactivité, **10 à 43 200 min** ; désactivable (case décochée ou 0). Sont comptés comme activité : commandes en cours, jobs Spark, Structured Streaming, appels JDBC, web terminal (pas les commandes SSH hors web terminal).
 - **Redémarrable** : *terminate* garde la configuration, *delete* la supprime (irréversible). Un job planifié ou une connexion JDBC/ODBC sur un all-purpose terminé le **redémarre automatiquement** (*autostart*).
@@ -27,13 +28,14 @@
 - Redémarrer régulièrement les computes longue durée (streaming) pour récupérer les dernières images.
 - Tarif DBU « interactive / all-purpose » le plus élevé → **déconseillé pour la production**.
 
-### Options de configuration (classique)
+### Options de configuration du compute classique
+
 | Option | À retenir |
 |---|---|
 | **Runtime (DBR)** | All-purpose : version la plus récente ; **jobs de production : version LTS** ; ML : runtime **ML** |
 | **Single node** | Driver seul (sert de master et de worker) ; petits volumes ; **non convertible** en multi-node ; pas de GPU scheduling |
 | **Multi node** | 1 driver + N workers (1 executor par worker) ; ne descend pas à 0 worker |
-| **Autoscaling** | Min / max workers. *Optimized autoscaling* (Premium) : va de min à max en ≤ 2 étapes ; scale-down après **40 s** de sous-utilisation (job compute) ou **150 s** (all-purpose). Pas d'autoscaling pour `spark-submit`. Ne pas combiner avec la dynamic allocation Spark |
+| **Autoscaling** | Min / max workers ; scale-down après **40 s** de sous-utilisation (job compute) ou **150 s** (all-purpose). Détails sous le tableau |
 | **Taille fixe** | Nombre de workers constant |
 | **Driver type** | Par défaut = type des workers ; plus gros si gros `collect()` |
 | **Spot** | Le 1ᵉʳ nœud (driver) reste **on-demand**, les suivants en spot ; pas de driver spot depuis un pool spot |
@@ -43,7 +45,10 @@
 | **Init scripts, librairies, Spark conf, variables d'env.** | Possibles sur le classique uniquement |
 | **Instance profile** | Accès S3 legacy ; préférer les external locations UC |
 
-## Job compute prod
+- *Optimized autoscaling* (Premium) : va de min à max en 2 étapes au plus.
+- Pas d'autoscaling pour `spark-submit` ; ne pas combiner l'autoscaling avec la dynamic allocation Spark.
+
+## Job compute : la production classique
 - Défini **dans le job** (UI Lakeflow Jobs, API Jobs, bundles) ; **créé au démarrage du run** et **terminé à la fin** ; **non redémarrable** après le run.
 - Peut être **partagé entre plusieurs tâches d'un même run** (*shared job cluster*) pour éviter des démarrages multiples ; pas entre runs ni entre jobs.
 - **Tarif DBU plus bas** que l'all-purpose ; isolation de la production ; pas d'idle facturé entre les runs.
@@ -57,15 +62,15 @@
       "spark_version": "<version LTS>",
       "node_type_id": "i3.xlarge",
       "autoscale": {"min_workers": 2, "max_workers": 8},
-      "data_security_mode": "USER_ISOLATION",
+      "data_security_mode": "DATA_SECURITY_MODE_STANDARD",
       "runtime_engine": "PHOTON"
     }
   }]
 }
 ```
-> `data_security_mode` : `USER_ISOLATION` = Standard, `SINGLE_USER` = Dedicated (valeurs API historiques — à vérifier si de nouveaux alias existent).
+> `data_security_mode` (API Clusters) : `DATA_SECURITY_MODE_STANDARD` (alias legacy `USER_ISOLATION`), `DATA_SECURITY_MODE_DEDICATED` (alias `SINGLE_USER`), `DATA_SECURITY_MODE_AUTO`, `NONE` (sans isolation ni gouvernance).
 
-## Serverless sans infra
+## Serverless : aucune infrastructure à gérer
 - **Pas de compute à provisionner** dans ton compte : Databricks alloue et gère les ressources, **versionless** (mis à jour automatiquement).
 - Prérequis : workspace **Unity Catalog** ; disponible par défaut dans la plupart des workspaces ; workloads compatibles avec l'access mode **Standard**.
 - **Notebooks** : compute **par défaut** d'un nouveau notebook ; timeout d'exécution par défaut **2,5 h** (réglable par l'admin, surchargeable via `spark.databricks.execution.timeout`). Librairies via le panneau **Environment** (versions d'environnement à épingler) ou `%pip`.
@@ -78,6 +83,7 @@
 - **Usage policies** (ex-budget policies) : appliquent des **tags** de facturation à l'usage serverless.
 
 ### Limites du serverless (notebooks / jobs)
+
 | Non supporté | Alternative |
 |---|---|
 | **Scala et R** dans les notebooks | Classique (Dedicated pour R) |
@@ -91,7 +97,7 @@
 | Run de plus de **7 jours** ; UDF PySpark > 1 GiB de mémoire | Classique |
 | Workspace sans UC, DBFS (accès limité) | Activer UC, volumes |
 
-## SQL warehouse BI concurrente
+## SQL warehouse : le SQL et la BI concurrente
 - Compute dédié au **SQL** : SQL editor, dashboards AI/BI, Genie, alertes, outils BI via JDBC/ODBC, **tâches SQL et dbt** dans les jobs. N'exécute **pas** de Python ni de notebook Python.
 - **Photon toujours activé**.
 
@@ -103,7 +109,8 @@
 
 - **Type par défaut** : serverless dans l'UI si activé ; via l'API, classic sauf `enable_serverless_compute = true` (et pro si `warehouse_type = PRO`).
 - **Pro** : quand le serverless n'est pas dispo dans la région, ou pour un **réseau custom** (accès à des bases internes). **Classic** : exploration basique, performances « entry-level ».
-- **Taille** (*cluster size*) : T-shirt **2X-Small → 4X-Large** (défaut à la création dans l'UI : X-Large d'après la page *create* — à vérifier). Plus grand = **latence** plus faible pour une requête lourde ; augmenter si les requêtes **débordent sur disque** (spill).
+- **Taille** (*cluster size*) : T-shirt **2X-Small → 4X-Large** ; défaut à la création dans l'UI : **X-Large**.
+- Plus grand = **latence** plus faible pour une requête lourde ; augmenter si les requêtes **débordent sur disque** (spill).
 - **Scaling** : `min` / `max` **clusters** (défaut 1/1) → **concurrence**. Recommandation : ≈ **1 cluster pour 10 requêtes simultanées**.
   - Serverless : **IWM** prédit le coût de chaque requête, l'admet ou la met en file, ajoute des clusters si l'attente monte, réduit en gardant de la marge.
   - Pro/classic : scale-up si une requête attend **5 min** en file (ou selon le temps estimé de la charge) ; scale-down après **15 min** de faible charge.
@@ -117,38 +124,46 @@ SELECT customer, sum(amount) FROM main.silver.orders GROUP BY ALL;
 -- Analyse : Query history → Query profile (pas de Spark UI)
 ```
 
-## Standard ou Dedicated (access modes)
+## Access modes : Standard ou Dedicated
+
 | Mode (API `data_security_mode`) | Utilisateurs | Langages | Limites / cas |
 |---|---|---|---|
 | **Standard** (ex-*Shared*) — recommandé | Plusieurs utilisateurs, isolés par **Lakeguard** (code utilisateur séparé de l'infra Spark) | Python, SQL ; **Scala DBR 13.3 LTS+** | Pas de **R**, **RDD**, `sparkContext`, runtime **ML**, **GPU** |
-| **Dedicated** (ex-*Single user*) | **1 utilisateur** ou **1 groupe** (groupe : Public Preview) | Python, SQL, Scala, **R** | RDD, GPU, ML runtime, accès machine privilégié. Lire une table avec row filter / column mask : DBR 15.4+ et serverless activé (filtrage délégué) |
+| **Dedicated** (ex-*Single user*) | **1 utilisateur** ou **1 groupe** (groupe : Public Preview) | Python, SQL, Scala, **R** | RDD, GPU, ML runtime, accès machine privilégié ; row filters et masks : voir sous le tableau |
 | **Auto** (défaut dans l'UI) | — | — | Résout en **Standard**, sauf runtime ML, GPU ou DBR < 14.3 → **Dedicated** |
 | *No isolation shared*, *credential passthrough* | Legacy | — | **Non compatibles UC** ; passthrough non supporté en DBR 20+ |
 
+- Dedicated : lire une table avec row filter ou column mask demande DBR 15.4+ et le serverless activé (filtrage délégué au serverless).
 - Serverless notebooks/jobs = architecture **Standard** (Lakeguard), d'où les mêmes limites (pas de R, RDD).
 - Cas d'usage Standard : ETL général, data science collaborative, exploration, **partage pour réduire les coûts**.
 
-## Photon vectorisé C++
+## Photon : le moteur vectorisé
 - **Moteur de requêtes natif vectorisé en C++** qui remplace la couche d'exécution JVM de Spark SQL ; **Catalyst** planifie toujours la requête. Traitement en **lots colonnaires** (instructions SIMD).
 - Compatible API Spark, **aucun changement de code** ; pour une opération non supportée, **fallback** automatique vers Spark (résultats corrects).
-- **Activation** : toujours actif sur **serverless**, **SQL warehouses**, pipelines serverless ; **par défaut** sur all-purpose, job compute et pipelines classiques (DBR 9.1 LTS+) ; case *Use Photon Acceleration* ; API Clusters/Jobs `runtime_engine = "PHOTON"` (à préciser explicitement) ; API Pipelines `photon: true`.
+- **Activation** : toujours actif sur **serverless**, **SQL warehouses**, pipelines serverless ; **par défaut** sur all-purpose, job compute et pipelines classiques (DBR 9.1 LTS+), case *Use Photon Acceleration*.
+- Par API : Clusters/Jobs `runtime_engine = "PHOTON"` (à préciser explicitement) ; Pipelines `photon: true`.
 - **Accélère** : scans (Parquet, Delta, CSV, JSON), filtres, jointures, agrégations, window functions, tris, **écritures Delta/Parquet** ; requêtes longues, gros volumes, beaucoup de colonnes.
 - **N'accélère pas** : **UDF**, **RDD**, **Dataset API**, **streaming stateful** (seul le stateless est supporté), requêtes qui durent **< 2 s**.
 - **Requis pour** : **Predictive I/O** (lecture/écriture) et le *dynamic file pruning* dans `MERGE`/`UPDATE`/`DELETE`.
 - **Prix** : sur le classique, les instances Photon consomment des DBU à un **taux différent** (plus élevé) ; souvent compensé par la durée plus courte.
 - **Vérifier** : Spark UI (opérateurs Photon en orange) sur le classique ; **query profile** (part du temps en Photon) sur warehouses et serverless.
 
-## Pools sans DBU idle
+## Instance pools : démarrer plus vite
 - **Instance pool** = ensemble d'instances **idle prêtes à l'emploi** → réduit le temps de **démarrage** et d'**autoscaling** des clusters attachés.
 - Une instance libérée par un cluster **revient au pool** ; sans instance idle, le pool en alloue une nouvelle au fournisseur cloud.
 - **Facturation** : **pas de DBU** pour les instances idle du pool, mais le **fournisseur cloud facture les VMs**.
 - Driver et workers peuvent utiliser le même pool ou des pools différents (API : `driver_instance_pool_id`, `instance_pool_id`). Ne pas mettre le **driver** sur un pool **spot**.
-- Paramètres : **minimum idle instances** (jamais terminées), **maximum capacity** (idle + utilisées ; dépassement → `INSTANCE_POOL_MAX_CAPACITY_FAILURE`), **idle instance auto termination** (minutes au-delà du minimum), **type d'instance unique** (non modifiable), **runtime préchargé** (sinon téléchargement au démarrage), disponibilité AWS *On-demand* / *Spot* / *Spot with fallback*.
+- Paramètres :
+  - **minimum idle instances** (jamais terminées) ; **maximum capacity** (idle + utilisées ; dépassement → `INSTANCE_POOL_MAX_CAPACITY_FAILURE`) ;
+  - **idle instance auto termination** (minutes au-delà du minimum) ;
+  - **type d'instance unique** (non modifiable), **runtime préchargé** (sinon téléchargement au démarrage) ;
+  - disponibilité AWS *On-demand* / *Spot* / *Spot with fallback*.
 - Création : droit **Allow pool creation** (admins par défaut) ; permissions CAN ATTACH TO / CAN MANAGE ; supprimer un pool termine ses instances idle, et les clusters terminés qui y sont attachés ne redémarrent plus.
 - **Pas de pools en serverless** ; Databricks recommande désormais le **serverless** plutôt que les pools quand la charge le permet.
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
 ### Arbre de décision
+
 | Scénario | Choix |
 |---|---|
 | Analystes, SQL ad hoc toute la journée, concurrence, démarrage rapide | **SQL warehouse serverless** + max clusters |
@@ -164,6 +179,7 @@ SELECT customer, sum(amount) FROM main.silver.orders GROUP BY ALL;
 | Job de production sur un all-purpose | ❌ plus cher, partagé, non isolé |
 
 ### All-purpose vs job compute vs serverless jobs
+
 | | All-purpose | Job compute | Serverless jobs |
 |---|---|---|---|
 | Durée de vie | Jusqu'à auto-termination | Le temps du run | Géré par Databricks |
@@ -174,6 +190,7 @@ SELECT customer, sum(amount) FROM main.silver.orders GROUP BY ALL;
 | Idéal pour | Dev interactif | Prod avec contraintes d'infra | Prod sans contrainte |
 
 ### Taille vs nombre de clusters (SQL warehouse)
+
 | Symptôme | Action |
 |---|---|
 | Une requête lourde est lente, spill sur disque | **Augmenter la taille** |
@@ -265,7 +282,8 @@ Les VMs au fournisseur cloud ; aucun DBU pour les instances idle.
 - https://docs.databricks.com/aws/en/jobs/run-serverless-jobs — performance-optimized vs standard, auto-optimisation, task types
 - https://docs.databricks.com/aws/en/ldp/configure-compute — compute des Lakeflow pipelines
 - https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types — serverless / pro / classic
-- https://docs.databricks.com/aws/en/compute/sql-warehouse/create — taille, scaling, auto stop, création
+- https://docs.databricks.com/aws/en/compute/sql-warehouse/create — taille (défaut X-Large), scaling, auto stop, création
+- https://docs.databricks.com/api/workspace/clusters/create — valeurs de `data_security_mode` et alias legacy
 - https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-behavior — IWM, règles de scaling, file de 1 000, statement timeout
 - https://docs.databricks.com/aws/en/compute/standard-overview — Standard, Lakeguard, langages
 - https://docs.databricks.com/aws/en/compute/dedicated-overview — Dedicated, groupe

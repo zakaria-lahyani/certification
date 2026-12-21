@@ -1,6 +1,30 @@
 # 6. Troubleshooting, Monitoring, and Optimization — 10 %
 > Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** comparer à la baseline, ouvrir le bon outil, trouver la première cause, puis corriger données, code ou config plutôt qu'ajouter des workers.
+- **L'image à retenir :** un convoi avance à la vitesse du camion le plus lent. Un stage dure autant que sa tâche la plus lente, et ajouter des camions ne fait pas avancer celui qui est en panne.
+- **La question à se poser à l'examen :** « Quel outil montre ce symptôme, et le correctif agit-il sur la cause (données, code, config) ou seulement sur la taille du cluster ? »
+
+### Arbre de décision : symptôme → outil → correctif
+
+| L'énoncé dit… | Outil à ouvrir | Réponse |
+|---|---|---|
+| Job plus lent qu'avant, sur moins de 60 jours | Runs → **matrix view**, puis Spark UI du run | Comparer à la baseline, ouvrir le stage le plus long |
+| Tendance sur des mois, taux d'échec, dashboard | **`system.lakeflow.job_run_timeline`** | SQL sommé par `run_id` (395 jours) |
+| Tâche *Upstream failed* | **Graph** du run | Corriger la tâche rouge la plus en amont, puis **Repair run** |
+| Run *Timed Out* | Réglages du job ou de la tâche | Monter le **timeout**, ou optimiser |
+| Une tâche à 10 min, les autres à 30 s | Stage → **Summary Metrics** | Skew. Jointure : AQE ou broadcast ; `groupBy` : **salting** |
+| Colonnes Spill dans toutes les tâches | Stage → Summary Metrics | `spark.sql.shuffle.partitions = auto`, mémoire **par cœur** |
+| Gros `Exchange`, petite dimension, tâches équilibrées | Onglet **SQL / DataFrame** | **Broadcast** de la petite table |
+| Milliers de petits fichiers lus | Stage, insight `DATA_FILE_SIZE` | `OPTIMIZE`, **Predictive Optimization**, liquid clustering |
+| Notebook ou job **serverless** à diagnostiquer | **Query profile** (pas de Spark UI) | Top operators, performance insights |
+| Filtres qui changent, peu de maintenance voulue | Définition de la table | **`CLUSTER BY AUTO`** (managée UC + PO) |
+| Cluster *Terminated* au démarrage | **Event log** du compute | Agir selon le code de terminaison |
+| Ancienne version après `%pip` | Sortie de la cellule | `%pip` en tête + `dbutils.library.restartPython()` |
+| Driver qui redémarre après `collect()` | Driver logs | Rester distribué ; des workers en plus n'y changent rien |
+| `ExecutorLostFailure` | Spark UI, event log | Plus de partitions, traiter le skew, mémoire par cœur |
+
 ## Fiches détaillées par sujet
 - [Lakeflow Jobs UI](06-troubleshooting-optimization/01-lakeflow-jobs-ui.md) — matrix view, statuts et DAG, Repair run, timeouts, requêtes `system.lakeflow.*`
 - [Spark UI et query profile](06-troubleshooting-optimization/02-spark-ui.md) — démarche officielle, Summary Metrics, skew, spill, shuffle, AQE, query profile serverless
@@ -10,237 +34,70 @@
 
 ## Ce qu'il faut maîtriser
 
-### 1. Historique des runs : comparer à la baseline (Lakeflow Jobs)
-- Chemin : **Jobs & Pipelines** → nom du job → onglet **Runs**. Deux vues :
-  - **Matrix view** : une colonne par run. La ligne **Run total duration** affiche une barre par run : la **hauteur = durée**, la **couleur = état**. La ligne **Tasks** affiche une cellule par tâche et par run. Survoler une barre ou une cellule donne le détail.
-  - **List view** : start time, run ID, trigger, duration, status, **error code**, paramètres. On peut la trier et la filtrer.
-- Couleurs de la matrice : **vert** = succès, **rouge** = échec, **rose** = skipped, **jaune** = waiting for retry, **gris** = pending, canceled ou timed out.
-- Vue **Runs** globale (Jobs & Pipelines → Runs) : tous les jobs sur les **60 derniers jours**. Filtres : statut, error code, run as, période, run ID… Un graphe *Finished runs count* couvre 48 h.
-- Historique d'une **tâche** : ouvrir la tâche dans *Job run details*, puis le menu déroulant *run history*.
-- ⚠️ L'UI conserve **60 jours** d'historique. Pour une baseline plus longue, un dashboard ou un taux d'échec calculé, on utilise les **system tables** (rétention gratuite de **395 jours**).
-
-| Forme de la courbe des durées | Cause probable | Action |
-|---|---|---|
-| Hausse **progressive** sur des semaines | Croissance du volume, petits fichiers qui s'accumulent | `OPTIMIZE` / Predictive Optimization, liquid clustering, recalibrer le compute |
-| **Saut brutal** à une date | Nouvelle source, changement de code, skew sur une nouvelle clé, autre runtime | Comparer le code et la config, ouvrir la Spark UI du run lent |
-| Durée **bimodale** | Démarrage à froid du cluster contre un pool, retries, contention | Regarder les retries (jaune) et le temps en *Pending* |
-| Échecs **intermittents** | Ressource externe, spot perdu, OOM selon le volume | Lire l'error code dans la list view, regarder l'event log du compute |
-
-Requête de baseline sur les system tables (noms vérifiés : `system.lakeflow.jobs`, `job_tasks`, `job_run_timeline`, `job_task_run_timeline`, `pipelines`, `pipeline_update_timeline`) :
-```sql
--- Les lignes sont découpées par heure : un run long = plusieurs lignes avec le même run_id.
--- result_state n'est renseigné que sur la dernière ligne du run.
-WITH runs AS (
-  SELECT workspace_id, job_id, run_id,
-         MIN(period_start_time) AS start_time,
-         SUM(unix_timestamp(period_end_time) - unix_timestamp(period_start_time)) AS duration_s,
-         MAX_BY(result_state, period_end_time) AS result_state
-  FROM system.lakeflow.job_run_timeline
-  WHERE period_start_time > current_timestamp() - INTERVAL 30 DAYS
-  GROUP BY ALL
-)
-SELECT workspace_id, job_id,
-       PERCENTILE(duration_s, 0.5)       AS p50_s,        -- baseline
-       PERCENTILE(duration_s, 0.95)      AS p95_s,
-       MAX_BY(duration_s, start_time)    AS last_run_s,   -- à comparer au p50
-       AVG(CASE WHEN result_state IN ('FAILED','TIMED_OUT','ERROR') THEN 1 ELSE 0 END) AS failure_rate
-FROM runs GROUP BY ALL ORDER BY last_run_s / p50_s DESC;
-```
-- Valeurs de `result_state` : `SUCCEEDED`, `FAILED`, `SKIPPED`, `CANCELLED`, `TIMED_OUT`, `ERROR`, `BLOCKED` (`NULL` sur les tranches intermédiaires). `termination_code` donne la raison : `DRIVER_ERROR`, `CLUSTER_ERROR`, `RUN_EXECUTION_ERROR`…
-- En joignant ces tables avec `system.billing.usage`, on obtient le coût par job.
+### 1. Historique des runs : comparer à la baseline
+- **Jobs & Pipelines** → job → onglet **Runs**. **Matrix view** : une barre par run, **hauteur = durée**, **couleur = état** (vert succès, rouge échec, rose skipped, jaune waiting for retry, gris pending, canceled ou timed out). **List view** : error code et paramètres.
+- L'UI garde **60 jours**. Au-delà (tendance, taux d'échec, dashboard) : **`system.lakeflow.*`**, **395 jours**. Un run long y est découpé en tranches horaires : on somme par `run_id`, et `result_state` n'est rempli que sur la dernière tranche.
+- Forme de la courbe : hausse progressive = volume ou petits fichiers ; saut brutal = code, source ou skew ; durée bimodale = démarrage à froid ou retries ; échecs intermittents = ressource externe, spot, OOM.
+- Détail, vue Runs globale et requêtes SQL : [fiche Lakeflow Jobs UI](06-troubleshooting-optimization/01-lakeflow-jobs-ui.md).
 
 ### 2. Santé des pipelines : statuts, DAG, repair, alertes
-**Statuts d'un run** (niveau job) :
+- Le statut d'un run se calcule sur les **tâches feuilles** : *Failed* si une feuille échoue ; *Succeeded with failures* si des tâches intermédiaires échouent mais que toutes les feuilles réussissent ; *Skipped* si la concurrence max est atteinte.
+- Dans le **Graph**, la cause est la tâche rouge **la plus en amont**. *Upstream failed* et *Upstream canceled* = victimes, comptées comme échecs. *Excluded* = branche *At least one failed* ou *All failed* non utilisée, comptée comme **succès**.
+- **Repair run** relance les tâches non réussies et leurs dépendantes, avec les réglages **actuels**. Limites : au moins 2 tâches, graphe inchangé, rien d'encore en cours, écritures idempotentes.
+- **Timeout** tue le run (*Timed Out*, appliqué à chaque retry) ; **Duration warning** alerte seulement. Pour être alerté à chaque retry : notifications **sur la tâche**.
+- Tableaux complets des statuts et des règles *Run if* : [fiche Lakeflow Jobs UI](06-troubleshooting-optimization/01-lakeflow-jobs-ui.md).
 
-| Statut | Sens exact | Réflexe |
-|---|---|---|
-| Succeeded | Toutes les tâches ont réussi | — |
-| **Succeeded with failures** | Des tâches ont échoué, mais **toutes les tâches feuilles** ont réussi (ex. une tâche finale en *Run if = All done*) | Regarder quelle tâche intermédiaire a échoué |
-| **Failed** | Au moins une **tâche feuille** a échoué | Trouver la **première** tâche rouge du DAG |
-| **Timed Out** | Le run a dépassé son **timeout** | Augmenter le **timeout** du job ou de la tâche, ou optimiser |
-| Skipped | Run non lancé, par exemple parce que *max concurrent runs* était atteint | Revoir la concurrence ou le planning |
-| Canceled | Annulé par un utilisateur ou par le système | — |
-| Queued / Pending / Running / Canceling | En file / attend le compute / en cours / en cours d'annulation | Un *Queued* prolongé signale une limite de concurrence |
-
-**Statuts propres aux tâches** (règles *Run if*) :
-
-| Statut | Quand | Compté comme |
-|---|---|---|
-| **Upstream failed** | Condition non remplie pour *All succeeded* (défaut), *At least one succeeded* ou *None failed* | Échec, pour l'aval |
-| **Upstream canceled** | Une dépendance a été annulée | Échec, pour l'aval |
-| **Excluded** | Condition non remplie pour *At least one failed* ou *All failed* : la branche de gestion d'erreur n'a pas servi | **Succès**, pour l'aval (la tâche est sautée) |
-| Waiting for retry | Échec, retry programmé | — |
-| Disabled | Tâche désactivée dans les réglages du job, ou en aval d'une tâche désactivée | — |
-
-- Lire un **DAG** (vue Graph du run) : la **cause** est la tâche rouge la plus en amont. Les tâches *Upstream failed* sont des victimes. La vue **Timeline** montre les chevauchements et le chemin critique.
-- Cliquer sur une tâche ouvre *Task run details* : sortie, erreur, durée, cluster, liens vers les logs, l'historique des requêtes et les métriques.
-- **Repair run** : relance **uniquement les tâches non réussies et leurs dépendantes**, avec les réglages **actuels** du job (on corrige le code, puis on répare). Points à connaître :
-  - les paramètres saisis dans la boîte de dialogue écrasent les valeurs existantes ;
-  - on ne peut pas ajouter ni retirer de tâches, ni changer les dépendances ;
-  - impossible tant qu'une tâche tourne encore ;
-  - réservé aux jobs d'**au moins 2 tâches** (sinon : *Run now*) ;
-  - pas de repair par itération d'un *For each* ;
-  - chaque repair a son **repair ID** ; la durée affichée couvre du premier run au dernier repair ;
-  - les tâches repartent de zéro : il faut des écritures **idempotentes** (`MERGE`, overwrite).
-- **Seuils de durée** : une *expected duration* déclenche une alerte **Duration warning** sans tuer le run. Le **timeout** arrête le run (statut *Timed Out*). Ces deux réglages existent au niveau job et au niveau tâche.
-- **Notifications** : Start, Success, Failure, Duration warning, Streaming backlog. Destinations : email, Slack, Teams, PagerDuty, webhook (3 *system destinations* max par type d'événement). Les notifications **de job** ne partent pas à chaque retry d'une tâche : pour être alerté à chaque tentative, on met les notifications **sur la tâche**.
-
-### 3. Spark UI : où trouver chaque symptôme
-Accès : page du compute → **Spark UI**, ou lien depuis *Task run details* (compute classique). ⚠️ **Le compute serverless n'a pas de Spark UI** : on utilise le **query profile** (lien *See performance* sous la cellule) et les **performance insights**.
-
-| Onglet | Ce qu'on y lit |
-|---|---|
-| **Jobs** | Timeline globale, jobs en échec, **trous entre les jobs** (temps passé sur le driver), multitude de petits jobs |
-| **Stages** | Stage le plus long, **Summary Metrics** par tâche, shuffle read/write, **spill**, tâches en échec |
-| **Executors** | **GC time** (rouge s'il dépasse 10 % du temps de tâche), shuffle par executor, tâches en échec, executors perdus, logs stdout/stderr |
-| **SQL / DataFrame** | Plan physique en graphe : `Exchange` = shuffle, `BroadcastHashJoin` ou `SortMergeJoin`, nœuds AQE, lignes par opérateur |
-| Storage / Environment | Données en cache / configuration Spark effective |
-
-Démarche officielle : **jobs timeline → stage le plus long → skew ou spill ? → I/O bound ? → autres causes**.
-
-**Summary Metrics** d'un stage : Min / 25th percentile / **Median** / 75th percentile / **Max** pour Duration, GC Time, Input Size, Shuffle Read Size/Records, Shuffle Write, **Spill (Memory)**, **Spill (Disk)**, Peak Execution Memory.
-- **Skew** : la doc donne ce seuil : skew possible si **Max ≥ 75e percentile + 50 %**. À l'examen, la formule est « **Max ≫ Median** » (ex. 30 s contre 10 min).
-- **Spill** : les colonnes de spill n'apparaissent **que si le stage a spillé**. *Spill (Memory)* = taille désérialisée des données évacuées ; *Spill (Disk)* = la même chose, sérialisée sur disque.
-- **I/O bound** : gros Input Size, beaucoup de fichiers lus, peu de pruning.
+### 3. Spark UI : où lire chaque symptôme
+- Démarche officielle : **jobs timeline → stage le plus long → skew ou spill ? → I/O bound ? → autres causes**.
+- **Summary Metrics** d'un stage (Min, P25, Median, P75, Max). **Skew** — doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median. **Spill** : les colonnes *Spill (Memory)* / *Spill (Disk)* n'apparaissent que si le stage a spillé.
+- Onglets : **Stages** (durées, shuffle, spill), **Executors** (GC time en rouge au-delà de 10 %), **SQL / DataFrame** (`Exchange` = shuffle, type de jointure, nœuds AQE).
+- ⚠️ **Serverless et SQL warehouses : pas de Spark UI.** On ouvre le **query profile** (*See performance* sous la cellule) et ses performance insights (`DATA_SKEW`, `DATA_SPILL`, `DATA_FILE_SIZE`…).
+- Détail : [fiche Spark UI et query profile](06-troubleshooting-optimization/02-spark-ui.md).
 
 ### 4. Remèdes : skew, spill, shuffle, petits fichiers
-**Skew** (une clé chaude, souvent `NULL` ou un client géant) :
-- **Jointure** : l'AQE skew join découpe la partition géante. Il ne gère que les **sort-merge join** et **shuffle hash join**. Une partition est jugée skewed si elle dépasse **5 × la médiane** *et* **256 Mo**.
-- **Petite table** : un **broadcast join** supprime le shuffle, donc le skew.
-- **Agrégation** (`groupBy`) : l'AQE ne fait **rien**. On **sale** la clé, puis on fait une seconde agrégation.
-- **Clés `NULL`** : les filtrer, ou les traiter à part, avant la jointure.
-- **Écriture** : hint `REBALANCE` (ignoré si l'AQE est désactivé). Si c'est le layout de la table qui crée le skew, liquid clustering.
-- ❌ `repartition(n, "cle")` ne règle rien : la même clé va toujours dans la même partition. Plus d'executors non plus : la grosse tâche reste seule. Baisser `shuffle.partitions` aggrave le problème.
-- Nuance : `sum` et `count` font une agrégation partielle côté map, ce qui amortit en partie le skew. Il fait le plus mal avec `collect_list`, les window `PARTITION BY clé` et les jointures.
 
-```python
-# Salting d'une agrégation (deux passes)
-salted  = df.withColumn("salt", (F.rand() * 16).cast("int"))
-partial = salted.groupBy("customer_id", "salt").agg(F.sum("amount").alias("s"))
-result  = partial.groupBy("customer_id").agg(F.sum("s").alias("amount"))
-```
-- Salting d'une **jointure** : on ajoute `salt` (0..N-1) côté gros, on duplique le petit côté N fois (`explode(sequence(0, N-1))`), puis on joint sur `(clé, salt)`.
-
-**Spill** : `spark.sql.shuffle.partitions = auto` (ou une valeur plus haute), moins de lignes et de colonnes en mémoire (filtrer et projeter tôt), plus de **mémoire par cœur** (c'est le ratio qui compte, pas le total), corriger le skew. En streaming, limiter la taille des micro-batchs.
-
-**Shuffle coûteux** : broadcast de la petite table, filtrer avant les jointures et agrégations, supprimer les `repartition` inutiles, pré-agréger.
-
-**Petits fichiers** (insight `DATA_FILE_SIZE`) : `OPTIMIZE`, **Predictive Optimization**, liquid clustering ; éviter de partitionner sur une colonne à forte cardinalité.
-
-**AQE** (actif par défaut sur Databricks), 4 fonctions :
-
-| Fonction | Ce qu'elle fait | Trace dans le plan |
+| Problème | Correctif | Ce qui ne marche pas |
 |---|---|---|
-| Changement de jointure | Sort-merge → **broadcast hash join** à l'exécution (seuil AQE : `spark.databricks.adaptive.autoBroadcastJoinThreshold` = **30 Mo** ; seuil statique Spark : `spark.sql.autoBroadcastJoinThreshold`, 10 Mo par défaut) | Nœud de jointure différent du plan initial |
-| Coalesce | Fusionne les petites partitions après un shuffle (cible `advisoryPartitionSizeInBytes` = 64 Mo) | `CustomShuffleReader` *Coalesced* (nom de la doc Databricks ; `AQEShuffleRead` dans les plans Spark 3.2+) |
-| Skew join | Découpe les partitions géantes d'une jointure (facteur 5, seuil 256 Mo) | `SortMergeJoin isSkew=true` |
-| Relations vides | Propage les résultats vides | `LocalTableScan` vide |
+| **Skew** sur une jointure | AQE skew join (sort-merge, shuffle hash ; partition > 5 × médiane **et** > 256 Mo), ou broadcast si petite table | Ajouter des workers |
+| **Skew** sur un `groupBy` | **Salting** puis seconde agrégation (l'AQE ne fait rien) | `repartition(n, "clé_chaude")` |
+| **Spill** | `spark.sql.shuffle.partitions = auto` ou plus, filtrer et projeter tôt, mémoire **par cœur** | Baisser `shuffle.partitions` |
+| **Shuffle** coûteux | Broadcast de la petite table, filtrer avant, retirer les `repartition` inutiles | Saler des tâches équilibrées |
+| **Petits fichiers** | `OPTIMIZE`, Predictive Optimization, liquid clustering | Partitionner sur une forte cardinalité |
 
-- `AdaptiveSparkPlan isFinalPlan=true` n'apparaît qu'**après** l'exécution. `EXPLAIN` en SQL ne montre que le plan initial.
-- Sur **serverless**, seules 6 confs Spark sont modifiables : `spark.sql.shuffle.partitions`, `spark.sql.files.maxPartitionBytes`, `spark.sql.ansi.enabled`, `spark.sql.session.timeZone`, `spark.sql.legacy.timeParserPolicy`, `spark.databricks.execution.timeout`.
-- Performance insights utiles du query profile : `DATA_SKEW`, `DATA_SPILL`, `DATA_FILE_SIZE`, `EXPLODING_JOIN`, `COVERAGE_STATS_DELTA`, `MANUAL_DATA_LAYOUT`.
+- AQE (actif par défaut) : conversion en broadcast à l'exécution (30 Mo), coalesce des petites partitions, skew join, relations vides. Il ne traite le skew que des **jointures**.
+- Serverless : 6 confs Spark seulement, dont `spark.sql.shuffle.partitions`. Code du salting, seuils AQE et nœuds du plan : [fiche Spark UI](06-troubleshooting-optimization/02-spark-ui.md).
 
 ### 5. Liquid Clustering
 ```sql
 CREATE TABLE main.silver.events (...) CLUSTER BY (customer_id, event_date);
 ALTER TABLE main.silver.events CLUSTER BY (event_type);   -- nouvelles clés, sans réécriture
-ALTER TABLE main.silver.events CLUSTER BY NONE;           -- désactive ; ne réécrit rien
-CREATE TABLE main.gold.kpis (...) CLUSTER BY AUTO;        -- automatic liquid clustering
-ALTER TABLE main.gold.kpis CLUSTER BY AUTO;
-OPTIMIZE main.silver.events;          -- clustering incrémental
-OPTIMIZE main.silver.events FULL;     -- reclusterise l'existant (DBR 16.0+)
-DESCRIBE DETAIL main.silver.events;   -- colonne clusteringColumns
+OPTIMIZE main.silver.events FULL;                         -- reclusterise l'existant (DBR 16.0+)
+ALTER TABLE main.gold.kpis CLUSTER BY AUTO;               -- clés choisies par Databricks
 ```
-- **4 clés maximum**. L'ordre des clés n'a pas d'importance. Si deux colonnes sont très corrélées, on n'en garde qu'une.
-- **Incompatible avec le partitionnement et `ZORDER`**.
-- **Incrémental** : `OPTIMIZE` ne réécrit que ce qui doit l'être. Changer les clés ne réécrit **pas** l'existant : les écritures et `OPTIMIZE` suivants utilisent les nouvelles clés, et `OPTIMIZE ... FULL` reclusterise l'historique (cela peut prendre des heures sur une grosse table).
-- **Clustering on write** : `INSERT INTO`, CTAS/RTAS, `COPY INTO` (Parquet), append. Il ne se déclenche qu'au-dessus d'un seuil de taille de transaction. Sinon, c'est `OPTIMIZE` qui clusterise.
-- Les clés doivent avoir des **statistiques** (32 premières colonnes par défaut). Types acceptés : date, timestamp, string, numériques. Les types complexes (`MAP`, `ARRAY`, `STRUCT` entier) sont refusés, mais un champ de struct est accepté.
-- Écrire dans une table clusterisée demande **DBR 13.3 LTS+**.
-- **`CLUSTER BY AUTO`** : Databricks choisit les clés à partir de l'**historique des requêtes**, et ne change de clés que si le gain estimé dépasse le coût du clustering. Conditions : **table managée UC**, **DBR 15.4 LTS+** et **Predictive Optimization activée**. Vérification : `SHOW TBLPROPERTIES` → `clusterByAuto = true`. Disponible aussi sur les materialized views et les streaming tables.
-- ⚠️ Un `CREATE OR REPLACE` sans `CLUSTER BY AUTO` désactive le clustering automatique.
-- Bons candidats : colonnes très filtrées, forte cardinalité, données très déséquilibrées, tables qui grossissent vite, écritures concurrentes, schémas d'accès qui évoluent.
-
-| | Partitionnement | ZORDER | **Liquid clustering** |
-|---|---|---|---|
-| Changer les clés | Réécriture complète | À refaire à chaque `OPTIMIZE` | `ALTER TABLE ... CLUSTER BY`, sans réécriture |
-| Forte cardinalité | ❌ petits fichiers | ✅ | ✅ |
-| Incrémental | — | ❌ (réécrit tout) | ✅ |
-| Combinable | — | Avec des partitions | ❌ ni partition ni ZORDER |
-| Choix auto des clés | ❌ | ❌ | ✅ `CLUSTER BY AUTO` |
+- **4 clés maximum**, ordre indifférent, **ni partitionnement ni `ZORDER`**. `OPTIMIZE` est incrémental ; changer les clés ne réécrit rien.
+- **`CLUSTER BY AUTO`** : table **managée UC**, **DBR 15.4 LTS+**, **PO activée**. Un `CREATE OR REPLACE` sans `CLUSTER BY AUTO` le désactive.
+- Versions, clustering on write, types de clés, conversion : [fiche Liquid Clustering](06-troubleshooting-optimization/03-liquid-clustering.md).
 
 ### 6. Predictive Optimization (PO)
-- Lance automatiquement **`OPTIMIZE`**, **`VACUUM`**, **`ANALYZE`** et **`REFRESH INDEX`** (index de search optimization et vector index). Son `OPTIMIZE` fait le clustering incrémental des tables liquid ; il **ne fait jamais de `ZORDER`**.
-- Ne concerne que les tables **managées Unity Catalog** (Delta et Iceberg). **Jamais** les tables externes, ni les tables reçues par Delta Sharing.
-- Tourne sur du **serverless jobs** (SKU serverless jobs). Demande le **plan Premium** et une région supportée.
-- **Activée par défaut**. Héritage compte → catalog → schema → table :
-```sql
-ALTER CATALOG main ENABLE PREDICTIVE OPTIMIZATION;          -- ENABLE | DISABLE | INHERIT
-ALTER SCHEMA main.silver DISABLE PREDICTIVE OPTIMIZATION;
-ALTER TABLE main.silver.events INHERIT PREDICTIVE OPTIMIZATION;
-DESCRIBE SCHEMA EXTENDED main.silver;                       -- état et origine de l'héritage
-SELECT * FROM system.storage.predictive_optimization_operations_history;
-```
-- Le `VACUUM` respecte `delta.deletedFileRetentionDuration` (7 jours par défaut).
-- Quand PO est active, on supprime les jobs `OPTIMIZE` / `VACUUM` / `ANALYZE` planifiés à la main.
+- Lance seule **`OPTIMIZE`** (compaction et clustering incrémental, **jamais `ZORDER`**), **`VACUUM`**, **`ANALYZE`** et **`REFRESH INDEX`**.
+- **Tables managées Unity Catalog uniquement** : jamais les tables externes ni les tables reçues par Delta Sharing. Plan **Premium**, compute **serverless jobs**.
+- **Activée par défaut** (comptes créés depuis le 11 novembre 2024). Héritage compte → catalog → schema → table avec `ENABLE | DISABLE | INHERIT` ; historique dans `system.storage.predictive_optimization_operations_history`.
+- Quand PO est active, on supprime les jobs `OPTIMIZE` / `VACUUM` / `ANALYZE` planifiés. Détail : [fiche Predictive Optimization](06-troubleshooting-optimization/04-predictive-optimization.md).
 
 ### 7. Compute qui ne démarre pas
-Où regarder : page du compute → onglet **Event log** (60 jours ; termination reason, code, paramètres comme `databricks_error_message`), puis l'onglet **Driver logs** (stdout, stderr, log4j). Les **logs d'init script** se trouvent dans `<log-path>/<cluster-id>/init_scripts` si la **log delivery** est configurée. Sans elle, ils restent en local sur le nœud (`/databricks/init_scripts`), donc illisibles si le cluster ne démarre pas : il faut l'avoir configurée **avant** l'échec.
-
-| Code / indice | Cause | Correction |
-|---|---|---|
-| `CLOUD_PROVIDER_LAUNCH_FAILURE` | Le cloud n'a pas pu lancer la VM (souvent transitoire) | Lire le message d'erreur cloud dans les paramètres, réessayer |
-| `AWS_INSUFFICIENT_INSTANCE_CAPACITY_FAILURE` / capacité Azure | Plus de capacité pour ce type d'instance dans cette zone | Autre zone (`auto`), autre type d'instance, on-demand au lieu de spot |
-| `AWS_RESOURCE_QUOTA_EXCEEDED` / quota de vCPU Azure | Quota du compte cloud atteint | Demander une hausse du quota, libérer des ressources |
-| `INIT_SCRIPT_FAILURE` / `GLOBAL_INIT_SCRIPT_FAILURE` | Le script a renvoyé un code ≠ 0 ou est introuvable | Lire les logs d'init script, corriger le chemin, les droits ou la commande |
-| `NETWORK_CONFIGURATION_FAILURE`, *Node daemon ping timeout* | Routes, NSG ou security group, DNS, subnet sans IP libre, inspection TLS | Corriger le réseau (VNet injection, pare-feu) |
-| `SPARK_STARTUP_FAILURE` | Le driver Spark ne démarre pas dans le délai imparti | Retirer les confs Spark et init scripts custom, essayer une instance plus grosse |
-| `INVALID_ARGUMENT` | Configuration invalide, secret manquant, permissions (ex. instance profile) | Corriger le paramètre cité |
-| `INSTANCE_POOL_MAX_CAPACITY_REACHED` | Pool plein | Augmenter le max du pool, libérer des clusters |
-| Création refusée, options grisées | **Compute policy** ou droits manquants | Choisir une policy adaptée, demander *Can attach to* / *Can restart* / *Can manage* |
+- Onglet **Event log** du compute (60 jours) → **code de terminaison**. Capacité (changer de zone ou de type) ≠ quota (demander une hausse) ≠ init script (lire ses logs) ≠ réseau (corriger routes, pare-feu, DNS).
+- Les logs d'init script ne sont lisibles après un échec de démarrage que si la **log delivery** était configurée **avant**.
+- Tableau des codes de terminaison : [fiche Dépannage du compute](06-troubleshooting-optimization/05-troubleshooting-compute.md).
 
 ### 8. Conflits de librairies
-| Portée | Comment | Points clés |
-|---|---|---|
-| Compute-scoped | Onglet **Libraries** du cluster | Pour tous les notebooks attachés. Statut *Failed* + bouton **Diagnose error** |
-| Notebook-scoped | `%pip install pkg==x.y` | Seulement pour ce notebook. **Ne survit pas** à un détachement ou à une nouvelle session |
-| Serverless | Panneau **Environment** (dépendances, base environment) ou `%pip` | **Pas** de librairies de compute ni d'init scripts sur serverless |
-| Tâche de job | Dependent libraries / environment de la tâche | Versions **épinglées** |
-
-- Symptômes : `ModuleNotFoundError`, `ImportError`, `AttributeError` dû à une API qui a changé, version inattendue, `pip` qui échoue avec *ResolutionImpossible* / *conflicting dependencies*.
-- Causes : version incompatible avec celle livrée par le **Databricks Runtime**, deux librairies qui exigent des versions incompatibles d'une même dépendance, module déjà importé avant le `%pip`.
-- Remèdes :
-  - **épingler** chaque version (`==`), via `%pip install -r requirements.txt` ;
-  - mettre les `%pip` **en tête** du notebook, puis appeler `dbutils.library.restartPython()`, car `%pip` ne redémarre pas Python tout seul et un module déjà importé reste en mémoire ;
-  - aligner la version du DBR ou de l'environnement serverless.
-- On **ne peut pas désinstaller** une librairie livrée avec le DBR ; on peut seulement l'écraser par une autre version, au risque de casser des fonctions.
+- `%pip install pkg==x.y` **en tête** du notebook, puis `dbutils.library.restartPython()` : `%pip` ne redémarre pas Python, un module déjà importé garde l'ancienne version.
+- Notebook-scoped (`%pip`) = ce notebook seulement, non persistant ; compute-scoped = tous les notebooks du cluster ; serverless = panneau **Environment** (pas de librairie de compute ni d'init script). Épingler les versions.
+- On ne peut pas désinstaller une librairie livrée avec le DBR. Détail : [fiche Dépannage du compute](06-troubleshooting-optimization/05-troubleshooting-compute.md).
 
 ### 9. Out of memory (OOM)
-| Côté | Message typique | Causes | Remèdes |
-|---|---|---|---|
-| **Driver** | *The spark driver has stopped unexpectedly and is restarting*, driver injoignable, gros GC | `collect()`, `toPandas()`, broadcast trop gros, boucle Python sur les lignes, `display` énorme | Rester distribué (écrire en table, agréger avant), baisser le seuil de broadcast, **driver plus gros** |
-| **Executor** | `ExecutorLostFailure`, *Remote RPC client disassociated*, tâches relancées | Skew, trop peu de partitions, UDF qui charge une partition entière, window sans `PARTITION BY`, broadcast trop gros, état de streaming | `shuffle.partitions=auto` ou plus, salting ou AQE skew, fonctions natives à la place des UDF, `PARTITION BY`, RocksDB, **plus de mémoire par cœur** |
-
-- **Spill ≠ OOM** : le spill est une dégradation (c'est lent mais ça passe) ; l'OOM fait échouer la tâche ou le run.
-- Test de la doc : **doubler la mémoire par cœur** à nombre de cœurs égal. Si l'échec recule ou disparaît, c'est bien la mémoire.
-- Avant d'accuser la mémoire : vérifier dans l'event log une perte d'instance **spot** ou un downscaling de l'autoscaling.
-- **Ajouter des workers ne corrige pas un OOM du driver.**
-
-### Tableau réflexe : symptôme → où regarder → cause → fix
-| Symptôme | Où regarder | Cause | Fix |
-|---|---|---|---|
-| Job 2× plus lent depuis lundi | Runs (matrix), puis Spark UI du run | Nouvelle donnée, skew, code | Comparer à la baseline, stage le plus long |
-| Hausse lente sur 3 mois | `system.lakeflow.job_run_timeline` | Volume, petits fichiers | PO, `OPTIMIZE`, liquid clustering |
-| Tâche *Upstream failed* | Graph du run | Tâche amont en échec | Corriger l'amont + **Repair run** |
-| *Timed Out* | Réglages de la tâche | Timeout trop court | Monter le **timeout de la tâche** |
-| 1 tâche à 10 min, les autres à 30 s | Stage → Summary Metrics | **Skew** | Join : AQE / broadcast ; groupBy : **salting** |
-| Spill (Disk) dans toutes les tâches | Stage details | Partitions trop grosses | `shuffle.partitions=auto` ou plus, mémoire |
-| `Exchange` énorme | Onglet SQL | Shuffle | Broadcast, filtrer tôt |
-| Milliers de tâches minuscules | Stage, `DATA_FILE_SIZE` | Petits fichiers | `OPTIMIZE`, PO |
-| GC time en rouge | Executors | Pression mémoire | Plus de mémoire par cœur, moins de cache |
-| Cluster *Terminated* au démarrage | **Event log** | Quota, capacité, init script, réseau | Selon le code de terminaison |
-| `ModuleNotFoundError` après `%pip` | Sortie de la cellule, Libraries | Pas de restart, conflit | `restartPython()`, épingler |
-| Driver redémarre | Driver logs | `collect` / `toPandas` | Rester distribué |
+- **Driver** (*The spark driver has stopped unexpectedly and is restarting*) : `collect()`, `toPandas()`, broadcast trop gros. Rester distribué ou driver plus gros ; **des workers en plus n'y changent rien**.
+- **Executor** (`ExecutorLostFailure`) : skew, trop peu de partitions, UDF, fenêtre sans `PARTITION BY`. Plus de partitions, traiter le skew, **plus de mémoire par cœur** (test de la doc : la doubler).
+- **Spill ≠ OOM** : le spill ralentit, l'OOM fait échouer. Avant d'accuser la mémoire, chercher dans l'event log une perte de nœuds spot.
 
 ## Mind map
 ```mermaid
@@ -248,83 +105,112 @@ mindmap
   root((Troubleshoot Optimize))
     Lakeflow Jobs UI
       Runs matrix view
-        Duree vs baseline
-        Taux echec
-      DAG graph
-        Upstream failed cause amont
-        Excluded branche echec
-      Repair run
-      Timed out timeout tache
+        Durée contre baseline
+        Historique UI 60 jours
+      Graph du run
+        Upstream failed cause en amont
+        Excluded branche au repos
+      Repair run échecs et aval
+      Timeout tue Warning prévient
       system lakeflow 395 jours
     Spark UI
-      Summary metrics
-        Max vs 75e percentile
+      Summary Metrics
+        Skew doc Max ≥ 1,5 × P75 ; examen Max ≫ Median
+        Spill colonnes présentes
       Skew
-        AQE joins seulement
-        Salting si groupBy
-      Spill
-        Plus de partitions
-      Shuffle
-        Broadcast petite table
+        Jointure AQE ou broadcast
+        groupBy salting
+      Spill plus de partitions
+      Shuffle broadcast petite table
       Serverless query profile
     Liquid Clustering
-      CLUSTER BY 4 cles
+      CLUSTER BY quatre clés max
+      ALTER sans réécriture
+      OPTIMIZE FULL pour l'historique
       CLUSTER BY AUTO
-      OPTIMIZE FULL apres changement
-      Pas partition ni ZORDER
+      Ni partition ni ZORDER
     Predictive Optimization
       OPTIMIZE VACUUM ANALYZE
-      Managed UC seulement
-      Serverless herite
+      Tables managées UC seulement
+      Héritage compte catalog schema
+      Jamais de ZORDER
     Compute
-      Event log
-        Code de terminaison
-      Init script logs
-      Quota capacite cloud
+      Démarrage event log et code
+      Init script log delivery
       Librairies pip restartPython
       OOM driver collect
-      OOM executor skew
+      OOM executor skew partitions
 ```
 
 ## Cheat codes
-- **« Max ≫ Médiane = Skew »** (seuil de la doc : Max ≥ 1,5 × P75). On regarde toujours la ligne Max des Summary Metrics.
-- **« AQE = JOINs only »** (sort-merge et shuffle hash). Le skew d'un `groupBy` se règle par **salting** + une seconde agrégation.
-- **« Plus de machines ne coupe pas la grosse tâche ».** Le skew se règle dans les données, pas par la taille du cluster.
-- **« Spill = partitions trop grasses ».** `shuffle.partitions=auto` ou plus haut, et plus de mémoire **par cœur**.
-- **« 60 / 395 »** : 60 jours d'historique dans l'UI, 395 jours dans `system.lakeflow.*`.
-- **« Upstream failed = regarde à gauche ».** La cause est en amont : on la corrige, puis **Repair run**.
-- **« Excluded = branche d'erreur au repos ».** C'est normal, et l'aval le compte comme un succès.
-- **« Feuilles vertes = Succeeded with failures ».**
-- **« Timeout tue, Warning prévient ».**
-- **« L-4 »** : liquid = 4 clés max, ni partition ni ZORDER.
-- **« FULL après changement ».** Nouvelles clés → `OPTIMIZE ... FULL` pour l'historique.
-- **« AUTO = UC managé + PO + 15.4 ».**
-- **« PO = OVA(R) »** : OPTIMIZE, VACUUM, ANALYZE (+ REFRESH INDEX), tables **managées** seulement, jamais de ZORDER.
-- **« Serverless = pas de Spark UI → query profile ».**
-- **« Collect = Crash du driver ».** Et des workers en plus n'y changent rien.
-- **« Démarre pas → Event log → code ».** Pour un init script, il faut la log delivery configurée **avant** l'échec.
-- **« %pip puis restartPython ».**
+- **« Une tâche obèse = skew ; toutes grasses = spill. »**
+  Skew — doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median, et une machine de plus ne coupe pas la grosse tâche. Spill partout : plus de partitions (`auto`), mémoire par cœur.
+- **« AQE = JOINs only. »**
+  L'AQE découpe le skew des jointures sort-merge et shuffle hash ; pour un `groupBy`, c'est le **salting** puis une seconde agrégation.
+- **« Upstream failed = regarde à gauche. »**
+  La tâche qui porte ce statut est une victime : on corrige la tâche rouge la plus en amont, puis **Repair run**.
+- **« Feuilles vertes = Succeeded with failures. »**
+  Le statut d'un run se lit sur les feuilles du DAG : feuilles vertes malgré un échec au milieu = *Succeeded with failures* ; une feuille rouge = *Failed*.
+- **« Timeout tue, Warning prévient. »**
+  Le timeout arrête le run (*Timed Out*) ; l'expected duration n'envoie qu'une alerte *Duration warning*.
+- **« Le liquide se réordonne sans vider le verre ; FULL remue le fond. »**
+  `ALTER TABLE … CLUSTER BY` ne réécrit rien ; `OPTIMIZE … FULL` reclusterise l'historique.
+- **« PO fait le ménage chez les locataires managés : range, jette, compte, réindexe — jamais de ZORDER. »**
+  `OPTIMIZE`, `VACUUM`, `ANALYZE`, `REFRESH INDEX`, uniquement sur les tables managées UC.
+- **« Collect = Crash du driver. »**
+  `collect()` et `toPandas()` remplissent la mémoire du driver ; ajouter des workers n'y change rien.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 60 jours | Historique des runs dans l'UI ; rétention de l'event log du compute | Deux mois d'écran |
+| 395 jours | Rétention des tables `system.lakeflow.*` | Un an et un mois |
+| < 1 heure | Latence habituelle des lignes `system.lakeflow.*` | |
+| 48 heures | Graphe *Finished runs count* de la vue Runs globale | |
+| 3 | *System destinations* max par type d'événement de notification | |
+| 2 tâches | Minimum pour un Repair run (sinon *Run now*) | |
+| 1,5 × P75 | Seuil de skew de la doc (examen : Max ≫ Median) | P75 + 50 % |
+| 5 × médiane et 256 Mo | Partition jugée skewed par l'AQE | Les deux conditions à la fois |
+| 30 Mo / 10 Mo | Seuil de broadcast de l'AQE / seuil statique Spark | L'AQE voit plus large |
+| 64 Mo | Taille cible des partitions après coalesce AQE | |
+| 200 | `spark.sql.shuffle.partitions` par défaut (classique) ; `auto` sur serverless | |
+| 10 % | GC time affiché en rouge dans l'onglet Executors | |
+| 1 minute | Trou dans la jobs timeline qui mérite une enquête | |
+| 3 Mo/s par cœur | Débit qui signale un stage I/O bound | |
+| 6 | Confs Spark modifiables sur serverless | |
+| 4 clés | Maximum de clés de liquid clustering | |
+| 32 colonnes | Colonnes avec statistiques par défaut (une clé doit en avoir) | |
+| DBR 13.3 / 15.4 / 16.0 | Écrire dans une table liquid / `CLUSTER BY AUTO` / `OPTIMIZE FULL` | Écrire, automatiser, tout refaire |
+| 1 à 2 heures | Fréquence d'`OPTIMIZE` conseillée sans PO sur une table très mise à jour | |
+| 7 jours | Rétention par défaut du `VACUUM` (`delta.deletedFileRetentionDuration`) | Une semaine |
+| ~12 heures | Délai d'arrivée des lignes dans la system table de PO | |
+| 11 novembre 2024 | PO activée par défaut pour les nouveaux comptes | |
 
 ## Pièges d'examen
 - Compter sur l'AQE pour le skew d'une **agrégation** : il ne gère que les **jointures**.
 - Agrandir le cluster face à un skew : la tâche géante reste seule et tout aussi lente.
 - Réduire `spark.sql.shuffle.partitions` face au skew ou au spill : les partitions grossissent, c'est pire.
 - `repartition(n, "clé_chaude")` pour corriger un skew : la clé chaude reste dans une seule partition.
+- Lire la colonne Median seule : le skew se voit sur la ligne **Max**.
 - Confondre **Timed Out** (timeout de la tâche ou du job) avec l'**auto-termination** du cluster (inactivité d'un all-purpose).
+- Confondre **Timeout** (arrête le run) et **Duration warning** (alerte seulement).
 - Chercher la cause d'un *Upstream failed* dans la tâche qui porte ce statut : la cause est **en amont**.
-- Croire qu'*Excluded* signale une erreur : c'est une branche de gestion d'échec qui n'a pas servi.
+- Croire qu'*Excluded* signale une erreur : c'est une branche de gestion d'échec qui n'a pas servi, comptée comme un succès.
 - Relancer **tout** le job après un échec en fin de DAG : **Repair run** ne relance que ce qui a échoué et l'aval.
 - Chercher 6 mois d'historique dans l'UI des runs : elle garde 60 jours. Il faut les system tables.
 - Activer PO sur une **table externe** : PO ne s'applique qu'aux tables managées UC.
 - Attendre de PO qu'elle fasse du `ZORDER` : elle ne le fait jamais.
 - Combiner liquid clustering avec `PARTITIONED BY` ou `ZORDER` : incompatible.
-- Croire que changer les clés de clustering réécrit toute la table immédiatement.
+- Croire que changer les clés de clustering réécrit toute la table immédiatement : il faut `OPTIMIZE … FULL`.
 - Mettre plus de 4 clés de clustering.
-- `CLUSTER BY AUTO` sur une table externe, ou avec PO désactivée.
+- `CLUSTER BY AUTO` sur une table externe, avec PO désactivée ou en DBR < 15.4 LTS ; ou un `CREATE OR REPLACE` qui l'oublie.
 - Chercher la Spark UI d'un notebook serverless : elle n'existe pas, il faut le **query profile**.
+- Chercher la cause d'un échec de démarrage dans la Spark UI : c'est l'**event log** ; et la log delivery doit être configurée **avant** pour lire les logs d'init script.
+- Faire `%pip install` au milieu du notebook sans `dbutils.library.restartPython()`.
+- Installer une librairie de compute ou un init script sur serverless : impossible, on passe par l'Environment ou `%pip`.
 - Ajouter des workers pour un OOM du **driver**.
 - Confondre spill (lent) et OOM (échec).
-- Installer une librairie de compute sur serverless : impossible, on passe par l'Environment ou `%pip`.
 
 ## Lab guidé
 **Durée** : 50–60 min. **Environnement** : Databricks **Free Edition**.
@@ -361,7 +247,7 @@ part_stats(sales, "customer_id")
 (sales.groupBy("customer_id").agg(F.size(F.collect_list("amount")).alias("n"))
       .write.mode("overwrite").saveAsTable("workspace.lab06.agg_skewed"))
 ```
-   👉 **Attendu** : la majeure partie du temps tombe sur l'opérateur d'agrégation ou de shuffle. Un insight `DATA_SKEW` peut apparaître dans *Performance insights* (pas garanti sur un si petit volume). Sur un cluster classique : Spark UI → Stages → Summary Metrics, Max ≫ Median sur Duration et Shuffle Read.
+   👉 **Attendu** : la majeure partie du temps tombe sur l'opérateur d'agrégation ou de shuffle. Un insight `DATA_SKEW` peut apparaître dans *Performance insights* (pas garanti sur un si petit volume). Sur un cluster classique : Spark UI → Stages → Summary Metrics, skew visible sur Duration et Shuffle Read (doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median).
 5. Saler et remesurer :
 ```python
 SALT = 32
@@ -419,7 +305,7 @@ DESCRIBE SCHEMA EXTENDED workspace.lab06;      -- Predictive Optimization : ENAB
 SELECT * FROM system.storage.predictive_optimization_operations_history
 WHERE table_name = 'events' ORDER BY start_time DESC;
 ```
-   (à vérifier) Selon le compte Free Edition, PO peut être indisponible et la system table vide ou inaccessible. Les opérations PO apparaissent de façon **asynchrone**, parfois après plusieurs heures.
+   Si la system table est vide ou inaccessible (possible en Free Edition), passer à la suite : PO est **asynchrone** et ses lignes arrivent en général sous 12 heures.
 13. Lancer `SELECT count(*) FROM workspace.lab06.events WHERE customer_id = 42 AND event_date = '2026-03-01'`, puis ouvrir le query profile. 👉 **Attendu** : sur le scan, l'icône de filtre indique un fort pourcentage de fichiers **élagués** (pruned).
 
 ### C. Conflit de librairies (10 min)
@@ -469,7 +355,7 @@ print("OK")
 22. Passer `fail=false` sur `transform`, puis cliquer **Repair run** sur le dernier run. 👉 **Attendu** : seules `transform` et `publish` sont relancées.
 23. Sur `ingest`, mettre `sleep=120` avec un **timeout de 60 s**, et une *expected duration* de 30 s sur le job. Relancer. 👉 **Attendu** : une alerte **duration warning**, puis `ingest` = **Timed Out**. `transform` et `publish` passent en *Upstream failed* ; les branches *At least one failed* (`audit`, `on_error`) s'exécutent normalement.
 24. Comparer les barres de *Run total duration* (hauteur et couleur), puis passer en **list view** : error code, durée.
-25. Optionnel : lancer la requête de baseline de la section 1 sur `system.lakeflow.job_run_timeline`. (à vérifier) L'accès aux system tables peut être limité en Free Edition ; la latence d'arrivée des lignes est de l'ordre de quelques heures.
+25. Optionnel : lancer la requête « baseline et dernier run » de la [fiche Lakeflow Jobs UI](06-troubleshooting-optimization/01-lakeflow-jobs-ui.md) sur `system.lakeflow.job_run_timeline`. Les lignes arrivent en général en moins d'une heure (plus longtemps sur un workspace neuf). Si l'accès aux system tables est refusé, sauter l'étape.
 26. Nettoyage : `DROP SCHEMA workspace.lab06 CASCADE;`, puis supprimer le job.
 
 ## Questions d'entraînement
@@ -642,7 +528,7 @@ Non. Seules les nouvelles écritures et les `OPTIMIZE` suivants utilisent les no
 - https://docs.databricks.com/aws/en/jobs/notifications — notifications, duration warning
 - https://docs.databricks.com/aws/en/admin/system-tables/jobs — tables `system.lakeflow.*`, découpage horaire, rétention de 395 jours
 - https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/ — démarche de diagnostic dans la Spark UI
-- https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page — skew et spill, seuil Max vs P75
+- https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page — skew et spill (doc : Max ≥ 1,5 × P75)
 - https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues — problèmes mémoire
 - https://docs.databricks.com/aws/en/optimizations/aqe — fonctions et confs de l'AQE
 - https://docs.databricks.com/aws/en/optimizations/skew-join — skew join, hints

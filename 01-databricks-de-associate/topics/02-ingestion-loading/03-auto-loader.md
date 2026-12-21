@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Auto Loader » de la mind map de [02 — Ingestion](../02-ingestion-loading.md). Section(s) du guide officiel : **Section 2 — Data Ingestion and Loading (21 %)**, objectif « Auto Loader : application et évolution du schéma ; directory listing vs file notification ».
 
 ## L'essentiel en 5 lignes
-- Source Structured Streaming **`cloudFiles`** qui détecte et ingère les **nouveaux fichiers** d'un stockage cloud ou d'un volume UC, en **exactly-once** grâce au checkpoint (RocksDB des fichiers découverts).
-- `cloudFiles.format` est obligatoire ; `cloudFiles.schemaLocation` est obligatoire pour **inférer** et faire évoluer le schéma (inutile dans un Lakeflow pipeline, qui le gère).
-- JSON / CSV / XML : tout en **STRING** sauf `cloudFiles.inferColumnTypes = true`. Échantillon : 50 Go ou 1 000 fichiers.
-- Évolution : **ARFN** = `addNewColumns` (défaut sans schéma : échoue puis repart), `rescue` (jamais d'évolution, tout dans `_rescued_data`), `failOnNewColumns` (bloque), `none` (défaut avec schéma : ignore).
-- Détection : **directory listing** par défaut ; **file events** (`useManagedFileEvents`) recommandés ; notifications classiques = 1 file par stream. Batch = trigger `availableNow`, indépendant du mode de détection.
+- **Principe** : Auto Loader (`cloudFiles`) est un stream qui repère les nouveaux fichiers et note chacun dans le checkpoint : exactly-once et reprise après panne.
+- Hors pipeline : `cloudFiles.format` est obligatoire, `cloudFiles.schemaLocation` sert à inférer. Dans un Lakeflow pipeline, schéma et checkpoint sont gérés pour toi.
+- JSON, CSV et XML sont inférés en STRING, sauf avec `cloudFiles.inferColumnTypes = true`. Échantillon d'inférence : 50 Go ou 1 000 fichiers.
+- Évolution du schéma : `addNewColumns` échoue puis repart, `rescue` range dans `_rescued_data`, `failOnNewColumns` bloque, `none` ignore.
+- Détection : directory listing par défaut, file events recommandés. Le batch, c'est le trigger `availableNow`, indépendant du mode de détection.
 
 ## Fonctionnement et exactly-once
 - Sources : Amazon S3, ADLS (ABFS), GCS, Azure Blob Storage, **volumes UC** (le driver WASB legacy est déprécié).
@@ -43,6 +43,7 @@ def orders_bronze():
 ```
 
 ## Options principales (`cloudFiles.*`)
+
 | Option | Défaut | À retenir |
 |---|---|---|
 | `cloudFiles.format` | aucun (**obligatoire**) | `avro`, `binaryFile`, `csv`, `json`, `orc`, `parquet`, `text`, `xml` |
@@ -68,6 +69,7 @@ def orders_bronze():
 Options génériques de format souvent utiles : `rescuedDataColumn` (nom de la colonne de secours), `singleVariantColumn`, `ignoreCorruptFiles` (`false`), `ignoreMissingFiles` (`false` pour Auto Loader), `modifiedAfter`, `pathGlobFilter`, `recursiveFileLookup` (`false`), `header` (CSV, `false`), `multiLine` (`false`), `mode` (`PERMISSIVE`), `badRecordsPath`, `rowTag` (XML, obligatoire).
 
 ## Inférence du schéma
+
 | Format | Types inférés par défaut |
 |---|---|
 | JSON, CSV, XML | **STRING** partout (y compris les champs imbriqués JSON) |
@@ -95,6 +97,7 @@ Options génériques de format souvent utiles : `rescuedDataColumn` (nom de la c
 - Astuce officielle : `addNewColumns` est interdit avec un schéma fourni, mais fonctionne si on passe ce schéma **sous forme de hints**.
 
 ## Évolution du schéma (`cloudFiles.schemaEvolutionMode`)
+
 | Mode | Nouvelle colonne détectée | Le stream… | Le schéma… |
 |---|---|---|---|
 | **`addNewColumns`** (défaut **sans** schéma) | Ajoutée **en fin** de schéma | **Échoue** (`UnknownFieldException`), puis repart avec le nouveau schéma au redémarrage | Évolue (les types existants ne changent pas) |
@@ -117,11 +120,17 @@ Options génériques de format souvent utiles : `rescuedDataColumn` (nom de la c
 - Incompatible avec `singleVariantColumn` (pas de `rescuedDataColumn` en mode VARIANT).
 
 ## Détection des fichiers
+
 | Mode | Activation | Fonctionnement | Exigences / limites |
 |---|---|---|---|
 | **Directory listing** (défaut) | rien | Liste le répertoire à chaque micro-batch ; détecte un ordre lexical des noms (DBR 9.1+) pour réduire les appels d'API | Aucune permission supplémentaire. Coûteux sur gros répertoires, surtout en continu |
-| **File events** (recommandé) | `cloudFiles.useManagedFileEvents = true` | Cache d'événements géré par Databricks, alimenté par l'**external location avec file events activés** | UC, DBR **14.3 LTS+**, external location + storage credential. Lancer le stream **au moins tous les 7 jours** (sinon retombée sur un listing complet). Backfill automatique. Pas avec Azure Blob Storage. Incompatible avec `useNotifications`, `fetchParallelism`, `backfillInterval`, `pathRewrites`, `resourceTag` |
+| **File events** (recommandé) | `cloudFiles.useManagedFileEvents = true` | Cache d'événements géré par Databricks, alimenté par l'**external location avec file events activés** | UC, DBR **14.3 LTS+**, external location + storage credential. Lancer le stream **au moins tous les 7 jours**. Voir les puces sous le tableau |
 | **Notifications classiques** | `cloudFiles.useNotifications = true` | Auto Loader crée **une file + un service de notification par stream** | Droits cloud élevés ; limites de concurrence par bucket/compte ; prévoir `backfillInterval` ; ressources à supprimer soi-même (`tearDownNotificationServices`) |
+
+Précisions sur les file events :
+- Sans run pendant plus de 7 jours, le stream retombe sur un listing complet.
+- Backfill automatique ; pas disponible avec Azure Blob Storage.
+- Incompatible avec `useNotifications`, `fetchParallelism`, `backfillInterval`, `pathRewrites`, `resourceTag`.
 
 Ressources créées par le mode classique :
 
@@ -138,6 +147,7 @@ Ressources créées par le mode classique :
 - Backfills périodiques (`backfillInterval`) : « *does not cause duplicates* » ; choisir l'intervalle le plus long compatible avec le SLA de complétude.
 
 ## Triggers et coût
+
 | Trigger | Comportement | Usage |
 |---|---|---|
 | `availableNow=True` | Traite les fichiers arrivés **avant** le démarrage, en batches (`maxFilesPerTrigger` / `maxBytesPerTrigger`), puis s'arrête | Job planifié ou trigger *file arrival* ; le moins cher ; seul trigger infini-safe en serverless |

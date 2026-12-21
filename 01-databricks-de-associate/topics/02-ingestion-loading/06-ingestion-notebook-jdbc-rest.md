@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Notebook » de la mind map de [02 — Ingestion](../02-ingestion-loading.md). Section(s) du guide officiel : **Section 2 — Data Ingestion and Loading (21 %)**, objectif « utiliser JDBC/ODBC ou des clients REST dans un notebook pour écrire vers un stockage cloud ou une table UC, orchestré par Lakeflow Jobs » ; recoupe la Section 4 (Lakeflow Jobs).
 
 ## L'essentiel en 5 lignes
-- Une lecture JDBC est **mono-thread** par défaut. Pour paralléliser : **les 4 options** `partitionColumn` + `lowerBound` + `upperBound` + `numPartitions` ; les bornes calculent le pas, **elles ne filtrent pas**.
-- `fetchsize` réduit les allers-retours réseau mais ne parallélise rien (Oracle : 10 par défaut).
-- **Connexion JDBC Unity Catalog** (`TYPE JDBCENVIRONMENT`) : driver dans un volume, identifiants portés par la connexion, lecture via `option("databricks.connection", …)` ou `remote_query(...)`, droit **`USE CONNECTION`**. GA en DBR 19+.
-- **REST** : appel paginé avec retries, token dans un **secret**, JSON brut écrit dans un **volume UC**, puis Auto Loader `availableNow` → rejouable et gouverné.
-- Tout est **planifié dans Lakeflow Jobs** (tâche notebook, planning, retries, alertes, trigger *file arrival* pour la suite).
+- **Principe** : sans connecteur, un notebook planifié par Lakeflow Jobs fait l'ingestion ; identifiants dans un secret, données vers un volume ou une table UC.
+- **JDBC** est mono-thread par défaut ; pour paralléliser, il faut `partitionColumn`, `lowerBound`, `upperBound` et `numPartitions`. Les bornes ne filtrent aucune ligne.
+- **Connexion JDBC UC** (`TYPE JDBCENVIRONMENT`) : la connexion porte les identifiants, l'utilisateur a `USE CONNECTION` et lit via `databricks.connection` ou `remote_query`.
+- **ODBC** : `pyodbc` plus un driver natif installé par init script ; le code tourne sur le driver, donc non distribué, et impossible en serverless.
+- **REST** : appel paginé avec retries, JSON brut écrit dans un volume UC, puis Auto Loader `availableNow` : copie rejouable et gouvernée.
 
 ## Avant d'écrire du code : la hiérarchie de la doc
 1. Source couverte par un **connecteur managé** (CDC ou query-based) → le préférer.
@@ -41,6 +41,7 @@ OPTIONS (url 'jdbc:postgresql://erp.example.com:5432/sales', dbtable 'public.ord
 ```
 
 ### Options
+
 | Option | Rôle | À retenir |
 |---|---|---|
 | `url` | URL JDBC | Ne pas y mettre d'identifiants |
@@ -66,7 +67,7 @@ SELECT ... WHERE order_id >= 375000001                             -- dernière 
 - `.repartition(64)` **après** `load()` ne change rien à la lecture mono-thread.
 - `spark.sql.shuffle.partitions` ne concerne que les shuffles.
 
-### Écrire vers une base
+### Écrire vers une base (approfondissement)
 ```python
 (df.repartition(8)                         # nb de partitions en mémoire = parallélisme d'écriture
    .write.format("jdbc")
@@ -89,7 +90,7 @@ spark.sql("""MERGE INTO main.bronze.erp_orders t USING inc s ON t.order_id = s.o
 ```
 - C'est exactement ce que fait, de façon gérée, un **connecteur query-based** (colonne curseur). Les deletes ne sont pas vus.
 
-### Réseau
+### Réseau (approfondissement)
 - Bonne pratique : **VPC/VNet peering** (ou Private Link) entre le compute et la base ; tester avec `nc -vz <host> <port>` depuis le cluster.
 
 ## Connexion JDBC Unity Catalog
@@ -116,7 +117,8 @@ df = (spark.read.format("jdbc")
         .option("query", "SELECT * FROM public.orders")   # dialecte SQL de la source
         .load())
 ```
-| Point | Détail vérifié |
+
+| Point | Détail |
 |---|---|
 | Statut | **GA en DBR 19+** ; Public Preview de DBR 17.3 LTS à 18 |
 | Compute | Serverless ; standard ou dedicated access mode DBR 17.3 LTS+ ; SQL warehouse **Pro ou Serverless** 2025.40+ |
@@ -130,8 +132,37 @@ df = (spark.read.format("jdbc")
 - Bénéfice clé : les utilisateurs **ne voient jamais** les identifiants et l'accès est **audité et gouverné** par UC.
 
 ## ODBC dans un notebook
-- La doc Databricks ne documente pas d'ingestion ODBC depuis un notebook. En pratique, cela passe par une librairie Python côté **driver** (ex. `pyodbc`) → **non distribué**, réservé aux petits volumes ou aux sources sans driver JDBC *(à vérifier)*.
-- JDBC/ODBC sert surtout dans l'autre sens : outils BI externes qui se connectent à un **SQL warehouse** avec les drivers Databricks.
+L'objectif d'examen cite « *JDBC/ODBC or REST clients in notebooks* ». Côté Databricks, ODBC apparaît dans deux sens : depuis un notebook vers une base externe (client `pyodbc`), et depuis un outil externe vers Databricks (driver ODBC Databricks).
+
+### Depuis un notebook vers une base externe
+```python
+# Prérequis : driver ODBC natif de la base installé sur le compute par un init script (compute classique)
+import pyodbc
+pwd = dbutils.secrets.get(scope="erp", key="odbc_password")
+cn = pyodbc.connect("DRIVER={ODBC Driver 18 for SQL Server};SERVER=erp.example.com;DATABASE=sales;"
+                    f"UID=svc_ingest;PWD={pwd};Encrypt=yes")
+rows = cn.cursor().execute("SELECT order_id, amount FROM dbo.orders "
+                           "WHERE order_date >= '2026-12-01'").fetchall()        # exécuté sur le driver
+df = spark.createDataFrame([tuple(r) for r in rows], "order_id BIGINT, amount DECIMAL(10,2)")
+df.write.mode("append").saveAsTable("main.bronze.erp_orders_odbc")
+```
+- **Deux couches à installer** : `%pip install pyodbc` n'installe que le module Python. Le **driver natif** de la base (ex. Microsoft `msodbcsql18`) s'installe par un **init script** de cluster ; sans lui, erreur du type `Can't open lib 'ODBC Driver 17 for SQL Server'`.
+- **Compute standard access mode** : l'init script doit être dans l'**allowlist** (DBR 13.3 LTS+), avec le paquet `.deb` du driver déposé dans un volume (base de connaissances Databricks).
+- **Serverless** : les init scripts de compute ne sont pas supportés, donc pas de driver ODBC natif. Utiliser une connexion JDBC UC ou un connecteur.
+- `pyodbc` est une bibliothèque Python ordinaire : la requête s'exécute dans le **process du driver**, pas sur les executors. La lecture n'est **pas distribuée** et le résultat passe par la mémoire du driver avant `spark.createDataFrame`.
+- Conséquence : ODBC est réservé aux **petits volumes** ou aux sources sans driver JDBC. Pour un gros volume, lecture JDBC Spark parallèle.
+
+### Depuis un outil externe vers Databricks
+- Le **driver ODBC Databricks** (et le driver JDBC Databricks) permet à un outil BI, ou à du code Python local avec `pyodbc`, de se connecter à un **SQL warehouse** ou à un cluster.
+- Ce n'est pas de l'ingestion vers Databricks : c'est la consommation des tables par l'extérieur.
+
+| Critère | JDBC Spark (`spark.read.format("jdbc")`) | ODBC (`pyodbc`) dans un notebook |
+|---|---|---|
+| Exécution | Executors, en parallèle avec les 4 options | Driver seul |
+| Installation | Driver JDBC fourni ou JAR (volume, connexion UC) | Module Python + driver natif par init script |
+| Serverless | Oui (connexion JDBC UC) | Non (pas d'init script) |
+| Résultat | DataFrame Spark directement | Lignes Python à convertir en DataFrame |
+| Usage | Ingestion de volume | Petits volumes, source sans driver JDBC |
 
 ## Client REST dans un notebook
 ```python
@@ -184,6 +215,7 @@ databricks secrets create-scope erp
 databricks secrets put-secret --json '{"scope": "erp", "key": "jdbc_password", "string_value": "..."}'
 databricks secrets put-acl erp data-engineers READ
 ```
+
 | Point | Détail |
 |---|---|
 | Workspace secret scopes | Collections nommées dans un workspace, permissions **au niveau du scope** (pas par secret) ; nom ≤ 128 caractères |
@@ -195,6 +227,7 @@ databricks secrets put-acl erp data-engineers READ
 | API / CLI | Les valeurs renvoyées **ne sont pas** masquées |
 
 ## Orchestration avec Lakeflow Jobs
+
 | Élément | Usage pour l'ingestion |
 |---|---|
 | Tâche **notebook** (ou Python script, SQL, pipeline) | Le code JDBC / REST ; tâche suivante = Auto Loader ou pipeline |
@@ -207,6 +240,7 @@ databricks secrets put-acl erp data-engineers READ
 | Compute | Serverless jobs (`availableNow` obligatoire pour les streams) ou job compute classique |
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Choix |
 |---|---|
 | Base relationnelle, toutes les modifications, quasi temps réel | Connecteur managé CDC |
@@ -214,6 +248,7 @@ databricks secrets put-acl erp data-engineers READ
 | Requêter la base sans copier | Lakehouse Federation |
 | Lecture ponctuelle ou écriture vers la base, gouvernée | Connexion JDBC UC (`databricks.connection`, `remote_query`) |
 | Driver exotique, compute classique, pas de connexion UC | JDBC Spark + secrets |
+| Petite source sans driver JDBC, compute classique | `pyodbc` + driver ODBC natif (init script), lecture sur le driver |
 | API HTTP sans connecteur | Notebook REST → volume → Auto Loader, planifié par Lakeflow Jobs |
 | BI externe vers Databricks | Drivers JDBC/ODBC Databricks vers un SQL warehouse |
 
@@ -235,7 +270,8 @@ databricks secrets put-acl erp data-engineers READ
 - Choisir JDBC brut alors que la source a un connecteur managé ou est supportée par Federation.
 - Écrire les réponses REST dans `/tmp` du driver ou dans une table en overwrite (perte du brut).
 - Confondre Lakehouse Federation (lecture sur place) et ingestion.
-- Croire qu'ODBC dans un notebook est distribué.
+- Croire qu'ODBC dans un notebook est distribué : `pyodbc` tourne sur le driver.
+- Croire que `%pip install pyodbc` suffit : le driver ODBC natif s'installe par init script, impossible en serverless.
 
 ## Questions flash
 1. Quelles options pour paralléliser une lecture JDBC ?
@@ -298,6 +334,12 @@ Le trigger *file arrival*.
 Lakehouse Federation si la base est supportée (et, pour l'ingestion gouvernée, les connecteurs managés CDC ou query-based).
 </details>
 
+11. Pourquoi une lecture `pyodbc` dans un notebook ne passe-t-elle pas à l'échelle ?
+<details><summary>Réponse</summary>
+
+`pyodbc` s'exécute dans le process du driver : aucune lecture parallèle sur les executors. Pour du volume, il faut JDBC Spark avec les 4 options de partitionnement.
+</details>
+
 ## Sources
 - https://docs.databricks.com/aws/en/connect/external-systems/jdbc — options JDBC, mono-thread, `numPartitions` > 50, `fetchSize`, pushdown, écriture, secrets, VPC peering
 - https://docs.databricks.com/aws/en/connect/jdbc-connection — connexion JDBC UC : `JDBCENVIRONMENT`, `externalOptionsAllowList`, privilèges, `remote_query`, compute, limites
@@ -306,3 +348,7 @@ Lakehouse Federation si la base est supportée (et, pour l'ingestion gouvernée,
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/query-based-overview — équivalent managé du watermark JDBC
 - https://docs.databricks.com/aws/en/ingestion/file-upload/upload-to-volume — volumes comme zone d'atterrissage
 - https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production — Auto Loader planifié en job, `availableNow`
+- https://docs.databricks.com/aws/en/dev-tools/pyodbc — `pyodbc` avec le driver ODBC Databricks (outil externe vers un SQL warehouse ou un cluster)
+- https://kb.databricks.com/clusters/microsoft-odbc-driver-fails-to-install-on-a-shared-cluster — driver ODBC Microsoft par init script, allowlist en standard access mode, DBR 13.3 LTS+, `.deb` dans un volume
+- https://kb.databricks.com/libraries/install-pyodbc-on-cluster.html — installation de `pyodbc` sur un cluster (dépendances `unixodbc-dev`)
+- https://docs.databricks.com/aws/en/compute/serverless/limitations — init scripts de compute non supportés en serverless

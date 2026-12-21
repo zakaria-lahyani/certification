@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « COPY INTO » de la mind map de [02 — Ingestion](../02-ingestion-loading.md). Section(s) du guide officiel : **Section 2 — Data Ingestion and Loading (21 %)**, objectif « utiliser `COPY INTO` pour charger de façon incrémentale des fichiers depuis ADLS / S3 / GCS vers une table gouvernée par Unity Catalog ».
 
 ## L'essentiel en 5 lignes
-- Commande **SQL** qui charge des fichiers d'un chemin (stockage cloud ou volume UC) dans une table Delta, **de façon incrémentale et idempotente** : les fichiers déjà chargés sont ignorés, **même s'ils ont été modifiés**.
-- `COPY_OPTIONS ('force' = 'true')` désactive l'idempotence ; `COPY_OPTIONS ('mergeSchema' = 'true')` fait évoluer le schéma de la **table cible** ; `FORMAT_OPTIONS` parle au **reader**.
-- `FILES = (...)` (1 000 fichiers max) ou `PATTERN = 'glob'`, jamais les deux ; `VALIDATE` contrôle sans écrire.
-- Taille cible : « *thousands of files over time* ». Au-delà (millions) → **Auto Loader**.
-- Pour les utilisateurs SQL, Databricks recommande aujourd'hui une **streaming table + `STREAM read_files`** à la place.
+- **Principe** : `COPY INTO` charge en SQL les nouveaux fichiers d'un dossier et se souvient de ceux déjà chargés, même s'ils ont été modifiés depuis.
+- `COPY_OPTIONS` agit sur la cible : `force` recharge, `mergeSchema` fait évoluer la table. `FORMAT_OPTIONS` parle au reader des fichiers source.
+- `FILES = (...)` (1 000 fichiers max) ou `PATTERN = 'glob'`, jamais les deux. `VALIDATE` contrôle les données sans rien écrire.
+- Échelle visée : des milliers de fichiers dans le temps. Pour des millions de fichiers, la doc oriente vers Auto Loader.
+- Pour les utilisateurs SQL, Databricks recommande aujourd'hui une streaming table avec `STREAM read_files` à la place de `COPY INTO`.
 
 ## Syntaxe complète
 ```sql
@@ -23,7 +23,7 @@ source_clause:
                   [ ENCRYPTION (encryption_options) ] ) ]
 ```
 
-| Clause | Rôle | Détails vérifiés |
+| Clause | Rôle | Détails |
 |---|---|---|
 | `target_table` | Table Delta cible (existante) | Ne peut pas porter de spécification temporelle (`@v`, `TIMESTAMP AS OF`) ni d'options |
 | `BY POSITION` / `(col, …)` | Associe les colonnes source aux colonnes cible par position | **Uniquement CSV sans header** (`header = false`, valeur par défaut) |
@@ -39,6 +39,7 @@ source_clause:
 | `ENCRYPTION (…)` | Chiffrement S3 | `TYPE = 'AWS_SSE_C'`, `MASTER_KEY` |
 
 ### Glob (`PATTERN`)
+
 | Motif | Correspond à |
 |---|---|
 | `?` | Un caractère |
@@ -80,6 +81,7 @@ FILEFORMAT = JSON
 FORMAT_OPTIONS ('mergeSchema' = 'true')   -- fusionne les schémas des fichiers SOURCE entre eux
 COPY_OPTIONS  ('mergeSchema' = 'true');   -- fait évoluer le schéma de la table CIBLE
 ```
+
 | Option | Où | Effet | Défaut |
 |---|---|---|---|
 | `mergeSchema` | `FORMAT_OPTIONS` | Le reader fusionne les schémas de **tous les fichiers** source (sinon il peut se baser sur un échantillon) | `false` |
@@ -88,7 +90,7 @@ COPY_OPTIONS  ('mergeSchema' = 'true');   -- fait évoluer le schéma de la tabl
 | `header` | `FORMAT_OPTIONS` (CSV) | Première ligne = noms de colonnes | `false` |
 
 - Table sans schéma : tant que `COPY INTO` n'y a rien chargé, elle n'est pas utilisable ailleurs ; `INSERT INTO` et `MERGE INTO` n'y sont **pas supportés**.
-- Sans `mergeSchema` dans `COPY_OPTIONS`, le schéma de la cible ne change pas : l'évolution de la cible ne se fait **que** via `COPY_OPTIONS`. *(Le sort exact d'une colonne source inconnue de la cible — erreur ou colonne ignorée — n'est pas décrit sur la page de référence : à vérifier.)*
+- Sans `mergeSchema` dans `COPY_OPTIONS`, le schéma de la cible ne change pas : l'évolution de la cible ne se fait **que** via `COPY_OPTIONS`.
 - Deletion vectors : si elles sont activées au niveau workspace, `COPY INTO` les active sur la cible (SQL warehouse ou DBR 14.0+) ; ces tables ne sont plus lisibles en DBR ≤ 11.3 LTS.
 
 ## Exemples de patterns courants
@@ -139,6 +141,7 @@ spark.sql("""
 ```
 
 ## Accès et gouvernance (Unity Catalog)
+
 | Besoin | Privilège |
 |---|---|
 | Lire la source (chemin cloud) | `READ FILES` sur l'**external location** (ou sur un storage credential nommé) |
@@ -154,6 +157,7 @@ spark.sql("""
 - Plusieurs `COPY INTO` concurrents sur la **même table** passent s'ils portent sur des **ensembles de fichiers distincts** ; sinon conflit de transaction possible.
 - La concurrence n'est **pas** recommandée pour la performance : **une** commande sur plusieurs fichiers est plus efficace.
 - Répertoires très volumineux : la doc renvoie vers Auto Loader. La découverte de `COPY INTO` liste le répertoire à chaque exécution.
+- Seuil de la doc : fichiers « *in the order of thousands over time* » → `COPY INTO` ; « *millions or more over time* » → Auto Loader, qui demande moins d'opérations de découverte, découpe le travail en batches et gère mieux l'évolution du schéma. `COPY INTO` reste plus simple pour **recharger un sous-ensemble** de fichiers.
 
 ## Streaming tables : l'alternative recommandée
 ```sql
@@ -263,6 +267,9 @@ Seulement le CSV sans header.
 
 Oui s'il est corrigé : les fichiers corrompus ne sont pas suivis par `COPY INTO`.
 </details>
+
+## Points non confirmés
+- Le sort exact d'une colonne présente dans les fichiers source mais absente de la table cible, sans `mergeSchema` (erreur ou colonne ignorée), n'est pas décrit sur la page de référence `COPY INTO`. Seule règle ferme : sans `COPY_OPTIONS ('mergeSchema' = 'true')`, le schéma de la cible n'évolue pas.
 
 ## Sources
 - https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into — syntaxe, clauses, `force`, `mergeSchema`, `FILES` (1 000), `VALIDATE`, glob, accès, concurrence

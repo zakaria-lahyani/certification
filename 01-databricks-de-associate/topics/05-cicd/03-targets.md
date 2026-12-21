@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Targets » de la mind map de [05 — CI/CD](../05-cicd.md). Section du guide officiel : **Section 5 — Implementing CI/CD**, objectifs 2 et 3 (overrides de targets, déploiement et promotion dev / test / prod).
 
 ## L'essentiel en 5 lignes
-1. Un **target** = un environnement (dev, test, prod) sous `targets:`. Il peut surcharger presque tous les mappings top-level.
-2. **Un seul** target peut avoir **`default: true`** : c'est lui qui est utilisé quand on ne passe pas **`-t`**.
-3. **`mode: development`** : noms préfixés **`[dev ${workspace.current_user.short_name}]`**, tag `dev`, **schedules et triggers en pause**, runs concurrents permis, pipelines en `development: true`, override de cluster permis, lock désactivé.
-4. **`mode: production`** : vérifie la **branche Git** (`git.branch`), les pipelines en `development: false`, interdit l'override de cluster, et exige un **SP en `run_as`** ou à défaut `run_as` + `permissions` + chemins non personnels.
-5. **`presets`** personnalisent ces comportements ; ordre : **réglage de la ressource > presets > défauts du mode**.
+- **Principe :** un target est un environnement qui surcharge la config commune ; on le choisit avec `-t`, sinon c'est l'unique `default: true`.
+- **`mode: development`** : préfixe `[dev short_name]`, tag `dev`, schedules en pause, runs concurrents, override de cluster permis, lock désactivé.
+- **`mode: production`** : vérifie `git.branch`, pipelines non-dev, interdit l'override de cluster, exige un SP ou `run_as` + `permissions`.
+- Un override de target **fusionne** avec le top-level ; les listes s'alignent par `task_key`, `job_cluster_key` ou `label`.
+- **`presets`** personnalisent ces comportements ; priorité : **réglage de la ressource > presets > défauts du mode**.
 
 ## Le mapping `targets`
 ### Clés autorisées sous un target
@@ -48,7 +48,7 @@ targets:
 - Alternative sans flag : la variable d'environnement **`DATABRICKS_BUNDLE_TARGET`** (utilisée dans les exemples GitHub Actions de la doc).
 - Le target ne choisit **pas** l'authentification : le workspace vient de `workspace.host` (+ profil correspondant) ou des variables `DATABRICKS_*`.
 
-## Overrides de targets : comment la fusion marche
+## Overrides de targets : comment marche la fusion
 - Un target peut redéfinir n'importe quel morceau d'une ressource : schedule, taille du cluster, notifications, paramètres, permissions…
 - La définition du target est **fusionnée** avec la définition top-level : ce qui n'est défini qu'à un endroit est **conservé**, ce qui est défini aux deux endroits prend la **valeur du target**.
 - Les listes s'alignent par **clé** :
@@ -96,7 +96,8 @@ Résultat en prod : `spark_version` et `node_type_id` hérités, `num_workers: 8
 - Vérifier le résultat : `databricks bundle validate -t prod -o json`.
 - Les `variables` d'un target, son `run_as`, ses `permissions`, son `workspace` suivent la même logique de surcharge (permissions : combinées vers le niveau le plus haut).
 
-## `mode: development`
+## Le mode développement (`mode: development`)
+
 | Comportement | Détail | Comment l'annuler pour une ressource |
 |---|---|---|
 | **Préfixe de nom** | `[dev ${workspace.current_user.short_name}]` sur les ressources (sauf fichiers et notebooks) | Preset `name_prefix` |
@@ -123,7 +124,8 @@ targets:
             pause_status: UNPAUSED   # on veut quand même que le schedule tourne en dev
 ```
 
-## `mode: production`
+## Le mode production (`mode: production`)
+
 | Contrôle | Détail |
 |---|---|
 | **Pipelines** | Vérifie que les pipelines déployés ont `development: false` |
@@ -156,7 +158,8 @@ targets:
 
 - Un target **sans `mode`** (ex. `test`) n'applique ni les transformations du dev ni les contrôles de la prod : les valeurs du YAML sont déployées telles quelles.
 
-## `presets`
+## Les presets (`presets`)
+
 | Preset | Valeurs | Effet |
 |---|---|---|
 | `name_prefix` | chaîne | Préfixe ajouté au nom des ressources |
@@ -193,6 +196,7 @@ targets:
 Détail de la CI dans [06 — Sécurité et CI](06-securite-ci.md).
 
 ## Tableaux de comparaison / de décision
+
 | | `mode: development` | `mode: production` | Pas de mode |
 |---|---|---|---|
 | Préfixe de nom | `[dev short_name]` | Aucun | Aucun |

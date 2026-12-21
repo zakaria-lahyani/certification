@@ -2,13 +2,15 @@
 > Fiche détaillée du sujet « Delta Lake » de la mind map de [01 — Platform](../01-platform.md). Section(s) du guide officiel : Section 1 « Databricks Intelligence Platform » (6 %), objectif « composants clés : architecture, Delta Lake, Unity Catalog » (Delta revient aussi en sections 3 et 6).
 
 ## L'essentiel en 5 lignes
-1. Delta Lake = **fichiers Parquet + journal de transactions `_delta_log`** ; c'est le **format par défaut** de toute table Databricks (sauf `USING iceberg` ou autre format explicite).
-2. Chaque écriture = **un commit atomique = une nouvelle version** → ACID, lectures sur snapshot, **time travel** (`VERSION AS OF`, `TIMESTAMP AS OF`, `@v12`) et **`RESTORE`** (nouveau commit).
-3. Rétentions : **log 30 jours** (`delta.logRetentionDuration`), **fichiers supprimés 7 jours** (`delta.deletedFileRetentionDuration`) ; **`VACUUM`** supprime les fichiers de données non référencés plus vieux que 7 jours → fin du time travel vers ces versions.
-4. **`OPTIMIZE`** compacte les petits fichiers (bin-packing), **idempotent**, ne change pas les données (`dataChange = false`) ; liquid clustering recommandé plutôt que `ZORDER BY`.
-5. **Schema enforcement** : une écriture incompatible est **rejetée** ; l'évolution est **explicite** (`mergeSchema`, `WITH SCHEMA EVOLUTION`, `ALTER TABLE`, `overwriteSchema`).
+- **Principe** : une table Delta = des fichiers Parquet + un journal `_delta_log` ; chaque écriture est un commit atomique qui crée une version.
+- Les versions donnent le **time travel** (`VERSION AS OF`, `TIMESTAMP AS OF`, `@v12`) et **`RESTORE`**, qui ajoute un nouveau commit.
+- Rétentions par défaut : **log 30 jours**, **fichiers retirés 7 jours** ; `VACUUM` supprime ces fichiers et coupe le time travel vers eux.
+- **`OPTIMIZE`** compacte les petits fichiers sans changer les données et il est idempotent ; liquid clustering plutôt que `ZORDER BY`.
+- **Schema enforcement** rejette une écriture incompatible ; l'évolution est explicite : `mergeSchema`, `WITH SCHEMA EVOLUTION`, `ALTER TABLE`, `overwriteSchema`.
 
-## Parquet + delta log
+## Fichiers Parquet et journal de transactions
+- Delta est le **format par défaut** de toute table Databricks, sauf `USING iceberg` ou autre format explicite.
+
 ### Ce qu'il y a dans le répertoire d'une table
 ```
 <table_location>/
@@ -49,7 +51,8 @@ DESCRIBE HISTORY main.silver.orders;          -- versions
 SHOW TBLPROPERTIES main.silver.orders;
 ```
 
-## ACID et versions
+## Transactions ACID et versions
+
 | Propriété | Comment Delta la garantit |
 |---|---|
 | **Atomicité** | Un commit = l'écriture atomique d'un fichier de log ; soit tous les fichiers d'une écriture sont visibles, soit aucun |
@@ -57,7 +60,8 @@ SHOW TBLPROPERTIES main.silver.orders;
 | **Isolation** | Les lecteurs lisent un **snapshot** cohérent pris au début de leur requête, même si la table change pendant |
 | **Durabilité** | Données et log dans le stockage objet cloud |
 
-- **Contrôle de concurrence optimiste** (*optimistic concurrency control*) : **pas de verrous** en lecture ni en écriture, donc pas de deadlock. À la validation, Delta vérifie si un commit concurrent entre en conflit ; si oui, une exception est levée (ex. `ConcurrentAppendException`) et l'opération doit être relancée.
+- **Contrôle de concurrence optimiste** (*optimistic concurrency control*) : **pas de verrous** en lecture ni en écriture, donc pas de deadlock.
+- À la validation, Delta vérifie si un commit concurrent entre en conflit ; si oui, une exception est levée (ex. `ConcurrentAppendException`) et l'opération doit être relancée.
 - **Niveaux d'isolation** (propriété `delta.isolationLevel`) :
 
 | Niveau | Garantie | Défaut ? |
@@ -73,7 +77,7 @@ ALTER TABLE main.silver.orders SET TBLPROPERTIES ('delta.isolationLevel' = 'Seri
 - **Versions** : numérotées à partir de 0, chaque commit incrémente de 1. `OPTIMIZE`, `VACUUM`, `ALTER TABLE`, `RESTORE` créent aussi des versions.
 - DML complet : `INSERT`, `UPDATE`, `DELETE`, `MERGE INTO` (upsert), overwrite sélectif (`REPLACE WHERE`).
 
-### Deletion vectors
+## Deletion vectors (approfondissement)
 - Accélèrent `DELETE`, `UPDATE`, `MERGE` : au lieu de réécrire tout un fichier Parquet pour une ligne, les lignes sont **marquées comme supprimées** dans un fichier à part ; la lecture applique le masque.
 - Activation : propriété `delta.enableDeletionVectors` ; pour les nouvelles tables, un **paramètre de workspace** décide (défaut variable selon la région).
 - Les lignes « soft-deleted » restent physiquement dans les anciens fichiers jusqu'à `OPTIMIZE`, `REORG TABLE ... APPLY (PURGE)` ou l'auto-compaction ; ensuite seulement `VACUUM` (après la rétention) supprime ces anciens fichiers.
@@ -102,7 +106,6 @@ spark.read.option("versionAsOf", 12).table("main.silver.orders")
 spark.read.option("timestampAsOf", "2027-01-10").table("main.silver.orders")
 ```
 - Le timestamp accepte une chaîne castable (`'2027-01-10'`, `'2027-01-10 08:00:00'`), `cast(... as timestamp)`, `date_sub(current_date(), 1)`… **Ni la version ni le timestamp ne peuvent être une sous-requête.**
-- Un timestamp **antérieur** à la première version ou **postérieur** au dernier commit provoque une erreur (à vérifier pour le libellé exact).
 - Pour lire une version, il faut **son log ET ses fichiers de données**.
 
 ### RESTORE
@@ -122,6 +125,7 @@ DeltaTable.forName(spark, "main.silver.orders").restoreToVersion(12)
 - Le commit `RESTORE` a `dataChange = true` → un **stream aval** le voit comme de nouvelles données et peut **retraiter** des lignes (doublons possibles). À l'inverse `OPTIMIZE` a `dataChange = false`.
 
 ### Rétention
+
 | Propriété | Défaut | Rôle |
 |---|---|---|
 | `delta.logRetentionDuration` | **30 jours** | Durée de l'historique (log) ; les vieux JSON sont purgés après checkpoint |
@@ -136,7 +140,7 @@ ALTER TABLE main.silver.orders SET TBLPROPERTIES (
 - La doc déconseille d'utiliser l'historique comme **backup long terme** : compter sur ~7 jours sauf à augmenter les deux rétentions (coût de stockage). Pour archiver : **deep clone**.
 - **In-commit timestamps** (`delta.enableInCommitTimestamps`, DBR 15.4 LTS+) : conservent l'heure d'origine des commits même si les fichiers sont copiés → time travel par timestamp fiable.
 
-## VACUUM seuil 7 jours
+## VACUUM : supprimer les anciens fichiers
 ```sql
 VACUUM main.silver.orders;            -- mode FULL par défaut, seuil = delta.deletedFileRetentionDuration (7 j)
 VACUUM main.silver.orders DRY RUN;    -- liste (jusqu'à 1 000) fichiers qui seraient supprimés, sans rien supprimer
@@ -151,11 +155,12 @@ DeltaTable.forName(spark, "main.silver.orders").vacuum()
 - `LITE` échoue avec `DELTA_CANNOT_VACUUM_LITE` si le log a été purgé.
 - **Ne supprime jamais le `_delta_log`** : l'historique (`DESCRIBE HISTORY`) reste listé, mais les versions dont les fichiers ont disparu ne sont plus lisibles.
 - **Safety check** : un seuil < 7 jours est refusé tant que `spark.databricks.delta.retentionDurationCheck.enabled` est `true`. À ne désactiver que si aucune opération ne dure plus que le nouveau seuil, sinon VACUUM peut supprimer des fichiers **non encore commités** d'un job en cours.
-- La syntaxe historique `VACUUM t RETAIN 168 HOURS` n'apparaît plus sur la page de référence actuelle, qui fait régler le seuil par la propriété de table (à vérifier).
+- Le seuil se règle par la propriété de table `delta.deletedFileRetentionDuration` ; la syntaxe de référence est `VACUUM t [FULL | LITE | DRY RUN]`. L'ancienne forme `VACUUM t RETAIN 168 HOURS` (168 h = 7 jours) peut encore figurer dans des questions.
+- `VACUUM` écrit des informations d'audit dans le log : on le voit dans `DESCRIBE HISTORY`.
 - Sur une table **managée UC** avec **Predictive Optimization**, VACUUM est lancé automatiquement.
 - Coût : `VACUUM` FULL liste tout le répertoire → peut être long sur une grosse table ; `LITE` est plus rapide.
 
-## OPTIMIZE compaction idempotente
+## OPTIMIZE : compacter les petits fichiers
 ```sql
 OPTIMIZE main.silver.orders;                                    -- bin-packing (compaction)
 OPTIMIZE main.silver.orders WHERE order_date >= '2027-01-01';   -- filtre sur colonnes de partition / clustering uniquement
@@ -173,18 +178,17 @@ DeltaTable.forName(spark, "main.silver.orders").optimize().executeCompaction()
 - Dans `DESCRIBE HISTORY`, une ligne `OPTIMIZE` avec `auto = true` = **auto compaction** ; `clusterBy` non vide = liquid clustering ; `zOrderBy` non vide = Z-order ; `predicate` vide = toute la table.
 
 ### Predictive Optimization
-- Lance automatiquement **`OPTIMIZE`** (dont clustering incrémental, **sans** `ZORDER`), **`VACUUM`** et **`ANALYZE`**.
+- Lance automatiquement **`OPTIMIZE`** (dont clustering incrémental, **sans** `ZORDER`), **`VACUUM`**, **`ANALYZE`** et **`REFRESH INDEX`** (index de *search optimization* et de *vector optimization*).
 - Uniquement sur les **tables managées UC** (Delta et Iceberg) ; **pas** sur les tables external ni les tables reçues par OpenSharing.
 - **Activé par défaut** ; réglable au niveau compte (account console) puis `ALTER CATALOG | SCHEMA | TABLE ... { ENABLE | DISABLE | INHERIT } PREDICTIVE OPTIMIZATION` (héritage parent → enfant).
 - Exige le plan **Premium** et une région supportée ; facturé en **SKU serverless jobs** ; suivi dans `system.storage.predictive_optimization_operations_history`.
 
-## Schema enforcement puis mergeSchema
-### Enforcement (validation à l'écriture)
+## Schéma : validation puis évolution
+### Schema enforcement : la validation à l'écriture
 - S'applique aux **tables Delta** (pas aux fichiers CSV/JSON bruts).
 - Règles :
   - toute colonne insérée doit **exister** dans la table → sinon `UNRESOLVED_COLUMN.WITH_SUGGESTION` (SQL) ou erreur de schema mismatch (DataFrame) ; **rien n'est écrit** ;
   - les types doivent **correspondre ou être castables sans perte** (ex. `INT` 42 → `BIGINT` OK) ; sinon exception à l'exécution ;
-  - un DataFrame peut avoir **moins** de colonnes que la table : les colonnes absentes reçoivent `NULL` (règle historique de Delta — à vérifier sur la page actuelle) ;
   - contraintes `NOT NULL` et `CHECK` vérifiées : une violation fait échouer toute l'écriture.
 - En `MERGE` avec `INSERT *` / `UPDATE SET *`, la source doit contenir toutes les colonnes cibles ; les colonnes source en trop sont **ignorées** (sans évolution).
 
@@ -193,7 +197,8 @@ ALTER TABLE main.silver.orders ADD CONSTRAINT positive_amount CHECK (amount > 0)
 ALTER TABLE main.silver.orders ALTER COLUMN order_id SET NOT NULL;
 ```
 
-### Evolution (opt-in)
+### Schema evolution : l'évolution explicite
+
 | Besoin | Syntaxe | Remarques |
 |---|---|---|
 | Ajouter une colonne à la main | `ALTER TABLE t ADD COLUMNS (channel STRING COMMENT 'web/app' AFTER customer)` | Nullable ; `FIRST` / `AFTER` possibles |
@@ -227,7 +232,7 @@ WHEN NOT MATCHED THEN INSERT *;
 - Toute mise à jour de schéma entre en conflit avec les écritures concurrentes et **arrête les streams** qui lisent la table.
 - Auto Loader a ses propres modes d'évolution (`cloudFiles.schemaEvolutionMode`) → [fiche 02](../02-ingestion-loading.md).
 
-## Clones (complément utile)
+## Clones deep et shallow (approfondissement)
 ```sql
 CREATE TABLE main.archive.orders_2027_01 DEEP CLONE main.silver.orders;               -- copie données + métadonnées
 CREATE TABLE main.dev.orders_test SHALLOW CLONE main.silver.orders VERSION AS OF 12;  -- métadonnées seulement, pointe vers les fichiers source
@@ -236,8 +241,9 @@ CREATE TABLE main.dev.orders_test SHALLOW CLONE main.silver.orders VERSION AS OF
 - **Shallow clone** : rapide et peu coûteux (tests) ; dépend des fichiers de la source. Supporté sur tables managées UC en DBR 13.3 LTS+.
 - Ni l'**historique** ni les tags UC ni la description ne sont copiés : un clone démarre à sa propre version 0.
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
 ### Quelle commande pour quel besoin ?
+
 | Besoin | Commande |
 |---|---|
 | Voir qui a modifié la table et quand | `DESCRIBE HISTORY` |
@@ -251,15 +257,17 @@ CREATE TABLE main.dev.orders_test SHALLOW CLONE main.silver.orders VERSION AS OF
 | Ajouter une colonne arrivée de la source | `mergeSchema` / `WITH SCHEMA EVOLUTION` |
 
 ### VACUUM vs OPTIMIZE vs RESTORE
+
 | | VACUUM | OPTIMIZE | RESTORE |
 |---|---|---|---|
 | Change les données lisibles ? | Non | Non | **Oui** |
-| Crée une version ? | Oui (commits VACUUM START/END — à vérifier) | Oui | Oui |
+| Écrit dans le log ? | Oui (infos d'audit visibles dans `DESCRIBE HISTORY`) | Oui (nouvelle version) | Oui (nouvelle version) |
 | `dataChange` | — | `false` | `true` |
 | Effet sur le time travel | **Réduit** la fenêtre | Aucun (les anciens fichiers restent jusqu'au VACUUM) | Aucun (historique conservé) |
 | Idempotent | Oui | Oui (bin-packing) | Oui pour une même cible |
 
 ### mergeSchema vs overwriteSchema
+
 | | `mergeSchema` | `overwriteSchema` |
 |---|---|---|
 | Mode d'écriture | append ou overwrite | **overwrite** uniquement |
@@ -342,9 +350,14 @@ Rejet (schema mismatch, aucune donnée écrite) ; ajouter `.option("mergeSchema"
 Deep copie données et métadonnées (indépendant) ; shallow copie les métadonnées et référence les fichiers source (dépendant, pour tests).
 </details>
 
+## Points non confirmés
+- Un `TIMESTAMP AS OF` antérieur à la première version ou postérieur au dernier commit provoque une erreur : comportement connu de Delta, non décrit sur la page *history* actuelle.
+- Un append DataFrame avec **moins** de colonnes que la table remplit les colonnes absentes avec `NULL` : règle historique de Delta, non décrite sur la page *schema enforcement* actuelle.
+
 ## Sources
 - https://docs.databricks.com/aws/en/delta/ — Delta format par défaut, Parquet + transaction log, protocole ouvert, ne pas toucher aux fichiers
 - https://docs.databricks.com/aws/en/delta/history — DESCRIBE HISTORY, time travel, rétentions, DBR 18.0 / 12.2, RESTORE, métriques, streaming, checkpoints
+- https://docs.databricks.com/aws/en/delta/vacuum — VACUUM écrit des infos d'audit dans le log (DESCRIBE HISTORY), seuil par propriété de table
 - https://docs.databricks.com/aws/en/sql/language-manual/delta-vacuum — VACUUM FULL/LITE/DRY RUN, safety check, ce qui est supprimé
 - https://docs.databricks.com/aws/en/sql/language-manual/delta-optimize — OPTIMIZE, WHERE, ZORDER, FULL, idempotence, taille cible 1 Go
 - https://docs.databricks.com/aws/en/tables/schema-enforcement — règles d'enforcement INSERT / MERGE
@@ -352,5 +365,5 @@ Deep copie données et métadonnées (indépendant) ; shallow copie les métadon
 - https://docs.databricks.com/aws/en/optimizations/isolation-level — isolation, conflits, métadonnées
 - https://docs.databricks.com/aws/en/optimizations/isolation/isolation-levels — WriteSerializable vs Serializable, concurrence optimiste
 - https://docs.databricks.com/aws/en/delta/deletion-vectors — deletion vectors, REORG PURGE
-- https://docs.databricks.com/aws/en/optimizations/predictive-optimization — opérations, tables managées, activation, SKU
+- https://docs.databricks.com/aws/en/optimizations/predictive-optimization — opérations (OPTIMIZE, VACUUM, ANALYZE, REFRESH INDEX), tables managées, activation, SKU
 - https://docs.databricks.com/aws/en/delta/clone — deep / shallow clone

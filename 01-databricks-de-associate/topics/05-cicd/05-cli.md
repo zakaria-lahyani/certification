@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « CLI » de la mind map de [05 — CI/CD](../05-cicd.md). Section du guide officiel : **Section 5 — Implementing CI/CD**, objectifs 3 et 4 (déployer des bundles ; utiliser le Databricks CLI pour valider, déployer et gérer bundles et assets en CI/CD).
 
 ## L'essentiel en 5 lignes
-1. Le CLI actuel est un **binaire Go** (≥ 0.205, bundles ≥ **0.218.0**) ; l'ancien `pip install databricks-cli` est obsolète.
-2. Auth interactive : **`databricks auth login --host <url>`** (OAuth U2M) crée un **profil** dans `~/.databrickscfg` ; on choisit un profil avec **`-p`**.
-3. Ordre CI : **V-D-R** = `bundle validate -t <t>` → `bundle deploy -t <t>` → `bundle run -t <t> <clé>` ; `plan` prévisualise sans rien changer.
-4. `summary` montre ce qui est déployé, `destroy` **supprime** ressources et fichiers du target.
-5. Pour reprendre un objet créé dans l'UI : **`bundle generate`** (écrit le YAML) puis **`bundle deployment bind`** (lie la clé à l'ID existant, pas de doublon).
+- **Principe :** le CLI vérifie, déploie et lance les bundles, en local comme en CI ; chaque commande vise un target avec `-t`.
+- Auth interactive : **`databricks auth login --host <url>`** (OAuth U2M) crée un **profil** dans `~/.databrickscfg`, choisi avec **`-p`**.
+- Ordre CI : **V-D-R** = `validate` → `deploy` → `run <clé>` ; `plan` prévisualise un deploy sans rien changer.
+- `summary` montre ce qui est déployé ; `destroy` **supprime** ressources et fichiers du target.
+- Reprendre un objet créé dans l'UI : **`bundle generate`** (écrit le YAML) puis **`bundle deployment bind`** (lie à l'ID existant).
 
 ## Installer et vérifier
 ```powershell
@@ -21,7 +21,14 @@ databricks -v          # ou databricks version
 databricks bundle -h   # aide d'un groupe de commandes
 ```
 - En CI : action GitHub **`databricks/setup-cli`**, ou le script `install.sh` (exemple Azure DevOps de la doc).
+- Le CLI des bundles est le **nouveau CLI** (binaire Go) ; l'ancien `pip install databricks-cli` n'a pas de commande `bundle`.
+
+## Versions du CLI et stockage des tokens (approfondissement)
+- CLI actuel = binaire Go à partir de la version **0.205** ; les bundles exigent **0.218.0** ou plus.
 - Contraindre la version dans le bundle : `bundle.databricks_cli_version: ">= 0.218.0"`.
+- Depuis la version **1.0.0**, les tokens U2M sont stockés dans le **coffre sécurisé de l'OS** (Keychain, Credential Manager, Secret Service) ; `.databrickscfg` ne garde que les réglages non secrets.
+- Retour au stockage en fichier : `auth_storage = plaintext` dans la section `[__settings__]` de `.databrickscfg`, ou `DATABRICKS_AUTH_STORAGE=plaintext` (la variable gagne).
+- Connexion par device code (`databricks auth login --use-device-code`, machine sans navigateur) : CLI **1.29.0** ou plus.
 
 ## Authentification
 ### OAuth U2M (interactif, développeur)
@@ -43,8 +50,7 @@ databricks clusters list -p dev     # -p / --profile sur n'importe quelle comman
 | `switch` | Définit le profil par défaut |
 | `env` | Déprécié |
 
-- Depuis CLI 1.0, les tokens U2M sont stockés dans le **coffre sécurisé de l'OS** ; `.databrickscfg` ne garde que les réglages non secrets (sauf `auth_storage = plaintext`).
-- Device code (`--use-device-code`) pour une machine sans navigateur : bêta, CLI récent.
+- Les tokens U2M ne sont pas écrits en clair dans `.databrickscfg` par défaut (détail des versions dans la section approfondissement ci-dessus).
 
 ### Le fichier `.databrickscfg`
 - Emplacement : `~/.databrickscfg` (Windows : `%USERPROFILE%\.databrickscfg`).
@@ -71,6 +77,7 @@ client_secret = <oauth-secret>
 - **PAT** : méthode **legacy** ; Databricks recommande OAuth (U2M pour les humains, **M2M** pour l'automatisation, voir [06 — Sécurité et CI](06-securite-ci.md)).
 
 ## Options globales des commandes `bundle`
+
 | Option | Rôle |
 |---|---|
 | `-t, --target` | Target à utiliser (sinon `default: true`, ou `DATABRICKS_BUNDLE_TARGET`) |
@@ -179,6 +186,7 @@ databricks bundle deployment unbind sales_job -t prod
 - `unbind <KEY>` retire le lien ; la ressource n'est plus gérée par le bundle.
 
 ### Autres commandes `bundle`
+
 | Commande | Rôle |
 |---|---|
 | `init [template]` | Nouveau bundle depuis un template (`--output-dir`, `--template-dir`, `--config-file`, `--branch`, `--tag`) |
@@ -187,6 +195,7 @@ databricks bundle deployment unbind sales_job -t prod
 | `deployment migrate` | Migration du moteur Terraform vers le moteur direct |
 
 ## Autres groupes du CLI utiles en CI/CD
+
 | Groupe | Exemples |
 |---|---|
 | `databricks workspace` | `list`, `import`, `export`, `mkdirs` |
@@ -211,6 +220,7 @@ databricks bundle destroy --auto-approve
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Commande | Crée / modifie ? | Besoin d'un deploy avant ? | Usage |
 |---|---|---|---|
 | `validate` | Non | Non | Vérifier la config |

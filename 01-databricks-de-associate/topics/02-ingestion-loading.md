@@ -1,357 +1,232 @@
 # 2. Data Ingestion and Loading — 21 %
 > Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** ingérer, c'est copier une source dans des tables Delta UC en ne traitant que le nouveau, avec l'outil le plus managé qui couvre la source.
+- **L'image à retenir :** chaque outil incrémental tient un **carnet de livraison** (checkpoint, liste des fichiers chargés, curseur). Avec le carnet, on ne livre que le nouveau ; sans carnet, on relit tout.
+- **La question à se poser à l'examen :** « D'où viennent les données (fichiers, SaaS, base, bus, API) et combien ? » puis « Quelle est la couche la plus managée qui couvre ce cas ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Salesforce, Workday, ServiceNow, « minimal code / maintenance » | **Connecteur managé Lakeflow Connect** (Databricks maintient l'API) |
+| SQL Server, MySQL, PostgreSQL, « toutes les modifications, deletes compris » | **Connecteur managé CDC** (gateway + staging) |
+| Base sans CDC, colonne `updated_at`, sync planifiée | **Connecteur query-based** (colonne curseur, dernier état) |
+| Fichiers dans S3/ADLS/GCS, **millions**, schéma qui évolue, Python | **Auto Loader** (`cloudFiles`, exactly-once) |
+| Même besoin, équipe **SQL only** | **Streaming table + `STREAM read_files`** (Auto Loader dessous) |
+| **Milliers** de fichiers, SQL, recharger un fichier précis | **`COPY INTO`** (`FILES` + `force`) |
+| Explorer un dossier, snapshot ponctuel | **`read_files` sans `STREAM`** ou CTAS (relit tout) |
+| Kafka, Kinesis, faible latence, transformations sur mesure | **Structured Streaming / Lakeflow pipelines** (API standard) |
+| Base sans connecteur, lecture en parallèle | **JDBC Spark** (4 options) ou **connexion JDBC UC** (gouvernée) |
+| API HTTP maison | **Notebook REST → volume → Auto Loader**, planifié par Lakeflow Jobs |
+| Source non couverte, outil déjà en place (Fivetran…) | **Partner Connect** / partenaire d'ingestion |
+| « Interroger sans copier » | **Lakehouse Federation** (ce n'est pas de l'ingestion) |
+| Un CSV sur le laptop, une seule fois | UI **Add data** (table) ou upload dans un volume |
+
+Critères de l'examen : **volume** (milliers ou millions), **fréquence** (ponctuel, planifié, continu), **type de données** (structuré, JSON, binaire), **gouvernance UC** (tout atterrit dans des tables UC ; connection et external location sont des securables).
+
 ## Fiches détaillées par sujet
 - [Modes d'ingestion](02-ingestion-loading/01-modes-ingestion.md) — batch complet, incrémental, Structured Streaming (triggers, checkpoints, Kafka), upload local one-shot
 - [COPY INTO](02-ingestion-loading/02-copy-into.md) — syntaxe complète, idempotence, `force`, `mergeSchema`, `VALIDATE`, milliers de fichiers vs Auto Loader
-- [Auto Loader](02-ingestion-loading/03-auto-loader.md) — options, inférence, schema hints, ARFN, `_rescued_data`, listing vs file events, production
+- [Auto Loader](02-ingestion-loading/03-auto-loader.md) — options, inférence, schema hints, modes d'évolution, `_rescued_data`, listing vs file events, production
 - [Ingestion en SQL : `read_files` et streaming tables](02-ingestion-loading/04-ingestion-sql-read-files.md) — options, `STREAM`, `SCHEDULE`, refresh, droits et limites
 - [Lakeflow Connect](02-ingestion-loading/05-lakeflow-connect.md) — standard vs managé, connections UC, gateway et staging, query-based, SCD, Partner Connect, choix de la méthode
-- [Ingestion depuis un notebook : JDBC, ODBC, REST](02-ingestion-loading/06-ingestion-notebook-jdbc-rest.md) — lecture JDBC parallèle, connexion JDBC UC, REST vers un volume, secrets, Lakeflow Jobs
+- [Ingestion depuis un notebook : JDBC, ODBC, REST](02-ingestion-loading/06-ingestion-notebook-jdbc-rest.md) — lecture JDBC parallèle, connexion JDBC UC, ODBC (`pyodbc`), REST vers un volume, secrets, Lakeflow Jobs
 - [Données semi-structurées et non structurées](02-ingestion-loading/07-donnees-semi-structurees.md) — syntaxe `:`, `from_json`, `explode`, VARIANT, XML, CSV, `binaryFile`
 
 ## Ce qu'il faut maîtriser
 
-### Vocabulaire 2026 : « standard » vs « managé »
-Le guide d'examen parle de connecteurs Lakeflow Connect **standard** et **managés**. La doc actuelle (déc. 2026) a renommé la page « *Standard connectors in Lakeflow Connect* » en **« Ingest with SQL and Spark APIs »**. Correspondance :
+### Vocabulaire : « standard » vs « managé » (ancien nom → nom actuel)
+La doc actuelle a renommé la page « *Standard connectors in Lakeflow Connect* » en **« Ingest with SQL and Spark APIs »**.
 
-| Terme de l'examen | Terme dans la doc actuelle | Contenu |
+| Terme de l'examen | Terme dans la doc actuelle | Qui maintient |
 |---|---|---|
-| **Connecteurs standard** | *SQL and Spark APIs* : Structured Streaming, Lakeflow pipelines, Databricks SQL | Auto Loader / `read_files` (stockage objet), `COPY INTO`, SFTP, Kafka, Kinesis, Pub/Sub, Pulsar, SQS. **Tu écris et maintiens le pipeline.** |
-| **Connecteurs managés** | *Managed connectors* (*fully-managed*) | SaaS (Salesforce, Workday, ServiceNow, HubSpot, Jira, Google Analytics…), bases en CDC (SQL Server, MySQL, PostgreSQL, Oracle), fichiers d'entreprise (SharePoint, Google Drive), message buses (Kafka, RabbitMQ). **Databricks gère auth, CDC, retries, évolution du schéma et maintenance des API.** |
-| Connecteurs partenaires | *Ingestion partners* (Fivetran, etc., certains via Partner Connect) | Outils tiers validés par Databricks |
-| — | *Community connectors* / *Custom connectors* | Sources sans connecteur managé : open source sans SLA Databricks, ou connecteur maison |
+| **Connecteurs standard** | *SQL and Spark APIs* : Auto Loader, `read_files`, `COPY INTO`, SFTP, Kafka, Kinesis, Pub/Sub… | **Toi** (tu écris le pipeline) |
+| **Connecteurs managés** | *Managed connectors* : SaaS, bases CDC, SharePoint, Google Drive, Kafka, RabbitMQ | **Databricks** (auth, CDC, retries, schéma, API) |
+| Connecteurs partenaires | *Ingestion partners* (Fivetran…, certains via Partner Connect) | Le partenaire |
+| — | *Community* / *Custom connectors* | Communauté (sans SLA) ou toi |
 
-- Les 3 couches, de la plus personnalisable à la plus automatisée : **Structured Streaming → Lakeflow pipelines (Lakeflow Spark Declarative Pipelines, ex-DLT) → managed connectors**.
-- Règle de la doc : **commencer par la couche la plus managée**, et ne descendre d'un niveau que si elle ne couvre pas le besoin (source non supportée, logique sur mesure).
-- Un même produit peut exister sur 2 couches. SharePoint, par exemple, a un connecteur managé (recommandé) **et** un accès par API standard (Auto Loader, `COPY INTO` ou `read_files` avec l'option `databricks.connection`).
-- **Partner Connect** (connecteurs partenaires) : crée depuis l'UI un **compte d'essai** chez un partenaire (ex. **Fivetran** pour l'ingestion) et **provisionne automatiquement** côté Databricks un **SQL warehouse**, un **service principal** et un **personal access token** transmis au partenaire. Exige le plan **Premium** et un **workspace admin**. Les tables créées par un partenaire d'ingestion appartiennent à son service principal. À choisir quand la source n'a **pas de connecteur managé** mais qu'un outil partenaire la couvre, ou que l'entreprise utilise déjà cet outil.
+- 3 couches, de la plus personnalisable à la plus automatisée : **Structured Streaming → Lakeflow pipelines (ex-DLT) → managed connectors**. Règle de la doc : commencer par la plus managée.
+- **Partner Connect** : crée un compte d'essai chez le partenaire et provisionne un SQL warehouse, un service principal et un PAT. Exige Premium et un workspace admin. Détail : [fiche 05](02-ingestion-loading/05-lakeflow-connect.md).
 
-### Modes d'ingestion
+### Modes d'ingestion et fichiers locaux
+
 | Mode | Principe | Outils typiques |
 |---|---|---|
 | **Batch complet** | Relit toute la source à chaque run | `spark.read`, CTAS + `read_files`, `INSERT OVERWRITE` |
-| **Incrémental** | Ne traite que le nouveau et mémorise ce qui est déjà chargé | `COPY INTO`, Auto Loader + `trigger(availableNow=True)`, streaming table, connecteur managé |
-| **Streaming** | Traitement continu à faible latence | Auto Loader sans `availableNow`, Kafka, pipeline en mode *continuous* |
+| **Incrémental** | Ne traite que le nouveau grâce à un état | `COPY INTO`, Auto Loader `availableNow`, streaming table, connecteur managé |
+| **Streaming** | Traitement continu à faible latence | Auto Loader sans `availableNow`, Kafka, pipeline *continuous* |
 
-- Les pipelines d'ingestion tournent soit en mode **triggered** (planifié ou manuel, donc du batch incrémental), soit en mode **continuous**.
-- **Batch Auto Loader** = `availableNow` : ça n'a **rien à voir** avec le mode de détection des fichiers (listing ou notification). Ce sont deux réglages indépendants.
+- « Batch Auto Loader » = trigger `availableNow`. Ça n'a **rien à voir** avec le mode de détection des fichiers (listing ou notification).
+- Upload local (UI *Add data*) = **one-shot**, pas un pipeline : table Delta managée (< 2 Go, 10 fichiers, pas de zip) ou fichiers bruts dans un volume (5 Go par fichier, `WRITE VOLUME`). Détail : [fiche 01](02-ingestion-loading/01-modes-ingestion.md).
 
-### Fichiers locaux (one-shot, pas un pipeline)
-| Chemin UI | Résultat | Limites |
-|---|---|---|
-| *New → Add or upload data → Create or modify a table* | Table **Delta managée** (UC ou Hive metastore) avec aperçu du schéma, renommage et typage des colonnes. Choix entre *Create new table* et *Overwrite existing table* | CSV, TSV, JSON, Avro, Parquet, Excel, texte. **< 2 Go au total**, **10 fichiers max** par upload, **pas de zip/tar**. Demande un compute actif (SQL warehouse, serverless ou dedicated) |
-| *Upload files to a volume* | Fichiers bruts dans `/Volumes/<catalog>/<schema>/<volume>/…` | Tous formats. **5 Go par fichier** dans l'UI (au-delà : SDK Python ou Files API). Privilège **`WRITE VOLUME`** + `USE SCHEMA` / `USE CATALOG` |
+### COPY INTO
 
-- Le cas typique : déposer dans un volume, puis ingérer avec Auto Loader ou `COPY INTO`.
-
-### COPY INTO (SQL, incrémental, idempotent)
 ```sql
-CREATE TABLE IF NOT EXISTS main.bronze.orders;   -- table vide sans schéma (DBR 11.3+), utilisable seulement par COPY INTO
+CREATE TABLE IF NOT EXISTS main.bronze.orders;          -- table vide sans schéma, réservée à COPY INTO
 COPY INTO main.bronze.orders
-FROM 'abfss://raw@monstockage.dfs.core.windows.net/orders/'   -- ou s3://, gs://, /Volumes/...
-FILEFORMAT = JSON                                             -- CSV, JSON, AVRO, ORC, PARQUET, TEXT, BINARYFILE, XML (DBR 14.3+, avec rowTag)
-FORMAT_OPTIONS ('multiLine' = 'true', 'mergeSchema' = 'true') -- options du reader : fusionne les schémas des fichiers source
-COPY_OPTIONS ('mergeSchema' = 'true');                        -- fait évoluer le schéma de la table cible
+FROM '/Volumes/main/raw/landing/orders/'                -- ou abfss://, s3://, gs://
+FILEFORMAT = JSON
+FORMAT_OPTIONS ('mergeSchema' = 'true')                 -- le reader fusionne les schémas des fichiers
+COPY_OPTIONS ('mergeSchema' = 'true');                  -- la table cible évolue
 ```
-| Clause / option | Rôle |
-|---|---|
-| `FROM (SELECT … FROM '<chemin>')` | Projection ou transformation légère à la volée. Pas de `GROUP BY` |
-| `FILES = ('a.json', …)` | Liste explicite, **1 000 fichiers max**. Exclusif avec `PATTERN` |
-| `PATTERN = '2026/12/*.json'` | Filtre glob |
-| `VALIDATE [ALL \| n ROWS]` | Valide le parsing, le schéma et les contraintes **sans écrire** |
-| `FORMAT_OPTIONS (...)` | Options du reader Spark : `header`, `inferSchema`, `multiLine`, `mergeSchema`… |
-| `COPY_OPTIONS ('mergeSchema'='true')` | Évolution du schéma de la cible (défaut `false`) |
-| `COPY_OPTIONS ('force'='true')` | **Désactive l'idempotence** : recharge même les fichiers déjà chargés (défaut `false`) |
-
-- **Idempotent et rejouable** : les fichiers déjà chargés sont ignorés, **même s'ils ont été modifiés depuis**. Pour recharger un fichier corrigé, il faut `force = true` (idéalement avec `FILES`).
-- **Accès** : external location avec `READ FILES` (ou volume), `CREATE TABLE` sur le schéma cible.
-- **Concurrence** : plusieurs `COPY INTO` en parallèle sur des fichiers distincts finissent par passer, mais une seule commande sur plusieurs fichiers est plus performante.
-- **Seuil de la doc (confirmé)** : fichiers « *in the order of thousands over time* » → `COPY INTO` ; « *millions or more over time* » → **Auto Loader**, qui demande moins d'opérations de découverte, découpe le travail en batches et gère mieux l'évolution du schéma. `COPY INTO` reste plus simple pour **recharger un sous-ensemble** de fichiers.
-- Pour les utilisateurs SQL, Databricks recommande désormais une **streaming table + `read_files`** à la place de `COPY INTO`.
+- **Idempotent** : un fichier déjà chargé est ignoré, même modifié. `COPY_OPTIONS ('force' = 'true')` le recharge (avec `FILES`, 1 000 max, exclusif avec `PATTERN`).
+- `VALIDATE` contrôle sans écrire. Droits : `READ FILES` sur l'external location (ou `READ VOLUME`), `CREATE TABLE` sur le schéma.
+- Milliers de fichiers → `COPY INTO` ; millions → Auto Loader ; utilisateurs SQL → streaming table recommandée. Détail : [fiche 02](02-ingestion-loading/02-copy-into.md).
 
 ### Auto Loader (`cloudFiles`)
+
 ```python
 (spark.readStream.format("cloudFiles")
-   .option("cloudFiles.format", "json")                                   # obligatoire
-   .option("cloudFiles.schemaLocation", "/Volumes/main/raw/meta/orders_schema")
-   .option("cloudFiles.inferColumnTypes", "true")                         # sinon tout en STRING pour JSON/CSV/XML
-   .option("cloudFiles.schemaEvolutionMode", "addNewColumns")
-   .option("cloudFiles.schemaHints", "amount DECIMAL(10,2), payload VARIANT")
-   .load("abfss://raw@monstockage.dfs.core.windows.net/orders/")
+   .option("cloudFiles.format", "json")                          # obligatoire
+   .option("cloudFiles.schemaLocation", "/Volumes/main/raw/meta/orders")
+   .option("cloudFiles.inferColumnTypes", "true")                # sinon tout en STRING (JSON/CSV/XML)
+   .load("/Volumes/main/raw/landing/orders/")
  .writeStream
-   .option("checkpointLocation", "/Volumes/main/raw/meta/orders_ckpt")
-   .option("mergeSchema", "true")                  # laisse la table Delta cible suivre le nouveau schéma
-   .trigger(availableNow=True)                     # « batch » : traite tout le nouveau puis s'arrête
+   .option("checkpointLocation", "/Volumes/main/raw/meta/orders")
+   .option("mergeSchema", "true")
+   .trigger(availableNow=True)                                   # batch : traite le nouveau puis s'arrête
    .toTable("main.bronze.orders"))
 ```
-- Sources : S3, ADLS, GCS, Azure Blob, **volumes UC**. Formats `cloudFiles.format` : `json`, `csv`, `xml`, `parquet`, `avro`, `orc`, `text`, `binaryFile`.
-- **Checkpoint** : les fichiers découverts sont mémorisés dans un RocksDB, dans le checkpoint → **exactly-once**, reprise après panne. Place-le dans un chemin **sans lifecycle policy**.
-- Dans **Lakeflow pipelines** (le mode recommandé en production), le schéma et le checkpoint sont gérés pour toi.
-- Options utiles :
-
-| Option | Défaut | À retenir |
-|---|---|---|
-| `cloudFiles.maxFilesPerTrigger` | 1000 | Limite stricte de fichiers par micro-batch |
-| `cloudFiles.maxBytesPerTrigger` | — | Limite souple, peut être dépassée |
-| `cloudFiles.includeExistingFiles` | `true` | `false` = ignore l'historique déjà présent au 1er démarrage |
-| `cloudFiles.allowOverwrites` | `false` | Retraiter un fichier réécrit (cas des **audit logs**, qui peuvent être écrasés) |
-| `cloudFiles.cleanSource` | `OFF` | `DELETE` / `MOVE` des fichiers traités |
-| `cloudFiles.partitionColumns` | — | Colonnes de partition Hive (`date=…/`), qui ne participent pas à l'évolution du schéma |
-| `rescuedDataColumn` | `_rescued_data` | Renomme la colonne de secours |
-
-**Inférence du schéma**
-- JSON / CSV / XML : toutes les colonnes sont inférées en **STRING**, sauf avec `cloudFiles.inferColumnTypes = true` (défaut `false`). Parquet et Avro gardent leurs types encodés.
-- Échantillon d'inférence : **50 Go ou 1 000 fichiers**, la première limite atteinte.
-- Le schéma inféré et son historique sont stockés dans `cloudFiles.schemaLocation` (obligatoire pour inférer).
-- `cloudFiles.schemaHints` force le type de certaines colonnes, `VARIANT` compris. Les hints sont **ignorés si tu fournis un schéma complet**.
-- **`_rescued_data`** : un blob JSON contenant ce qui ne colle pas au schéma (type incompatible, colonne absente du schéma, casse différente), plus le chemin du fichier source. Ajoutée par défaut quand le schéma est inféré.
-
-**Évolution du schéma (`cloudFiles.schemaEvolutionMode`)**
-| Mode | Nouvelle colonne détectée |
-|---|---|
-| **`addNewColumns`** (défaut **sans** schéma fourni) | Ajoute la colonne au schéma, puis le stream **échoue** (`UnknownFieldException`). Au redémarrage, il repart avec le nouveau schéma |
-| `addNewColumnsWithTypeWidening` | Pareil, et élargit aussi les types (int → long). Public Preview, DBR 16.4+ |
-| **`rescue`** | Le schéma **n'évolue jamais** et le stream n'échoue pas : la colonne part dans `_rescued_data` |
-| **`failOnNewColumns`** | Le stream échoue et **ne repart pas** tant que tu n'as pas mis à jour le schéma ou retiré le fichier fautif |
-| **`none`** (défaut **avec** schéma fourni) | La colonne est ignorée sans échec. Pas de rescue, sauf si `rescuedDataColumn` est défini |
-
-**Détection des fichiers**
-| Mode | Fonctionnement | Quand |
-|---|---|---|
-| **Directory listing** (**défaut**) | Liste le répertoire à chaque micro-batch | Démarrage simple, aucune permission en plus. Coûteux sur de gros répertoires, surtout en continu |
-| **File notification avec file events** (`cloudFiles.useManagedFileEvents = true`) | Cache d'événements géré par Databricks, alimenté par l'**external location avec file events activés** | **Recommandé pour la plupart des charges.** DBR 14.3 LTS+. Aucune permission à fournir dans le stream. Backfill automatique. Lancer le stream **au moins une fois tous les 7 jours** |
-| File notification classique (`cloudFiles.useNotifications = true`) | Auto Loader crée **une file + un service de notification par stream** : SNS+SQS, Event Grid+Queue Storage ou Pub/Sub | Latence minimale. Demande des droits cloud élevés. Limites : 100 par bucket S3 ou GCS, 500 par compte de stockage Azure. Prévoir un `backfillInterval` |
-
-- On peut **changer de mode entre deux redémarrages** sans perdre l'exactly-once.
-- `cloudFiles.useIncrementalListing` est **déprécié** : migrer vers les file events.
-- Aucun mode ne garantit l'**ordre** de traitement des fichiers.
-- Monitoring : `SELECT * FROM cloud_files_state('<checkpoint>')`, et les métriques `numFilesOutstanding` / `numBytesOutstanding`.
-
-**Triggers**
-| Trigger | Comportement | Usage |
-|---|---|---|
-| `availableNow=True` | Traite tout le backlog en plusieurs batches, puis **s'arrête** | Job planifié ou déclenché par *file arrival*. Le moins cher |
-| `processingTime='1 minute'` ou défaut (`0 seconds`) | Tourne **en continu** | Faible latence. Cher en directory listing |
-| `once=True` | Un seul batch | **Déprécié**, à remplacer par `availableNow` |
-
-- ⚠️ Sur **compute serverless** (et donc dans Free Edition), seuls `availableNow` (recommandé) et `once` sont supportés. Sans trigger explicite → erreur `INFINITE_STREAMING_TRIGGER_NOT_SUPPORTED`.
+- Le **checkpoint** (RocksDB des fichiers découverts) donne l'exactly-once. Dans un Lakeflow pipeline, schéma et checkpoint sont gérés.
+- **Évolution du schéma** : `addNewColumns` (défaut sans schéma) ajoute la colonne, échoue, puis repart au redémarrage ; `rescue` ne change jamais le schéma et range l'inattendu dans `_rescued_data` ; `failOnNewColumns` bloque jusqu'à correction ; `none` (défaut avec schéma) ignore.
+- **Détection** : directory listing par défaut ; **file events** (`useManagedFileEvents`, external location) recommandés ; notifications classiques (`useNotifications`) = une file par stream et des droits cloud élevés.
+- **Serverless** : seuls `availableNow` et `once` (déprécié) ; sans trigger → `INFINITE_STREAMING_TRIGGER_NOT_SUPPORTED`. Détail : [fiche 03](02-ingestion-loading/03-auto-loader.md).
 
 ### SQL : `read_files` et streaming tables
-```sql
--- Exploration ou batch (relit tout à chaque fois)
-SELECT * FROM read_files('/Volumes/main/raw/landing/orders/', format => 'json', schemaHints => 'amount DECIMAL(10,2)');
 
--- Ingestion incrémentale (Auto Loader sous le capot), refresh planifié
+```sql
+SELECT * FROM read_files('/Volumes/main/raw/landing/orders/', format => 'json');   -- batch : relit tout
 CREATE OR REFRESH STREAMING TABLE main.bronze.orders_st
 SCHEDULE EVERY 1 HOUR
 AS SELECT *, _metadata.file_path AS src_file
-   FROM STREAM read_files('/Volumes/main/raw/landing/orders/', format => 'json');
-
-REFRESH STREAMING TABLE main.bronze.orders_st;        -- incrémental
-REFRESH STREAMING TABLE main.bronze.orders_st FULL;   -- tronque puis retraite toute la source (risqué si la source ne garde pas l'historique, Kafka par ex.)
+   FROM STREAM read_files('/Volumes/main/raw/landing/orders/', format => 'json'); -- incrémental
 ```
 - **`STREAM` est obligatoire** dans une streaming table : c'est lui qui fait passer `read_files` par Auto Loader.
-- ⚠️ Pour `read_files`, `inferColumnTypes` vaut **`true` par défaut** (contrairement à Auto Loader en Python, où c'est `false`).
-- `read_files` : format auto-détecté si omis ; options `schema`, `schemaHints`, `schemaEvolutionMode` (défaut `addNewColumns` sans schéma), `rescuedDataColumn` présente par défaut.
-- Chaque streaming table créée en Databricks SQL a son **pipeline serverless** dédié, géré par le système : la création et le refresh ne consomment pas de SQL warehouse.
+- `read_files` infère les types par défaut (`inferColumnTypes = true`), à l'inverse d'Auto Loader Python. Le refresh tourne sur un pipeline serverless géré, pas sur le SQL warehouse. `REFRESH … FULL` retraite toute la source. Détail : [fiche 04](02-ingestion-loading/04-ingestion-sql-read-files.md).
 
-### Message bus en API standard : Kafka avec Structured Streaming
-```python
-from pyspark.sql import functions as F
-raw = (spark.readStream.format("kafka")
-         .option("kafka.bootstrap.servers", "broker1:9092,broker2:9092")   # obligatoire
-         .option("subscribe", "orders")            # ou subscribePattern (regex) ou assign (JSON de partitions) : un seul des trois
-         .option("startingOffsets", "earliest")    # exemple de la doc en streaming : "latest"
-         .load())
-orders = (raw.select(F.from_json(F.col("value").cast("string"),
-                                 "order_id BIGINT, amount DOUBLE, ts TIMESTAMP").alias("o"),
-                     "topic", "partition", "offset", "timestamp")
-             .select("o.*", "topic", "partition", "offset", "timestamp"))
-(orders.writeStream.option("checkpointLocation", "/Volumes/main/raw/meta/kafka_ckpt")
-       .trigger(availableNow=True).toTable("main.bronze.orders_kafka"))
-```
-- Schéma renvoyé : `key` et **`value` en binaire** (`BINARY`), `topic`, `partition`, `offset`, `timestamp`, `timestampType`. Il faut **caster `value` en string** puis `from_json` (ou `from_avro`).
-- Batch Kafka : `spark.read` avec `startingOffsets = earliest` et `endingOffsets = latest`.
-- SQL : `read_kafka(...)` n'est supporté **que** dans un Lakeflow pipeline ou une streaming table Databricks SQL.
-- Auth : la doc cite les **service credentials Unity Catalog** (option `databricks.serviceCredential`).
-- Faible latence continue → Lakeflow pipeline en mode continuous ; incrémental planifié → `availableNow`.
+### Message bus en API standard : Kafka
+- `spark.readStream.format("kafka")` avec `kafka.bootstrap.servers` et **une seule** option parmi `subscribe`, `subscribePattern`, `assign`.
+- `key` et `value` arrivent en **binaire** : `cast("string")` puis `from_json` (ou `parse_json` vers VARIANT).
+- SQL : `read_kafka(bootstrapServers => …, subscribe => …)` fonctionne en batch ; en streaming (`STREAM read_kafka`), seulement dans un Lakeflow pipeline ou une streaming table. Détail : [fiche 01](02-ingestion-loading/01-modes-ingestion.md).
 
-### Lakeflow Connect — connecteurs managés
-**Briques**
+### Lakeflow Connect : connecteurs managés
+- Briques : **connection UC** (`CREATE CONNECTION` sur le metastore, puis `USE CONNECTION`) → **ingestion pipeline** serverless → **streaming tables** UC. Chaque planning crée un job.
+- Bases CDC : **gateway** continue sur compute classique + **staging** (volume purgé à 30 jours). Query-based : pas de gateway, **colonne curseur**, dernier état seulement.
+- Historique : **SCD type 1 par défaut**, SCD type 2 en option (`__START_AT`, `__END_AT`). Pas de logique de transformation sur mesure dans le connecteur. Détail : [fiche 05](02-ingestion-loading/05-lakeflow-connect.md).
 
-| Brique | Rôle |
-|---|---|
-| **Connection** (securable UC) | Stocke l'authentification à la source. Créer : `CREATE CONNECTION` sur le **metastore**. Réutiliser : `USE CONNECTION` |
-| **Ingestion pipeline** | Lit la source et écrit des **streaming tables** UC. Serverless |
-| **Ingestion gateway** + **staging** (bases CDC uniquement) | Extrait les changements **en continu** vers un volume de staging. Tourne sur du **compute classique**, donc indisponible dans Free Edition |
-| **Job** | Chaque planning ajouté crée un job Lakeflow Jobs, avec le pipeline comme tâche (on peut y ajouter des tâches) |
+### Notebook : JDBC, ODBC, REST (orchestré par Lakeflow Jobs)
+- **JDBC** : mono-thread par défaut ; parallèle avec `partitionColumn` + `lowerBound` + `upperBound` + `numPartitions` (les bornes ne filtrent pas). `fetchsize` réduit les allers-retours sans paralléliser.
+- **Connexion JDBC UC** (`TYPE JDBCENVIRONMENT`) : identifiants portés par la connexion, l'utilisateur a `USE CONNECTION` (+ `READ VOLUME` pour le driver) et lit via `databricks.connection` ou `remote_query`.
+- **ODBC** : `pyodbc` + driver ODBC natif installé par init script (compute classique, pas de serverless). Le code tourne sur le **driver** : non distribué, petits volumes seulement. Dans l'autre sens, le driver ODBC Databricks sert aux outils externes qui interrogent un SQL warehouse.
+- **REST** : token dans un secret, JSON brut écrit dans un **volume UC**, puis Auto Loader `availableNow`. Tout se planifie dans une tâche Lakeflow Jobs. Détail : [fiche 06](02-ingestion-loading/06-ingestion-notebook-jdbc-rest.md).
 
-- Prérequis : workspace **Unity Catalog** + **serverless activé**, `USE CATALOG`, `USE SCHEMA`, `CREATE TABLE` (ou `CREATE SCHEMA`) sur la destination.
-- Étapes dans l'UI (*Data Ingestion → Databricks connectors*) : connection → nom du pipeline et schéma des event logs → objets source (« tout sélectionner » inclut les **tables futures**) → catalog et schéma de destination → planning → notifications.
-- Autres interfaces : API, SDK, CLI (`databricks connections create`, pipelines) et **Declarative Automation Bundles** (ex-DABs) : YAML avec `connection_name`, `objects`, destination, puis `databricks bundle deploy`.
-- Comportement : le **1er run charge tout**, les suivants **seulement les changements** (quand la source le permet ; certaines tables ne supportent pas l'incrémental).
-- **Historique** : SCD type 1 par **défaut** (écrasement). SCD type 2 via `scd_type = SCD_TYPE_2`, qui ajoute `__START_AT` et `__END_AT` (`__END_AT` NULL = version courante). Pas supporté par tous les connecteurs. `APPEND_ONLY` est réservé aux connecteurs query-based.
-- Types de connecteurs managés :
-
-| Type | Exemples | Particularité |
-|---|---|---|
-| SaaS | Salesforce, Workday (Reports), ServiceNow, HubSpot, Jira, Google Analytics, Zendesk… | API maintenue par Databricks |
-| Base de données CDC | SQL Server, MySQL, PostgreSQL, Oracle | Gateway + staging, CDC continu. SQL Server propose aussi un mode *integrated CDC* à un seul pipeline ; Oracle (Beta) passe par l'*integrated CDC* (LogMiner), **sans gateway séparée** |
-| Query-based | Oracle, Teradata, SQL Server, MySQL, MariaDB, PostgreSQL via une connexion **Lakehouse Federation** | Pas de gateway. Interroge la source selon un planning avec une **colonne curseur** (high-water mark). Ne capte que le dernier état, pas les états intermédiaires |
-| Fichiers | SharePoint, Google Drive | Non structuré : `BINARYFILE`, **une ligne par fichier** avec ses métadonnées |
-| Streaming | Kafka, RabbitMQ | Serverless |
-
-- Pas de logique d'ingestion sur mesure : pour plus de contrôle, passer aux SQL/Spark APIs (Lakeflow pipelines, Structured Streaming).
-- Coût : table système `system.billing.usage`.
-
-### JDBC / ODBC / REST dans un notebook (orchestré par Lakeflow Jobs)
-```python
-user = dbutils.secrets.get(scope="erp", key="jdbc_user")       # jamais en dur
-pwd  = dbutils.secrets.get(scope="erp", key="jdbc_password")
-df = (spark.read.format("jdbc")
-        .option("url", "jdbc:sqlserver://erp:1433;database=sales")
-        .option("dbtable", "(SELECT * FROM dbo.orders WHERE order_date >= '2026-01-01') q")  # pushdown
-        .option("user", user).option("password", pwd)
-        .option("partitionColumn", "order_id")       # colonne numérique, date ou timestamp, bien répartie
-        .option("lowerBound", "1").option("upperBound", "50000000")
-        .option("numPartitions", "16")               # = nb de lectures parallèles (prudence au-delà de 50)
-        .option("fetchsize", "10000")                # lignes par aller-retour (Oracle : 10 par défaut)
-        .load())
-df.write.mode("append").saveAsTable("main.bronze.erp_orders")
-```
-- **Par défaut, une lecture JDBC est mono-thread** (une seule tâche). Pour paralléliser, il faut **les 4 options** `partitionColumn` + `lowerBound` + `upperBound` + `numPartitions`. Les bornes servent à calculer le pas de découpage, **elles ne filtrent pas** les lignes (comportement Spark standard).
-- `fetchsize` réduit les allers-retours réseau, mais ne parallélise rien.
-- **Connexion JDBC Unity Catalog** (gouvernée, recommandée sur serverless et standard access mode) : le driver JAR est déposé dans un **volume**, puis `CREATE CONNECTION c TYPE JDBCENVIRONMENT (java_dependencies '[...jar]') OPTIONS (url ..., user ..., password ..., externalOptionsAllowList 'dbtable,query')`. Lecture : `spark.read.format("jdbc").option("databricks.connection", "c").option("query", "...").load()`, ou en SQL `remote_query('c', query => '...')`. Droits des utilisateurs : **`USE CONNECTION`** + `READ VOLUME` sur le volume du driver ; ils **ne voient jamais les identifiants**. Compute : serverless, DBR **17.3 LTS+** (Public Preview), **GA en DBR 19+** ; SQL warehouse pro ou serverless.
-- **ODBC dans un notebook** : passe par une librairie Python côté **driver** (ex. `pyodbc`), donc **non distribuée** ; réservé aux petits volumes ou aux sources sans driver JDBC *(à vérifier : la doc Databricks ne documente pas ce cas)*. JDBC/ODBC sert surtout dans l'autre sens : des outils externes (BI) qui se connectent à un SQL warehouse.
-- Doc Databricks : si **Lakehouse Federation** supporte la source, elle est préférée au JDBC brut. Pour une ingestion gouvernée et planifiée, le **connecteur query-based** ou CDC est encore mieux.
-- **REST** : `requests.get(...)` avec pagination, retry et token dans un secret scope. Écrire le **JSON brut dans un volume** UC, puis l'ingérer avec Auto Loader (rejouable, auditable). Pour les petits volumes, on peut aussi créer un DataFrame et l'écrire directement en table UC.
-- **Planifier** le notebook dans une tâche **Lakeflow Jobs** : planning, retries, alertes, ou déclencheur *file arrival* pour la suite du pipeline.
-- **Lakehouse Federation** = interroger la source **sur place sans copier** les données. Ce n'est pas de l'ingestion.
-
-### Choisir la méthode
-| Besoin | Choix |
-|---|---|
-| Salesforce, Workday, ServiceNow… vers UC, peu de code, maintenance minimale | **Lakeflow Connect managé** (SaaS) |
-| SQL Server, MySQL, PostgreSQL avec capture de **toutes** les modifications, quasi temps réel | **Connecteur managé CDC** (gateway) |
-| Base sans CDC, ou avec CDC impossible à activer, sync planifiée | **Connecteur query-based** (colonne curseur) |
-| Fichiers dans S3/ADLS/GCS, **millions** de fichiers, schéma qui évolue | **Auto Loader** (Python) ou **streaming table + `STREAM read_files`** (SQL) |
-| **Milliers** de fichiers, SQL, rechargement ciblé de fichiers | **`COPY INTO`** |
-| Kafka, Kinesis, Pub/Sub, faible latence, transformations sur mesure | Structured Streaming ou Lakeflow pipelines (API standard), voire connecteur managé Kafka |
-| PDF, DOCX dans SharePoint ou Google Drive (RAG) | Connecteur managé **fichiers** (`BINARYFILE`) |
-| Source sans connecteur, API maison | **Notebook REST/JDBC + Lakeflow Jobs**, connecteur **partenaire**, community ou custom |
-| Un CSV sur ton laptop, une seule fois | UI *Add data* → table, ou upload dans un volume |
-| Interroger sans copier | **Lakehouse Federation** (pas de l'ingestion) |
-
-Critères de l'examen : **volume** (milliers ou millions), **fréquence** (ponctuel, planifié, continu), **type de données** (structuré, JSON, binaire), **gouvernance UC** (tout atterrit dans des tables UC ; connection et external location sont des securables).
-
-### Semi-structuré et non structuré (JSON imbriqué, VARIANT, binaire)
-```sql
--- Colonne STRING contenant du JSON : syntaxe « : » (renvoie une STRING)
-SELECT raw:customer.address.city            AS city,
-       raw:items[0].sku                     AS first_sku,     -- index à partir de 0
-       raw:items[*].qty                     AS all_qty,       -- tous les éléments
-       raw:amount::double                   AS amount,        -- cast avec ::
-       from_json(raw, 'id INT, items ARRAY<STRUCT<sku STRING, qty INT>>') AS parsed
-FROM main.bronze.events;
-
-SELECT schema_of_json('{"id":1,"items":[{"sku":"A","qty":2}]}');       -- renvoie le DDL inféré
-SELECT id, item.sku, item.qty
-FROM (SELECT parsed.id, explode(parsed.items) AS item FROM ...);      -- une ligne par élément
-
-SELECT parse_json(raw) AS v FROM main.bronze.events;   -- STRING → VARIANT (DBR 15.3+)
-```
-- Syntaxe `:` : le nom de champ est insensible à la casse, **sauf entre crochets** (`raw:['City']`). Un `null` JSON donne un vrai NULL SQL.
-- PySpark : `from_json(col, schema)`, `schema_of_json(lit(sample))`, `col("a.b")` pour les structs, `explode` / `explode_outer` pour les tableaux (voir [fiche 03](03-transformation-modeling.md)).
-- `multiLine = true` quand un objet JSON s'étend sur plusieurs lignes (un tableau JSON par fichier).
-- **VARIANT** à l'ingestion : Auto Loader `.option("singleVariantColumn", "data")` (tout l'enregistrement dans une colonne, **pas de `rescuedDataColumn`**), `COPY INTO … FORMAT_OPTIONS ('singleVariantColumn'='data')`, ou `schemaHints 'payload VARIANT'`. Un enregistrement **malformé** ne peut pas être encodé en VARIANT. Une colonne VARIANT ne peut pas servir de clé de clustering, de partition ou de Z-order : extraire les champs souvent requêtés en colonnes typées.
-- **Non structuré** : `binaryFile` (Auto Loader, `read_files`, `COPY INTO … FILEFORMAT = BINARYFILE`) donne une ligne par fichier (`path`, `modificationTime`, `length`, `content`). Le connecteur managé SharePoint ou Google Drive fait la même chose, en gérant la sync.
+### Semi-structuré et non structuré
+- JSON en STRING : `raw:a.b`, `raw:items[0].sku`, `raw:items[*].qty` renvoient des **STRING** (cast avec `::`). `from_json` donne des types, `explode` une ligne par élément.
+- **VARIANT** : `parse_json`, ingestion avec `singleVariantColumn` (pas de `_rescued_data`), champs sensibles à la casse, pas de clé de clustering.
+- Non structuré : `binaryFile` = une ligne par fichier (`path`, `modificationTime`, `length`, `content`). Détail : [fiche 07](02-ingestion-loading/07-donnees-semi-structurees.md).
 
 ### Logs d'audit (question officielle)
-- Livrés en **JSON**, en général **moins de 15 min** après l'événement une fois la livraison commencée. Une livraison ultérieure **peut écraser** un fichier existant : l'ingestion doit le tolérer (Auto Loader : penser à `cloudFiles.allowOverwrites`).
+- Livrés en **JSON**, en général **moins de 15 min** après l'événement. Une livraison ultérieure **peut écraser** un fichier : avec Auto Loader, `cloudFiles.allowOverwrites = true`.
 
 ## Mind map
 ```mermaid
 mindmap
   root((Ingestion))
     Modes
-      Batch complet
-      Incremental
-      Streaming
+      Batch complet relit tout
+      Incremental avec un etat
+      Streaming continu
       Upload local one shot
     COPY INTO
       Idempotent
-      force recharge
-      mergeSchema
+      force pour recharger
+      mergeSchema dans COPY_OPTIONS
       Milliers de fichiers
     Auto Loader
-      cloudFiles format
-      schemaLocation
-      Checkpoint exactly once
-      Schema evolution
-        addNewColumns stop restart
-        rescue jamais evolue
-        failOnNewColumns
-        none ignore
-      Detection
-        Directory listing defaut
-        File events recommande
-      availableNow batch
+      cloudFiles et checkpoint
+      Evolution Add Rescue Fail None
+      Listing defaut ou file events
+      availableNow pour le batch
     SQL
-      read_files
-      STREAM read_files
+      read_files relit tout
+      STREAM read_files incremental
+      Streaming table planifiee
     Lakeflow Connect
-      Standard SQL Spark APIs
-      Manage SaaS et CDC
+      Standard SQL et Spark APIs
+      Manage SaaS CDC fichiers
       Connection UC
-      Gateway et staging
-      Query based curseur
+      Gateway pour les bases CDC
+      Query based et curseur
     Notebook
-      JDBC partitionColumn
-      REST vers volume
+      JDBC partitionColumn et bornes
+      Connexion JDBC UC
+      ODBC sur le driver
+      REST vers un volume
       Secrets et Lakeflow Jobs
     Semi structure
-      from json explode
+      Syntaxe deux points
+      from_json et explode
       VARIANT
       binaryFile
 ```
 
 ## Cheat codes
-- **« Mille → COPY, Million → Loader ».** C'est la règle de la doc : `COPY INTO` pour des milliers de fichiers dans le temps, Auto Loader pour des millions.
-- **« COPY n'oublie jamais »** : un fichier déjà chargé est ignoré, **même modifié**. Seul `force = true` le recharge.
-- **« Format = lire, Copy = écrire »** : `FORMAT_OPTIONS` parle au reader (fichiers source), `COPY_OPTIONS` à la table cible (`mergeSchema`, `force`).
-- **« SaaS ou CDC → Connect managé ».** Salesforce, Workday, SQL Server : aucune raison d'écrire un JDBC à la main.
-- **« Standard = Spark/SQL que j'écris, Managé = Databricks maintient ».**
-- **ARFN = Add, Rescue, Fail, None** : les 4 modes d'évolution du schéma.
-  - **A**dd évolue puis redémarre.
-  - **R**escue ne change rien et range l'inattendu dans `_rescued_data`.
-  - **F**ail bloque jusqu'à correction.
-  - **N**one ignore en silence.
-- **« Sans schéma : Add ; avec schéma : None »** : les deux valeurs par défaut.
-- **« Stop puis repart » = addNewColumns.** Un arrêt après une nouvelle colonne est le comportement prévu : un job avec retries relance le stream.
-- **« Tout en string » = JSON/CSV/XML sans `inferColumnTypes`.** Piège inverse : `read_files` infère les types par défaut.
-- **« Hints = indices, pas schéma »** : `schemaHints` est ignoré si un schéma complet est fourni.
-- **availableNow = « batch déguisé en stream ».** Traite tout le nouveau puis s'arrête. C'est le seul trigger « infini-safe » en serverless.
-- **« Listing par défaut, Events recommandés, Notifications classiques = 1 file par stream ».**
-- **« STREAM ou pas de stream »** : sans le mot-clé `STREAM`, `read_files` relit tout.
-- **« JDBC = 1 thread tant que les 4 options ne sont pas là »** (partitionColumn, lowerBound, upperBound, numPartitions).
-- **« Federation = regarder, Connect = copier ».**
-- **Secret → `dbutils.secrets.get`**, jamais dans le code.
-- **« Kafka parle binaire »** : `value` arrive en `BINARY` → `cast("string")` puis `from_json`. Options : `kafka.bootstrap.servers` + **un seul** parmi `subscribe` / `subscribePattern` / `assign`.
-- **« JDBC gouverné = connexion UC »** : `option("databricks.connection", ...)` + `USE CONNECTION` ; l'utilisateur ne voit pas le mot de passe.
-- **« Partner Connect = essai + SP + token + warehouse »** créés automatiquement (Premium, admin).
-- **Audit logs = J.15.E : JSON, ~15 min, Écrasables.**
+- **« Mille → COPY, Million → Loader ».**
+  La règle de la doc : `COPY INTO` pour des milliers de fichiers dans le temps, Auto Loader pour des millions.
+- **« COPY a une mémoire d'éléphant ».**
+  Un fichier déjà chargé est ignoré même modifié ; seul `force = true` lui fait oublier.
+- **« Format lit, Copy écrit ».**
+  `FORMAT_OPTIONS` parle au reader des fichiers source ; `COPY_OPTIONS` à la table cible (`mergeSchema`, `force`).
+- **« Add grandit, Rescue range, Fail bloque, None ignore ».**
+  Les 4 modes d'évolution d'Auto Loader dans l'ordre de la doc. Défaut sans schéma : Add ; avec schéma : None.
+- **« availableNow = un batch déguisé en stream ».**
+  Il traite tout le nouveau puis s'arrête : c'est le batch Auto Loader, et le seul trigger utile en serverless.
+- **« Pas de STREAM, pas de stream ».**
+  Sans le mot-clé `STREAM`, `read_files` relit tout à chaque exécution.
+- **« Kafka parle binaire ».**
+  `value` arrive en `BINARY` : `cast("string")` puis `from_json`, sinon rien ne se parse.
+- **« Federation regarde, Connect copie ».**
+  Lakehouse Federation interroge la source sur place ; Lakeflow Connect ingère dans des tables Delta.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 21 % | Poids de la section Ingestion à l'examen | Un cinquième de l'examen |
+| Milliers / millions | `COPY INTO` / Auto Loader | « Mille → COPY, Million → Loader » |
+| 1 000 | Fichiers max dans `FILES = (...)` de `COPY INTO` | |
+| 1 000 | Défaut de `cloudFiles.maxFilesPerTrigger` (plafond strict par micro-batch) | Même chiffre que `FILES` |
+| 50 Go ou 1 000 fichiers | Échantillon d'inférence d'Auto Loader (première limite atteinte) | |
+| 7 jours | Fréquence minimale de run d'un stream en file events | Une fois par semaine |
+| 100 / 500 | Streams en notifications classiques par bucket S3 ou GCS / par compte de stockage Azure | |
+| DBR 14.3 LTS | File events Auto Loader ; XML natif | |
+| DBR 11.3 LTS | Table cible sans schéma pour `COPY INTO` ; `once` déprécié | |
+| < 2 Go, 10 fichiers | Upload UI vers une table (pas de zip/tar) | |
+| 5 Go | Taille max d'un fichier uploadé dans un volume via l'UI | |
+| 30 jours | Purge du staging des connecteurs CDC | |
+| 50 | Seuil de prudence pour `numPartitions` en JDBC | |
+| 10 | `fetchsize` par défaut du driver Oracle | |
+| DBR 17.3 LTS / 19 | Connexion JDBC UC en Public Preview / GA | |
+| 15 min | Délai habituel de livraison des logs d'audit (JSON, écrasables) | |
+| 16 Mo | Taille max d'un enregistrement VARIANT | |
+| DBR 15.3 | Ingestion JSON en VARIANT, `parse_json` | |
+| 0 ms | Intervalle du trigger par défaut (micro-batches enchaînés) | |
 
 ## Pièges d'examen
 - Croire que `COPY INTO` recharge les mêmes fichiers à chaque run : il est **idempotent**. Croire à l'inverse qu'un fichier **modifié** sera rechargé : non, il faut `force`.
 - Mettre `mergeSchema` seulement dans `FORMAT_OPTIONS` en pensant faire évoluer la table : l'évolution de la cible se règle dans `COPY_OPTIONS`.
 - Utiliser `FILES` avec plus de 1 000 fichiers, ou combiner `FILES` et `PATTERN`.
-- Prendre l'arrêt d'Auto Loader en `addNewColumns` pour une panne : il suffit de redémarrer.
+- Prendre l'arrêt d'Auto Loader en `addNewColumns` pour une panne : c'est voulu, un job avec retries relance le stream.
 - Confondre `addNewColumns` (redémarre seul) et `failOnNewColumns` (bloque jusqu'à une action manuelle).
 - Choisir `rescue` quand on veut que le schéma **évolue** : `rescue` ne l'évolue jamais.
 - Croire qu'avec un schéma fourni, les nouvelles colonnes sont sauvées : par défaut (`none`), elles sont **ignorées**.
+- Croire que `schemaHints` fige le schéma : ce sont des indices, ignorés si un schéma complet est fourni.
+- Oublier qu'Auto Loader Python infère JSON/CSV/XML en **STRING** sans `inferColumnTypes`, alors que `read_files` infère les types par défaut.
 - Oublier `schemaLocation` / `checkpointLocation` : sans eux, pas d'inférence persistée ni d'exactly-once. Supprimer le checkpoint = tout retraiter.
 - Penser que « batch Auto Loader » = directory listing : le batch, c'est le **trigger** `availableNow`.
+- Croire que les file events sont le défaut : le défaut est le **directory listing**.
 - Choisir `useNotifications` quand l'énoncé dit « *sans permissions cloud supplémentaires* » ou « *minimal setup* » : la bonne réponse, ce sont les **file events** sur l'external location.
 - Proposer `useIncrementalListing` : c'est déprécié.
 - Écrire un `readStream` sans trigger sur serverless : il échoue. Il faut `availableNow`.
@@ -360,14 +235,16 @@ mindmap
 - Croire qu'un connecteur managé permet de coder sa propre logique de transformation à l'ingestion : non, il faut descendre aux SQL/Spark APIs.
 - Oublier que les connecteurs de **bases CDC** ont besoin d'une **gateway** (compute classique, continue) et que les connecteurs query-based n'en ont pas.
 - Attendre de l'historique (SCD2) par défaut : le défaut est **SCD type 1**.
+- Proposer Partner Connect sans plan Premium ni workspace admin.
 - Croire que l'upload local est un pipeline récurrent, ou qu'il accepte des zip ou plus de 2 Go.
-- Supposer que les fichiers de logs d'audit sont **immuables**.
+- Supposer que les fichiers de logs d'audit sont **immuables** : penser à `cloudFiles.allowOverwrites`.
 - Confondre **Lakehouse Federation** (requête sur place) et ingestion (copie dans Delta).
 - Croire que `fetchsize` parallélise une lecture JDBC, ou que `lowerBound` / `upperBound` filtrent les lignes.
 - Faire `.repartition(16)` après un `spark.read.jdbc` mono-thread en croyant accélérer la lecture.
-- Mettre un token d'API ou un mot de passe JDBC en clair dans le notebook.
+- Croire qu'une lecture `pyodbc` dans un notebook est distribuée, ou qu'elle marche en serverless : elle tourne sur le driver et exige un driver natif installé par init script.
+- Mettre un token d'API ou un mot de passe JDBC en clair dans le notebook : `dbutils.secrets.get`.
 - Lire Kafka et appliquer `from_json` directement sur `value` sans le caster : `value` est binaire.
-- Utiliser `read_kafka` dans une requête SQL ad hoc sur un warehouse : supporté seulement dans un Lakeflow pipeline ou une streaming table.
+- Lancer `STREAM read_kafka` dans une requête SQL ad hoc : le streaming SQL n'existe que dans un Lakeflow pipeline ou une streaming table (la lecture batch `read_kafka`, elle, est permise).
 - Croire qu'il faut fournir url, user et password à chaque lecture avec une connexion JDBC UC : la connexion les porte, il suffit de `USE CONNECTION`.
 
 ## Lab guidé
@@ -435,8 +312,7 @@ spark.table("workspace.lab_ingest.orders_al").printSchema()
 put(f"{base}/orders/2026-12-03.json", [{"order_id": 4, "customer": "initech", "amount": 5.0, "channel": "web"}])
 run_loader(infer="true").awaitTermination()      # 1er run
 ```
-- 👀 Le stream **échoue** avec une erreur qui mentionne `UnknownFieldException` / nouvelle colonne `channel`.
-- Ouvre le dossier `schema_al/_schemas` : une nouvelle version du schéma y a été écrite.
+- 👀 Le stream **échoue** (`UnknownFieldException`, nouvelle colonne `channel`) et `schema_al/_schemas` contient une nouvelle version du schéma.
 - **Relance la même cellule** → succès. `channel` existe désormais dans la table (NULL pour les anciennes lignes).
 
 **6. Données sauvées : type incompatible**
@@ -495,9 +371,7 @@ ts = datetime.datetime.utcnow().strftime("%Y%m%dT%H%M%S")
 dbutils.fs.put(f"{base}/api_tickets/{ts}.json", "\n".join(json.dumps(r) for r in payload), overwrite=True)
 ```
 - Mets cette cellule et un Auto Loader `availableNow` vers `tickets_bronze` dans un notebook. Crée un **job Lakeflow Jobs** (planning horaire, 2 retries) : les retries absorbent l'arrêt `addNewColumns`.
-- **Premium uniquement** : *Data Ingestion → Salesforce* (ou SQL Server). Crée une connection UC, choisis 2 objets, une destination et un planning, puis lance le pipeline.
-  - 👀 Des streaming tables apparaissent, ainsi qu'un job par planning.
-  - Active SCD type 2 et observe `__START_AT` / `__END_AT` après une modification dans la source.
+- **Premium uniquement** : *Data Ingestion → Salesforce* (ou SQL Server). Crée une connection UC, choisis 2 objets, une destination et un planning, puis lance le pipeline. 👀 Des streaming tables apparaissent, ainsi qu'un job par planning. Active SCD type 2 et observe `__START_AT` / `__END_AT` après une modification dans la source.
 
 **Nettoyage** : `DROP SCHEMA workspace.lab_ingest CASCADE;`
 
@@ -685,35 +559,25 @@ Avec `.trigger(availableNow=True)` dans une tâche Lakeflow Jobs planifiée ou d
 </details>
 
 ## Sources
+Sources principales ; chaque fiche détaillée liste en fin de page les sources précises de son sujet.
 - https://docs.databricks.com/aws/en/ingestion/ — Ingest with SQL and Spark APIs (ex-« Standard connectors »), 3 couches, « start with the most managed layer »
 - https://learn.microsoft.com/en-us/azure/databricks/ingestion/ — même page (miroir Azure, mise à jour du 10/12/2026), tableau des options par source
 - https://docs.databricks.com/aws/en/ingestion/overview — catégories Lakeflow Connect (managed, community, custom, ingestion partners)
-- https://docs.databricks.com/aws/en/connect/streaming/kafka — Kafka : options `kafka.bootstrap.servers` / `subscribe`, schéma binaire, `from_json`, `read_kafka`, service credentials
+- https://docs.databricks.com/aws/en/connect/streaming/kafka — Kafka : options `kafka.bootstrap.servers` / `subscribe`, schéma binaire, `from_json`, streaming SQL limité aux pipelines et streaming tables, service credentials
+- https://docs.databricks.com/aws/en/sql/language-manual/functions/read_kafka — `read_kafka` : `bootstrapServers`, `subscribe`, batch et streaming
 - https://docs.databricks.com/aws/en/connect/jdbc-connection — connexion JDBC Unity Catalog (`JDBCENVIRONMENT`, `databricks.connection`, `remote_query`, `USE CONNECTION`, DBR 17.3+ / GA 19+)
 - https://docs.databricks.com/aws/en/partner-connect/ — Partner Connect : essai partenaire, SQL warehouse + service principal + PAT provisionnés, Premium + admin
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/ — briques (connection, gateway, staging, pipeline), plannings, query-based
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/salesforce-pipeline — prérequis, privilèges, étapes UI et bundles
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-overview — gateway vs integrated CDC
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/oracle-integrated-overview — Oracle : integrated CDC (Beta, LogMiner), sans gateway séparée
-- https://docs.databricks.com/aws/en/query/formats/xml — XML natif (DBR 14.3+) dans Auto Loader, `read_files` et `COPY INTO`
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/scd — SCD type 1 par défaut, `scd_type`, `__START_AT` / `__END_AT`
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/query-based-overview — connecteurs query-based (colonne curseur, Federation)
-- https://docs.databricks.com/aws/en/ingestion/sharepoint — SharePoint par SQL/Spark APIs (`binaryFile`, `databricks.connection`) vs connecteur managé
 - https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/ — `COPY INTO` (milliers) vs Auto Loader (millions)
-- https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/ — idempotence, table vide sans schéma, recommandation streaming tables
 - https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into — syntaxe, `force`, `mergeSchema`, `FILES` (1 000), `VALIDATE`
 - https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/ — Auto Loader, RocksDB, exactly-once, formats
 - https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema — inférence, modes d'évolution, hints, `_rescued_data`
-- https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/options — options et valeurs par défaut
 - https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-detection-modes — directory listing vs notification, recommandation file events
-- https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-notification-mode — `useManagedFileEvents`, `useNotifications`, limites
-- https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production — `availableNow`, coûts, `cloud_files_state`, `maxFilesPerTrigger`
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/read_files — `read_files`, `STREAM`, `inferColumnTypes = true` par défaut
 - https://docs.databricks.com/aws/en/sql/mv-st/streaming — streaming tables en SQL, `SCHEDULE`, `REFRESH … FULL`
-- https://docs.databricks.com/aws/en/ingestion/create-or-modify-table — upload UI : formats, < 2 Go, 10 fichiers, pas de zip
-- https://docs.databricks.com/aws/en/ingestion/file-upload/upload-to-volume — upload vers un volume : 5 Go, `WRITE VOLUME`
 - https://docs.databricks.com/aws/en/connect/external-systems/jdbc — options JDBC, mono-thread par défaut, `fetchsize`, secrets
+- https://kb.databricks.com/clusters/microsoft-odbc-driver-fails-to-install-on-a-shared-cluster — driver ODBC natif par init script (allowlist en standard access mode)
 - https://docs.databricks.com/aws/en/semi-structured/json — syntaxe `:`, `[*]`, `::`, `from_json`
-- https://docs.databricks.com/aws/en/ingestion/variant — ingestion en VARIANT (`singleVariantColumn`, DBR 15.3+)
 - https://docs.databricks.com/aws/en/compute/serverless/limitations — triggers supportés en serverless
 - https://docs.databricks.com/aws/en/getting-started/free-edition-limitations — Free Edition : serverless seul, pas de connecteurs CDC

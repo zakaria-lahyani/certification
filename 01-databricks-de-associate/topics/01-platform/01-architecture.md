@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Architecture » de la mind map de [01 — Platform](../01-platform.md). Section(s) du guide officiel : Section 1 « Databricks Intelligence Platform » (6 %), objectif « composants clés : architecture, Delta Lake, Unity Catalog ».
 
 ## L'essentiel en 5 lignes
-1. **Account** (niveau organisation : identités, workspaces, metastores, facturation) ⊃ **workspaces** (où l'on travaille) ; chaque workspace est rattaché à **un** metastore UC.
-2. **Un seul metastore Unity Catalog par région**, partagé par tous les workspaces de cette région ; le partage inter-régions passe par OpenSharing (ex-Delta Sharing).
-3. **Control plane** = services backend + web app, dans le **compte Databricks**. **Compute plane classique** = VMs dans **ton** compte cloud. **Compute plane serverless** = dans le **compte Databricks**, même région que le workspace.
-4. Les **données** restent dans ton stockage objet (S3 / ADLS / GCS) ou, pour un workspace serverless, dans le **default storage** géré par Databricks — jamais « dans le control plane ».
-5. **Médaillon** : Bronze (brut, append, rejouable) → Silver (validé, nettoyé, dédoublonné) → Gold (agrégé, métier, BI/ML). C'est une bonne pratique, pas une obligation.
+- **Principe** : Databricks sépare qui pilote (control plane, chez Databricks), qui calcule (compute plane) et où dorment les données (ton stockage).
+- **Account** ⊃ workspaces ; chaque workspace est rattaché à **un** metastore UC, et il n'y a qu'**un metastore par région**.
+- **Compute classique** = VMs dans **ton** compte cloud ; **serverless** = dans le **compte Databricks**, même région que le workspace.
+- Les **données** restent dans ton stockage objet ou, pour un workspace serverless, dans le **default storage** géré par Databricks.
+- **Médaillon** : Bronze brut et rejouable → Silver validé et dédoublonné → Gold agrégé pour la BI. Bonne pratique, pas obligation.
 
-## Vocabulaire et renommages
+## Vocabulaire et anciens noms
 L'examen (guide d'août 2026) parle de *Databricks Intelligence Platform* ; la doc (page *Product name changes*) emploie désormais **Data + AI Platform**. Les deux désignent la même chose.
 
 | Ancien nom (peut apparaître dans les questions) | Nom actuel |
@@ -58,44 +58,59 @@ Les deux sont séparées de vos **objets de données** (tables et volumes UC).
 - On peut quand même connecter son propre stockage cloud pour des catalogs/tables.
 - Usage facturé : le produit `DEFAULT_STORAGE` apparaît dans `system.billing.usage.billing_origin_product`.
 
-## Metastore par région
+## Le metastore : un par région
 - Le **metastore** est le conteneur de gouvernance de plus haut niveau d'Unity Catalog, au **niveau du compte**, **scopé à une région cloud**.
 - Namespace à 3 niveaux : `<catalog>.<schema>.<objet>`.
 - **Un seul metastore par région** ; un metastore peut être lié à **plusieurs workspaces de la même région** → les droits (`GRANT`) s'appliquent dans tous ces workspaces : même vue des données partout.
 - « Les metastores fournissent une isolation **régionale** mais ne sont pas l'unité d'isolation des données par défaut » : l'unité d'isolation recommandée est le **catalog** (avec binding si besoin).
 - Partage **entre régions** (ou entre metastores) : **OpenSharing Databricks-to-Databricks**, pas de metastore multi-région.
-- **Activation automatique d'UC** : les workspaces créés après le **8 novembre 2023** sont activés UC automatiquement ; un **workspace catalog** (nommé d'après le workspace — à vérifier ; `workspace` sur Free Edition) est créé avec sa managed location. Dans ce cas, le metastore n'a **pas** de managed location au niveau metastore.
+- **Activation automatique d'UC** : les workspaces créés après le **8 novembre 2023** sont activés UC automatiquement ; un **workspace catalog** est créé avec sa managed location ; il porte en général le **nom du workspace** (`workspace` sur Free Edition).
+- Dans ce cas, le metastore n'a **pas** de managed location au niveau metastore.
 - **Metastore admin** : rôle optionnel, à attribuer de préférence à un **groupe**.
-- **Workspace binding** d'un catalog : par défaut un catalog est `OPEN` (accessible depuis tous les workspaces du metastore). En mode `ISOLATED`, seuls les workspaces assignés y accèdent (même un utilisateur qui a les `GRANT` est refusé ailleurs) ; binding possible en **lecture seule** (`BINDING_TYPE_READ_ONLY`). Le workspace catalog créé automatiquement est bindé **à son seul workspace**. Les external locations, storage credentials et service credentials peuvent aussi être bindés. → isolation dev / prod.
+- **Workspace binding** d'un catalog → isolation dev / prod :
+  - par défaut un catalog est `OPEN` : accessible depuis tous les workspaces du metastore ;
+  - en mode `ISOLATED`, seuls les workspaces assignés y accèdent, même pour un utilisateur qui a les `GRANT` ; binding possible en **lecture seule** (`BINDING_TYPE_READ_ONLY`) ;
+  - le workspace catalog créé automatiquement est bindé **à son seul workspace** ;
+  - les external locations, storage credentials et service credentials peuvent aussi être bindés.
 - Le **`hive_metastore`** (metastore Hive par workspace) est **legacy** ; il apparaît comme un catalog dans les workspaces qui l'ont encore. Hors UC : pas de lignage ni de gouvernance centralisée.
 
-## Control plane (compte Databricks)
+## Control plane : les services de Databricks
 - Contient les **services backend gérés par Databricks**, situé **dans le compte Databricks, pas dans ton compte cloud**.
 - On y trouve : la **web application** (UI), les API REST, le **scheduler** de Lakeflow Jobs, la gestion des clusters, les services Unity Catalog (métadonnées, droits, lignage), le stockage des notebooks et des configurations (selon le cloud).
 - Parcourir le **Catalog Explorer** (métadonnées) ne demande **aucun compute** : c'est servi par le control plane.
 - Le control plane ne stocke **pas** vos données de tables : elles sont dans le stockage objet (votre compte, ou default storage).
 
-## Compute plane classique (compte cloud du client)
+## Compute plane classique : dans ton compte cloud
 - Les ressources de calcul tournent **dans ton compte cloud** (AWS / Azure / GCP), dans le **réseau virtuel du workspace** (VPC AWS, VNet Azure).
 - Y tournent : **all-purpose compute**, **job compute**, **pipelines classiques**, **SQL warehouses classic et pro**.
 - Isolation « naturelle » : chaque client a son propre compte cloud.
 - **Facturation** : DBU (Databricks) **+** VMs, disques, réseau (fournisseur cloud).
-- **Réseau** :
-  - **Secure cluster connectivity (SCC)** : activée **par défaut** pour tous les nouveaux workspaces. Les nœuds n'ont **pas d'IP publique**, aucun port entrant ouvert ; les clusters ouvrent un tunnel **sortant** chiffré HTTPS (port 443) vers un **relay SCC** du control plane.
-  - **Customer-managed VPC** (« bring your own VPC ») : choisi **uniquement à la création** du workspace. Sinon Databricks crée et gère le VPC.
-  - Durcissement possible : AWS **PrivateLink** (Azure Private Link) entre control plane et compute classique.
+- **Réseau** : nœuds sans IP publique, réseau privé possible → détail dans [Réseau du compute](#réseau-du-compute-approfondissement).
 - Quand l'énoncé parle d'**accès réseau privé à des bases internes**, d'**instance précise**, d'**init script** → compute classique (ou SQL warehouse **pro** pour du SQL).
 
-## Compute plane serverless (compte Databricks)
+## Compute plane serverless : dans le compte Databricks
 - Les ressources tournent **dans une couche du compte Databricks**, **dans la même région** que le workspace (région choisie à la création du workspace).
 - Y tournent : **serverless notebooks**, **serverless jobs**, **serverless Lakeflow pipelines**, **SQL warehouses serverless** (et model serving, fonctions IA…).
-- Sécurité : le serverless tourne dans une **frontière réseau par workspace**, avec plusieurs couches d'isolation **entre clients** et des contrôles réseau **entre clusters d'un même client**. Pas d'IP publique non plus (mais il n'utilise pas le relay SCC).
-- **Connexion à tes ressources** : configurée au niveau du compte avec des **Network Connectivity Configurations (NCC)** — objets **account-level, régionaux**, attachables à **plusieurs workspaces de la même région** ; ils gèrent les **private endpoints** (connectivité privée) et le pare-feu serverless. Le contrôle de sortie (egress) se fait via des **network policies**.
+- Sécurité : **frontière réseau par workspace**, isolation entre clients ; connexion à tes ressources par **NCC** (voir [Réseau du compute](#réseau-du-compute-approfondissement)).
 - **Facturation** : DBU seulement — le prix du DBU serverless **inclut l'infrastructure** (pas de facture VM).
 - Prérequis : workspace **Unity Catalog** ; le serverless est disponible par défaut dans la plupart des workspaces (pas d'activation nécessaire), sous réserve de la région.
 - **Versionless** : Databricks met à jour le runtime serverless automatiquement.
 
+## Réseau du compute (approfondissement)
+### Compute classique
+- **Secure cluster connectivity (SCC)** : activée **par défaut** pour tous les nouveaux workspaces. Les nœuds n'ont **pas d'IP publique** et aucun port entrant n'est ouvert.
+- Les clusters ouvrent un tunnel **sortant** chiffré HTTPS (port 443) vers un **relay SCC** du control plane.
+- **Customer-managed VPC** (« bring your own VPC ») : choisi **uniquement à la création** du workspace. Sinon Databricks crée et gère le VPC.
+- Durcissement possible : AWS **PrivateLink** (Azure Private Link) entre control plane et compute classique.
+
+### Compute serverless
+- Le serverless tourne dans une **frontière réseau par workspace**, avec plusieurs couches d'isolation **entre clients** et des contrôles réseau **entre clusters d'un même client**.
+- Pas d'IP publique non plus, mais il n'utilise pas le relay SCC.
+- **Network Connectivity Configurations (NCC)** : objets **account-level, régionaux**, attachables à **plusieurs workspaces de la même région**. Ils gèrent les **private endpoints** (connectivité privée vers tes ressources) et le pare-feu serverless.
+- Le contrôle de sortie (egress) se fait via des **network policies**.
+
 ## Où sont les données ? DBFS, volumes, workspace files
+
 | Emplacement | Statut | Usage |
 |---|---|---|
 | Stockage objet client (S3 / ADLS / GCS) via external locations | Recommandé | Managed storage UC, tables external, volumes external |
@@ -104,7 +119,7 @@ Les deux sont séparées de vos **objets de données** (tables et volumes UC).
 | **Workspace files** | Recommandé | Code, petits fichiers de config, librairies de projet |
 | **DBFS root** `dbfs:/…` et **mounts** `/mnt/…` | **Legacy, déconseillés** | Contournent la gouvernance UC |
 
-## Médaillon bronze / silver / gold
+## Architecture médaillon : bronze, silver, gold
 Bonne pratique recommandée (pas une exigence) pour organiser les tables en couches de qualité croissante.
 
 ### Bronze (raw)
@@ -144,14 +159,15 @@ FROM silver_orders GROUP BY ALL;
 ```
 > L'exemple illustre le rôle des couches (le dédoublonnage silver se ferait par exemple avec AUTO CDC ou un `dropDuplicates` avec watermark). Détail des pipelines → [fiche 03](../03-transformation-modeling.md).
 
-## Databricks Free Edition (environnement des labs)
+## Databricks Free Edition, l'environnement des labs (approfondissement)
 - **Serverless uniquement** : pas de compute classique custom, pas de GPU ; **1 SQL warehouse 2X-Small** ; **5 tâches de job simultanées** ; **1 pipeline actif par type**.
 - **1 workspace + 1 metastore**, pas d'account console ; pas de **R ni Scala** ; pas de connecteurs CDC Lakeflow Connect ; pas de stockage custom ; accès internet sortant limité.
 - *Fair usage* : quota dépassé → compute mis en pause jusqu'au lendemain. Usage non commercial, sans SLA.
 - Conséquence pour réviser : les parties « compute classique » (access modes, pools, init scripts) ne se pratiquent qu'avec un workspace payant ou d'essai.
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
 ### Account vs workspace vs metastore
+
 | Question | Account | Workspace | Metastore UC |
 |---|---|---|---|
 | Où crée-t-on les identités ? | ✅ (synchronisées vers les workspaces) | Affectation aux workspaces | — |
@@ -161,6 +177,7 @@ FROM silver_orders GROUP BY ALL;
 | Cardinalité | 1 par organisation (en général) | N par account | **1 par région**, N workspaces par metastore |
 
 ### Classique vs serverless
+
 | Critère | Compute plane classique | Compute plane serverless |
 |---|---|---|
 | Où tournent les VMs | **Ton** compte cloud (VPC/VNet du workspace) | **Compte Databricks**, même région |
@@ -172,6 +189,7 @@ FROM silver_orders GROUP BY ALL;
 | Exemples | All-purpose, job compute, warehouse pro/classic | Notebooks, jobs, pipelines, warehouse serverless |
 
 ### Couches médaillon
+
 | | Bronze | Silver | Gold |
 |---|---|---|---|
 | Contenu | Brut, tel que la source | Validé, nettoyé, dédoublonné | Agrégé, métier |
@@ -258,6 +276,7 @@ Oui, UC est activé automatiquement (workspaces créés après le 8 nov. 2023) ;
 - https://docs.databricks.com/aws/en/resources/product-name-changes — renommages (Data + AI Platform, Lakeflow pipeline, OpenSharing, usage policy, access modes)
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/best-practices — un metastore par région, catalog = unité d'isolation, metastore admin
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/ — activation automatique d'UC (8 nov. 2023), workspace catalog
+- https://docs.databricks.com/aws/en/catalogs/ — workspace catalog créé par défaut, porte en général le nom du workspace
 - https://docs.databricks.com/aws/en/catalogs/binding — workspace binding OPEN / ISOLATED, read-only, workspace catalog
 - https://docs.databricks.com/aws/en/security/network/classic/secure-cluster-connectivity — SCC, relay, customer-managed VPC
 - https://docs.databricks.com/aws/en/security/network/serverless-network-security/ — NCC, private endpoints, network policies

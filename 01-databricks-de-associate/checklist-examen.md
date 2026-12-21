@@ -15,7 +15,7 @@
 
 ## J-2
 - [ ] Relire **uniquement** la [fiche de synthèse](fiche-synthese.md) + la fiche d'erreurs ([suivi.md](suivi.md))
-- [ ] Relire le tableau de vocabulaire (anciens noms → noms actuels) du [README](README.md)
+- [ ] Relire la table [Retraits et renommages](fiche-synthese.md#3-retraits-et-renommages) (anciens noms → noms actuels) de la fiche de synthèse
 - [ ] Pas de nouveau sujet
 
 ## Jour J

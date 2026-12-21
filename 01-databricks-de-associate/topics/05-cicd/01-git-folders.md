@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Git folders » de la mind map de [05 — CI/CD](../05-cicd.md). Section du guide officiel : **Section 5 — Implementing CI/CD**, objectif 1 (workflow de code dans l'UI : branches, commit & push, pull requests avec les Databricks Git folders).
 
 ## L'essentiel en 5 lignes
-1. Un **Git folder** (ex-*Repos*) est un **clone d'un dépôt Git distant** dans le workspace : **Workspace > Create > Git folder**.
-2. Pour un repo privé ou pour pousser, il faut un **Git credential** (PAT du provider, ou OAuth / Databricks GitHub App) : **Settings > Linked accounts > Add Git credential**.
-3. Le flux dans l'UI : **Create Branch** depuis `main` → modifier → **Commit & Push** (message obligatoire) → **pull request créée et fusionnée chez le provider** (GitHub, Azure DevOps…).
-4. **Merge** est poussé tout de suite ; **Rebase** et **Reset** font un **force push** (Reset = `git reset --hard` + `git push --force`).
-5. **Un Git folder = un utilisateur.** Le Git folder de **production** est créé par un admin et mis à jour **seulement par l'automatisation**, mais Databricks recommande les **bundles** pour la CI/CD.
+- **Principe :** un Git folder (ex-*Repos*) clone un repo distant dans le workspace ; branches et commits ici, revue chez le provider.
+- Repo privé ou push → **Git credential** (PAT ou OAuth) dans **Settings > Linked accounts > Add Git credential** ; 10 par utilisateur.
+- Flux : **Create Branch** depuis `main` → **Commit & Push** (message obligatoire) → **pull request créée et fusionnée chez le provider**.
+- **Merge** est poussé tout de suite ; **Rebase** et **Reset** font un **force push** (Reset = `git reset --hard` + push forcé).
+- **Un Git folder par utilisateur** ; celui de prod est mis à jour **seulement par la CI**, mais Databricks recommande les **bundles**.
 
 ## Ce qu'est un Git folder (et ce qu'il n'est pas)
 - Nom actuel : **Databricks Git folders**. Ancien nom : **Repos** (on le retrouve encore dans l'API `Repos`, la commande CLI `databricks repos` et le SDK `w.repos`).
@@ -18,6 +18,7 @@
 ## Providers et credentials
 
 ### Providers supportés
+
 | Type | Providers |
 |---|---|
 | Cloud | **GitHub**, **GitLab**, **Azure DevOps**, **Bitbucket**, **AWS CodeCommit** |
@@ -28,6 +29,7 @@
 - Serveur Git privé : configuration de connectivité privée (Git proxy, ou pour le serverless une **NCC** avec des règles de private endpoint). Serveur exposé derrière une IP allowlist : ajouter l'IP NAT Databricks de la région.
 
 ### Types de credentials
+
 | Credential | Détail |
 |---|---|
 | **PAT du provider** | Token personnel créé chez GitHub / GitLab / Azure DevOps… Saisi avec l'email Git (**Git provider email**) et le **Token**. |
@@ -93,6 +95,7 @@ On l'ouvre avec le **bouton de branche** en haut d'un notebook, ou le bouton **G
 - Les opérations Git qui modifient la source d'un notebook (pull…) **effacent l'état du notebook** : variables en mémoire, sorties de cellules, commentaires, historique de versions, widgets.
 
 ### Merge, Rebase, Reset (menu ⋮)
+
 | Opération | Commande Git équivalente | Effet sur le distant | Quand |
 |---|---|---|---|
 | **Merge** | `git merge` | Si pas de conflit, **poussé** (`git push`) | Intégrer `main` dans sa branche ; recommandé aux débutants |
@@ -161,6 +164,7 @@ w.repos.update(
 - Le bundle hérite des **permissions du Git folder** parent : partager le Git folder = partager le bundle.
 
 ## Limites à connaître
+
 | Limite | Valeur |
 |---|---|
 | Taille de la **branche de travail** | **1 Go** |
@@ -181,7 +185,7 @@ Autres comportements :
 - Fichiers temporaires : écrire dans `$TEMPDIR`, pas dans le Git folder (limite de taille de branche).
 - Les tokens Git sont chiffrés ; la création / suppression de token est auditée, pas son usage.
 
-## Sparse checkout
+## Sparse checkout (approfondissement)
 - Pour cloner **seulement une partie** du repo (gros repo, monorepo).
 - S'active **à la création** (case **Sparse checkout mode**) avec des **cone patterns**, un par ligne.
 - Sans pattern : seuls les **fichiers de la racine** sont pris.

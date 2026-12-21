@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Colonnes et lignes » de la mind map de [03 — Transformation](../03-transformation-modeling.md). Section(s) du guide officiel : **3. Data Transformation and Modeling** — « Manipulate columns, rows, and table structures by adding, dropping, splitting, renaming column names, applying filters, and exploding arrays ».
 
 ## L'essentiel en 5 lignes
-1. Les DataFrames sont **immuables** : `withColumn`, `drop`, `withColumnRenamed`, `filter` renvoient un **nouveau** DataFrame (transformations paresseuses).
-2. `withColumn("c", expr)` ajoute **ou remplace** ; `withColumns({...})` pour plusieurs ; `drop` ignore une colonne absente ; `withColumnRenamed` ne fait rien si l'ancienne colonne n'existe pas.
-3. `split(str, pattern)` prend une **regex** : échapper `.` `|` `$` ; indexation `[0]`/`getItem(0)` **base 0**, `element_at(arr, 1)` **base 1**.
-4. `explode` **supprime** les lignes au tableau vide ou NULL, `explode_outer` les **garde** (NULL), `posexplode` ajoute la position (**base 0**).
-5. Filtres PySpark : `&`, `|`, `~` avec **parenthèses** autour de chaque condition ; `when/otherwise` = `CASE WHEN` (sans `otherwise` → NULL) ; fonctions d'ordre supérieur (`transform`, `filter`, `exists`, `aggregate`) pour travailler **dans** un tableau sans l'exploser.
+- Un DataFrame est **immuable** : `withColumn`, `drop`, `filter` renvoient chacun un **nouveau** DataFrame (transformation paresseuse, rien ne s'exécute avant une action).
+- `withColumn` ajoute **ou remplace** ; `drop` et `withColumnRenamed` ignorent une colonne absente, sans erreur ; constante → `F.lit`.
+- `split` prend une **regex** (échapper `.` et `|`) ; `[0]` / `getItem(0)` en **base 0**, `element_at(arr, 1)` en **base 1**.
+- `explode` **supprime** les lignes au tableau vide ou NULL, `explode_outer` les **garde** ; `posexplode` ajoute la position (base 0).
+- Filtres PySpark : `&`, `|`, `~` avec parenthèses ; `when` sans `otherwise` → NULL ; `transform`, `filter`, `aggregate` travaillent dans un tableau.
 
 ## 1. Ajouter ou remplacer des colonnes
 ```python
@@ -85,6 +85,7 @@ FROM people;
 
 ## 6. Exploser des tableaux et des maps
 ### 6.1 Les variantes
+
 | Fonction | Tableau vide / NULL | Colonnes produites |
 |---|---|---|
 | `explode(arr)` | Ligne **supprimée** | `col` |
@@ -150,7 +151,8 @@ FROM orders;
 ```
 - Les conditions sont évaluées **dans l'ordre** : la première vraie gagne.
 
-## 9. Fonctions d'ordre supérieur (tableaux et maps)
+## 9. Fonctions d'ordre supérieur (tableaux et maps) (approfondissement)
+
 | Fonction | Rôle | SQL | PySpark (3.1+) |
 |---|---|---|---|
 | `transform` | Applique une lambda à chaque élément | `transform(arr, x -> x * 2)` | `F.transform("arr", lambda x: x * 2)` |
@@ -187,6 +189,7 @@ ALTER TABLE main.silver.orders ALTER COLUMN amount COMMENT 'TTC en EUR';
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | PySpark | SQL |
 |---|---|---|
 | Ajouter / remplacer | `withColumn`, `withColumns` | `SELECT *, expr AS c` |

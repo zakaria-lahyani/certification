@@ -1,252 +1,108 @@
 # 3. Data Transformation and Modeling — 22 %
 > Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** transformer bronze en silver puis gold en choisissant la bonne opération (nettoyer, joindre, dédoublonner, agréger) et le bon objet de stockage.
+- **L'image à retenir :** une cuisine de restaurant. On lave et on calibre les légumes (silver), on assemble les plats (jointures, agrégats), puis on sert à la minute (view), préparé d'avance (MV) ou au tapis roulant (ST).
+- **La question à se poser à l'examen :** « Quelle est la sémantique **par défaut** de cette opération (position ou nom, ALL ou DISTINCT, base 0 ou 1, NULL ignoré ou non) et **quand** le calcul a-t-il lieu ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Garder la version la plus récente par clé | `row_number()` + `rn = 1` / `QUALIFY` (dropDuplicates ne choisit pas) |
+| Empiler des DataFrames aux colonnes dans un autre ordre ou manquantes | `unionByName(allowMissingColumns=True)` (union aligne par position) |
+| Lignes de A sans correspondance dans B | `left_anti` (orphelins, colonnes de A seulement) |
+| Petite dimension jointe à une énorme table de faits | `F.broadcast(dim)` / `/*+ BROADCAST */` (pas de shuffle du gros côté) |
+| Convertir une colonne sale sans faire planter la requête | `try_cast` (ANSI actif → `cast` échoue) |
+| Appliquer inserts, updates et deletes d'un lot | `MERGE INTO` avec une source dédoublonnée |
+| Des centaines de tâches minuscules après un `groupBy` | ↓ `spark.sql.shuffle.partitions` ou `auto` / AQE |
+| Résultat utile seulement dans ce notebook ou cette étape de pipeline | **Temp view** (rien n'est enregistré dans UC) |
+| Renommer ou filtrer pour la BI, toujours à jour, requête légère | **View** (calcul à chaque lecture) |
+| Agrégat coûteux lu par des dizaines de dashboards, source avec updates | **Materialized view** (précalculée, rafraîchie) |
+| Ingestion incrémentale append-only, chaque ligne une fois | **Streaming table** |
+| Upserts maison, identity, contrôle total | **Table Delta** écrite par un job |
+| Écarter les lignes invalides sans arrêter le pipeline | Expectation `ON VIOLATION DROP ROW` |
+| Interdire une valeur dans une table Delta hors pipeline | Contrainte `CHECK` (toute la transaction échoue) |
+
 ## Fiches détaillées par sujet
 - [Bronze vers Silver : nulls, types, écriture](03-transformation-modeling/01-bronze-vers-silver.md) — `dropna`/`fillna`/`coalesce`, `cast` vs `try_cast` (ANSI), formats de date, CTAS, `INSERT`, `MERGE`, modes de `saveAsTable`
 - [Combiner : jointures et unions](03-transformation-modeling/02-combiner-jointures-unions.md) — 7 types de jointure en SQL et PySpark, broadcast et hints, colonnes dupliquées, `union` vs `unionByName`, `UNION`/`INTERSECT`/`EXCEPT`
 - [Colonnes et lignes](03-transformation-modeling/03-colonnes-et-lignes.md) — `withColumn(s)`, `select`, `drop`, renommage, `split` regex, `explode` et variantes, filtres, `when`, fonctions d'ordre supérieur
 - [Dédoublonnage et agrégats](03-transformation-modeling/04-dedup-et-agregats.md) — `distinct` vs `dropDuplicates`, `row_number`/`rank`/`dense_rank`, `groupBy`/`agg`, comptages et NULL, `approx_count_distinct`, `describe` vs `summary`, `pivot`
 - [Paramètres de tuning Spark](03-transformation-modeling/05-tuning-spark.md) — `shuffle.partitions`, `default.parallelism`, `repartition` vs `coalesce`, mémoire au niveau compute, seuils de broadcast, AQE, limites serverless, méthode de re-mesure
-- [Couche Gold](03-transformation-modeling/06-couche-gold.md) — view, temp view, materialized view, streaming table, table : refresh, droits, limites, datasets des pipelines déclaratifs
+- [Couche Gold](03-transformation-modeling/06-couche-gold.md) — view, temp view, materialized view, streaming table, table : arbre de décision, refresh, droits, limites, datasets des pipelines déclaratifs
 - [Qualité des données](03-transformation-modeling/07-qualite-des-donnees.md) — expectations warn/drop/fail, `expect_all`, `CHECK`/`NOT NULL`, quarantaine, MV de validation, anomaly detection et data profiling
 
 ## Ce qu'il faut maîtriser
 
-> Section la plus lourde (~10 questions sur 45). Beaucoup de questions « quel code produit X ? » : connais l'équivalent **PySpark ↔ SQL** de chaque opération.
+> Section la plus lourde (~10 questions sur 45). Beaucoup de questions « quel code produit X ? » : connais l'équivalent **PySpark ↔ SQL** de chaque opération. Les syntaxes complètes et les exemples chiffrés sont dans les fiches détaillées.
 
-### 1. Bronze → Silver : nettoyage
-```python
-from pyspark.sql import functions as F, Window as W
-bronze = spark.read.table("main.bronze.orders")
-w = W.partitionBy("order_id").orderBy(F.desc("ingest_ts"))
-silver = (bronze
-  .filter(F.col("order_id").isNotNull())                         # clé obligatoire
-  .withColumn("order_id", F.col("order_id").cast("bigint"))
-  .withColumn("amount",   F.col("amount").cast("decimal(10,2)"))
-  .withColumn("order_ts", F.to_timestamp("order_ts", "yyyy-MM-dd HH:mm:ss"))
-  .withColumn("status",   F.upper(F.trim("status")))
-  .fillna({"country": "UNKNOWN"})                                # dict = par colonne
-  .withColumn("rn", F.row_number().over(w)).filter("rn = 1").drop("rn"))  # dernière version
-silver.write.mode("overwrite").saveAsTable("main.silver.orders")
-```
-```sql
-CREATE OR REPLACE TABLE main.silver.orders AS
-SELECT CAST(order_id AS BIGINT)                          AS order_id,
-       CAST(amount AS DECIMAL(10,2))                     AS amount,
-       to_timestamp(order_ts, 'yyyy-MM-dd HH:mm:ss')     AS order_ts,
-       upper(trim(status))                               AS status,
-       coalesce(country, 'UNKNOWN')                      AS country
-FROM main.bronze.orders
-WHERE order_id IS NOT NULL
-QUALIFY row_number() OVER (PARTITION BY order_id ORDER BY ingest_ts DESC) = 1;
-```
-⚠️ `SELECT DISTINCT` (toutes les colonnes) ≠ `dropDuplicates(["order_id"])` (sous-ensemble). Deux versions d'une même commande avec un montant différent survivent à un `DISTINCT`.
+### 1. Bronze → Silver : nettoyer, typer, écrire
+- Pattern : lire → filtrer les clés NULL → `cast` → `trim`/`upper` → remplir les NULL → garder la dernière version → écrire. Code complet PySpark et SQL : [fiche 01](03-transformation-modeling/01-bronze-vers-silver.md).
+- NULL : `dropna` supprime des lignes (`how="any"` par défaut), `fillna` remplace, `coalesce` prend le premier non-NULL. `fillna(0)` ne touche que les colonnes numériques ; avec un dict, `subset` est ignoré.
+- **ANSI** actif par défaut (serverless, SQL warehouses, DBR 17.0+) : `CAST('abc' AS INT)` lève une erreur ; `try_cast` renvoie NULL.
+- Écrire : `CREATE OR REPLACE TABLE ... AS` (atomique, historique conservé) plutôt que `DROP` + `CREATE` ; `INSERT INTO` ajoute, `INSERT OVERWRITE` remplace, `REPLACE WHERE` remplace une plage.
+- `MERGE INTO` : une seule ligne source par ligne cible, sinon échec → dédoublonner la source avant. Les doublons internes à la source sans correspondance sont insérés en double. `WHEN NOT MATCHED BY SOURCE` (DBR 12.2+) traite les cibles absentes.
 
-| Besoin | PySpark | SQL |
+### 2. Combiner des DataFrames
+- `join` : `inner` par défaut ; `left_semi` = filtre « a un match », `left_anti` = orphelins (aucune colonne de droite).
+- `on=["id"]` → une seule colonne `id` ; `on=a.id == b.id` → deux colonnes `id` (`AMBIGUOUS_REFERENCE` sur `select("id")`).
+- Les clés NULL ne matchent jamais (`<=>` / `eqNullSafe` pour les apparier) ; une clé non unique à droite multiplie les lignes (fan-out).
+- Broadcast : `F.broadcast(dim)` ou `/*+ BROADCAST(d) */` ; jamais le côté préservé d'un outer join, jamais en full outer.
+- `union` = `unionAll` = `UNION ALL`, **par position**, noms du premier ; `unionByName` **par nom**. SQL `UNION` / `INTERSECT` / `EXCEPT` (`MINUS`) = **DISTINCT** par défaut, pas de `UNION BY NAME`.
+- Détail : [fiche 02](03-transformation-modeling/02-combiner-jointures-unions.md).
+
+### 3. Colonnes, lignes, structure
+- `withColumn` ajoute ou remplace (constante → `F.lit`) ; `drop` = `SELECT * EXCEPT (...)` ; `withColumnRenamed` = `AS`.
+- `split` prend une **regex** (`"\\."`, `"\\|"`) ; `[0]` / `getItem(0)` en base 0, `element_at(arr, 1)` en base 1.
+- `explode` supprime les tableaux vides ou NULL, `explode_outer` les garde ; SQL : générateur dans le `FROM` ou `LATERAL VIEW [OUTER]`.
+- PySpark : `&`, `|`, `~` avec des parenthèses autour de chaque condition. Delta : `RENAME COLUMN` / `DROP COLUMN` exigent le column mapping.
+- Détail : [fiche 03](03-transformation-modeling/03-colonnes-et-lignes.md).
+
+### 4. Dédoublonnage et agrégations
+- `distinct()` = `SELECT DISTINCT *` (lignes entièrement identiques). Dernière version par clé : `row_number()` + `rn = 1` (SQL `QUALIFY`) ; `dropDuplicates(["k"])` ne garantit pas la ligne gardée.
+- `count(*)` compte tout, `count(col)` et `avg(col)` ignorent les NULL, `count(DISTINCT c)` ne compte pas NULL. `approx_count_distinct` : HyperLogLog++, `rsd` 5 %.
+- `describe()` : count, mean, stddev, min, max ; `summary()` ajoute 25 %, 50 %, 75 % ; colonnes string. `groupBy("k").count()` = transformation, `df.count()` = action.
+- Streaming : `dropDuplicates` sans `withWatermark` garde un état illimité.
+- Détail : [fiche 04](03-transformation-modeling/04-dedup-et-agregats.md).
+
+### 5. Paramètres de tuning de base
+
+| Paramètre | Ce qu'il règle | Défaut, où le régler |
 |---|---|---|
-| Retirer les lignes avec NULL | `df.na.drop()` = `dropna(how="any", thresh=None, subset=None)` | `WHERE c IS NOT NULL` |
-| Remplacer les NULL | `df.na.fill({"c": "X", "n": 0})` = `fillna(...)` | `coalesce(c, 'X')`, `ifnull`, `nvl` |
-| Premier non-NULL entre colonnes | `F.coalesce("a", "b", F.lit(0))` | `coalesce(a, b, 0)` |
-| Tester NULL | `isNull()` / `isNotNull()` | `IS NULL` / `IS NOT NULL` |
-| Typer | `col.cast("int")` | `CAST(c AS INT)`, `c::int` |
-| Typer sans échouer | `F.expr("try_cast(c AS INT)")` | `try_cast(c AS INT)` → NULL si invalide |
-| Date / timestamp | `F.to_date(c, "dd/MM/yyyy")`, `F.to_timestamp(c, fmt)` | `to_date(c, 'dd/MM/yyyy')`, `to_timestamp(c, fmt)` |
-| Nettoyer du texte | `F.trim`, `F.lower`, `F.upper`, `F.regexp_replace` | `trim`, `lower`, `upper`, `regexp_replace` |
+| `spark.sql.shuffle.partitions` | Partitions après un shuffle DataFrame/SQL | 200 (Spark), `auto` en serverless ; session |
+| `spark.default.parallelism` | Partitions des **RDD** seulement | Total des cœurs ; config du cluster classic |
+| `spark.executor.memory` / `spark.driver.memory` | Heap JVM executor / driver | Dérivée du type de nœud ; compute classic uniquement |
+| `spark.sql.autoBroadcastJoinThreshold` | Broadcast décidé au plan | 10 Mo, `-1` désactive ; non modifiable en serverless |
+| `spark.databricks.adaptive.autoBroadcastJoinThreshold` | Broadcast décidé à l'exécution (AQE) | 30 Mo |
 
-- `fillna(valeur, subset)` **ignore silencieusement** les colonnes dont le type ne correspond pas : `fillna(0)` ne touche que les colonnes numériques, `fillna("X")` que les chaînes. Avec un **dict**, `subset` est ignoré.
-- **ANSI mode** : activé par défaut en Spark 4.0 / **DBR 17.0+**, sur **serverless** (`spark.sql.ansi.enabled=true`) et sur les SQL warehouses. Avec ANSI, `CAST('abc' AS INT)` **lève une erreur** ; sans ANSI, il renvoie NULL. `try_cast` renvoie toujours NULL.
-- `count(col)` / `avg(col)` ignorent les NULL ; `count(*)` compte toutes les lignes.
+- **AQE** (actif par défaut, pas en streaming) : coalesce les petites partitions (~64 Mo), convertit SMJ → BHJ, découpe le skew des **jointures** seulement (`groupBy` skewé → salting).
+- Re-mesurer : référence (Spark UI sur classic, **query profile** en serverless) → `explain("formatted")` → changer **un** paramètre → relancer la même action (`format("noop")`) → comparer durée, tâches, spill.
+- Détail et symptômes : [fiche 05](03-transformation-modeling/05-tuning-spark.md).
 
-### 2. Écrire la table Silver/Gold
-| Commande | Effet | À retenir |
-|---|---|---|
-| `CREATE TABLE ... AS SELECT` (CTAS) | Crée la table, schéma **déduit** de la requête | Pas de clause de contrainte en CTAS |
-| `CREATE OR REPLACE TABLE ... AS` | Remplace contenu **et** schéma | **Atomique**, l'historique est **conservé** (`RESTORE` possible), les lecteurs ne sont pas interrompus |
-| `DROP TABLE` puis `CREATE` | — | Anti-pattern : non atomique, historique perdu |
-| `INSERT INTO` / `mode("append")` | Ajoute | Doublons possibles si on rejoue |
-| `INSERT OVERWRITE` / `mode("overwrite")` | Remplace les données | Le schéma doit être compatible |
-| `INSERT INTO ... REPLACE WHERE pred` / `.option("replaceWhere", pred)` | Remplace seulement les lignes du prédicat | Overwrite sélectif |
-| `MERGE INTO` | Upsert / delete incrémental | Pattern standard Silver |
+### 6. Objets Gold dans Unity Catalog
+- **View** : texte seul, calcul à chaque lecture. **Temp view** : hors UC, portée session (une requête en DBSQL) ; global temp views non supportées en serverless.
+- **MV** : résultat stocké, refresh manuel, `SCHEDULE` ou `TRIGGER ON UPDATE`, incrémental si possible ; créée sur SQL warehouse **Pro/Serverless**, pipeline, ou notebook serverless DBR 18.1+ ; privilège `CREATE MATERIALIZED VIEW`.
+- **ST** : append, chaque ligne une fois ; créable depuis **tout** warehouse UC (même Classic) ; privilège `CREATE TABLE`. Changer sa requête ne retraite pas l'existant → `REFRESH STREAMING TABLE t FULL`.
+- Refresh : MV → propriétaire ou `SELECT` + `REFRESH` ; ST → propriétaire ou `SELECT` + `MANAGE` ; il tourne avec les droits du propriétaire.
+- MV : pas de time travel, pas d'`OPTIMIZE` / `VACUUM` manuels, pas d'identity. ST : time travel possible.
+- Pipeline : `@dp.table` (DataFrame streaming → ST), `@dp.materialized_view`, `@dp.temporary_view` ; CDC / SCD via **AUTO CDC** (ex-`APPLY CHANGES INTO`).
+- Détail et arbre de décision : [fiche 06](03-transformation-modeling/06-couche-gold.md).
 
-```sql
-MERGE INTO main.silver.customers t
-USING updates s                      -- source DÉJÀ dédoublonnée sur la clé
-ON t.customer_id = s.customer_id
-WHEN MATCHED AND s.op = 'DELETE' THEN DELETE
-WHEN MATCHED THEN UPDATE SET *
-WHEN NOT MATCHED THEN INSERT *
-WHEN NOT MATCHED BY SOURCE THEN DELETE;   -- cibles absentes de la source (DBR 12.2+)
-```
-- **Une seule ligne source** peut matcher une ligne cible ; sinon le MERGE **échoue** → dédoublonne la source (`row_number`) avant.
-- Les doublons **internes à la source** sans correspondance cible sont **insérés en double** : MERGE ne dédoublonne que contre la cible.
-- Plusieurs clauses du même type sont évaluées **dans l'ordre** ; toutes sauf la dernière doivent avoir une condition.
-- `UPDATE SET *` / `INSERT *` mappent par **nom** : erreur d'analyse si les colonnes diffèrent (sauf schema evolution).
-
-### 3. Combiner des DataFrames
-| Opération | PySpark | SQL | Résultat |
-|---|---|---|---|
-| Inner | `a.join(b, "id")` (défaut `how="inner"`) | `a JOIN b USING (id)` | Lignes présentes des deux côtés |
-| Left | `a.join(b, "id", "left")` | `LEFT JOIN` | Tout `a`, NULL si absent de `b` |
-| Full | `"full"` / `"outer"` | `FULL OUTER JOIN` | Tout des deux côtés |
-| Semi | `"left_semi"` / `"semi"` | `LEFT SEMI JOIN` | Lignes de `a` qui ont un match ; **colonnes de `a` seulement**, pas de duplication |
-| Anti | `"left_anti"` / `"anti"` | `LEFT ANTI JOIN` | Lignes de `a` **sans** match (orphelins) |
-| Multi-clés | `a.join(b, ["id", "dt"])` | `USING (id, dt)` ou `ON a.id=b.id AND a.dt=b.dt` | Toutes les clés doivent matcher |
-| Broadcast | `a.join(F.broadcast(b), "id")` ou `b.hint("broadcast")` | `SELECT /*+ BROADCAST(b) */ ...` (alias `BROADCASTJOIN`, `MAPJOIN`) | Petite table copiée sur chaque executor → **pas de shuffle du gros côté** |
-| Cross | `a.crossJoin(b)` | `CROSS JOIN` | Produit cartésien : N × M lignes |
-| Union | `a.union(b)` (= `unionAll`) | `UNION ALL` | **Garde les doublons**, aligne **par position**, noms de `a` |
-| Union par nom | `a.unionByName(b, allowMissingColumns=True)` | Pas de `BY NAME` dans la page *Set operators* de Databricks SQL → lister les colonnes **dans le même ordre** dans chaque `SELECT` | Aligne par **nom** ; colonnes absentes → NULL |
-| Union dédoublonnée | `a.union(b).distinct()` | `UNION` (= `UNION DISTINCT`) | Supprime **tous** les doublons, y compris ceux internes à `a` |
-
-- **Colonnes dupliquées** : `on="id"` ou `on=["id","dt"]` (noms) → la clé n'apparaît **qu'une fois**. `on=a.id == b.id` (expression) → **deux colonnes `id`**, à lever avec `.drop(b.id)`, `select(a.id, ...)` ou des alias (`a.alias("a")`).
-- **NULL dans les clés** : `NULL = NULL` n'est pas vrai → ces lignes ne matchent jamais. Pour les faire matcher : `a.k.eqNullSafe(b.k)` / `a.k <=> b.k`.
-- **Clés non uniques** à droite : un inner/left join **multiplie** les lignes de gauche (fan-out). Dédoublonne la dimension avant.
-- Un hint n'est **pas garanti** : la stratégie doit supporter le type de jointure. On ne broadcast pas le côté préservé (ex. la gauche d'un `LEFT JOIN`), ni un full outer en broadcast hash join.
-- `unionByName` sans `allowMissingColumns` → **erreur** si une colonne manque d'un côté.
-- **Opérateurs ensemblistes SQL** : `UNION`, `INTERSECT`, `EXCEPT` (alias **`MINUS`**), chacun avec `[ALL | DISTINCT]` ; **`DISTINCT` est le défaut**. PySpark : `intersect` / `intersectAll`, `subtract` (= `EXCEPT DISTINCT`) / `exceptAll`.
-
-### 4. Colonnes, lignes, structure
-| Besoin | PySpark | SQL |
-|---|---|---|
-| Ajouter / remplacer | `withColumn("total", F.col("q") * F.col("p"))`, `withColumns({...})` | `SELECT *, q*p AS total` |
-| Supprimer | `drop("c1", "c2")` (colonne absente = ignorée) | `SELECT * EXCEPT (c1, c2)` |
-| Renommer | `withColumnRenamed("old", "new")`, `alias` | `AS new` |
-| Découper | `F.split("full_name", " ")` → array ; `[0]` ou `getItem(0)` (**base 0**) | `split(full_name, ' ')[0]`, `element_at(arr, 1)` (**base 1**) |
-| Filtrer | `filter((F.col("c") == "FR") & (F.col("t") > 0))` = `where(...)` | `WHERE c = 'FR' AND t > 0` |
-| Exploser un tableau | `F.explode("items")`, `F.explode_outer`, `F.posexplode` | `explode(items)` dans le `SELECT` ou `LATERAL VIEW [OUTER] explode(items) t AS item` |
-| Champ de struct | `F.col("address.city")`, `select("address.*")` | `address.city`, `address.*` |
-| JSON string → struct | `F.from_json("raw", schema)` | `from_json(raw, 'a INT, b STRING')`, `raw:a` (variant/JSON path) |
-
-- `split` prend une **regex** : `split(c, ".")` ou `split(c, "|")` ne font pas ce que tu crois → échappe : `"\\."`, `"\\|"`.
-- `explode` **supprime** les lignes dont le tableau est vide ou NULL ; `explode_outer` les **garde** avec NULL ; `posexplode` ajoute la colonne `pos` (base 0). Une map explosée donne `key`, `value`.
-- **Opérateurs `&` / `|`** en PySpark : parenthèses obligatoires autour de chaque condition.
-- DDL Delta : `ALTER TABLE t ADD COLUMNS (c INT)` ; `RENAME COLUMN` et `DROP COLUMN` exigent le **column mapping** (`'delta.columnMapping.mode' = 'name'`), qui n'est pas activé par défaut.
-
-### 5. Dédoublonnage et agrégations
-| Besoin | PySpark | SQL |
-|---|---|---|
-| Doublons exacts | `distinct()` = `dropDuplicates()` | `SELECT DISTINCT *` |
-| Doublons sur une clé | `dropDuplicates(["k"])` — **ligne gardée non garantie** | — |
-| Garder la plus récente | `row_number().over(Window.partitionBy("k").orderBy(F.desc("ts")))` puis `rn == 1` | `QUALIFY row_number() OVER (PARTITION BY k ORDER BY ts DESC) = 1` |
-| Compter les lignes | `df.count()` (action → int), `F.count("*")` | `count(*)` |
-| Compter les non-NULL | `F.count("c")` | `count(c)` |
-| Distinct exact | `F.count_distinct("c")` (alias `countDistinct`) | `count(DISTINCT c)` |
-| Distinct approché | `F.approx_count_distinct("c", rsd=0.05)` | `approx_count_distinct(c[, 0.05])` |
-| Moyenne | `F.mean("c")` = `F.avg("c")` | `avg(c)` / `mean(c)` |
-| Profil rapide | `df.describe()`, `df.summary()` | — (`DESCRIBE` = schéma, pas des stats) |
-
-- `approx_count_distinct` : **HyperLogLog++**, erreur relative max par défaut **5 %** (`rsd=0.05`) ; bien plus rapide et moins gourmand qu'un distinct exact sur des cardinalités énormes. Les NULL ne sont pas comptés (comme `count(DISTINCT)`).
-- `describe()` : count, mean, stddev, min, max. `summary()` : idem **+ quartiles approchés 25 %, 50 %, 75 %**, et accepte une liste (`summary("count", "min", "90%")`). Les deux renvoient des colonnes **string**.
-- `groupBy("k").count()` est une **transformation** (colonne `count`) ; `df.count()` est une **action**.
-- `dropDuplicates` en streaming garde tout l'état → borne-le avec `withWatermark` (ou `dropDuplicatesWithinWatermark`).
-
-### 6. Paramètres de tuning de base
-| Paramètre | Rôle | Défaut | Où le régler |
-|---|---|---|---|
-| `spark.sql.shuffle.partitions` | Nb de partitions après un shuffle **DataFrame/SQL** (join, groupBy, distinct, window) | **200** (Spark). Databricks : `auto` = *auto-optimized shuffle* ; **serverless : `auto`** | Session : `spark.conf.set(...)` / `SET` — modifiable en serverless |
-| `spark.default.parallelism` | Nb de partitions par défaut des **RDD** (`parallelize`, `reduceByKey`, `join` RDD) | Total des cœurs des executors (min 2) ; en local, nb de cœurs | Config du cluster classic. **Sans effet** sur DataFrame/SQL ; API RDD indisponible en serverless / standard access mode |
-| `spark.executor.memory` | Mémoire JVM par executor | 1g en Spark brut ; Databricks la dérive du **type de nœud** | **Compute classic uniquement** (ou choisir un plus gros nœud). Pas en session, pas en serverless |
-| `spark.driver.memory` | Mémoire JVM du driver | 1g en Spark brut ; dérivée du type de nœud | Idem. Utile pour `collect()`, `toPandas()`, construction des broadcasts |
-| `spark.sql.autoBroadcastJoinThreshold` | Taille max (estimée par les stats) d'une table broadcastée **à la planification** | **10 Mo** ; `-1` désactive | Session sur classic ; **non modifiable en serverless** |
-| `spark.databricks.adaptive.autoBroadcastJoinThreshold` | Seuil de conversion en broadcast **à l'exécution** (AQE) | **30 Mo** sur Databricks | Bonus, culture |
-
-**AQE (Adaptive Query Execution)** — activé par défaut (Spark ≥ 3.2, Databricks) ; ne s'applique pas aux requêtes **streaming** :
-- **Coalesce** les petites partitions post-shuffle vers ~64 Mo (`advisoryPartitionSizeInBytes`) → 200 partitions minuscules deviennent quelques tâches.
-- **Convertit** un sort-merge join en **broadcast hash join** quand la taille réelle d'un côté passe sous 30 Mo.
-- **Split** les partitions skewées des **jointures** (sort-merge / shuffle hash) — pas des agrégations (`groupBy` skewé → *salting*).
-- Propage les relations vides.
-- `spark.sql.shuffle.partitions=auto` (Databricks) : le nombre initial de partitions est choisi automatiquement.
-
-**Re-mesurer (méthode)** :
-1. Mesure de référence : durée du run + **Spark UI** (classic : onglets SQL/DataFrame et Stages — nb de tâches, shuffle read/write, **spill**, min/médiane/max) ou **query profile** (serverless : pas de Spark UI).
-2. Lis le plan : `df.explain("formatted")` → `BroadcastHashJoin` vs `SortMergeJoin`, `AdaptiveSparkPlan isFinalPlan=true`, `AQEShuffleRead coalesced` (nom Spark 3.2+ ; la page AQE de Databricks écrit encore `CustomShuffleReader` *Coalesced*, même nœud).
-3. Change **un seul** paramètre, relance la même action (ex. `df.write.format("noop").mode("overwrite").save()` pour exécuter sans écrire), compare.
-4. Garde le changement seulement s'il améliore la durée **et** ne crée pas de spill / d'OOM. Détails : [fiche 06](06-troubleshooting-optimization.md).
-
-| Symptôme (Spark UI) | Levier |
-|---|---|
-| Des centaines de tâches de quelques Ko/Mo | ↓ `shuffle.partitions` ou laisser AQE coalescer / `auto` |
-| Peu de tâches énormes, **spill** disque | ↑ `shuffle.partitions` (ou nœuds plus gros) |
-| Sort-merge join avec une petite dimension | `broadcast()` / hint, ou ↑ seuil (classic) |
-| OOM driver sur un broadcast ou `collect()` | ↑ mémoire driver (nœud plus gros), réduire ce qui est broadcasté |
-| Une tâche max >> médiane sur un join | AQE skew join (déjà actif) ; sur un `groupBy` → salting |
-
-### 7. Objets Gold dans Unity Catalog
-| | **View** | **Materialized view (MV)** | **Streaming table (ST)** | **Table Delta** |
-|---|---|---|---|---|
-| Stockage | Aucun : texte de la requête dans le metastore | Résultat stocké dans une table Delta sous-jacente | Table Delta | Table Delta |
-| Calcul | À **chaque lecture** | Au **refresh** (manuel, `SCHEDULE`, `TRIGGER ON UPDATE`, update de pipeline) | Au refresh / en continu dans un pipeline | Quand **ton code** écrit |
-| Incrémental | Non (toujours à jour) | **Oui si possible** (sources Delta avec *row tracking*), sinon full ; un cost model choisit | Oui : chaque ligne source traitée **une fois** (append) | Selon ton code (`MERGE`) |
-| Créer en SQL hors pipeline | Toute compute UC | **SQL warehouse Pro ou Serverless**, ou notebook serverless DBR 18.1+ | Tout SQL warehouse UC (même classic), ou notebook serverless DBR 18.1+ | Toute compute UC |
-| Dans un pipeline | `CREATE TEMPORARY VIEW` / `@dp.temporary_view` | `CREATE OR REFRESH MATERIALIZED VIEW` / `@dp.materialized_view` | `CREATE OR REFRESH STREAMING TABLE` / `@dp.table` | — |
-| Prérequis | — | Workspace **UC + serverless** ; refresh par un **pipeline serverless** auto-créé | Idem | — |
-| Privilège schéma | `CREATE TABLE` | `CREATE MATERIALIZED VIEW` | `CREATE TABLE` | `CREATE TABLE` |
-| Cas d'usage Gold | Logique légère, sécurité, renommage pour la BI | **Agrégats coûteux lus souvent** par la BI | Ingestion / transformations **append-only** à faible latence | Contrôle total, upserts, SCD maison |
-
-```sql
--- MV standalone (SQL warehouse Pro/Serverless), rafraîchie toutes les heures
-CREATE OR REPLACE MATERIALIZED VIEW main.gold.daily_revenue
-SCHEDULE EVERY 1 HOUR
-AS SELECT order_date, country, SUM(amount) AS revenue, COUNT(*) AS n_orders
-FROM main.silver.orders GROUP BY order_date, country;
-REFRESH MATERIALIZED VIEW main.gold.daily_revenue;          -- SYNC par défaut ; ASYNC possible ; FULL = tout recalculer
-
--- ST standalone sur des fichiers (Auto Loader)
-CREATE OR REFRESH STREAMING TABLE main.bronze.sales
-SCHEDULE EVERY 1 HOUR
-AS SELECT * FROM STREAM read_files('/Volumes/main/raw/sales', format => 'json');
-```
-```python
-# Lakeflow Spark Declarative Pipelines (ex-Delta Live Tables) — `import dlt` marche encore, `pipelines` est recommandé
-from pyspark import pipelines as dp
-from pyspark.sql import functions as F
-
-@dp.table                                   # retourne un DataFrame streaming → streaming table
-def silver_orders():
-    return spark.readStream.table("bronze_orders").where("order_id IS NOT NULL")
-
-@dp.materialized_view                       # DataFrame batch → materialized view
-def gold_daily_revenue():
-    return spark.read.table("silver_orders").groupBy("order_date").agg(F.sum("amount").alias("revenue"))
-```
-- **Refresh MV** : le propriétaire, ou un utilisateur avec `SELECT` + `REFRESH`. **Refresh ST** : le propriétaire, ou `SELECT` + `MANAGE`. Le refresh tourne avec les **droits du propriétaire**.
-- **ST** : changer la requête ne retraite **pas** l'existant (seules les nouvelles lignes suivent la nouvelle définition) → `REFRESH STREAMING TABLE t FULL` (tronque puis relit tout ; dangereux si la source a une rétention courte, ex. Kafka).
-- **MV** : pas de time travel, pas d'`OPTIMIZE`/`VACUUM` manuels (maintenance automatique), pas de colonnes identity ; `CREATE` est synchrone (bloque jusqu'au premier chargement).
-- **CDC / SCD** dans un pipeline : **AUTO CDC** (ex-`APPLY CHANGES INTO`, Python `dp.create_auto_cdc_flow`) avec `KEYS`, `SEQUENCE BY`, `STORED AS SCD TYPE 1 | 2`.
-- **Metric views** (bonus) : mesures et dimensions métier définies en **YAML**, interrogées en SQL.
-- **Temporary view** : non enregistrée dans UC ; portée notebook/session (requête en DBSQL). Les *global temp views* ne sont pas supportées en serverless.
-
-### 8. Qualité des données
-**Expectations** (MV, ST et temporary views d'un pipeline, ou MV/ST standalone) :
+### 7. Qualité des données
 
 | Action | SQL | Python | Ligne invalide | Métriques |
 |---|---|---|---|---|
-| **warn** (défaut) | `CONSTRAINT c EXPECT (cond)` | `@dp.expect("c", "cond")` | **Écrite** dans la cible | Oui |
-| **drop** | `... ON VIOLATION DROP ROW` | `@dp.expect_or_drop` | Supprimée avant écriture | Oui (compteur) |
-| **fail** | `... ON VIOLATION FAIL UPDATE` | `@dp.expect_or_fail` | L'update **échoue**, rollback **atomique** de la table | **Non** (l'update a échoué) |
+| **warn** (défaut) | `CONSTRAINT c EXPECT (cond)` | `@dp.expect` | Écrite | Oui |
+| **drop** | `... ON VIOLATION DROP ROW` | `@dp.expect_or_drop` | Supprimée | Oui |
+| **fail** | `... ON VIOLATION FAIL UPDATE` | `@dp.expect_or_fail` | Update en échec, rollback | **Non** |
 
-- Plusieurs expectations en SQL : séparées par des **virgules** dans la liste. Regroupement avec une action commune : **Python uniquement** (`@dp.expect_all`, `expect_all_or_drop`, `expect_all_or_fail` avec un dict `{nom: condition}`).
-- L'expression : littéraux, colonnes, fonctions **déterministes** ; pas d'agrégat, de window, de sous-requête. Pour un contrôle d'unicité ou de nombre de lignes → une **MV de validation** (`GROUP BY pk HAVING`) avec `expect_or_fail`.
-- Métriques : bouton **View data quality** dans l'onglet *Tables* du pipeline, et l'**event log**. Pour une MV/ST standalone : event log seulement.
-- Fail en mode **triggered** : les autres flows parallèles continuent ; en **continuous** : le flow et ses dépendants s'arrêtent.
-- **Quarantaine** : garder toutes les lignes, calculer `is_quarantined = NOT (règle1 AND règle2)`, puis une vue/table `valid` (`is_quarantined = false`) et une `invalid` (`= true`). Les métriques sont gardées, rien n'est perdu.
-
-**Contraintes Delta** (toute table Delta, hors pipeline) :
-```sql
-ALTER TABLE main.silver.orders ADD CONSTRAINT amount_pos CHECK (amount >= 0);
-ALTER TABLE main.silver.orders ALTER COLUMN order_id SET NOT NULL;
-ALTER TABLE main.silver.orders DROP CONSTRAINT amount_pos;
-```
-- Une écriture qui viole une contrainte → **toute la transaction échoue** (rien n'est écrit), contrairement à `DROP ROW`.
-- `ADD CONSTRAINT` / `SET NOT NULL` **vérifient d'abord les lignes existantes** et échouent si l'une viole la règle.
-- `PRIMARY KEY` / `FOREIGN KEY` sont **informatives**, **non appliquées** : elles n'empêchent pas les doublons.
-
-**Data quality monitoring** (surveillance après coup, sans bloquer les écritures) :
-| Brique | Niveau | Ce qu'elle fait |
-|---|---|---|
-| **Anomaly detection** | **Schéma** (activable sur jusqu'à 50 schémas à la fois depuis le catalog) | Évalue automatiquement la **fraîcheur** (*freshness*) et la **complétude** (*completeness*) de chaque table à partir de son historique |
-| **Data profiling** (ex-**Lakehouse Monitoring**) | **Table** | Statistiques de profil et dérive dans le temps (tables de métriques + dashboard) |
-- Tourne en **serverless**, facturé dans le produit `DATA_QUALITY_MONITORING` ; **ne modifie pas** les tables surveillées.
-- Différence avec les expectations / `CHECK` : celles-ci **agissent à l'écriture** (garder, supprimer, échouer) ; le monitoring **observe et alerte** ensuite.
+- Groupes de règles (`expect_all*` + dict) : **Python uniquement**. Expression ligne à ligne, sans agrégat ni sous-requête → unicité via une **MV de validation**.
+- Contraintes Delta : `CHECK` / `NOT NULL` font échouer **toute** la transaction ; `ADD CONSTRAINT` vérifie d'abord les lignes existantes ; PK/FK informatives.
+- Quarantaine : colonne `is_quarantined`, puis vues `valid` / `invalid` ; jamais automatique.
+- Data quality monitoring : **anomaly detection** (par schéma : fraîcheur, complétude) et **data profiling** (par table : profils, dérive) ; observe sans bloquer.
+- Détail : [fiche 07](03-transformation-modeling/07-qualite-des-donnees.md).
 
 ## Mind map
 ```mermaid
@@ -254,12 +110,12 @@ mindmap
   root((Transformation))
     Bronze vers Silver
       Nulls dropna fillna coalesce
-      Types cast try_cast to_date
+      Types cast ou try_cast
       Ecriture CTAS MERGE
     Combiner
       Inner left semi anti
       Broadcast sans shuffle
-      Multi cles via liste
+      Liste de noms une cle
       Cross N fois M
       union par position
       unionByName par nom
@@ -277,10 +133,11 @@ mindmap
       shuffle partitions 200 ou auto
       default parallelism RDD
       memoire au niveau compute
-      broadcast 10 Mo statique
-      AQE 30 Mo runtime
+      broadcast 10 Mo au plan
+      AQE 30 Mo a l execution
     Gold
       View calcul a la lecture
+      Temp view hors UC
       MV precalcul rafraichi
       Streaming table append
       Table ton code
@@ -288,34 +145,53 @@ mindmap
       Expect warn par defaut
       Drop row
       Fail update
-      CHECK et NOT NULL
+      CHECK tout ou rien
       Quarantaine
 ```
 
 ## Cheat codes
-- **« PySpark union ne dédoublonne JAMAIS ».** `union` = `unionAll` = SQL `UNION ALL`. Seul le SQL `UNION` (sans ALL) ou `.distinct()` dédoublonne.
-- **« union = position, unionByName = nom ».** Colonnes dans un autre ordre → `unionByName`, colonnes manquantes → `allowMissingColumns=True`.
-- **« Liste de noms = une colonne ; expression = deux colonnes ».** `join(b, ["id"])` vs `join(b, a.id == b.id)`.
-- **« Semi = filtre, Anti = orphelins ».** Ni l'un ni l'autre n'ajoute de colonnes de droite.
-- **« Petite table ? Broadcast ! »** 10 Mo au plan (stats), 30 Mo à l'exécution (AQE Databricks), le hint force au-delà.
-- **« explode mange les vides, outer les garde ».**
-- **« split = regex »** : échappe `.` et `|`.
-- **« [0] en PySpark, element_at 1 »** : indexation base 0 vs base 1.
-- **« count(*) compte tout, count(col) saute les NULL ».**
-- **« Dernière version ? row_number, pas dropDuplicates. »**
-- **« describe = 5, summary = 5 + quartiles ».**
-- **« 200 / 10 Mo / auto »** : défauts Spark de `shuffle.partitions` et `autoBroadcastJoinThreshold` ; Databricks serverless = `auto`.
-- **« default.parallelism = RDD only ».** Pour un groupBy DataFrame, c'est `shuffle.partitions`.
-- **« Mémoire = compute, pas session ».** `executor/driver.memory` se règlent dans la config du cluster (ou en changeant de nœud).
-- **« Serverless : 6 confs seulement »** (dont `shuffle.partitions` et `ansi.enabled`), pas de Spark UI → query profile.
-- **« V-M-S-T » = View / MV / Streaming / Table**, de la plus légère à la plus manuelle.
-- **« Agrégat lourd lu par 100 dashboards » → MV. « Append-only, chaque ligne une fois » → ST.**
-- **« MV = warehouse Pro ou Serverless ».**
-- **« W-D-F » = Warn, Drop, Fail** : sévérité croissante, warn est le défaut, fail ne produit pas de métriques.
-- **« CHECK = tout ou rien »** : une ligne invalide fait échouer toute l'écriture.
-- **« MERGE : une source par cible »** : dédoublonne la source avant.
-- **« Expectation agit, Monitoring observe ».** Bloquer ou filtrer à l'écriture → expectations / `CHECK` ; détecter une table en retard ou incomplète → **anomaly detection** (data quality monitoring).
-- **« SQL ensembliste = DISTINCT par défaut »** (`UNION`, `INTERSECT`, `EXCEPT`/`MINUS`) ; PySpark `union` = ALL.
+- **« PySpark empile à l'aveugle, SQL fait le tri. »**
+  `union` aligne par position et garde les doublons (`UNION ALL`) ; le SQL `UNION`, `INTERSECT`, `EXCEPT` dédoublonne par défaut. `unionByName` lit les étiquettes.
+- **« Semi = le videur, Anti = la liste des absents. »**
+  Le semi laisse passer les lignes de gauche qui ont un match, l'anti garde celles qui n'en ont pas ; aucun des deux n'ajoute de colonne de droite.
+- **« explode mange les vides, explode_outer les garde. »**
+  Les tableaux vides ou NULL disparaissent avec `explode`, restent (valeur NULL) avec `explode_outer`.
+- **« count(\*) compte les chaises, count(col) compte les gens assis. »**
+  `count(*)` compte toutes les lignes ; `count(col)`, `avg(col)` et `count(DISTINCT col)` ignorent les NULL.
+- **« row_number tranche, rank partage. »**
+  Pour garder une seule ligne par clé, `row_number` ; `rank` et `dense_rank` donnent le même rang aux ex aequo (plusieurs lignes à 1).
+- **« La mémoire s'achète avec la machine, les partitions se règlent en route. »**
+  `executor/driver.memory` = config du compute (ou nœud plus gros) ; `shuffle.partitions` = session ; `default.parallelism` ne sert qu'aux RDD.
+- **« Recette, plat au frigo, tapis roulant, cuisine maison. »**
+  View = la recette refaite à chaque commande ; MV = le plat préparé et réchauffé au refresh ; ST = le tapis roulant append-only ; Table = tu cuisines toi-même (`MERGE`).
+- **« Warn, Drop, Fail : feu orange, videur, frein à main. »**
+  Sévérité croissante des expectations : warn écrit et compte (défaut), drop retire la ligne, fail arrête l'update sans métriques. `CHECK` Delta = frein à main sur toute la transaction.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 22 %, ~10 questions sur 45 | Poids de la section 3 | Section la plus lourde |
+| 200 | `spark.sql.shuffle.partitions` par défaut en Spark / classic | Le « 200 » de tous les plans `Exchange hashpartitioning(k, 200)` |
+| `auto` | `shuffle.partitions` par défaut en serverless | Serverless décide seul |
+| 10 Mo | `autoBroadcastJoinThreshold`, décidé au plan ; `-1` désactive | 10 au plan, 30 à l'exécution |
+| 30 Mo | Seuil de broadcast de l'AQE Databricks | |
+| 64 Mo | Taille cible des partitions coalescées par l'AQE | |
+| 5 × médiane et 256 Mo | Seuil d'une partition skewée pour l'AQE | Les deux conditions à la fois |
+| 128 Mo | `spark.sql.files.maxPartitionBytes` (partitions de lecture) | |
+| 6 | Confs Spark modifiables en serverless (dont `shuffle.partitions`, `ansi.enabled`) | |
+| 300 s | `spark.sql.broadcastTimeout` | |
+| 1g | `executor.memory` / `driver.memory` en Spark brut | Databricks dérive du nœud |
+| 5 % | Erreur relative par défaut d'`approx_count_distinct` (`rsd=0.05`) | |
+| 5 et 8 | Statistiques de `describe()` (5) et de `summary()` (8, avec 25/50/75 %) | summary = describe + quartiles |
+| Base 0 / base 1 | `[0]`, `getItem`, `posexplode` / `element_at`, `substring`, `slice`, `split_part` | |
+| DBR 17.0+ | ANSI actif par défaut (aussi serverless et SQL warehouses) | |
+| DBR 12.2+ | `WHEN NOT MATCHED BY SOURCE` dans `MERGE` | |
+| DBR 18.1+ | Créer une MV ou ST depuis un notebook serverless | |
+| 1 min, 10 sources | Minimum de `TRIGGER ON UPDATE AT MOST EVERY` ; sources amont max | |
+| 1–72 h, 1–31 j, 1–8 sem. | Plages de `SCHEDULE EVERY` | |
+| 50 | Schémas activables d'un coup pour l'anomaly detection | |
+| 24 h | Fenêtre de la complétude (anomaly detection) | |
 
 ## Pièges d'examen
 - Croire que `df.union()` supprime les doublons comme le SQL `UNION`.
@@ -325,6 +201,8 @@ mindmap
 - Oublier que les clés NULL ne matchent jamais dans une jointure d'égalité.
 - Une dimension avec des clés dupliquées multiplie les lignes du fait après un join.
 - Utiliser `explode` quand les lignes à tableau vide doivent rester → `explode_outer`.
+- `split(c, ".")` ou `split(c, "|")` sans échappement : `split` prend une regex, le résultat est absurde sans erreur.
+- Confondre `[0]` / `getItem(0)` (base 0) et `element_at(arr, 1)` (base 1).
 - `fillna(0)` sur une colonne string : **ignorée** sans erreur.
 - `CAST` qui « devrait » renvoyer NULL mais **échoue** : ANSI est actif par défaut en serverless / DBR 17+ → `try_cast`.
 - `SELECT DISTINCT` pour dédoublonner sur une clé : deux versions différentes d'une même ligne restent.
@@ -338,11 +216,14 @@ mindmap
 - Prendre une **view** pour un agrégat lourd consulté en permanence : elle recalcule tout à chaque lecture.
 - Prendre une **streaming table** pour un agrégat qui doit refléter des updates/deletes de la source : ST = append ; une MV recalcule correctement.
 - Créer une MV sur un SQL warehouse **Classic** : impossible (Pro ou Serverless).
+- Croire qu'une streaming table exige aussi un warehouse Pro : tout warehouse UC convient, même Classic.
 - Modifier la requête d'une ST et s'attendre à ce que l'historique soit retraité : il faut un `FULL` refresh.
 - Croire qu'une expectation sans `ON VIOLATION` supprime les lignes : par défaut, elle les **garde**.
 - Chercher les métriques d'une expectation `FAIL UPDATE` : il n'y en a pas.
 - Croire qu'une contrainte `CHECK` rejette seulement la ligne fautive : elle rejette **toute** la transaction.
 - Croire qu'une `PRIMARY KEY` empêche les doublons : informative uniquement.
+- Croire que l'anomaly detection ou le data profiling bloquent une écriture : ils observent et alertent ; bloquer ou filtrer = expectations ou `CHECK`.
+- `MERGE` avec une source contenant deux lignes pour la même clé cible : le MERGE échoue → dédoublonner la source avant.
 - `RENAME COLUMN` sur une table Delta sans column mapping : erreur.
 - `DROP TABLE` + `CREATE TABLE` au lieu de `CREATE OR REPLACE` : perte d'historique, fenêtre sans table.
 

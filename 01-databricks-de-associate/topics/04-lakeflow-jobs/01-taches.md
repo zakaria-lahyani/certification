@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Tâches » de la mind map de [04 — Lakeflow Jobs](../04-lakeflow-jobs.md). Section(s) du guide officiel : **Section 4 — Working with Lakeflow Jobs** (types de tâches : notebook, SQL, dashboard, pipeline ; dépendances dans le DAG).
 
 ## L'essentiel en 5 lignes
-- Une **tâche** = une unité de travail du DAG : un **type**, un **compute**, des paramètres, des dépendances, des retries, un timeout et des notifications.
-- Types à connaître pour l'examen : **Notebook**, **Python script**, **Python wheel**, **SQL** (query / file / alert), **Dashboard** (AI/BI), **Pipeline**, **Run Job**, **dbt**, **JAR**, plus **If/else** et **For each** (fiche 04).
-- Les tâches SQL, Dashboard et dbt exigent un **SQL warehouse serverless ou pro** ; la tâche Pipeline garde **le compute du pipeline**.
-- **Job parameters** = poussés à toutes les tâches clé-valeur, ils **l'emportent** sur un task parameter de même clé ; les tâches à tableau JSON les lisent via `{{job.parameters.<nom>}}`.
-- Les **références dynamiques** `{{…}}` (`{{job.id}}`, `{{job.run_id}}`, `{{task.execution_count}}`, `{{tasks.<t>.values.<k>}}`…) se résolvent en chaînes, en **UTC**, et ne s'utilisent que dans la configuration du job, jamais directement dans le code.
+- Une **tâche** = une unité de travail du DAG : un **type** (quoi exécuter), un **compute** (où), des paramètres et des dépendances.
+- Types d'examen : **Notebook**, **Python script** et **wheel**, **SQL**, **Dashboard**, **Pipeline**, **Run Job**, **dbt**, **JAR**, plus **If/else** et **For each**.
+- SQL, Dashboard et dbt exigent un **warehouse serverless ou pro** ; la tâche **Pipeline** garde le compute du pipeline.
+- **Job parameters** : poussés aux tâches clé-valeur, prioritaires sur un task parameter de même clé ; tâches à liste JSON : `{{job.parameters.<nom>}}`.
+- **Références dynamiques** `{{…}}` : résolues en chaînes, heures en UTC, utilisables dans la configuration du job, jamais directement dans le code.
 
 ## Anatomie d'une tâche
+
 | Élément | Champ API / bundle | À retenir |
 |---|---|---|
 | Nom | `task_key` | Unique dans le job, 1 à 100 caractères, lettres, chiffres, `_` et `-` |
@@ -25,6 +26,7 @@
 - Renommage : *Databricks Workflows* → **Lakeflow Jobs** ; le menu latéral s'appelle **Jobs & Pipelines**.
 
 ## Panorama des types de tâches
+
 | Type (UI) | Champ | Compute recommandé | Compute supporté |
 |---|---|---|---|
 | **Notebook** | `notebook_task` | Serverless jobs | Serverless, jobs compute, all-purpose ; **SQL warehouse** si notebook 100 % SQL |
@@ -60,7 +62,7 @@
       run_date: "{{job.start_time.iso_date}}"
 ```
 
-## Widgets (côté notebook)
+## Lire les paramètres avec les widgets
 ```python
 dbutils.widgets.text("source_dir", "/Volumes/main/raw/landing/")   # valeur par défaut en interactif
 dbutils.widgets.dropdown("env", "dev", ["dev", "test", "prod"])
@@ -69,8 +71,8 @@ n = int(dbutils.widgets.get("batch_size"))   # convertir soi-même
 ```
 - Types : `text`, `dropdown`, `combobox`, `multiselect` ; `get`, `remove`, `removeAll`.
 - En job, la valeur du paramètre de tâche (ou du job parameter de même clé) **remplace** la valeur par défaut du widget.
-- Un paramètre passé par le job **sans widget déclaré** reste lisible avec `dbutils.widgets.get` (à vérifier en lab) ; déclarer le widget reste la bonne pratique pour pouvoir tester en interactif.
-- En SQL, un widget se lit avec un marqueur de paramètre nommé : `SELECT * FROM t WHERE pays = :pays` (à vérifier selon la version du runtime ; l'ancienne syntaxe `${pays}` est dépréciée).
+- En job, `dbutils.widgets.get("clé")` lit le paramètre même si le notebook ne déclare pas le widget ; hors job, sans widget déclaré, le même code échoue. Déclarer le widget avec une valeur par défaut permet donc de tester en interactif, mais la doc prévient qu'un défaut peut **masquer** un paramètre mal configuré.
+- En SQL, un widget se lit avec un **marqueur de paramètre nommé** : `SELECT * FROM t WHERE pays = :pays` (Databricks Runtime **15.2+** ; les runtimes 15.1 et antérieurs utilisent l'ancienne syntaxe des widgets).
 
 ## Tâche Python script
 - **Sources** : *Workspace* (recommandé : fichiers workspace, y compris Git folder), *DBFS/S3* (URI de **volume UC** ou de stockage cloud, ex. `s3://bucket/script.py` ; éviter la racine DBFS et les mounts), *Git provider* (chemin relatif).
@@ -113,11 +115,12 @@ tasks:
       named_parameters: { env: "{{job.parameters.env}}" }
 ```
 
-## Tâche JAR et Spark Submit
+## Tâche JAR et Spark Submit (approfondissement)
 - **JAR** (`spark_jar_task`) : `main_class_name` + `parameters` (liste) ; le JAR se déclare en librairie (cluster) ou en *JAR Dependencies* (serverless, pas d'environnement de base workspace).
 - **Spark Submit** : **legacy**, jobs compute classique uniquement ; préférer JAR ou Python script.
 
 ## Tâche SQL
+
 | Sous-type | Exécute | Détails |
 |---|---|---|
 | **Query** | Une requête SQL enregistrée | `query: { query_id }` |
@@ -126,7 +129,7 @@ tasks:
 | Dashboard *legacy* | Rafraîchit un ancien dashboard SQL | Encore dans l'API (`sql_task.dashboard`), absent de la page actuelle de la tâche SQL : utiliser la tâche **Dashboard** |
 
 - Exige **Databricks SQL** et un warehouse **serverless ou pro** (pas *classic*). L'utilisateur qui configure doit avoir accès à l'asset SQL.
-- **Paramètres** : paires clé-valeur optionnelles, référencées dans l'asset SQL (syntaxe `:nom` dans un fichier, à vérifier).
+- **Paramètres** : paires clé-valeur optionnelles, lues dans l'asset SQL comme **paramètres nommés** (`:nom`).
 - **Sortie réutilisable** en aval : `{{tasks.<t>.output.rows}}` (toutes les lignes, idéal en *inputs* de For each), `{{tasks.<t>.output.first_row}}`, `{{tasks.<t>.output.first_row.<alias>}}`. Limites : **1 000 lignes** et **48 KB** ; sortie conservée **7 jours**.
 - Sortie d'une alerte : `{{tasks.<t>.output.alert_state}}` = `UNKNOWN`, `OK` ou `TRIGGERED`.
 
@@ -172,7 +175,7 @@ tasks:
     job_parameters: { source: crm, env: "{{job.parameters.env}}" }
 ```
 
-## Tâche dbt
+## Tâche dbt (approfondissement)
 - Source : projet dbt dans un dossier du workspace ou dépôt Git (champ *Project directory* si pas à la racine).
 - Commandes par défaut : `dbt deps`, `dbt seed`, `dbt run` ; chaque commande commence par `dbt`, **10 commandes max** (API).
 - Deux computes : le **dbt CLI compute** (serverless recommandé, ou jobs compute mono-nœud) et un **SQL warehouse serverless ou pro** qui exécute le SQL généré. Catalogue par défaut = celui du workspace, schéma par défaut = `default`.
@@ -180,6 +183,7 @@ tasks:
 - Hors serverless, version par défaut `dbt-databricks>=1.0.0,<2.0.0` : épingler une version ≥ 1.6.0.
 
 ## Paramètres : job, tâche, override
+
 | | Job parameters | Task parameters |
 |---|---|---|
 | Où | `parameters: [{name, default}]` au niveau job | Sur la tâche (clé-valeur ou tableau JSON selon le type) |
@@ -232,6 +236,7 @@ Règles : `{{ }}` ; remplacées par une **chaîne** au runtime ; **pas d'express
 - **Dépréciées** → remplaçantes : `{{job_id}}` → `job.id` ; `{{run_id}}` → `task.run_id` ; `{{parent_run_id}}` → `job.run_id` ; `{{task_key}}` → `task.name` ; `{{start_date}}` / `{{start_time}}` → `job.start_time.<format>` ; `{{task_retry_count}}` → `task.execution_count`.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Type de tâche |
 |---|---|
 | Code PySpark exploratoire devenu prod | Notebook |
@@ -338,4 +343,6 @@ En **UTC**.
 - https://docs.databricks.com/aws/en/jobs/parameters
 - https://docs.databricks.com/aws/en/jobs/job-parameters
 - https://docs.databricks.com/aws/en/jobs/dynamic-value-references
+- https://docs.databricks.com/aws/en/jobs/parameter-use — `dbutils.widgets.get` en job, paramètres nommés `:nom` en SQL
+- https://docs.databricks.com/aws/en/notebooks/widgets — marqueurs `:nom` (DBR 15.2+)
 - https://docs.databricks.com/api/jobs/v2/create-job — `task_key`, 1 000 tâches, `dbt_task.commands` (10), `sql_task` sous-types

@@ -1,6 +1,28 @@
 # 5. Implementing CI/CD — 10 %
 > Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** le code vit dans Git ; un bundle YAML décrit jobs et pipelines ; le CLI redéploie le même commit vers chaque environnement.
+- **L'image à retenir :** une seule recette (le bundle) cuisinée dans trois cuisines (dev, test, prod) : seuls les ingrédients locaux (variables, targets) changent, jamais la recette.
+- **La question à se poser à l'examen :** « Est-ce qu'on versionne du code (Git folder), décrit et déploie des ressources (bundle), ou automatise sans humain (CLI + service principal) ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse | Pourquoi |
+|---|---|---|
+| Branche, commit et revue de code depuis l'UI | Git folder : Create Branch → Commit & Push → PR chez le provider | La PR vit chez GitHub / Azure DevOps |
+| Versionner et promouvoir jobs + pipelines en dev / test / prod | Bundle (`databricks.yml`) + `databricks bundle deploy -t` | Infrastructure as code, un seul codebase |
+| Catalog ou schéma différent par environnement | `targets.<t>.variables` | Le target surcharge le default |
+| ID de warehouse ou de cluster différent par workspace | `lookup` | Nom résolu en ID au déploiement |
+| Changer une valeur ponctuellement sans toucher au YAML | `--var="x=…"` | Priorité la plus forte |
+| Mot de passe fourni par la CI au déploiement | Variable + `BUNDLE_VAR_<nom>` | Valeur sortie du coffre CI |
+| Secret lu par le code pendant le run | Secret scope + `dbutils.secrets.get` | Rien en clair nulle part |
+| Valeur qui change à chaque exécution | Job parameter (`bundle run --params`) | Variables figées au déploiement |
+| Job de prod créé à la main, à reprendre sans doublon | `bundle generate` puis `bundle deployment bind` | Sans bind, deploy crée un doublon |
+| Déploiement automatisé, sans humain | Service principal en OAuth M2M ou fédération OIDC | `auth login` est interactif |
+| Lancer un job défini dans le bundle | `deploy` puis `run <clé>` | `run` ne déploie pas |
+| Deploy prod refusé depuis une feature branch | `mode: production` + `git.branch` | Garde-fou, `--force` le contourne |
+
 ## Fiches détaillées par sujet
 - [Databricks Git folders](05-cicd/01-git-folders.md) — credentials, Create Branch, Commit & Push, Merge/Rebase/Reset, conflits, PR chez le provider, Git folder de prod, limites, sparse checkout
 - [Bundles](05-cicd/02-bundles.md) — `databricks.yml`, `include`, `resources`, `run_as`, `permissions`, `artifacts`, `root_path`, templates `bundle init`
@@ -17,282 +39,139 @@
 3. **Déployer** des bundles pour packager et promouvoir Lakeflow Jobs, pipelines et autres assets en dev / test / prod.
 4. Le **Databricks CLI** pour valider, déployer et gérer bundles et assets dans une CI/CD automatisée.
 
-### 1. Databricks Git folders (ex-*Repos*)
-- Un Git folder = un **clone d'un dépôt distant** dans le workspace : **Create > Git folder**, URL du repo, provider, nom (sparse checkout optionnel).
-- Providers : GitHub, GitLab, Azure DevOps, Bitbucket, AWS CodeCommit. Un repo public se clone sans identifiant ; un repo privé et toute écriture (push) exigent un **Git credential**.
-- **Git credential** : **Settings > Linked accounts > Add Git credential** → OAuth (ex. Databricks GitHub App) ou **PAT** du provider. Jusqu'à 10 credentials par user, un credential **par défaut** par provider (utilisé par les jobs et l'API).
-- **Service principal** : peut avoir son propre Git credential. C'est le compte à utiliser pour l'automatisation (jobs qui lisent depuis Git, mise à jour d'un Git folder de prod).
+### 1. Git folders → [fiche détaillée](05-cicd/01-git-folders.md)
+- Un Git folder = **clone d'un repo distant** dans le workspace, sur **une branche courante**. Repo privé ou push → **Git credential** (PAT ou OAuth) dans **Settings > Linked accounts**.
+- Flux : **Create Branch** depuis `main` → modifier → **Commit & Push** (un seul bouton, message obligatoire) → **PR créée et fusionnée chez le provider** → **Pull** sur `main`.
+- **Merge** est poussé ; **Rebase** et **Reset** font un **force push** (Reset = `git reset --hard` + `git push --force`). Conflit : résoudre → **Mark As Resolved** → **Continue Merge/Rebase**.
+- Changer de branche supprime les assets absents de la branche cible ; au retour, ils ont **un nouvel ID**.
+- **Un Git folder par utilisateur.** Git folder de prod : créé par un admin, mis à jour **seulement par la CI**, users en **Can Run**. Databricks recommande plutôt les **bundles**.
+- Un Git folder avec un `databricks.yml` à la racine se déploie depuis l'UI, mais **seulement vers le workspace courant**.
 
-**Opérations dans la boîte de dialogue Git** (bouton de branche en haut du notebook ou du dossier) :
-
-| Action | Où / comment | À retenir |
-|---|---|---|
-| Créer une branche | **Create Branch** → nom + **branche de base** | Toujours à partir de `main` à jour |
-| Changer de branche | Liste déroulante des branches | Les changements non commités suivent s'il n'y a pas de conflit |
-| Commit & push | Sélectionner les fichiers, **message obligatoire**, **Commit & Push** | Un seul bouton : commit + push |
-| Pull | **Pull** | Efface l'état des notebooks (variables en mémoire) |
-| Merge | Menu ⋮ → **Merge** | Si pas de conflit, le merge est poussé (`git push`) |
-| Rebase | Menu ⋮ → **Rebase** | Réécrit l'historique → **force push** |
-| Reset | Menu ⋮ → **Reset** → **Run Git Reset** | = `git reset --hard` + `git push --force` : perd les changements |
-| Conflit | Éditer, **Keep all current changes** / **Take all incoming changes**, ou abort → **Mark As Resolved** → **Continue Merge/Rebase** | |
-
-- **Pull request** : la doc actuelle dit de **créer et fusionner la PR dans l'interface du provider Git** (GitHub, Azure DevOps…). L'ancienne UI avait un lien *Create PR* vers GitHub. L'objectif dit « creating pull requests using Databricks Git integration » : retiens **branche dans Databricks → PR chez le provider**.
-- Changer de branche **supprime** du workspace les assets absents de la nouvelle branche. En revenant, ils sont recréés avec **de nouveaux IDs et URLs**.
-- **Un seul utilisateur** fait les opérations Git sur un Git folder donné. Chaque dev a **son** Git folder dans `/Workspace/Users/<email>/` et **sa** branche.
-- **Git folder de production** : créé par un admin hors des dossiers utilisateurs, mis à jour **uniquement par l'automatisation** (CI qui appelle l'API Repos / SDK `w.repos.update(...)` après merge). Les users ont au plus **Can Run**.
-- **Recommandation Databricks** : pour la CI/CD, utiliser les **bundles**. Le Git folder de prod suffit seulement si on veut juste pousser du code.
-- Workflow type : `feature/x` → Commit & Push → PR vers `main` → revue → merge → la CI valide et déploie le bundle.
-
-### 2. Declarative Automation Bundles : anatomie
-- **Infrastructure as code** : jobs, pipelines, dashboards, schémas, volumes, apps, etc. et leur code source décrits en YAML (`databricks.yml` à la racine), versionnés dans Git, déployés par le CLI.
-- **Un seul codebase, plusieurs targets** : seules la configuration et les variables changent entre dev, test et prod.
-
-| Mapping top-level | Rôle |
-|---|---|
-| `bundle` | `name` (**obligatoire**), `git`, `databricks_cli_version`, `deployment`… |
-| `include` | Globs des autres fichiers YAML (`resources/*.yml`) |
-| `variables` | Variables custom (`description`, `default`, `lookup`, `type: complex`) |
-| `workspace` | `host`, `profile`, `root_path`, `artifact_path`, `state_path`… |
-| `artifacts` | Build d'artefacts (`type: whl` / `jar`, `build`, `path`) |
-| `sync` | `include` / `exclude` / `paths` des fichiers à pousser |
-| `resources` | `jobs`, `pipelines`, `dashboards`, `schemas`, `volumes`, `apps`, `secret_scopes`, `sql_warehouses`, `quality_monitors`, `registered_models`… |
-| `permissions` | Droits sur toutes les ressources : `CAN_VIEW`, `CAN_RUN`, `CAN_MANAGE` (user, groupe ou SP) |
-| `run_as` | Identité d'exécution des jobs : `user_name` ou `service_principal_name` (application ID) ; `group_name` seulement dans le `run_as` d'un job ou d'un pipeline |
-| `scripts` | Commandes custom lançables avec `bundle run` |
-| `targets` | Environnements, chacun pouvant surcharger les mappings ci-dessus |
-
-- **Sous un target** on peut mettre : `default`, `mode`, `presets`, `workspace`, `variables`, `resources`, `artifacts`, `sync`, `permissions`, `run_as`, `git`, `bundle`, `cluster_id`.
-- **Exactement un** target peut avoir `default: true`. Sans `-t`, c'est lui qui est utilisé.
-- Les chemins relatifs (`notebook_path: ../src/x.py`) sont **relatifs au fichier YAML où ils sont écrits**.
-- `workspace.root_path` par défaut : `/Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}`.
+### 2. Bundles → [fiche détaillée](05-cicd/02-bundles.md)
+- **Infrastructure as code** : jobs, pipelines, schémas, dashboards… et leur code décrits en YAML, versionnés dans Git, déployés par le CLI. Commandes : `databricks bundle …`.
+- **Un seul `databricks.yml`** à la racine (`bundle.name` obligatoire) ; les autres YAML sont chargés par **`include`**. Un chemin relatif est relatif **au fichier YAML** qui le contient.
+- Mappings clés : `variables`, `workspace` (`host`, `root_path`), `resources`, `permissions` (`CAN_VIEW` / `CAN_RUN` / `CAN_MANAGE`), `run_as` (`user_name` ou `service_principal_name`), `targets`.
+- Référencer une autre ressource du bundle : `${resources.pipelines.<clé>.id}`, jamais d'ID en dur.
 - Ancien vocabulaire : `environments:` → **`targets:`**, `${bundle.environment}` → **`${bundle.target}`**.
 
-```yaml
-# databricks.yml
-bundle:
-  name: sales_etl
-
-include:
-  - resources/*.yml             # définitions de jobs et de pipelines
-
-variables:
-  catalog:
-    description: Catalog cible
-    default: dev_catalog
-  warehouse_id:
-    lookup:
-      warehouse: "Shared SQL"   # nom → ID, résolu au déploiement
-  job_cluster:
-    type: complex               # objet / map, pas une simple chaîne
-    default:
-      spark_version: 15.4.x-scala2.12
-      node_type_id: Standard_DS3_v2
-      num_workers: 2
-  db_password:
-    description: Pas de default → doit être fourni (BUNDLE_VAR_db_password)
-
-resources:
-  jobs:
-    sales_job:
-      name: sales-job-${bundle.target}
-      tasks:
-        - task_key: ingest
-          notebook_task:
-            notebook_path: ./src/ingest.ipynb
-            base_parameters:
-              catalog: ${var.catalog}
-
-targets:
-  dev:
-    mode: development
-    default: true
-    workspace:
-      host: https://adb-111.azuredatabricks.net
-  prod:
-    mode: production
-    git:
-      branch: main              # prod refuse de déployer depuis une autre branche
-    variables:
-      catalog: prod_catalog
-    workspace:
-      host: https://adb-222.azuredatabricks.net
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
-    run_as:
-      service_principal_name: "<application-id>"
-    resources:
-      jobs:
-        sales_job:
-          schedule:
-            quartz_cron_expression: "0 0 6 * * ?"
-            timezone_id: Europe/Paris
-```
-
-### 3. Variables, substitutions et overrides
-- **Déclaration** dans `variables:`. Type string par défaut. `type: complex` est la **seule** autre valeur (objet ou liste). La validation échoue si une variable complexe a un `default` scalaire.
-- **Référence** : `${var.<nom>}`.
-- **Variable sans `default`** = obligatoire : le déploiement échoue si personne ne la fournit.
-- **`lookup`** : résout un **nom** en **ID** au déploiement. Types : `alert`, `cluster`, `cluster_policy`, `dashboard`, `instance_pool`, `job`, `metastore`, `notification_destination`, `pipeline`, `query`, `service_principal`, `warehouse`. Échec si le nom n'existe pas ou correspond à plusieurs objets.
-- **`sensitive`** (récent) : la valeur est masquée dans `bundle validate -o json`.
-- Les variables de bundle sont résolues **au déploiement**, pas à l'exécution. Pour une valeur qui change à chaque run, utilise les **job parameters**.
-
-**Priorité des valeurs** (de la plus forte à la plus faible) :
-
-| # | Source | Exemple |
-|---|---|---|
-| 1 | Option `--var` | `databricks bundle deploy -t prod --var="catalog=hotfix"` |
-| 2 | Variable d'environnement `BUNDLE_VAR_<nom>` | `export BUNDLE_VAR_catalog=hotfix` |
-| 3 | Fichier `.databricks/bundle/<target>/variable-overrides.json` | `{"catalog": "hotfix"}` |
-| 4 | `variables:` sous le target | `targets.prod.variables.catalog` |
-| 5 | `default` de la variable | `variables.catalog.default` |
-
-- Une variable **complexe** ne peut **pas** être passée par `--var` ni par `BUNDLE_VAR_` : `default`, target ou `variable-overrides.json` seulement. Confirmé dans le code source actuel du CLI (messages `setting variables of complex type via --var flag is not supported` et `setting via environment variables (...) is not supported for complex variable`) ; la doc officielle dit seulement que les complexes peuvent aller dans `variable-overrides.json`.
-
-**Substitutions prédéfinies**
-
-| Famille | Exemples |
-|---|---|
-| Bundle | `${bundle.name}`, `${bundle.target}` |
-| Workspace | `${workspace.host}`, `${workspace.root_path}`, `${workspace.file_path}` |
-| Utilisateur courant | `${workspace.current_user.userName}` (email), `${workspace.current_user.short_name}` |
-| Ressources | `${resources.jobs.<clé>.id}`, `${resources.pipelines.<clé>.id}` (ex. `pipeline_task.pipeline_id`) |
-| Variables | `${var.<nom>}` |
-
-**Overrides de target** : un target peut redéfinir n'importe quel morceau d'une ressource (taille du compute, schedule, notifications…). La définition du target est **fusionnée** avec la définition top-level et la remplace pour ce target.
-
-### 4. Modes de déploiement et presets
+### 3. Targets et modes → [fiche détaillée](05-cicd/03-targets.md)
+- Un target = un environnement ; **un seul** `default: true`, utilisé quand on oublie `-t`. Un override de target **fusionne** avec la définition top-level (par `task_key`, `job_cluster_key`, `label`).
 
 | `mode: development` | `mode: production` |
 |---|---|
-| Noms préfixés **`[dev ${workspace.current_user.short_name}]`** (sauf fichiers et notebooks) + tag `dev` sur jobs et pipelines | Pas de préfixe |
-| **Schedules et triggers en pause** (rétablir avec `pause_status: UNPAUSED`) | Schedules actifs |
-| **Runs concurrents autorisés** (`max_concurrent_runs: 1` pour annuler) | Valeurs du YAML |
-| Pipelines déployés avec `development: true` | Vérifie que les pipelines ont `development: false` |
-| `--cluster-id` / `cluster_id` autorisés pour réutiliser un cluster | Override de cluster **interdit** |
-| **Deployment lock désactivé** | Lock actif (`--force-lock` pour forcer) |
-| Déploiement isolé par utilisateur (dans son `root_path` perso) | Vérifie que la branche Git courante = `git.branch` du target (sinon `--force`) |
-| | **Service principal recommandé** (`run_as`). Sans SP : `run_as` et `permissions` doivent être définis, et les chemins (`root_path`, `state_path`…) ne doivent pas pointer vers un utilisateur |
+| Préfixe `[dev ${workspace.current_user.short_name}]` + tag `dev` | Pas de préfixe |
+| Schedules et triggers **en pause** | Schedules actifs |
+| Runs concurrents permis, pipelines `development: true` | Vérifie que les pipelines ont `development: false` |
+| `--cluster-id` permis, deployment lock désactivé | Override de cluster interdit, lock actif |
+| Déploiement isolé dans le dossier de l'utilisateur | Branche courante = `git.branch` du target (sinon `--force`) |
+| — | SP en `run_as` ; sans SP, `run_as` + `permissions` + chemins non personnels |
 
-- **`presets`** (sous un target) : `name_prefix`, `trigger_pause_status` (`PAUSED`/`UNPAUSED`), `jobs_max_concurrent_runs`, `pipelines_development`, `tags`, `artifacts_dynamic_version`.
-- Ordre : **réglage de la ressource > presets > défauts du mode**.
-- Bonne pratique prod : déployer dans un dossier en lecture seule (`/Workspace/Shared/...` ou dossier du SP) pour que personne ne modifie à la main ce que la CI a déployé.
+- `presets` (`name_prefix`, `trigger_pause_status`…) : **réglage de la ressource > presets > défauts du mode**.
 
-### 5. Databricks CLI
-- CLI actuel = binaire Go (≥ 0.205), pas l'ancien `pip install databricks-cli`. Install : `winget install Databricks.DatabricksCLI`, `brew install databricks/tap/databricks`, ou script `curl … setup-cli/main/install.sh | sh`. Version : `databricks -v`.
-- **Auth interactive (dev)** : `databricks auth login --host <url>` (OAuth U2M, crée un profil dans `~/.databrickscfg`) ; `databricks auth profiles` ; `-p <profil>` sur n'importe quelle commande.
-- **Auth CI (non interactive)** : **service principal** en **OAuth M2M** via `DATABRICKS_HOST` + `DATABRICKS_CLIENT_ID` (application ID) + `DATABRICKS_CLIENT_SECRET`. Les variables d'environnement passent avant le profil. Sur GitHub Actions, Databricks recommande la **workload identity federation** (`DATABRICKS_AUTH_TYPE: github-oidc`) pour ne stocker aucun secret.
+### 4. Variables → [fiche détaillée](05-cicd/04-variables.md)
+- Déclarées sous `variables:`, référencées par **`${var.<nom>}`** ; sans `default` = obligatoire. `type: complex` (seule valeur de `type`) pour un objet ou une liste.
+- **`lookup`** : nom → ID au déploiement (warehouse, cluster, job, pipeline, policy…). Échec si le nom n'existe pas ou est ambigu.
+- Résolues **au déploiement** ; pour une valeur différente à chaque run, utiliser les **job parameters**.
 
-| Commande `databricks bundle …` | Rôle | Flags utiles |
-|---|---|---|
-| `init [template]` | Squelette depuis un template | `--output-dir`, `--template-dir` |
-| `validate` | Vérifie la config (syntaxe, schéma, références) | `-t`, `-o json` (config résolue) |
-| `plan` | Montre ce que ferait un deploy, sans rien changer | `-t` |
-| `deploy` | Pousse fichiers et artefacts, crée ou met à jour les ressources | `-t`, `--var`, `--force`, `--force-lock`, `--auto-approve`, `--fail-on-active-runs`, `-c/--cluster-id` |
-| `run <clé>` | Lance un job, un pipeline, une app ou un script **déjà déployé** | `--params k=v`, `--only <task>`, `--no-wait`, `--full-refresh-all`, `--validate-only` |
-| `summary` | Identité du bundle et ressources déployées, avec liens | `-t` |
-| `open <clé>` | Ouvre la ressource dans le navigateur | |
-| `destroy` | **Supprime définitivement** ressources et fichiers du target | `--auto-approve` |
-| `generate job\|pipeline\|dashboard` | Génère le YAML d'une ressource **existante** (créée dans l'UI) | `--existing-job-id`, `--bind` |
-| `deployment bind <clé> <id>` / `unbind` | Lie une ressource du bundle à une ressource existante (pas de doublon) | `--auto-approve` |
-| `sync` | Synchronisation one-way des fichiers locaux vers le workspace | `--watch`, `--dry-run` |
+- **Priorité**, de la plus forte à la plus faible : `--var="x=…"` > `BUNDLE_VAR_<nom>` > `.databricks/bundle/<target>/variable-overrides.json` > `targets.<t>.variables` > `default`.
+- Une variable **complex** ne passe ni par `--var` ni par `BUNDLE_VAR_` : seulement par le fichier d'overrides, le target ou le `default`.
 
-- **Templates** `bundle init` : `default-python` (job + pipeline ETL, demande `uv`), `default-sql` (job SQL sur warehouse), `dbt-sql`, `default-minimal` (vide), `default-scala`, `pydabs` (config en Python), `mlops-stacks`. Templates custom : `databricks_template_schema.json` + dossier `template/`.
-- **Autres groupes du CLI** : `databricks workspace` (list, import, export), `databricks fs` (`ls`, `cp` sur volumes et DBFS), `databricks jobs` (list, run-now, get), `databricks pipelines`, `databricks secrets` (create-scope, put-secret, list-secrets), `databricks repos` (Git folders), `databricks clusters`.
-- **Bundles dans le workspace** : un Git folder avec un `databricks.yml` à la racine est reconnu comme bundle. On peut le **déployer et le lancer depuis l'UI** (bouton Deploy). Prérequis : workspace files + serverless. Pas de déploiement vers **un autre workspace** depuis l'UI : il faut une CI avec le CLI.
+### 5. Databricks CLI → [fiche détaillée](05-cicd/05-cli.md)
+- Auth dev : `databricks auth login --host <url>` (OAuth U2M, profil dans `~/.databrickscfg`, sélection avec `-p <profil>`). Les variables `DATABRICKS_*` passent avant le profil.
 
-### 6. Secrets
-- **Jamais** dans `databricks.yml`, un notebook, un fichier texte, ni un `spark.conf.set` en clair.
-- Pour l'examen : on déclare une **variable** (`db_password`) et la CI la fournit via **`BUNDLE_VAR_db_password`**, lue dans le coffre de la CI (GitHub Secrets, variable secrète Azure DevOps, Key Vault).
-- En pratique, le mieux est que le code lise le secret **à l'exécution** dans un **secret scope** : `dbutils.secrets.get(scope="kv", key="db_pwd")`, ou `{{secrets/kv/db_pwd}}` dans une conf Spark ou une variable d'environnement du cluster. Le bundle ne transporte alors que les noms de scope et de clé.
-- `databricks bundle encrypt` **n'existe pas**.
+| Commande `databricks bundle …` | Rôle |
+|---|---|
+| `validate` | Vérifie la config, ne crée rien (`-o json` = config résolue) |
+| `plan` | Montre ce que ferait un deploy, sans rien changer |
+| `deploy` | Crée ou met à jour fichiers et ressources du target |
+| `run <clé>` | Lance une ressource **déjà déployée** (`--params`, `--only`) |
+| `summary` / `open` | Montre ce qui est déployé / l'ouvre dans le navigateur |
+| `destroy` | **Supprime définitivement** ressources et fichiers du target |
+| `generate` + `deployment bind` | Reprend une ressource créée dans l'UI, sans doublon |
 
-### 7. Pipeline CI/CD type (GitHub Actions)
+- Flags à distinguer : `--force` (contrôle de branche Git), `--force-lock` (verrou de déploiement), `--auto-approve` (pas de confirmation, indispensable en CI).
 
-```yaml
-# .github/workflows/deploy.yml
-name: deploy-bundle
-on:
-  push:
-    branches: [main]          # après merge de la PR
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    environment: prod
-    env:                      # au niveau du job : valable pour validate ET deploy
-      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
-      DATABRICKS_CLIENT_ID: ${{ secrets.SP_CLIENT_ID }}
-      DATABRICKS_CLIENT_SECRET: ${{ secrets.SP_CLIENT_SECRET }}
-      BUNDLE_VAR_db_password: ${{ secrets.DB_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: databricks/setup-cli@main     # installe le CLI
-      - run: databricks bundle validate -t prod
-      - run: databricks bundle deploy -t prod
-```
-
-- Sur **Azure DevOps** : même logique (installer le CLI, variables `DATABRICKS_*` en variables secrètes du pipeline, `validate` puis `deploy -t`).
-- Variante typique : PR ouverte → `validate` + `deploy -t test` + `run -t test` (tests d'intégration) ; merge sur `main` → `deploy -t prod`.
-
-### 8. Promotion dev → test → prod
-1. **Dev** : `bundle deploy` (target par défaut, `mode: development`) → ressources `[dev <short_name>]`, schedules en pause.
-2. **PR** → la CI lance `validate`, puis `deploy -t test` et `run -t test`.
-3. **Merge** → la CI lance `deploy -t prod` avec le service principal. **Même commit, autre target** : on ne copie jamais de notebooks à la main.
+### 6. Sécurité et pipeline CI/CD → [fiche détaillée](05-cicd/06-securite-ci.md)
+- CI = **service principal** en **OAuth M2M** (`DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` lus dans le coffre de la CI), ou **fédération OIDC** sur GitHub Actions (`github-oidc`, aucun secret stocké).
+- Secret au déploiement : variable + **`BUNDLE_VAR_<nom>`**. Secret à l'exécution : **secret scope** (`dbutils.secrets.get`, `{{secrets/<scope>/<key>}}`). `databricks bundle encrypt` n'existe pas.
+- Pipeline type : **PR** → `validate` + `deploy -t test` + `run -t test` ; **merge sur `main`** → `deploy -t prod` avec le SP. Même commit, autre target.
+- Variables `DATABRICKS_*` au niveau du **job** CI : `validate` a aussi besoin d'auth.
 
 ## Mind map
 ```mermaid
 mindmap
   root((CI CD))
     Git folders
-      Ex Repos
-      Git credential PAT OAuth
-      Create Branch base main
-      Commit and Push message
-      Pull Merge Rebase Reset
+      Ex Repos clone d un repo
+      Credential PAT ou OAuth
+      Branche puis Commit and Push
       PR chez le provider
-      Prod folder via automation
+      Rebase Reset force push
+      Prod mise à jour par la CI
     Bundles
-      Ex DABs
-      databricks yml racine
+      Ex DABs infra as code
+      databricks yml unique
       include resources yml
-      resources jobs pipelines
-      run as permissions
+      run as et permissions
+      bundle init templates
     Targets
-      default true sans t
-      mode development
-      prefixe dev short name
-      schedules en pause
-      mode production
-      branche git verifiee
-      presets
+      default true sans option t
+      Dev préfixe et pause
+      Prod branche et SP
+      Override fusionné par clé
+      Presets ressource avant mode
     Variables
-      var nom
+      Référence var nom
       lookup nom vers ID
-      type complex
-      CLI ENV fichier target default
-      deploy time only
+      complex sans ligne de commande
+      Le plus près du clavier gagne
+      Figées au déploiement
     CLI
-      auth login profil
-      validate plan deploy
-      run summary destroy
-      generate et bind
-    Securite
-      Service principal M2M
-      BUNDLE VAR depuis CI
-      secret scope runtime
+      auth login et profil
+      validate deploy run
+      plan summary destroy
+      generate puis bind
+    Sécurité
+      SP en OAuth M2M
+      Fédération OIDC sans secret
+      BUNDLE VAR depuis la CI
+      Secret scope au runtime
 ```
 
 ## Cheat codes
-- **« V-D-R » = Validate → Deploy → Run.** L'ordre des commandes dans un pipeline CI, avec `-t <target>` à chaque fois.
-- **« Secret en CI → BUNDLE_VAR_ ».** Variable déclarée dans `databricks.yml`, valeur injectée par le coffre de la CI. `bundle encrypt` n'existe pas.
-- **« CLI > ENV > fichier > target > default »** : l'ordre de priorité des variables. Moyen mnémo : **« Ce Est Facile, Tu Devines »**.
-- **« Complex = pas de CLI ni d'ENV ».** Une variable `type: complex` vient de `default`, du target ou de `variable-overrides.json`.
-- **« Même code, autre target ».** La promotion redéploie le même commit vers un autre `-t`, elle ne copie pas de notebooks.
-- **« DEV = Décoré, Endormi, Variable »** : préfixe `[dev short_name]`, schedules en pause, runs concurrents et cluster override permis.
-- **« PROD = Pas de préfixe, Run_as, Origine Git, Droits »** : pas de préfixe, `run_as` (SP), branche Git vérifiée, `permissions` exigées sans SP.
-- **« PR = Provider ».** Branche, commit et push dans Databricks ; la pull request se crée et se fusionne chez GitHub / Azure DevOps.
-- **« Rebase et Reset = force push ».** À éviter sur une branche partagée.
-- **« Lookup = Nom → ID ».** On écrit le nom du warehouse ou du cluster, le CLI trouve l'ID au déploiement.
-- **« Generate puis Bind ».** Pour reprendre un job créé dans l'UI sans le dupliquer.
-- **« Deploy, versionner, orchestrer » → Bundles.** Pas les models UC, pas un wheel dans un volume, pas l'historique des notebooks.
+- **« V-D-R » = Validate → Deploy → Run.**
+  L'ordre réel des commandes en CI, `-t <target>` à chaque fois : on vérifie, on pose, on lance (`run` ne lance que ce que `deploy` a posé).
+- **« Le plus près du clavier gagne. »**
+  Priorité des variables : ce qu'on tape (`--var`) > ce que la CI exporte (`BUNDLE_VAR_`) > le fichier local (`variable-overrides.json`) > le target > le `default`.
+- **« Un objet ne tient pas sur une ligne. »**
+  Une variable `type: complex` (objet ou liste) ne passe ni par `--var` ni par `BUNDLE_VAR_` : target, `variable-overrides.json` ou `default`.
+- **« Dev bricole, Prod verrouille. »**
+  Dev : préfixe `[dev short_name]`, schedules en pause, runs concurrents, `--cluster-id`, pas de lock. Prod : branche Git vérifiée, SP en `run_as` (ou `run_as` + `permissions`), pas d'override, lock.
+- **« Même code, autre target. »**
+  La promotion redéploie le même commit vers un autre `-t` ; on ne copie jamais de notebooks à la main.
+- **« PR = Provider. »**
+  Branche, commit et push dans Databricks ; la pull request se crée et se fusionne chez GitHub / Azure DevOps.
+- **« Les deux R réécrivent. »**
+  Rebase et Reset réécrivent l'historique, donc force push : jamais sur une branche partagée.
+- **« Generate écrit, Bind relie. »**
+  `generate` écrit le YAML d'un job créé dans l'UI ; `deployment bind` le relie à l'ID existant pour éviter le doublon.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 10 % | Poids du domaine CI/CD (≈ 4-5 questions) | |
+| 1 | `databricks.yml` par bundle, à la racine | Une seule recette |
+| 1 | Target avec `default: true` | Sinon le CLI ne saurait pas lequel prendre |
+| 1 | Utilisateur par Git folder | Chacun son clone, chacun sa branche |
+| 5 | Niveaux de priorité d'une variable | `--var`, ENV, fichier, target, default |
+| 3 | Niveaux du mapping `permissions` top-level | `CAN_VIEW`, `CAN_RUN`, `CAN_MANAGE` |
+| 10 | Git credentials max par utilisateur (1 par défaut par provider) | |
+| 1 Go | Taille max d'une branche de travail de Git folder (< 20 000 assets recommandé) | |
+| 30 jours | Durée de vie d'une branche locale après suppression de la distante | |
+| 1 heure | Validité d'un access token OAuth M2M (renouvelé automatiquement) | |
+| 365 jours | Durée max d'un secret OAuth de SP (730 jours tolérés jusqu'au 15 mars 2027) | Une rotation par an |
+| 0.218.0 | Version minimale du CLI pour les bundles | |
 
 ## Pièges d'examen
 - Croire que l'historique de révisions d'un notebook suffit comme versioning : il ne versionne pas l'orchestration.
@@ -312,6 +191,9 @@ mindmap
 - Deploy prod qui échoue faute de `run_as` / `permissions` alors qu'on n'utilise pas de SP : contrôle du mode production.
 - `destroy` supprime les ressources du target **et** les fichiers déployés. À ne jamais lancer en prod par réflexe.
 - Le CI qui met les variables `DATABRICKS_*` seulement sur l'étape `deploy` : `validate` échoue aussi sans auth. Mets-les au niveau du job.
+- Écrire un ID de warehouse ou de cluster en dur (ou le ranger dans un secret scope) : `lookup` résout le nom en ID au déploiement.
+- Fournir un secret de déploiement autrement que par une variable + `BUNDLE_VAR_<nom>` lue dans le coffre de la CI.
+- Utiliser `--force` pour débloquer un verrou de déploiement : c'est `--force-lock`.
 - Changer de branche dans un Git folder : les notebooks absents de la branche disparaissent du workspace, et reviennent avec un **nouvel ID**. Les jobs qui pointaient dessus par ID cassent.
 - Plusieurs devs dans le même Git folder : non supporté, chacun son Git folder.
 
@@ -324,7 +206,7 @@ mindmap
 | Deux environnements | **Simulés** : deux targets sur le même workspace, schémas différents | Vrais workspaces dev / prod (`host` différents) |
 | Pipelines | Un seul pipeline actif à la fois par type → lance dev et prod l'un après l'autre | Sans limite pratique |
 | Git folder + GitHub PAT | Oui | Oui |
-| Service principal OAuth M2M, CI GitHub Actions | Non : pas de console de compte (à vérifier) | Oui |
+| Service principal OAuth M2M, CI GitHub Actions | Non prévu : pas d'accès à la console ni aux API de compte, et les SP n'y sont pas documentés | Oui |
 | Clusters custom, `type: complex` pour un job cluster | Non (serverless only) | Oui |
 
 **Étape 1 — Installer le CLI (5 min)**
@@ -374,48 +256,10 @@ def trips_by_zip():
     return spark.read.table("raw_trips").groupBy("pickup_zip").count()
 ```
 
-**Étape 6 — Les ressources (5 min)**
-
-`resources/sales.pipeline.yml` :
-```yaml
-resources:
-  pipelines:
-    sales_pipeline:
-      name: sales-pipeline-${bundle.target}
-      catalog: ${var.catalog}
-      schema: ${var.schema}
-      serverless: true
-      libraries:
-        - file:
-            path: ../src/pipeline.py     # relatif à CE fichier YAML
-```
-
-`resources/sales.job.yml` :
-```yaml
-resources:
-  jobs:
-    sales_job:
-      name: sales-job-${bundle.target}
-      schedule:
-        quartz_cron_expression: "0 0 6 * * ?"
-        timezone_id: Europe/Paris
-      parameters:
-        - name: catalog
-          default: ${var.catalog}
-        - name: schema
-          default: ${var.schema}
-        - name: row_limit
-          default: ${var.row_limit}
-      tasks:
-        - task_key: ingest
-          notebook_task:
-            notebook_path: ../src/ingest.py
-        - task_key: refresh_pipeline
-          depends_on:
-            - task_key: ingest
-          pipeline_task:
-            pipeline_id: ${resources.pipelines.sales_pipeline.id}
-```
+**Étape 6 — Les ressources (5 min)** : crée `resources/sales.pipeline.yml` et `resources/sales.job.yml` en recopiant l'« Exemple job + pipeline » de la fiche [Bundles](05-cicd/02-bundles.md). À remarquer :
+- `path: ../src/pipeline.py` et `notebook_path: ../src/ingest.py` sont relatifs **au fichier YAML**, pas à la racine du bundle.
+- La tâche `refresh_pipeline` reçoit `pipeline_id: ${resources.pipelines.sales_pipeline.id}`, résolu au déploiement.
+- Les job parameters `catalog`, `schema`, `row_limit` prennent leur default dans `${var.…}`.
 
 **Étape 7 — `databricks.yml` avec variables et targets (5 min)**
 ```yaml
@@ -470,12 +314,7 @@ databricks bundle deploy -t dev
 databricks bundle summary -t dev
 databricks bundle run -t dev sales_job
 ```
-À observer dans l'UI :
-- Job nommé **`[dev <ton_short_name>] sales-job-dev`**, avec le tag `dev`.
-- Son schedule est **Paused**.
-- Pipeline en mode **Development**.
-- Fichiers sous `/Workspace/Users/<toi>/.bundle/sales_etl/dev/`.
-- Tables `workspace.sales_dev.raw_trips` (100 lignes) et `trips_by_zip`.
+À observer dans l'UI : job **`[dev <ton_short_name>] sales-job-dev`** tagué `dev`, schedule **Paused**, pipeline en mode **Development**, fichiers sous `/Workspace/Users/<toi>/.bundle/sales_etl/dev/`, tables `workspace.sales_dev.raw_trips` (100 lignes) et `trips_by_zip`.
 
 **Étape 10 — Surcharger une variable (5 min)**
 ```powershell
@@ -495,14 +334,7 @@ Bonus : crée `.databricks/bundle/dev/variable-overrides.json` contenant `{"row_
 databricks bundle deploy -t prod
 databricks bundle run -t prod sales_job
 ```
-À observer :
-- Job nommé `sales-job-prod`, **sans préfixe**.
-- Schedule **actif**.
-- Pipeline non-development.
-- Données dans `sales_prod`, avec 1000 lignes.
-- Fichiers sous `/Workspace/Shared/.bundle/sales_etl/prod/`.
-
-C'est le **même code** que dans les étapes précédentes, déployé vers un autre target.
+À observer : job `sales-job-prod` **sans préfixe**, schedule **actif**, pipeline non-development, 1000 lignes dans `sales_prod`, fichiers sous `/Workspace/Shared/.bundle/sales_etl/prod/`. C'est le **même code** que dans les étapes précédentes, déployé vers un autre target.
 
 **Étape 12 — Nettoyer (2 min)**
 ```powershell
@@ -521,7 +353,7 @@ Attendu : jobs, pipelines et dossiers `.bundle/...` supprimés. Les schémas cr�
 7. Dans Databricks, reviens sur `main` et clique sur **Pull**. Attendu : la valeur 200 est présente.
 8. Bonus : le Git folder contient un `databricks.yml` à sa racine, donc il est reconnu comme bundle. Essaie le **déploiement depuis l'UI** du workspace.
 
-**Étape 14 (workspace payant) — CI** : crée un service principal, génère un **OAuth secret** (Settings > Identity and access > Service principals > Secrets), donne-lui les droits, mets `SP_CLIENT_ID` / `SP_CLIENT_SECRET` dans les secrets GitHub, ajoute le workflow de la section 7, remplace `run_as` par `service_principal_name`, puis merge une PR et regarde le deploy partir.
+**Étape 14 (workspace payant) — CI** : crée un service principal, génère un **OAuth secret** (Settings > Identity and access > Service principals > Secrets), donne-lui les droits, mets `SP_CLIENT_ID` / `SP_CLIENT_SECRET` dans les secrets GitHub, ajoute le workflow de la fiche [Sécurité et pipeline CI/CD](05-cicd/06-securite-ci.md) (variante secret OAuth M2M), remplace `run_as` par `service_principal_name`, puis merge une PR et regarde le deploy partir.
 
 ## Questions d'entraînement
 
@@ -734,13 +566,7 @@ Déclarer une variable dans `variables:` (par exemple `db_password`), puis la fo
 4. Que change `mode: development` ?
 <details><summary>Réponse</summary>
 
-- Ressources préfixées `[dev <short_name>]` et taguées `dev`.
-- Schedules et triggers en pause.
-- Runs concurrents autorisés.
-- Pipelines en `development: true`.
-- Override de cluster (`--cluster-id`) permis.
-- Deployment lock désactivé.
-- Chaque utilisateur déploie dans son propre `root_path`.
+Ressources préfixées `[dev <short_name>]` et taguées `dev` ; schedules et triggers en pause ; runs concurrents autorisés ; pipelines en `development: true` ; override de cluster (`--cluster-id`) permis ; deployment lock désactivé ; chaque utilisateur déploie dans son propre `root_path`.
 </details>
 
 5. Un développeur a fini sa feature dans un Git folder. Quelles sont les étapes jusqu'au merge ?

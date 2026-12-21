@@ -1,7 +1,30 @@
 # 7. Governance and Security — 15 %
 > Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
 
-≈ 7 questions sur 45. Vérifié sur docs.databricks.com en décembre 2026.
+≈ 7 questions sur 45. Faits contrôlés sur docs.databricks.com en décembre 2026 ; les rares détails que la doc ne tranche pas sont isolés dans la section « Points non confirmés » des fiches détaillées (aucun n'est utile pour répondre à l'examen).
+
+## Le principe
+- **En une phrase :** Unity Catalog range chaque donnée sous `catalog.schema.objet` ; on y accède par des droits accordés de haut en bas, puis filtrés ou masqués, jamais refusés.
+- **L'image à retenir :** un immeuble de bureaux. Le badge doit ouvrir la porte du bâtiment (`USE CATALOG`), celle de l'étage (`USE SCHEMA`) et celle du bureau (`SELECT`). Une clé d'étage ouvre tous les bureaux, même ceux construits demain. Il n'existe pas de « badge interdit » : on ne donne pas la clé, on la reprend (`REVOKE`), ou on arrache des pages du dossier (row filter) ou on floute des mots (column mask). Table managée = l'immeuble range tes meubles et les jette quand tu pars ; table externe = tes meubles restent dans ton garage.
+- **La question à se poser à l'examen :** l'énoncé parle-t-il de **fichiers** (managée ou externe), d'**accès à un objet** (quel GRANT, à quel niveau), de **lignes ou valeurs à cacher** (filtre, masque) ou d'**échelle par tags** (ABAC) ?
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| « Les fichiers doivent rester après un DROP », « lus aussi par un outil externe par chemin », CSV/JSON/Parquet à enregistrer tels quels | **Table externe** (`LOCATION` sous une external location) |
+| Nouvelle table lue seulement dans Databricks, optimisation automatique | **Table managée** (le défaut recommandé) |
+| Table supprimée hier par erreur | **`UNDROP TABLE`** (7 jours par défaut) ; pas `RESTORE` |
+| Externe → managée / annuler la conversion / managée → externe | **`SET MANAGED`** / **`UNSET MANAGED`** sous 14 jours / **recréer** (CTAS + `LOCATION`) |
+| `PERMISSION_DENIED` alors que le groupe a `SELECT` | Il manque **`USE CATALOG` + `USE SCHEMA`** |
+| « Toutes les tables, y compris futures » | GRANT **au niveau schema** |
+| Une option propose `DENY` dans Unity Catalog | **Fausse** : ne pas accorder, `REVOKE`, row filter ou column mask |
+| Le droit vient du schema ou d'un groupe | `REVOKE` sur la table est sans effet : sortir du groupe, déplacer le grant |
+| Cacher des **lignes** selon le groupe | **Row filter** (UDF qui renvoie `BOOLEAN`) |
+| Montrer la colonne mais **masquée** | **Column mask** (`ALTER COLUMN ... SET MASK`) |
+| Protéger une **vue**, ou exposer une version transformée de plusieurs tables | Masque/filtre sur la **table de base**, ou **vue dynamique** |
+| « Centralement », « des centaines de tables », « tables futures », « le propriétaire ne doit pas pouvoir retirer » | **ABAC** : governed tags + `CREATE POLICY` |
+| « Qui a fait quoi, quand » / « d'où viennent les données » | `system.access.audit` / **lineage** |
 
 ## Fiches détaillées par sujet
 - [Hiérarchie Unity Catalog](07-governance-security/01-hierarchie-uc.md) — metastore par région, catalog → schema → objets, héritage, external locations, managed storage, bindings, catalog par défaut
@@ -24,296 +47,216 @@ Hors namespace (niveau metastore) :
   Connection (Lakehouse Federation, Lakeflow Connect)      ← sources externes
   Share / Recipient / Provider (OpenSharing, ex-Delta Sharing)
 ```
-- Nom à 3 niveaux : `catalog.schema.objet`. Les fichiers d'un volume : `/Volumes/<catalog>/<schema>/<volume>/<chemin>`.
-- **Storage credential** = identité cloud (managed identity Azure, rôle IAM AWS). **External location** = credential + chemin. On accorde les droits de fichiers sur l'external location (`READ FILES`, `WRITE FILES`, `CREATE EXTERNAL TABLE`, `CREATE EXTERNAL VOLUME`, `CREATE MANAGED STORAGE`).
-- Les privilèges **héritent vers le bas** : `GRANT SELECT ON SCHEMA` couvre toutes les tables et vues du schema, **présentes et futures**. L'héritage commence au **catalog** : un grant sur le metastore n'est pas hérité (sauf `READ METADATA`).
-- **Workspace bindings** : on peut limiter un catalog (ou une external location) à certains workspaces. Par défaut, tous les workspaces rattachés au metastore y ont accès.
+- Nom à 3 niveaux : `catalog.schema.objet` ; fichiers d'un volume : `/Volumes/<catalog>/<schema>/<volume>/<chemin>`.
+- **Storage credential** = identité cloud ; **external location** = credential + chemin. Les droits sur fichiers et tables externes se donnent sur l'external location (`READ FILES`, `CREATE EXTERNAL TABLE`, `CREATE MANAGED STORAGE`…).
+- Les privilèges **héritent vers le bas**, objets **présents et futurs**, à partir du **catalog** (un grant sur le metastore n'hérite pas, sauf `READ METADATA`).
+- **Workspace bindings** : un catalog peut être limité à certains workspaces (par défaut, tous les workspaces du metastore y ont accès).
+- Détail : [Hiérarchie Unity Catalog](07-governance-security/01-hierarchie-uc.md).
 
 ### 2. Tables managées vs externes
+
 | | **Managée** | **Externe** |
 |---|---|---|
 | Emplacement | Managed storage résolu **schema → catalog → metastore** (le plus spécifique gagne) | `LOCATION` explicite, couvert par une **external location** |
 | Formats | Delta (défaut) ou Iceberg | Delta, CSV, JSON, Avro, Parquet, ORC, Text |
-| `DROP TABLE` | Métadonnées **et données** (fichiers supprimés après la période de récupération) | Métadonnées seulement : **les fichiers restent** |
-| `UNDROP` | Oui, **7 jours** par défaut (réglable : 0 h ou 7 à 30 jours, au niveau catalog/schema) | Oui (ré-enregistre la table ; exige aussi `CREATE EXTERNAL TABLE`) |
-| Predictive Optimization, liquid clustering auto | Oui, activés par défaut | Non |
-| Accès par chemin | **Non** : toujours par le nom `catalog.schema.table` | Oui (outils externes) |
-| Recommandé | **Oui, par défaut** | Données déjà en place, formats non Delta, lecture directe par des outils hors Databricks |
-
-- **Metastore storage optionnel** : les nouveaux workspaces n'en ont pas. Databricks recommande un managed storage **au niveau catalog** (`CREATE CATALOG c MANAGED LOCATION '...'`, exige `CREATE MANAGED STORAGE` sur l'external location).
-- Créer une table externe exige : `CREATE EXTERNAL TABLE` sur l'external location **+** `CREATE TABLE` sur le schema **+** `USE CATALOG` **+** `USE SCHEMA`.
-- `DROP` d'une table (managée ou externe) : propriétaire ou `MANAGE`.
+| `DROP TABLE` | Métadonnées **et données** (après la période de récupération) | Métadonnées seulement : **les fichiers restent** |
+| `UNDROP` | Oui, **7 jours** par défaut (0 h ou 7 à 30 jours) | Oui (+ `CREATE EXTERNAL TABLE`) |
+| Predictive Optimization | Oui, par défaut | Non |
+| Accès par chemin | **Non** : toujours par le nom | Oui (outils externes) |
+| Recommandé | **Oui, par défaut** | Données déjà en place, formats non Delta, lecture directe hors Databricks |
 
 ```sql
--- Managée
-CREATE TABLE main.sales.orders (id BIGINT, amount DECIMAL(10,2), region STRING);
--- Externe
+CREATE TABLE main.sales.orders (id BIGINT, amount DECIMAL(10,2));            -- managée
 CREATE TABLE main.sales.orders_ext (id BIGINT, amount DECIMAL(10,2))
-LOCATION 'abfss://lake@monstockage.dfs.core.windows.net/sales/orders';
--- Modifier
-ALTER TABLE main.sales.orders ADD COLUMNS (country STRING);
-ALTER TABLE main.sales.orders SET TBLPROPERTIES ('quality' = 'silver');
--- Type et emplacement
-DESCRIBE EXTENDED main.sales.orders;        -- ligne Type : MANAGED / EXTERNAL
--- Supprimer / récupérer
+LOCATION 'abfss://lake@monstockage.dfs.core.windows.net/sales/orders';        -- externe
+DESCRIBE EXTENDED main.sales.orders;          -- ligne Type : MANAGED / EXTERNAL
 DROP TABLE main.sales.orders;
-SHOW TABLES DROPPED IN main.sales;          -- liste + table_id
-UNDROP TABLE main.sales.orders;             -- ou UNDROP TABLE WITH ID '<uuid>'
-```
-
-#### Conversion externe → managée (`SET MANAGED`) et retour (`UNSET MANAGED`)
-```sql
+UNDROP TABLE main.sales.orders;               -- ou UNDROP TABLE WITH ID '<uuid>'
 ALTER TABLE main.sales.orders_ext SET MANAGED;     -- externe → managée
-ALTER TABLE main.sales.orders_ext UNSET MANAGED;   -- rollback, dans les 14 jours
+ALTER TABLE main.sales.orders_ext UNSET MANAGED;   -- retour, dans les 14 jours
 ```
-| Point | Règle |
-|---|---|
-| Compute | **DBR 17.3 LTS+** ou **serverless** (conversion et rollback) |
-| Droits | Propriétaire de la table ou `MANAGE` |
-| Format | **Delta** uniquement |
-| Pendant | Arrêter les `OPTIMIZE` en cours ; les **streams existants échouent** → les redémarrer |
-| Données externes | Conservées **14 jours** pour permettre le rollback, puis supprimées (auto si Predictive Optimization, sinon `VACUUM` manuel) |
-| Rollback | `UNSET MANAGED` : la table repointe sur l'emplacement externe ; **les écritures faites depuis la conversion sont conservées** ; données managées supprimées 7 jours après |
-| Time travel | Commits entre conversion et rollback : **par version seulement**, pas par timestamp |
-| Vérifier | `DESCRIBE EXTENDED` → Type |
-
-- **Managée → externe** : aucune commande dédiée (`SET EXTERNAL` n'existe pas). Hors rollback de 14 jours, on **recrée** une table externe (`CREATE TABLE ... LOCATION ... AS SELECT`), puis on bascule les consommateurs.
-- `RESTORE TABLE ... VERSION AS OF` restaure des **données**, jamais le type de table.
-- Variante pour les **foreign tables** (Hive metastore fédéré, Glue) : `SET MANAGED MOVE | COPY`. `COPY` ne permet pas `UNSET MANAGED`.
-
-#### Volumes managés vs externes
-| | Managé | Externe |
-|---|---|---|
-| Création | `CREATE VOLUME main.raw.landing` | `CREATE EXTERNAL VOLUME main.raw.landing_ext LOCATION 'abfss://...'` |
-| `DROP` | Fichiers supprimés (récupération 7 jours par défaut) | Fichiers conservés |
-| Droits | `READ VOLUME`, `WRITE VOLUME` | idem |
-- Un volume = fichiers **non tabulaires** (ou bruts avant ingestion). On ne peut **pas** enregistrer des fichiers d'un volume comme table UC.
+- Créer une table externe : `CREATE EXTERNAL TABLE` sur l'external location **+** `CREATE TABLE`, `USE SCHEMA`, `USE CATALOG`. `DROP` : propriétaire ou `MANAGE`.
+- **`SET MANAGED`** : Delta seulement, **DBR 17.3 LTS+ ou serverless**, propriétaire ou `MANAGE` ; les streams en cours échouent (les redémarrer). Les fichiers externes sont gardés **14 jours** pour le rollback `UNSET MANAGED`, qui conserve les écritures faites entre-temps.
+- **Managée → externe** : pas de `SET EXTERNAL` ; on recrée (`CREATE TABLE ... LOCATION ... AS SELECT`). `RESTORE` restaure des données, jamais le type de table.
+- **Volumes** : même logique (managé : fichiers supprimés au `DROP`, récupérables 7 jours ; externe : fichiers conservés). Droits `READ VOLUME` / `WRITE VOLUME`. On ne peut **pas** enregistrer les fichiers d'un volume comme table.
+- Détail (déroulé de la conversion, foreign tables, `RETAIN DROPPED`) : [Tables et volumes managés vs externes](07-governance-security/02-managee-vs-externe.md).
 
 ### 3. Privilèges : GRANT / REVOKE (et DENY)
 ```sql
 GRANT USE CATALOG ON CATALOG main TO `analysts`;
-GRANT USE SCHEMA, SELECT ON SCHEMA main.sales TO `analysts`;          -- toutes les tables, y compris futures
-GRANT SELECT ON TABLE main.sales.orders TO `bi-team`;                 -- backticks : tiret dans le nom
-GRANT USE SCHEMA, SELECT, MODIFY ON SCHEMA main.sales
-  TO `fab9e00e-ca35-11ec-9d64-0242ac120002`;                          -- service principal = application ID
-GRANT CREATE TABLE ON SCHEMA main.sales TO `data_eng`;
-GRANT READ VOLUME ON VOLUME main.raw.landing TO `data_eng`;
-GRANT EXECUTE ON FUNCTION main.sec.mask_cc TO `data_eng`;
-REVOKE SELECT ON TABLE main.sales.orders FROM `bi-team`;
+GRANT USE SCHEMA, SELECT ON SCHEMA main.sales TO `analysts`;          -- tables présentes et futures
+GRANT MODIFY ON SCHEMA main.silver TO `fab9e00e-ca35-11ec-9d64-0242ac120002`;  -- service principal = application ID
+REVOKE SELECT ON TABLE main.sales.orders FROM `bi-team`;              -- backticks : tiret dans le nom
 ALTER TABLE main.sales.orders OWNER TO `data_eng`;                    -- transfert de propriété
 SHOW GRANTS ON TABLE main.sales.orders;                               -- inclut les droits hérités
-SHOW GRANTS `analysts` ON SCHEMA main.sales;                          -- filtré sur un principal
 ```
 
-| Privilège | Sur | Permet |
-|---|---|---|
-| `USE CATALOG` / `USE SCHEMA` | Catalog / schema | **Traverser** jusqu'aux objets. Obligatoire, ne donne aucune lecture |
-| `BROWSE` | Catalog (pour les objets de données) | Voir les **métadonnées** (Catalog Explorer, lineage) sans lire les données |
-| `SELECT` | Table, vue, MV (ou schema/catalog par héritage) | Lire |
-| `MODIFY` | Table | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `ALTER ... ADD COLUMN`, `OPTIMIZE`. Variantes fines `INSERT`/`UPDATE`/`DELETE` en Beta |
-| `CREATE SCHEMA` / `CREATE TABLE` / `CREATE VOLUME` / `CREATE FUNCTION` | Catalog / schema | Créer des objets |
-| `READ VOLUME` / `WRITE VOLUME` | Volume | Lire / écrire des fichiers |
-| `EXECUTE` | Function, model | Appeler une UDF (aussi requis pour poser un masque ou un filtre) |
-| `APPLY TAG` | Catalog, schema, table, volume… | Poser des tags sur l'objet |
-| `MANAGE` | La plupart des objets | Gérer les droits, **transférer la propriété**, **supprimer**, sans être propriétaire. Hérité vers les enfants. **Ne donne pas** l'accès aux données (il faut s'accorder `SELECT`) |
-| `ALL PRIVILEGES` | Tout | Tous les privilèges applicables, **sauf** `MANAGE`, `READ METADATA`, `EXTERNAL USE SCHEMA`, `EXTERNAL USE LOCATION`. Ce n'est pas la propriété |
-| Owner | Un seul par objet | Tous les privilèges sur l'objet + les accorder. Transfert : `ALTER <type> <nom> OWNER TO <principal>` |
-
-- **Lire une table = `USE CATALOG` + `USE SCHEMA` + `SELECT`**. Écrire = la même chose + `MODIFY`.
-- **Bon niveau de la hiérarchie** : accorder au niveau le plus haut qui couvre **exactement** le besoin (schema pour « toutes les tables, y compris futures » ; table pour un objet isolé). Pas de `ALL PRIVILEGES` sur un catalog pour un besoin de lecture.
-- **Principals** : utilisateur (email, en backticks), **groupe de compte**, **service principal (application ID, en backticks)**. Groupe spécial : `` `account users` `` (tous les utilisateurs du compte).
-- **Groupes de workspace (workspace-local, dont `users`)** : legacy, **impossible de leur accorder des droits UC**. Toujours des groupes **de compte**.
-- Les jobs de prod tournent sous un **service principal** ; on lui accorde des droits comme à un groupe.
-- **`REVOKE` ne retire que ce qui a été accordé à ce principal, sur cet objet.** Un droit hérité du schema, ou reçu via un groupe, reste actif après un `REVOKE` au niveau table.
-- **UI** : Catalog Explorer → objet → onglet **Permissions** → *Grant* / *Revoke* (même effet que le SQL).
-
-#### Le cas DENY (au programme officiel, mais piège)
-| Contexte | DENY ? |
+| Privilège | Permet |
 |---|---|
-| **Unity Catalog** | La commande SQL `DENY` **n'est pas supportée**. Modèle **additif** : on n'accorde pas, ou on `REVOKE`, ou on filtre / masque |
-| **Hive metastore legacy** (`hive_metastore`, table ACLs) | `DENY privilege ON objet TO principal` existe, **prime sur tout GRANT** (explicite ou hérité), s'annule par `REVOKE` |
-| **ABAC DENY policies** (UC, **Beta**) | `CREATE POLICY ... DENY MANAGE ACCESS CONTROL` : ne refuse **que** `MANAGE ACCESS CONTROL`, pas `SELECT` ni `MODIFY` |
+| `USE CATALOG` / `USE SCHEMA` | **Traverser** jusqu'aux objets. Obligatoire, ne donne aucune lecture |
+| `BROWSE` (catalog) | Voir les **métadonnées** (Catalog Explorer, lineage) sans lire les données |
+| `SELECT` | Lire une table, une vue, une MV |
+| `MODIFY` | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `ALTER ... ADD COLUMN`, `OPTIMIZE` (exige aussi `SELECT`) |
+| `CREATE TABLE`, `CREATE SCHEMA`, `CREATE VOLUME`, `CREATE FUNCTION` | Créer des objets (`CREATE TABLE` couvre aussi les vues) |
+| `READ VOLUME` / `WRITE VOLUME` | Lire / écrire des fichiers d'un volume |
+| `EXECUTE` | Appeler une UDF (requis aussi pour poser un masque ou un filtre) |
+| `MANAGE` | Gérer les droits, transférer la propriété, supprimer, **sans lire les données** |
+| `ALL PRIVILEGES` | Tout, **sauf** `MANAGE`, `READ METADATA`, `EXTERNAL USE SCHEMA`, `EXTERNAL USE LOCATION`. Ce n'est pas la propriété |
+| Owner | Un seul par objet ; tous les droits sur l'objet + les accorder |
 
-Comment répondre à l'examen :
-- Une option « DENY sur une colonne / une table » pour cacher des données UC → **fausse**. La bonne réponse est un **column mask**, un **row filter** ou **ne pas accorder**.
-- « Retirer un accès » dans UC → `REVOKE`, au niveau où le droit a été accordé (ou retirer l'utilisateur du groupe).
-- Une question explicitement sur `hive_metastore` → `DENY` l'emporte sur les `GRANT`.
+- **Lire = `USE CATALOG` + `USE SCHEMA` + `SELECT`** ; écrire = la même chose + `MODIFY`. Accorder au niveau le plus haut qui couvre **exactement** le besoin.
+- **Principals** : utilisateur (email), **groupe de compte**, **service principal (application ID)**, tous en backticks si besoin ; `` `account users` `` = tout le compte. Les groupes **workspace-local** (dont `users`) ne reçoivent aucun droit UC.
+- **`REVOKE` ne retire que ce qui a été accordé à ce principal, sur cet objet** : un droit hérité du schema ou reçu via un groupe survit.
+- UI : Catalog Explorer → objet → onglet **Permissions** → *Grant* / *Revoke* (même effet que le SQL).
+- **DENY** : la commande `DENY` **n'existe pas dans Unity Catalog** (modèle additif). Elle n'existe que dans le `hive_metastore` legacy, où elle prime sur tout GRANT. Les policies ABAC DENY (Beta) ne refusent que `MANAGE ACCESS CONTROL`. **Une option « DENY » pour UC est donc fausse** : pour restreindre, ne pas accorder, `REVOKE`, row filter ou column mask.
+- Détail (propriété, vues, droits par scénario) : [Privilèges](07-governance-security/03-privileges.md).
 
-### 4. Masquage de colonnes et filtres de lignes (niveau table)
+### 4. Masques de colonnes et filtres de lignes (niveau table)
 ```sql
--- Masque : seule la finance voit le numéro complet
 CREATE FUNCTION main.sec.mask_cc(cc STRING) RETURNS STRING
 RETURN CASE WHEN is_account_group_member('finance_team') THEN cc
             ELSE concat('****-', right(cc, 4)) END;
 ALTER TABLE main.sales.payments ALTER COLUMN credit_card_number SET MASK main.sec.mask_cc;
--- Masque qui dépend d'une autre colonne
-ALTER TABLE main.sales.payments ALTER COLUMN iban SET MASK main.sec.mask_iban USING COLUMNS (country);
 
--- Filtre de lignes : les admins voient tout, les autres seulement l'Europe
 CREATE FUNCTION main.sec.eu_only(region STRING) RETURNS BOOLEAN
 RETURN is_account_group_member('admins') OR region = 'EU';
 ALTER TABLE main.sales.orders SET ROW FILTER main.sec.eu_only ON (region);
 
--- À la création
-CREATE TABLE main.sales.t (region STRING, ssn STRING MASK main.sec.mask_ssn)
-WITH ROW FILTER main.sec.eu_only ON (region);
-
--- Retirer (toujours AVANT de supprimer la fonction)
-ALTER TABLE main.sales.orders DROP ROW FILTER;
+ALTER TABLE main.sales.orders DROP ROW FILTER;                              -- AVANT de supprimer la fonction
 ALTER TABLE main.sales.payments ALTER COLUMN credit_card_number DROP MASK;
 ```
-- Filtre = UDF SQL qui renvoie **BOOLEAN** (ligne gardée si `TRUE`). Masque = UDF qui renvoie le **même type** que la colonne.
-- **Un seul row filter par table** ; un masque par colonne.
-- Droits pour poser : `EXECUTE` sur la fonction + `USE CATALOG`/`USE SCHEMA` + **propriétaire** de la table (ou `MANAGE` **et** `SELECT`).
-- Limites : **pas sur une vue**, pas de time travel, pas de clone (shallow/deep). Compute : DBR 12.2 LTS+ ; dedicated 15.4 LTS+ (écritures 16.3+) ; serverless OK.
-- Une seule table, des résultats différents selon l'utilisateur. **Pas de copies par groupe.**
-
-| Fonction | Teste | À l'examen |
-|---|---|---|
-| `current_user()` / `session_user()` | L'email de l'utilisateur courant (`current_user` est un alias **déprécié** de `session_user`) | Filtre « chacun voit ses lignes » (`owner_email = session_user()`) |
-| `is_account_group_member('g')` | Appartenance à un **groupe de compte** | **La bonne réponse** pour UC |
-| `is_member('g')` | Groupe de workspace (local ou de compte assigné au workspace) | Legacy ; la doc recommande `is_account_group_member` |
-
-#### Vues dynamiques (alternative historique)
-```sql
-CREATE VIEW main.sales.v_payments AS
-SELECT id, region,
-       CASE WHEN is_account_group_member('finance_team') THEN credit_card_number
-            ELSE '****' END AS credit_card_number
-FROM main.sales.payments
-WHERE is_account_group_member('admins') OR region = 'EU';
-GRANT SELECT ON TABLE main.sales.v_payments TO `analysts`;   -- PAS de SELECT sur la table source
-```
-- Utile pour exposer une **version transformée / curée** (ou partager). Défaut : les utilisateurs doivent passer par la vue ; un accès à la table source contourne tout.
+- **Filtre** = UDF qui renvoie un **`BOOLEAN`** : la ligne reste si `TRUE`, disparaît si `FALSE` ou `NULL`. **Masque** = UDF dont le type de retour doit être **castable vers le type de la colonne** (en pratique, le même type) ; d'autres colonnes passent par `USING COLUMNS`.
+- **Un seul row filter par table**, un masque par colonne. Une seule table, des résultats différents selon l'utilisateur : **pas de copies par groupe**.
+- Poser : `EXECUTE` sur la fonction + `USE CATALOG`/`USE SCHEMA` + **propriétaire** de la table (ou `MANAGE` **et** `SELECT`).
+- Limites : **pas sur une vue**, pas de time travel, pas de clone. Compute : DBR 12.2 LTS+ ; dedicated 15.4 LTS+ (écritures 16.3+) ; serverless OK.
+- Dans la fonction : **`is_account_group_member('g')`** (groupe de compte, la bonne réponse) ; `is_member` = legacy workspace ; `session_user()` (ou son alias déprécié `current_user()`) pour « chacun voit ses lignes ».
+- **Vue dynamique** (alternative historique) : la même logique `CASE WHEN is_account_group_member(...)` dans une vue ; `GRANT SELECT ON VIEW` **sans** `SELECT` sur la table source, sinon la vue est contournée. Utile pour une version transformée ou multi-tables.
+- Détail : [Masques de colonnes et filtres de lignes](07-governance-security/04-masques-et-filtres.md).
 
 ### 5. ABAC (Attribute-Based Access Control)
-- **Problème** : poser un masque table par table ne passe pas à l'échelle, et le propriétaire de la table peut l'enlever.
-- **Solution** : des **governed tags** (définis au niveau compte, valeurs autorisées contrôlées) posés sur tables et colonnes + une **policy** créée **une fois** sur un catalog, un schema ou une table, qui s'applique à **tous les descendants tagués, y compris futurs**.
-- **Statut fin 2026** : policies row filter / column mask et governed tags **GA depuis mai 2026**. En **Beta** : policies au niveau metastore, DENY policies, attributs d'identité. Les **GRANT policies** (privilèges accordés par tags, sur modèles et services IA, pas sur les tables) sont GA pour les modèles, model services et MCP services, Beta pour agent services et skills.
+- **Problème** : un masque posé table par table ne passe pas à l'échelle, rate les tables futures, et le propriétaire de la table peut l'enlever.
+- **Solution** : des **governed tags** (niveau compte, valeurs contrôlées) sur tables et colonnes + une **policy** créée **une fois** sur un catalog, un schema ou une table, appliquée à tous les descendants tagués, **y compris futurs**.
+- **Statut fin 2026** : policies row filter / column mask et governed tags **GA depuis mai 2026** ; policies au niveau metastore, DENY policies et attributs d'identité en Beta.
 
 ```sql
--- Tags (exige APPLY TAG sur l'objet + ASSIGN sur le governed tag)
-ALTER TABLE prod.customers.people ALTER COLUMN ssn SET TAGS ('pii' = 'ssn');
-ALTER TABLE prod.customers.people SET TAGS ('sensitivity' = 'high');
-
--- UDF : ssn_to_last_nr(ssn STRING, nr INT) RETURNS STRING RETURN right(ssn, nr)
+ALTER TABLE prod.customers.people ALTER COLUMN ssn SET TAGS ('pii' = 'ssn');   -- governed tag
 CREATE POLICY mask_ssn
 ON SCHEMA prod.customers
-COMMENT 'Masque les SSN sauf 4 derniers chiffres'
-COLUMN MASK ssn_to_last_nr
-TO `us_analysts` EXCEPT `admins`
+COLUMN MASK prod.sec.ssn_to_last_nr          -- l'UDF
+TO `us_analysts` EXCEPT `admins`             -- visés / exemptés
 FOR TABLES
 MATCH COLUMNS has_tag_value('pii', 'ssn') AS ssn
 ON COLUMN ssn
-USING COLUMNS (4);                 -- argument supplémentaire passé à l'UDF
-
--- UDF : non_eu_region(geo_region STRING) RETURNS BOOLEAN RETURN geo_region <> 'eu'
-CREATE POLICY hide_eu_customers
-ON SCHEMA prod.customers
-ROW FILTER non_eu_region
-TO `us_analysts`
-FOR TABLES
-WHEN has_tag_value('sensitivity', 'high')      -- quelles tables du scope
-MATCH COLUMNS has_tag('geo_region') AS region  -- quelles colonnes
-USING COLUMNS (region);
-
-SHOW POLICIES ON SCHEMA prod.customers;            -- attachées directement
-SHOW EFFECTIVE POLICIES ON TABLE prod.customers.people;  -- inclut celles héritées des parents
-DROP POLICY mask_ssn ON SCHEMA prod.customers;
+USING COLUMNS (4);                           -- argument supplémentaire de l'UDF
 ```
-| Clause | Rôle |
-|---|---|
-| `ON CATALOG / SCHEMA / TABLE` | Scope (tous les descendants, vues comprises). `ON METASTORE` = Beta |
-| `ROW FILTER f` / `COLUMN MASK f` | L'UDF à appliquer |
-| `TO ... EXCEPT ...` | Principals visés / exemptés (≤ 20 par policy) |
-| `FOR TABLES` | Obligatoire (couvre aussi les vues) |
-| `WHEN cond` | Filtre les **tables** selon leurs tags (défaut `TRUE`) |
-| `MATCH COLUMNS cond AS alias` | Repère les **colonnes** par tag (≤ 6 pour un filtre, ≤ 3 pour un masque) |
-| `ON COLUMN alias` | Obligatoire pour un masque |
-| `USING COLUMNS (...)` | Arguments de l'UDF (colonnes ou constantes) |
-- `has_tag('k')` = la clé existe ; `has_tag_value('k','v')` = paire clé/valeur. Combinables avec `AND`, `OR`, `NOT`.
-- **Droits** : `MANAGE` sur l'objet (ou propriétaire) + `EXECUTE` sur l'UDF. Voir les policies : `MANAGE` ou `READ METADATA`.
-- **Compute** : serverless, ou standard / dedicated en **DBR 16.4+**. Les runtimes plus anciens **ne peuvent pas lire** une table protégée par ABAC (contournement : mettre le principal du job dans `EXCEPT`).
-- **Tags non gouvernés** ignorés : une policy n'utilise que des **governed tags**.
-- **Conflit** : deux filtres (ou deux masques) **différents** pour un même utilisateur/table/colonne → **erreur, accès bloqué**.
-- Pipelines (MV, streaming tables) : si l'identité du pipeline est visée, les données stockées sont masquées → la mettre dans `EXCEPT`.
-- Recommandation : attacher la policy **au niveau le plus haut** possible.
+- `WHEN` choisit les **tables** par tags ; `MATCH COLUMNS` choisit les **colonnes** ; `ON COLUMN` est obligatoire pour un masque.
+- **Droits** : `MANAGE` (ou propriété) sur l'objet + `EXECUTE` sur l'UDF. Une policy **n'accorde rien** : il faut toujours `SELECT` + usage privileges.
+- **Compute** : serverless, ou standard / dedicated **DBR 16.4+** ; un runtime plus ancien **ne peut pas lire** la table (contournement : principal du job dans `EXCEPT`).
+- Tags **non gouvernés** ignorés. Deux UDF différentes pour la même colonne et le même utilisateur → **erreur, accès bloqué**.
+- Détail (grammaire, quotas, MV et pipelines, partage) : [ABAC](07-governance-security/05-abac.md).
 
-| | Masque / filtre **table** | **ABAC** |
-|---|---|---|
-| Scope | Une table | Catalog / schema / table + descendants |
-| Ciblage | Colonnes nommées | Colonnes **taguées** (dynamique) |
-| Qui gère | Propriétaire de la table | Propriétaire du catalog/schema ; **le propriétaire de la table ne peut pas l'enlever** |
-| Quand | Logique propre à une table | « Centralement », « toutes les colonnes PII », « tables futures » |
+| | Masque / filtre **table** | **ABAC** | Vue dynamique |
+|---|---|---|---|
+| Scope | Une table | Catalog / schema / table + descendants | Une vue |
+| Ciblage | Colonnes nommées | Colonnes **taguées** | Code SQL de la vue |
+| Tables futures | Non | **Oui** si taguées | Non |
+| Retirable par le propriétaire de la table | Oui (`DROP MASK`) | **Non** | Contournable par un accès direct à la table |
 
 ### 6. Lineage, audit, partage (bref)
-- **Lineage** : capturé automatiquement pour les requêtes UC, au niveau table **et colonne** ; onglet *Lineage* de Catalog Explorer ; tables système `system.access.table_lineage` et `system.access.column_lineage`.
-- **Audit** : `system.access.audit` (qui a fait quoi, quand) ; livraison des logs d'audit en JSON vers un stockage.
-- **Information schema** : `<catalog>.information_schema` (tables, colonnes, privilèges).
-- **OpenSharing** (nouveau nom de **Delta Sharing** depuis juin 2026) : partager des tables sans copie via share → recipient. Une table avec policy ABAC ne se partage que si le propriétaire du share est dans `EXCEPT`.
+- **Audit** : `system.access.audit` (qui a fait quoi, quand) ; ou livraison des logs en JSON vers un stockage.
+- **Lineage** : automatique pour les requêtes UC, niveau table **et colonne** ; onglet *Lineage* de Catalog Explorer ; `system.access.table_lineage` et `system.access.column_lineage`.
+- **Information schema** : `<catalog>.information_schema` (tables, colonnes, privilèges) : l'état courant, pas l'historique.
+- **OpenSharing** (nouveau nom de Delta Sharing depuis juin 2026) : share → recipient, sans copie. Une table ABAC ne se partage que si le propriétaire du share est dans `EXCEPT`.
+- Détail : [Audit, lineage, information schema et partage](07-governance-security/06-audit-et-lineage.md).
 
 ## Mind map
 ```mermaid
 mindmap
   root((Gouvernance UC))
-    Hierarchie
-      Metastore par region
-      Catalog puis Schema
-      Table vue volume fonction
-      Heritage vers le bas
-      External location
-    Managee vs externe
-      DROP managee efface donnees
-      DROP externe garde fichiers
-      UNDROP 7 jours
-      SET MANAGED DBR 17.3
-      UNSET MANAGED 14 jours
-    Privileges
+    Hiérarchie
+      Metastore un par région
+      Catalog puis schema puis objet
+      Héritage vers le bas et le futur
+      External location credential plus chemin
+      Managed storage le plus proche gagne
+    Managée vs externe
+      DROP managée efface les données
+      DROP externe garde les fichiers
+      UNDROP sous 7 jours
+      SET MANAGED externe vers managée
+      UNSET MANAGED retour sous 14 jours
+      Pas de SET EXTERNAL
+    Privilèges
       USE CATALOG USE SCHEMA SELECT
-      MODIFY pour ecrire
-      MANAGE hors ALL PRIVILEGES
-      Groupes de compte
-      Service principal application ID
-      DENY hors UC
+      MODIFY pour écrire
+      Grant au schema pour le futur
+      Groupes de compte et service principal
+      MANAGE gère sans lire
+      Pas de DENY dans UC
     Masques et filtres
-      SET ROW FILTER
-      ALTER COLUMN SET MASK
+      Row filter cache les lignes
+      Column mask cache la valeur
       is account group member
-      Vues dynamiques
+      Pas sur une vue
+      Vue dynamique en alternative
     ABAC
       Governed tags
-      CREATE POLICY
-      MATCH COLUMNS has tag
-      TO et EXCEPT
+      CREATE POLICY une fois en haut
+      WHEN tables MATCH colonnes
+      TO visés EXCEPT exemptés
       DBR 16.4 ou serverless
     Audit et lineage
-      system access audit
+      Audit qui fait quoi
       Lineage table et colonne
+      Information schema état courant
+      OpenSharing sans copie
 ```
 
 ## Cheat codes
-- **« U-U-S » = USE CATALOG, USE SCHEMA, SELECT** : les 3 clés pour lire une table. Sans les deux USE, le `SELECT` seul ne sert à rien.
-- **« Managée = Mort des données ; Externe = Encore là ».** Ce qu'un `DROP` laisse derrière lui.
-- **« SET pour y aller, UNSET pour revenir, 14 jours ».** Externe → managée, puis rollback (17.3 LTS+ ou serverless).
-- **« 7 pour UNDROP, 14 pour UNSET ».**
-- **« Pas de SET EXTERNAL ».** Managée → externe = recréer (CTAS + `LOCATION`).
-- **« S-C-M » = Schema, Catalog, Metastore** : l'ordre de résolution du managed storage (le plus proche gagne).
-- **« Voir mais masqué → MASK. Ne pas voir la ligne → ROW FILTER ».**
-- **« Groupe dans la fonction → is_account_group_member ».** `is_member` = legacy workspace.
-- **« UC ne dit jamais DENY ».** Droits additifs : pour restreindre, ne pas accorder, REVOKE, filtre ou masque. DENY = `hive_metastore` seulement.
-- **« REVOKE vise la cible exacte ».** Un droit hérité du schema ou d'un groupe survit à un REVOKE sur la table.
-- **« MANAGE gère, ne lit pas ».** Et `ALL PRIVILEGES` n'inclut pas `MANAGE`.
-- **« Tag + Policy = ABAC ».** « Centralement », « toutes les colonnes PII », « à l'échelle », « tables futures » → ABAC.
-- **« WHEN choisit les tables, MATCH choisit les colonnes ».**
-- **« ABAC = 16.4 ».** Plus vieux runtime = accès bloqué.
-- **« Service principal = ID d'application ».** C'est l'identité d'un job, et son identifiant dans un `GRANT`.
+- **« U-U-S » : USE, USE, SELECT**, dans l'ordre de la descente catalog → schema → table.
+  Sans les deux `USE`, le `SELECT` seul ne sert à rien (`PERMISSION_DENIED`).
+- **« Managée = Mort des données ; Externe = Encore là ».**
+  Ce qu'un `DROP` laisse derrière lui (la managée reste récupérable par `UNDROP` pendant la période de récupération).
+- **« SET pour y aller, UNSET pour revenir ».**
+  `SET MANAGED` convertit, `UNSET MANAGED` annule ; il n'y a pas de `SET EXTERNAL`, donc pas d'aller simple vers l'externe.
+- **« Le masque floute la valeur, le filtre arrache la ligne ».**
+  Voir la colonne mais masquée → `SET MASK` ; ne pas voir la ligne du tout → `SET ROW FILTER`.
+- **« UC ne dit jamais DENY ».**
+  Droits additifs : pour restreindre, on n'accorde pas, on `REVOKE`, on filtre ou on masque. `DENY` = `hive_metastore` seulement.
+- **« On ne reprend une clé qu'à la porte où on l'a donnée ».**
+  `REVOKE` vise le principal et l'objet exacts : un droit hérité du schema ou d'un groupe survit à un `REVOKE` sur la table.
+- **« MANAGE gère, SELECT lit ».**
+  `MANAGE` accorde, transfère, supprime, mais ne lit pas ; et `ALL PRIVILEGES` n'inclut pas `MANAGE`.
+- **« Tag + Policy = ABAC ; WHEN choisit les tables, MATCH choisit les colonnes ».**
+  Dès que l'énoncé dit « centralement », « toutes les colonnes PII » ou « tables futures », pense ABAC.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| ≈ 7 sur 45 | Questions de ce domaine (15 %) | |
+| 1 | Metastore par région et par compte | Une région, un registre |
+| 7 jours | Récupération `UNDROP` par défaut (réglable : 0 h ou 7 à 30 jours, au niveau catalog ou schema) | Une semaine pour regretter |
+| 14 jours | Fenêtre du rollback `UNSET MANAGED` (fichiers externes gardés) | Deux semaines pour revenir |
+| 7 jours | Délai de suppression des données managées après un `UNSET MANAGED` | |
+| DBR 17.3 LTS+ | `SET MANAGED` / `UNSET MANAGED` (ou serverless) ; `RETAIN DROPPED` | |
+| DBR 12.2 LTS+ | `UNDROP TABLE` ; filtres et masques au niveau table | |
+| DBR 15.4 LTS+ / 16.3+ | Filtres et masques sur compute dedicated : lecture / écriture | |
+| DBR 16.4+ | ABAC sur compute standard ou dedicated (sinon serverless) | « ABAC = 16.4 » |
+| 1 et 1 | Un row filter par table, un masque par colonne | |
+| 20 | Principals au plus par policy ABAC (`TO` + `EXCEPT`) | |
+| 6 / 3 | Conditions `MATCH COLUMNS` au plus : row filter / column mask | |
+| 395 jours | Rétention gratuite de l'audit et du lineage dans les tables système | Un an et un mois |
+| Mai 2026 | GA des policies ABAC row filter / column mask et des governed tags | |
+| Juin 2026 | Delta Sharing renommé OpenSharing | |
 
 ## Pièges d'examen
-- Répondre `DENY` sur une colonne pour cacher une donnée : non supporté dans UC → **column mask**.
+- **Une option `DENY` dans Unity Catalog est fausse** (colonne, table, schema) : non supporté → ne pas accorder, `REVOKE`, **column mask** ou **row filter**.
 - Créer une table par groupe avec des valeurs expurgées : duplication et dérive.
 - Activer des rôles IAM du cloud « sur une colonne » : le contrôle fin, c'est UC.
-- Annuler une conversion avec `RESTORE ... VERSION AS OF` ou un inexistant `SET EXTERNAL` → **`UNSET MANAGED`**, dans les 14 jours.
+- Annuler une conversion avec `RESTORE ... VERSION AS OF` ou un inexistant `SET EXTERNAL` → **`UNSET MANAGED`**, dans les 14 jours ; au-delà, recréer une table externe.
 - Croire que `DROP` d'une table externe supprime les fichiers (ou qu'un `DROP` de table managée est irréversible : `UNDROP` 7 jours).
+- Croire que le managed storage du metastore l'emporte : **schema → catalog → metastore**, le plus proche gagne.
 - Accorder `SELECT` sur la table en oubliant `USE CATALOG` et `USE SCHEMA`.
 - Accorder `ALL PRIVILEGES` sur le catalog pour un simple besoin de lecture (pas le moindre privilège).
 - Accorder les droits à des utilisateurs nominatifs, ou au groupe workspace `users`, plutôt qu'à des **groupes de compte**.
@@ -322,8 +265,10 @@ mindmap
 - Accorder `SELECT` table par table quand le besoin dit « tables futures » → au niveau **schema**.
 - Poser un row filter / masque **sur une vue** : impossible ; sur la table de base, ou vue dynamique.
 - Supprimer la fonction de masque avant le `DROP MASK` : la table devient inaccessible.
-- Utiliser `is_member()` alors que le groupe est un groupe de compte.
+- Fonction de masque dont le type de retour n'est pas castable vers celui de la colonne.
+- Utiliser `is_member()` alors que le groupe est un groupe de compte → `is_account_group_member()`.
 - Confondre ABAC (policy centrale par tags) et un masque posé table par table.
+- Confondre `WHEN` (choisit les tables) et `MATCH COLUMNS` (choisit les colonnes).
 - Policy ABAC avec un tag **non gouverné** : ignorée.
 - Un job en DBR 15.4 échoue sur une table ABAC : runtime trop ancien (16.4+ ou serverless).
 - Penser que les policies ABAC DENY peuvent refuser `SELECT` : seulement `MANAGE ACCESS CONTROL` (Beta).
@@ -332,18 +277,14 @@ mindmap
 **Durée : 60 min.** Prérequis :
 - **Workspace payant** (Azure Databricks Premium, ou équivalent AWS/GCP) avec Unity Catalog, une **storage credential** et une **external location** créées par un admin (ex. `abfss://lab@<compte>.dfs.core.windows.net/`), et le droit `CREATE EXTERNAL TABLE` dessus.
 - Compute : **SQL warehouse serverless** ou cluster **DBR 17.3 LTS+** (requis pour `SET MANAGED` ; couvre aussi le 16.4+ d'ABAC).
-- **Free Edition** : faire les étapes 1, 2, 4, 5, 6, 8 (tables managées, droits, filtres et masques). Pas d'external location sur ton propre stockage → sauter 3 et 7. ABAC (étape 9) : possible seulement si l'UI *Governed tags* est disponible (à vérifier sur ton workspace).
+- **Free Edition** : faire les étapes 1, 2, 4, 5, 6, 8 (tables managées, droits, filtres et masques). Pas d'external location sur ton propre stockage → sauter 3 et 7. ABAC (étape 9) : seulement si ton workspace propose l'UI *Governed tags* (sinon, saute l'étape).
 - Remplace `<moi>` par ton email et `<ext>` par le chemin de ton external location.
 
-**1. Catalog et schema (3 min)**
+**1-2. Catalog, schema et table managée (8 min)**
 ```sql
 CREATE CATALOG IF NOT EXISTS lab_gov;          -- Free Edition : si refusé, utilise le catalog workspace
 CREATE SCHEMA IF NOT EXISTS lab_gov.sales;
 USE CATALOG lab_gov; USE SCHEMA sales;
-```
-
-**2. Table managée (5 min)**
-```sql
 CREATE TABLE customers (id INT, name STRING, email STRING, region STRING, card STRING);
 INSERT INTO customers VALUES
  (1,'Ana','ana@x.com','EU','4111-1111-1111-1234'),
@@ -391,8 +332,7 @@ SHOW GRANTS `lab_analysts` ON SCHEMA lab_gov.sales;
 ```
 ✅ Attendu : il ne reste que `USE SCHEMA` sur le schema ; le `SELECT` est maintenant au niveau table. Si le collègue crée une nouvelle table, `lab_analysts` ne la voit pas.
 
-**6. Même chose dans l'UI (3 min)**
-Catalog Explorer → `lab_gov.sales.customers` → onglet **Permissions** → *Grant* → `lab_analysts` → `MODIFY` → puis *Revoke*. Vérifie avec `SHOW GRANTS`.
+**6. Même chose dans l'UI (3 min)** : Catalog Explorer → `lab_gov.sales.customers` → onglet **Permissions** → *Grant* → `lab_analysts` → `MODIFY` → puis *Revoke*. Vérifie avec `SHOW GRANTS`.
 
 **7. Conversion externe → managée, puis rollback (10 min, workspace payant)**
 ```sql
@@ -417,7 +357,6 @@ RETURN CASE WHEN is_account_group_member('lab_finance') THEN card
             ELSE concat('****-****-****-', right(card, 4)) END;
 CREATE FUNCTION lab_gov.sales.eu_or_finance(region STRING) RETURNS BOOLEAN
 RETURN is_account_group_member('lab_finance') OR region = 'EU';
-
 ALTER TABLE customers ALTER COLUMN card SET MASK lab_gov.sales.mask_card;
 ALTER TABLE customers SET ROW FILTER lab_gov.sales.eu_or_finance ON (region);
 SELECT * FROM customers;
@@ -432,13 +371,11 @@ ALTER TABLE customers ALTER COLUMN card DROP MASK;     -- avant toute suppressio
 
 **9. ABAC avec un governed tag (8 min)**
 Prérequis : droit de créer un governed tag (admin de compte ou permission sur les governed tags), `MANAGE` sur le schema, serverless ou DBR 16.4+.
-1. *Catalog → Govern → Governed tags* → créer `lab_pii` avec la valeur autorisée `email`.
-2. Taguer la colonne et créer la policy :
+*Catalog → Govern → Governed tags* → créer `lab_pii` avec la valeur autorisée `email`, puis taguer la colonne et créer la policy :
 ```sql
 ALTER TABLE customers ALTER COLUMN email SET TAGS ('lab_pii' = 'email');
 CREATE FUNCTION lab_gov.sales.mask_email(e STRING) RETURNS STRING
 RETURN concat('***@', split_part(e, '@', 2));
-
 CREATE POLICY lab_mask_email
 ON SCHEMA lab_gov.sales
 COLUMN MASK lab_gov.sales.mask_email
@@ -446,7 +383,6 @@ TO `account users` EXCEPT `lab_finance`
 FOR TABLES
 MATCH COLUMNS has_tag_value('lab_pii', 'email') AS em
 ON COLUMN em;
-
 SELECT name, email FROM customers;
 SHOW POLICIES ON SCHEMA lab_gov.sales;
 ```
@@ -642,31 +578,17 @@ Une policy **ABAC** (`CREATE POLICY ... COLUMN MASK ... FOR TABLES MATCH COLUMNS
 </details>
 
 ## Sources
-- https://docs.databricks.com/aws/en/tables/convert-external-managed
-- https://docs.databricks.com/aws/en/tables/convert-to-managed-rollback
+Chaque fiche détaillée liste ses propres sources ; les pages de référence du topic :
 - https://docs.databricks.com/aws/en/tables/managed
 - https://docs.databricks.com/aws/en/tables/external
-- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-undrop-table
-- https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/managed-storage
-- https://docs.databricks.com/aws/en/volumes/managed-vs-external
+- https://docs.databricks.com/aws/en/tables/convert-external-managed
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges
-- https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/ownership
-- https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/fine-grained-dml-privileges
-- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-principal
-- https://docs.databricks.com/aws/en/sql/language-manual/security-show-grant
 - https://docs.databricks.com/aws/en/sql/language-manual/security-deny
 - https://docs.databricks.com/aws/en/admin/users-groups/groups
-- https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply
-- https://docs.databricks.com/aws/en/sql/language-manual/functions/is_member
-- https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/
+- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-column-mask
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements
-- https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/abac-vs-rls-cm
-- https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/deny-policies
-- https://docs.databricks.com/aws/en/admin/governed-tags/manage-permissions
-- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-show-policies
-- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-drop-policy
 - https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
 - https://www.databricks.com/blog/abac-row-filtering-and-column-masking-policies-governed-tags-and-data-classification-are-now
 - https://www.databricks.com/blog/delta-sharing-opensharing-what-changed-whats-next

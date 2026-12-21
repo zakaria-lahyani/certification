@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Semi-structuré » de la mind map de [02 — Ingestion](../02-ingestion-loading.md). Section(s) du guide officiel : **Section 2 — Data Ingestion and Loading (21 %)**, objectif « ingérer des données semi-structurées (JSON imbriqué) dans des tables Delta » ; recoupe la Section 3 (`explode`, aplatissement).
 
 ## L'essentiel en 5 lignes
-- JSON stocké en **STRING** : syntaxe **`:`** (`raw:a.b[0]`, `raw:items[*].sku`) qui renvoie des **STRING**, cast avec `::` ; `from_json(col, schéma)` pour obtenir des **STRUCT/ARRAY typés**, `schema_of_json` pour générer le DDL.
-- `explode` = **une ligne par élément** d'un tableau (lignes avec tableau NULL/vide perdues) ; `explode_outer` les garde ; `posexplode` ajoute la position.
-- **VARIANT** (ingestion DBR 15.3+, type 15.4 LTS+) : `parse_json` (erreur si invalide) / `try_parse_json` (NULL), `variant_get`, `:` sensible à la casse, 16 Mo max par enregistrement, pas de clé de clustering/partition/Z-order.
-- Ingestion en VARIANT : `singleVariantColumn` (Auto Loader, `COPY INTO`, `read_files`) ou `schemaHints 'col VARIANT'` ; pas de `rescuedDataColumn`, un enregistrement mal formé ne peut pas être encodé.
-- Non structuré : **`binaryFile`** → une ligne par fichier (`path`, `modificationTime`, `length`, `content`) ; XML natif (DBR 14.3+) avec `rowTag` obligatoire.
+- **Principe** : garder le brut souple en bronze (STRING ou VARIANT), puis extraire des colonnes typées en silver pour la performance.
+- JSON en STRING : `raw:a.b[0]` renvoie une STRING, cast avec `::`. `from_json` donne des STRUCT/ARRAY typés, `schema_of_json` génère le DDL.
+- `explode` crée une ligne par élément et perd les tableaux vides ; `explode_outer` les garde ; `flatten` ne crée aucune ligne.
+- **VARIANT** : `parse_json` ou `try_parse_json`, champs sensibles à la casse, 16 Mo par enregistrement, interdit en clé de clustering ou de partition.
+- Ingestion : `singleVariantColumn` (sans `_rescued_data`) ; non structuré avec `binaryFile`, une ligne par fichier ; XML natif avec `rowTag` obligatoire.
 
 ## Lire du JSON : options du reader
+
 | Option | Défaut | Effet |
 |---|---|---|
 | `multiLine` | `false` | `true` si un objet s'étend sur plusieurs lignes ou si le fichier est un **tableau JSON** ; sinon on attend du **JSON Lines** (un objet par ligne) |
@@ -32,7 +33,8 @@ SELECT raw:customer.address.city           AS city,       -- STRING
        from_json(raw:items, 'array<struct<sku:string,qty:int>>') AS items_typed
 FROM main.bronze.events;
 ```
-| Règle | Détail vérifié |
+
+| Règle | Détail |
 |---|---|
 | Résultat | Toujours des **STRING** (sauf cast `::` ou `from_json`) |
 | Casse | Notation pointée et backticks : **insensible** à la casse ; **entre crochets** : sensible (`raw:OWNER` trouve `owner`, `raw:['OWNER']` → NULL) |
@@ -69,6 +71,7 @@ ddl = spark.range(1).select(F.schema_of_json(F.lit('{"a":1}'))).first()[0]   # s
 - Accès aux structs : `col.champ`, `col.*` pour éclater tous les champs, `col["champ"]` en PySpark.
 
 ## Tableaux imbriqués : `explode` et variantes
+
 | Fonction | Résultat | Tableau NULL ou vide |
 |---|---|---|
 | `explode(arr)` | Une ligne par élément | Ligne **supprimée** |
@@ -122,6 +125,7 @@ from pyspark.sql.functions import col, parse_json
 (spark.readStream.format("kafka").option("kafka.bootstrap.servers", "b1:9092").option("subscribe", "events").load()
    .select(col("key").cast("string"), parse_json(col("value").cast("string")).alias("v")))
 ```
+
 | Format | VARIANT à l'ingestion |
 |---|---|
 | JSON | DBR **15.3+** |
@@ -146,7 +150,8 @@ SELECT schema_of_variant_agg(data) FROM main.bronze.events_v;          -- schém
 SELECT id, e.pos, e.key, e.value
 FROM main.bronze.events_v, LATERAL variant_explode(data:items) AS e;   -- tableaux et objets → lignes
 ```
-| Règle | Détail vérifié |
+
+| Règle | Détail |
 |---|---|
 | Casse | Noms de champs **toujours sensibles à la casse** (≠ syntaxe `:` sur STRING) |
 | Échappement | `['champ']` échappe tout caractère spécial ; backticks pour espaces/deux-points, pas pour points ni crochets |
@@ -170,6 +175,7 @@ SELECT from_xml(xml_col, schema_of_xml('<book id="1"><title>T</title></book>')) 
 - Auto Loader : XML inféré en STRING sauf `cloudFiles.inferColumnTypes = true` ; nouvelles colonnes → `UnknownFieldException` comme pour JSON.
 
 ## CSV
+
 | Option | Défaut | Effet |
 |---|---|---|
 | `header` | `false` | Première ligne = noms (sinon `_c0`, `_c1`…) |

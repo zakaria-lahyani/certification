@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « DAG » de la mind map de [04 — Lakeflow Jobs](../04-lakeflow-jobs.md). Section(s) du guide officiel : **Section 4 — Working with Lakeflow Jobs** (dépendances entre tâches dans le DAG, contrôle de flux) et **Section 6 — Troubleshooting, Monitoring, and Optimization** (diagnostic et reprise des runs).
 
 ## L'essentiel en 5 lignes
-- Un job = un **DAG** (graphe orienté **sans cycle**) : chaque tâche déclare ses parents dans `depends_on` ; les tâches sans lien entre elles tournent **en parallèle**.
-- **Run if** (`run_if`) décide si une tâche tourne selon l'issue de ses parents ; défaut **All succeeded**. Conditions orientées succès non remplies → **Upstream failed** ; orientées échec → **Excluded** (compte comme réussi).
-- Les **tâches feuilles** (sans aval) fixent le statut du run : une feuille en échec → **Failed** ; feuilles vertes mais d'autres tâches rouges → **Succeeded with failures**.
-- **Skipped** = le run n'a même pas démarré (limite de concurrence atteinte sans file d'attente) ; ne pas confondre avec *Excluded* (tâche) ni *Disabled*.
-- **Repair run** relance les tâches **non réussies** et leurs dépendantes, depuis le début, avec les réglages **actuels** ; jamais une itération de For each seule, et seulement pour les jobs d'au moins 2 tâches.
+- Un job = un **DAG** sans cycle : chaque tâche déclare ses parents (`depends_on`) ; les tâches sans lien tournent **en parallèle**.
+- **Run if** (défaut **All succeeded**) se règle sur l'aval ; condition de succès ratée → **Upstream failed** ; condition d'échec ratée → **Excluded**.
+- **Excluded** compte comme réussi pour l'aval ; *Upstream failed* et *Upstream canceled* comptent comme des échecs.
+- Les **feuilles** fixent le statut du run : feuille rouge → **Failed** ; feuilles vertes, autres tâches rouges → **Succeeded with failures**.
+- **Repair run** : relance les tâches non réussies et leurs dépendantes, du début, avec les réglages **actuels** ; jamais une itération de For each seule.
 
 ## Déclarer les dépendances
 - UI : dans la tâche, champ **Depends on** (plusieurs parents possibles) ; le graphe se met à jour. Depuis le graphe, on peut aussi ajouter une tâche en aval d'une autre.
@@ -34,6 +34,7 @@ tasks:
 ```
 
 ## Les conditions Run if
+
 | Run if (UI) | Valeur API | La tâche s'exécute si… | Sinon |
 |---|---|---|---|
 | **All succeeded** (défaut) | `ALL_SUCCESS` | toutes les dépendances ont tourné **et** réussi | **Upstream failed** |
@@ -46,7 +47,7 @@ tasks:
 - Le Run if se règle sur la tâche **aval**, pas sur le parent ; il n'a de sens qu'avec au moins une dépendance.
 - Il réagit au **succès / échec technique** des tâches, pas à une valeur métier : pour aiguiller selon une valeur, utiliser **If/else** (fiche 04).
 
-### Règles d'évaluation
+### Règles d'évaluation des conditions
 - **Excluded** compte comme **réussi** pour l'évaluation des tâches aval.
 - **Upstream failed** et **Upstream canceled** comptent comme des **échecs** (pas comme des sauts).
 - Si **toutes** les dépendances d'une tâche sont Excluded, elle est Excluded aussi, **quel que soit son Run if** ; l'exclusion se propage en cascade (A → B → C).
@@ -69,6 +70,7 @@ tasks:
 - Le repair choisit les tâches selon leur **état de run**, pas leur état désactivé : pour forcer une tâche désactivée, l'ajouter à `rerun_tasks`.
 
 ## Statuts des tâches
+
 | Statut de tâche | Signification | `result_state` (référence dynamique) |
 |---|---|---|
 | Pending / Queued / Running | En attente, en file, en cours | — |
@@ -86,6 +88,7 @@ tasks:
 Couleurs de la vue matricielle : vert = réussi, rouge = échoué, **rose = sauté**, jaune = attente de retry, gris = pending, annulé, timed out.
 
 ## Statut du run : les feuilles décident
+
 | Statut du run | Signification |
 |---|---|
 | Queued / Pending / Running / Canceling | En file, en préparation, en cours, en annulation |
@@ -100,6 +103,7 @@ Couleurs de la vue matricielle : vert = réussi, rouge = échoué, **rose = saut
 - Historique des runs conservé **60 jours** (exporter au-delà, ou utiliser les tables système, rétention 395 jours, voir [06](06-concurrence.md)).
 
 ## Patrons de DAG
+
 | Patron | Construction | Exemple |
 |---|---|---|
 | Séquence | A → B → C, défaut All succeeded | bronze → silver → gold |
@@ -127,12 +131,12 @@ Couleurs de la vue matricielle : vert = réussi, rouge = échoué, **rose = saut
 - Les **paramètres** peuvent être surchargés dans la boîte de dialogue ; lors d'un repair suivant, vider clé et valeur pour revenir à l'original.
 - Possible sur des tâches terminées alors que d'autres tournent encore ; une tâche en cours doit d'abord finir ou être complètement annulée.
 
-### Limites
+### Limites du repair
 - Le **graphe** doit être identique à celui du run d'origine (pas d'ajout/suppression de tâche ni de dépendance).
 - **Pas de repair d'une itération isolée** d'un For each : toute la tâche For each est relancée (toutes ses itérations).
 - Jobs à **une seule tâche** : pas de repair, utiliser **Run now**.
 
-### Comment
+### Lancer un repair pas à pas
 1. **Jobs & Pipelines → job → onglet Runs** ; ouvrir le run (colonne *Start time* ou vue matricielle).
 2. **Repair run** ; vérifier la liste des tâches, ajuster les paramètres ; **Repair run**.
 3. Suivre dans la matrice. Chaque repair a un **repair ID** ; la *Duration* couvre du premier run à la fin du dernier repair ; `{{job.repair_count}}` compte les repairs.
@@ -141,10 +145,11 @@ Couleurs de la vue matricielle : vert = réussi, rouge = échoué, **rose = saut
 # API : POST /api/2.2/jobs/runs/repair
 databricks jobs repair-run 987654 --json '{"rerun_all_failed_tasks": true, "job_parameters": {"bad_country": "none"}}'
 # variantes : "rerun_tasks": ["per_country"], "rerun_dependent_tasks": true,
-# "latest_repair_id": <id du dernier repair>   (champs à vérifier dans la référence API)
+# "latest_repair_id": <id du dernier repair>   (obligatoire à partir du 2e repair du même run)
 ```
 
 ## Run, retry, repair : ne pas confondre
+
 | | Retry | Repair run | Run now |
 |---|---|---|---|
 | Déclenché par | Automatique, sur la tâche | Un humain / l'API, après le run | Un humain / l'API / un trigger |
@@ -152,7 +157,7 @@ databricks jobs repair-run 987654 --json '{"rerun_all_failed_tasks": true, "job_
 | Réglages | Ceux du run en cours | Réglages **actuels** | Réglages actuels |
 | Même run ? | Oui (même task run, `execution_count` +1) | Oui (même `run_id`, nouveau repair ID) | **Non**, nouveau run |
 
-## Surveiller le DAG
+## Surveiller le DAG dans l'UI
 - **Graph view** : DAG cliquable (détails, code, cluster, logs, métriques de chaque tâche).
 - **Matrix view** : statut de chaque tâche sur les derniers runs ; survol = début, durée, cluster, statut.
 - **Timeline view** : tâches longues et chevauchements ; pour le serverless, requêtes et query profiles.
@@ -161,6 +166,7 @@ databricks jobs repair-run 987654 --json '{"rerun_all_failed_tasks": true, "job_
 - Avec UC : nombre de tables amont/aval (lignage) dans les détails du job et du run.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réglage |
 |---|---|
 | Tâche qui doit toujours tourner (ménage, audit) | `ALL_DONE` |
@@ -255,3 +261,4 @@ Oui : un parent désactivé est considéré comme **terminé**.
 - https://docs.databricks.com/aws/en/jobs/dynamic-value-references — valeurs de `result_state`
 - https://docs.databricks.com/aws/en/jobs/control-flow
 - https://docs.databricks.com/api/jobs/v2/create-job — `depends_on`, `run_if`, 1 000 tâches
+- https://docs.databricks.com/api/jobs/v2/run — `runs/repair` : `rerun_tasks`, `rerun_all_failed_tasks`, `rerun_dependent_tasks`, `latest_repair_id`, `job_parameters`

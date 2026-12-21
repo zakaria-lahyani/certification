@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Lakeflow Jobs UI » de la mind map de [06 — Troubleshooting et optimisation](../06-troubleshooting-optimization.md). Section(s) du guide officiel : **6.1** *Identify trends in job performance using the Lakeflow Jobs run history view to compare current execution times against historical baselines* et **6.2** *Use the Lakeflow Jobs UI to monitor pipeline health by interpreting job statuses, viewing DAG-based task graphs to spot upstream blockers, and tracking pipeline run times and failure rates*.
 
 ## L'essentiel en 5 lignes
-1. Onglet **Runs** d'un job : la **matrix view** (barres, hauteur = durée, couleur = état) sert à comparer le run courant à la baseline ; la **list view** donne l'error code et les paramètres.
-2. L'UI garde **60 jours** d'historique. Au-delà (tendance sur des mois, taux d'échec calculé, dashboard) : **`system.lakeflow.*`**, rétention **395 jours**.
-3. Dans le **Graph** d'un run, la cause est la tâche rouge **la plus en amont**. *Upstream failed* = victime ; *Excluded* = branche « en cas d'échec » qui n'a pas servi (comptée comme un succès).
-4. **Repair run** relance les tâches non réussies et leurs dépendantes, avec les réglages **actuels** du job. Il faut au moins 2 tâches, et rien ne doit encore tourner.
-5. **Timeout** = le run ou la tâche est tué (statut *Timed Out*). **Duration warning** (expected duration) = simple alerte.
+- **Principe** : comparer le run courant à son historique, puis remonter le DAG jusqu'à la première tâche rouge. L'UI montre, les system tables mesurent.
+- Onglet **Runs** : la **matrix view** compare les durées (hauteur = durée, couleur = état) ; la **list view** donne l'error code et les paramètres.
+- L'UI garde **60 jours**. Pour une tendance sur des mois ou un taux d'échec calculé : **`system.lakeflow.*`**, rétention **395 jours**.
+- *Upstream failed* = victime d'une tâche amont ; *Excluded* = branche d'erreur non utilisée, comptée comme succès. **Repair run** relance les échecs et leur aval.
+- **Timeout** = le run ou la tâche est tué (*Timed Out*). **Duration warning** = simple alerte, le run continue.
 
-## Navigation : où se trouve quoi
+## Navigation : où trouver quoi
+
 | Je veux… | Chemin dans l'UI |
 |---|---|
 | L'historique d'un job | **Jobs & Pipelines** → nom du job → onglet **Runs** |
@@ -22,7 +23,7 @@
 - Un job déployé par **bundle** est en lecture seule dans l'UI, sauf s'il est déconnecté de sa source. Les changements faits dans l'UI ne remontent pas dans le bundle.
 - Si Unity Catalog est actif, la page du job affiche un lien vers le **lineage** (tables amont et aval).
 
-## Runs tab : matrix view
+## Onglet Runs : vue matrice (matrix view)
 - Une **colonne par run**.
 - Ligne **Run total duration** : une barre par run. **Hauteur = durée**, **couleur = état**. Survol : start time, durée, statut.
 - Ligne **Tasks** : une cellule par tâche et par run. Survol : start time, durée, **cluster**, statut.
@@ -40,7 +41,7 @@
 
 **Lire la baseline à l'œil** : on compare la hauteur de la dernière barre aux précédentes. Pour savoir **quelle tâche** a ralenti, on descend dans la ligne *Tasks* et on cherche la cellule qui a changé.
 
-## Runs tab : list view
+## Onglet Runs : vue liste (list view)
 - Colonnes par défaut : **start time**, **run ID**, **trigger** (schedule, API request, manual), durée (écoulée ou totale), **status**, **error code**, **parameters**.
 - Tri et filtres disponibles.
 - Un run actif affiche un bouton stop. Le menu déroulant propose **Cancel runs** ou **Cancel all queued runs**.
@@ -82,7 +83,8 @@ Survoler **Duration** sur la page du run affiche où le temps est passé. Phases
 - Les tâches de pipeline ont leurs propres phases : created, waiting for resources, initializing, setting up tables, running.
 - En serverless, la vue **Timeline** intègre les requêtes et leurs query profiles. Une **ampoule** signale les tâches et requêtes qui ont des *performance insights*. Les métriques (rows read/written, nombre de requêtes) couvrent les **100 premières requêtes** par task run et jusqu'à **50 task runs** par job run.
 
-## Job run details : Graph, Timeline, List
+## Détail d'un run : vues Graph, Timeline et List
+
 | Vue | Usage |
 |---|---|
 | **Graph** | DAG des tâches et dépendances. Clic sur un nœud = détails de la tâche. C'est ici qu'on cherche la cause d'un échec |
@@ -104,6 +106,7 @@ Le statut du run se calcule sur les **tâches feuilles** (sans aval).
 | Queued / Pending / Running / Canceling | En file / attend le compute / en cours / en cours d'annulation | *Queued* prolongé = limite de concurrence |
 
 ### Statuts d'une tâche et règles *Run if*
+
 | *Run if* | La tâche s'exécute quand… | Statut si la condition n'est pas remplie |
 |---|---|---|
 | **All succeeded** (défaut) | Toutes les dépendances ont réussi | **Upstream failed** |
@@ -132,7 +135,7 @@ audit [At least one failed, dépend de extract] ──► (Excluded)
 - `audit` : *Excluded*, normal, `extract` ayant réussi.
 - Statut du run : **Failed**, car la feuille `load` est en échec.
 
-## Task run details
+## Détail d'une tâche (Task run details)
 - Run as, mode de lancement, start/end time, durée, statut.
 - Le code source exécuté, la **sortie** et l'**erreur** (stack trace).
 - Le **compute** qui a exécuté la tâche, avec liens vers l'**historique des requêtes** et les **logs** (compute classique : driver logs et Spark UI).
@@ -142,7 +145,8 @@ audit [At least one failed, dépend de extract] ──► (Excluded)
 - Export : **Export to HTML** d'un run de notebook (fichier statique du code et des sorties). Pour garder les logs au-delà de 60 jours : **log delivery** du job compute (`new_cluster.cluster_log_conf`).
 - Serverless : les logs de plusieurs tâches ne sont pas séparés par task run sur la page du run ; pour des logs par tâche, il faut les livrer dans un volume.
 
-## Timeout, retries, duration warning
+## Timeout, retries et alerte de durée
+
 | Réglage | Niveau | Effet |
 |---|---|---|
 | **Timeout** | Job et tâche | Au-delà, Databricks passe le statut à **Timed Out** et arrête l'exécution |
@@ -160,7 +164,7 @@ audit [At least one failed, dépend de extract] ──► (Excluded)
 - Destinations : email, Slack, Microsoft Teams, PagerDuty, webhook. Maximum **3 system destinations** par type d'événement.
 - Niveau **job** ou **tâche**. Les notifications de job ne partent pas à chaque retry d'une tâche : pour être alerté à chaque tentative, on les met **sur la tâche**.
 
-## Repair run
+## Relancer les échecs : Repair run
 **Principe** : après un échec, on corrige le code, puis on relance **seulement** les tâches non réussies et leurs dépendantes. Les tâches déjà réussies en amont ne sont pas relancées.
 
 Étapes :
@@ -182,7 +186,8 @@ Règles à connaître :
 - La **durée** affichée dans l'onglet Runs va du début du premier run à la fin du dernier repair.
 - Job cluster : un repair pendant que le run tourne peut réutiliser le cluster en cours si sa config et l'identité *run as* n'ont pas changé ; sinon un nouveau cluster est créé (ex. `my_job_cluster_v1`). Le repair d'un run terminé crée toujours un nouveau cluster.
 
-## System tables `system.lakeflow`
+## Tables système `system.lakeflow`
+
 | Table | Contenu | Type | Rétention |
 |---|---|---|---|
 | `jobs` | Jobs du compte | SCD2 | 395 jours |
@@ -290,6 +295,7 @@ SELECT * FROM repaired_runs ORDER BY retries_count DESC LIMIT 10;
 - Coût par job : jointure avec **`system.billing.usage`** (`usage_metadata.job_id`, `usage_metadata.job_run_id`). L'attribution est exacte sur job compute ou serverless, approximative sur un all-purpose partagé.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | UI des runs | `system.lakeflow.*` |
 |---|---|---|
 | Voir le dernier run anormal | ✅ matrix view | Possible |

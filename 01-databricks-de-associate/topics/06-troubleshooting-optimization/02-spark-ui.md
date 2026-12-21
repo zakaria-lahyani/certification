@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Spark UI » de la mind map de [06 — Troubleshooting et optimisation](../06-troubleshooting-optimization.md). Section(s) du guide officiel : **6.3** *Identify common performance bottlenecks such as data skew, shuffling, and disk spilling by interpreting stage-level metrics in the Spark UI*.
 
 ## L'essentiel en 5 lignes
-1. Démarche officielle : **jobs timeline → stage le plus long → skew ou spill ? → I/O bound ? → autres causes**.
-2. **Skew** : dans les *Summary Metrics* du stage, **Max ≥ 75e percentile + 50 %** (à l'examen : Max ≫ Median). Jointure → AQE skew join ou broadcast ; `groupBy` → **salting** (l'AQE ne traite le skew que des jointures).
-3. **Spill** : colonnes *Spill (Memory)* / *Spill (Disk)*, visibles seulement s'il y a eu du spill. Remède : **plus de partitions** (`spark.sql.shuffle.partitions = auto`), plus de mémoire **par cœur**, moins de données en mémoire.
-4. **Shuffle** : nœud `Exchange` dans l'onglet SQL/DataFrame. Remède : **broadcast** de la petite table, filtrer et projeter tôt, supprimer les `repartition` inutiles.
-5. **Serverless et SQL warehouses : pas de Spark UI.** On utilise le **query profile** et les **performance insights** (`DATA_SKEW`, `DATA_SPILL`, `DATA_FILE_SIZE`…).
+- **Principe** : un stage dure autant que sa tâche la plus lente. On cherche quelle tâche traîne et pourquoi : skew, spill, shuffle ou I/O.
+- Démarche officielle : **jobs timeline → stage le plus long → skew ou spill ? → I/O bound ? → autres causes**.
+- **Skew** — doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median. Jointure → AQE ou broadcast ; `groupBy` → **salting**.
+- **Spill** (colonnes Spill présentes) → plus de partitions (`auto`), mémoire **par cœur**. **Shuffle** (nœud `Exchange`) → broadcast de la petite table, filtrer tôt.
+- **Serverless et SQL warehouses : pas de Spark UI.** On lit le **query profile** et ses **performance insights** (`DATA_SKEW`, `DATA_SPILL`, `DATA_FILE_SIZE`).
 
 ## Vocabulaire Spark à maîtriser
+
 | Terme | Définition | Où le voir |
 |---|---|---|
 | **Job** | Déclenché par une **action** (`count`, `write`, `collect`, `display`…) | Onglet Jobs |
@@ -29,6 +30,7 @@
 - ⚠️ **Serverless (notebooks, jobs, pipelines) et SQL warehouses : pas de Spark UI.** Les logs Spark ne sont pas non plus disponibles en serverless.
 
 ## La démarche officielle en 5 étapes
+
 | Étape | Question | Page de la doc |
 |---|---|---|
 | 1. Jobs timeline | Jobs en échec ? Trous ? Petits jobs ? | *Jobs timeline* |
@@ -45,11 +47,12 @@
 - Un job apparaît « en cours » dès sa soumission : des jobs soumis en parallèle semblent démarrer ensemble, c'est normal.
 
 ## Onglets de la Spark UI
+
 | Onglet | Ce qu'on y lit | Symptôme typique |
 |---|---|---|
 | **Jobs** | Timeline, durée par job, jobs en échec | Trous = driver occupé ; rouge = échec |
 | **Stages** | Durée, nombre de tâches, Input, Output, Shuffle Read/Write, spill | Stage dominant, spill |
-| **Détail d'un stage** | *Summary Metrics*, liste des tâches, DAG du stage, *Associated Job Ids* | Skew (Max ≫ P75), spill |
+| **Détail d'un stage** | *Summary Metrics*, liste des tâches, DAG du stage, *Associated Job Ids* | Skew (doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median), spill |
 | **Executors** | Cœurs, mémoire, **GC time** (rouge s'il dépasse 10 % du temps de tâche), tâches en échec, shuffle, logs stdout/stderr | Pression mémoire, executors perdus |
 | **SQL / DataFrame** | Plan physique en graphe avec métriques par opérateur | `Exchange` énorme, type de jointure, nœuds AQE |
 | Storage | Données en cache | Cache inutile qui prend la mémoire |
@@ -60,7 +63,7 @@ Le détail d'un stage affiche un tableau **Min / 25th percentile / Median / 75th
 
 | Métrique | Ce qu'elle révèle |
 |---|---|
-| **Duration** | Écart Max / P75 = skew |
+| **Duration** | Skew — doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median |
 | GC Time | Pression mémoire |
 | Input Size / Records | Lecture déséquilibrée, gros fichiers |
 | **Shuffle Read Size / Records** | Une partition de shuffle énorme = clé chaude |
@@ -71,15 +74,15 @@ Le détail d'un stage affiche un tableau **Min / 25th percentile / Median / 75th
 
 **Lecture** :
 - Stage sain : **P75 ≈ Max**.
-- **Skew** : seuil de la doc, « *If the Max duration exceeds the 75th percentile by 50% or more, the stage might have skew* ». Même lecture sur Shuffle Read : Max 5 Go contre médiane 400 Mo = clé chaude.
-- **Spill** : « *If no spill statistics appear, the stage has no spill* ». Spill dans **toutes** les tâches (médiane ≈ max) = partitions trop grosses ; spill seulement sur la tâche max = skew.
+- **Skew** — règle unique : **doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median**. La doc dit : « *If the Max duration exceeds the 75th percentile by 50% or more, the stage might have skew* » ; les questions d'examen donnent plutôt un écart énorme avec la médiane (30 s contre 10 min). Même lecture sur Shuffle Read : Max 5 Go contre médiane 400 Mo = clé chaude.
+- **Spill** : les statistiques de spill n'apparaissent (en haut de la page du stage et dans les Summary Metrics) **que si le stage a spillé** ; pas de colonne Spill = pas de spill. Spill dans **toutes** les tâches (médiane ≈ max) = partitions trop grosses ; spill seulement sur la tâche max = skew.
 - Stage à **une seule tâche** : page dédiée *Long Spark stage with one task* (souvent une fenêtre sans `PARTITION BY`, un fichier non splittable, un `coalesce(1)`).
 - Retour au job : en haut de la page du stage, **Associated Job Ids**.
 
-## Skew (data skew)
+## Skew (données déséquilibrées)
 **Définition** : données inégalement réparties entre partitions. Une clé « chaude » (souvent `NULL`, un client géant, une valeur par défaut) concentre les lignes dans **une** partition, traitée par **une** tâche.
 
-**Signes** : la requête semble bloquée sur les dernières tâches (ex. 197/200 terminées) ; Max ≫ Median sur Duration et Shuffle Read ; insight `DATA_SKEW` dans le query profile.
+**Signes** : la requête semble bloquée sur les dernières tâches (ex. 197/200 terminées) ; sur Duration et Shuffle Read, doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median ; insight `DATA_SKEW` dans le query profile.
 
 **Remèdes selon le cas** :
 
@@ -172,14 +175,15 @@ SELECT /*+ BROADCAST(c) */ * FROM facts f JOIN countries c ON f.country_code = c
 - Supprimer les `repartition` inutiles ; préférer `coalesce` pour réduire le nombre de partitions sans shuffle.
 - `spark.sql.shuffle.partitions = auto` pour dimensionner le shuffle.
 
-## Stage I/O bound
-- À vérifier **après** avoir écarté skew et spill.
+## Stage limité par les I/O (I/O bound)
+- À examiner **après** avoir écarté skew et spill.
 - Repère de la doc : **un cœur lit et écrit environ 3 Mo/s**. Calcul : plus grande valeur I/O du stage ÷ nombre total de cœurs ÷ durée du stage en secondes. Si on tombe vers **3 Mo/s par cœur**, le stage est probablement I/O bound.
 - **Input élevé** : tables Delta, **liquid clustering** pour le data skipping, Photon, requête plus sélective, disk cache, dynamic file pruning, cluster plus gros ou serverless.
 - **Output élevé** : éviter les réécritures inutiles (MERGE optimisés, **deletion vectors**), Photon, cluster plus gros.
 - **Shuffle élevé** : `spark.sql.shuffle.partitions = auto`.
 
 ## Autres causes d'un stage lent (peu d'I/O)
+
 | Cause | Signe | Remède |
 |---|---|---|
 | Lecture de **petits fichiers** | Des dizaines de milliers de fichiers dans le scan ; fichiers < **8 Mo** | `OPTIMIZE`, Predictive Optimization, revoir le layout (pas de partition à forte cardinalité) |
@@ -213,7 +217,7 @@ df.explain(mode="formatted")   # plan initial et courant ; stats isRuntime=false
 EXPLAIN FORMATTED SELECT ...;  -- n'exécute pas la requête : plan initial seulement
 ```
 
-## AQE (Adaptive Query Execution)
+## AQE (exécution adaptative des requêtes)
 Actif par défaut sur Databricks (`spark.databricks.optimizer.adaptive.enabled = true`). Ne s'applique pas aux requêtes **streaming**. Il faut au moins un exchange (join, agrégat, fenêtre) ou une sous-requête.
 
 | Fonction | Effet | Trace dans le plan |
@@ -236,7 +240,7 @@ Actif par défaut sur Databricks (`spark.databricks.optimizer.adaptive.enabled =
 
 - L'AQE ne **réordonne pas** les jointures : pour ça, le cost-based optimizer avec des statistiques (`ANALYZE TABLE`).
 
-## Serverless et SQL warehouses : query profile
+## Serverless et SQL warehouses : le query profile
 **Ouvrir le query profile** :
 - Notebook serverless ou sur SQL warehouse : **See performance** sous la cellule → choisir la requête → **See query profile**.
 - **Query History** (barre latérale) → clic sur la requête → **See query profile**.
@@ -272,6 +276,7 @@ Actif par défaut sur Databricks (`spark.databricks.optimizer.adaptive.enabled =
 **Confs Spark modifiables en serverless (notebooks et jobs)** : seulement `spark.sql.shuffle.partitions` (défaut `auto`), `spark.sql.files.maxPartitionBytes` (128 Mo), `spark.sql.ansi.enabled` (`true`), `spark.sql.session.timeZone` (`Etc/UTC`), `spark.sql.legacy.timeParserPolicy` (`CORRECTED`), `spark.databricks.execution.timeout` (9000 s, notebooks seulement).
 
 ## Tableaux de comparaison / de décision
+
 | Symptôme | Où regarder | Diagnostic | Fix |
 |---|---|---|---|
 | 1 tâche à 10 min, les autres à 30 s | Stage → Summary Metrics | Skew | Join : AQE / broadcast ; groupBy : salting |
@@ -286,7 +291,7 @@ Actif par défaut sur Databricks (`spark.databricks.optimizer.adaptive.enabled =
 
 | Problème | Skew | Spill | Shuffle |
 |---|---|---|---|
-| Signe | Max ≫ P75 | Colonnes Spill présentes | `Exchange`, gros Shuffle Read/Write |
+| Signe | Doc : Max ≥ 1,5 × P75 ; examen : Max ≫ Median | Colonnes Spill présentes | `Exchange`, gros Shuffle Read/Write |
 | Plus de partitions ? | ❌ (la clé reste groupée) | ✅ | Ça dépend (`auto`) |
 | Plus de workers ? | ❌ | Partiellement (mémoire par cœur) | ❌ en soi |
 | Broadcast ? | ✅ si petite table | Indirect | ✅ |
@@ -306,10 +311,10 @@ Actif par défaut sur Databricks (`spark.databricks.optimizer.adaptive.enabled =
 - Penser que `OPTIMIZE` d'une petite dimension supprime le shuffle d'une jointure.
 
 ## Questions flash
-1. Quel est le seuil de skew donné par la doc Databricks ?
+1. Quelle règle permet de repérer un skew dans les Summary Metrics ?
 <details><summary>Réponse</summary>
 
-Max duration ≥ 75e percentile + 50 % (Max ≥ 1,5 × P75).
+Doc : Max ≥ 1,5 × P75 (la durée max dépasse le 75e percentile d'au moins 50 %) ; examen : Max ≫ Median.
 </details>
 
 2. Quels types de jointure l'AQE skew join gère-t-il ?

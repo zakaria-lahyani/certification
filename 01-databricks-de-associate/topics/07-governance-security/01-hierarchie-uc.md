@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Hiérarchie » de la mind map de [07 — Gouvernance et sécurité](../07-governance-security.md). Section(s) du guide officiel : 7 — Governance and Security (sert de socle aux 4 objectifs : tables managées/externes, GRANT/REVOKE/DENY « at appropriate levels of the security hierarchy », masques/filtres, ABAC).
 
 ## L'essentiel en 5 lignes
-- **Un metastore par région** (et par compte), objet de niveau compte, partagé par tous les workspaces de la région qui y sont rattachés.
-- Namespace à 3 niveaux : **`catalog.schema.objet`** (table, vue, materialized view, streaming table, volume, function, model…).
-- Les privilèges **héritent vers le bas** depuis le catalog (présent **et futur**) ; un grant sur le **metastore** n'hérite pas (sauf `READ METADATA`).
-- L'accès au stockage cloud passe par **storage credential** (identité cloud) → **external location** (credential + chemin), objets placés directement sous le metastore.
-- Le **managed storage** se résout **schema → catalog → metastore** ; un catalog peut être **lié à certains workspaces** (binding) ; chaque workspace a un **catalog par défaut**.
+- **Principe** : UC est un arbre `catalog.schema.objet` sous un metastore régional ; droits et stockage se règlent à chaque niveau et descendent.
+- **Un metastore par région** et par compte, partagé par les workspaces rattachés ; l'unité d'isolation recommandée est le **catalog**.
+- Les privilèges **héritent vers le bas** depuis le catalog, objets présents **et futurs** ; un grant sur le metastore n'hérite pas, sauf `READ METADATA`.
+- Stockage cloud : **storage credential** (identité) → **external location** (identité + chemin), deux objets placés directement sous le metastore.
+- **Managed storage** résolu schema → catalog → metastore ; un **binding** limite un catalog à certains workspaces ; chaque workspace a un **catalog par défaut**.
 
 ## Le metastore
 - **Définition** : conteneur de plus haut niveau des métadonnées Unity Catalog (UC). Il enregistre les objets (catalogs, schemas, tables…) et les permissions qui les gouvernent.
@@ -55,7 +55,7 @@ DESCRIBE CATALOG EXTENDED dev;
 - **Règle** : un privilège accordé sur un **catalog** ou un **schema** s'applique à tous ses enfants, **présents et futurs**. Ex. `SELECT` sur un schema = lecture de toutes ses tables et vues, y compris celles créées demain.
 - **Le metastore est l'exception** : les privilèges de niveau metastore (`CREATE CATALOG`, `CREATE EXTERNAL LOCATION`…) **ne suivent pas l'héritage** ; ils autorisent des opérations au niveau metastore. Seul `READ METADATA` accordé sur le metastore hérite vers tous les objets.
 - **La propriété n'hérite pas** : le propriétaire d'un catalog n'est pas propriétaire des tables, mais il peut gérer les objets enfants (accorder des droits dessus, transférer leur propriété).
-- **Les refus hérités** : la doc précise que les « denials » (policies ABAC DENY, Beta) héritent vers le bas de la même façon.
+- **Les refus hérités** : les refus des policies ABAC DENY (Beta) héritent vers le bas de la même façon que les grants.
 - **Usage privileges** : l'héritage ne dispense pas de `USE CATALOG` et `USE SCHEMA`. Pour lire une table, il faut les trois : `USE CATALOG` + `USE SCHEMA` + `SELECT` (voir [Privilèges](03-privileges.md)).
 - **Tags** : les governed tags posés sur un catalog ou un schema sont hérités par les objets enfants, **sauf par les colonnes** (voir [ABAC](05-abac.md)).
 
@@ -67,6 +67,7 @@ SHOW GRANTS `analysts` ON TABLE prod.sales.orders;   -- objectType = SCHEMA : dr
 ```
 
 ## Objets hors namespace (sous le metastore)
+
 | Objet | Rôle | Privilèges typiques |
 |---|---|---|
 | **Storage credential** | Identité cloud longue durée : rôle IAM (AWS), managed identity via access connector (Azure), service account (GCP) | `CREATE EXTERNAL LOCATION`, `CREATE EXTERNAL TABLE` |
@@ -101,6 +102,7 @@ DESCRIBE EXTERNAL LOCATION lake_raw;
 ```
 
 ### Privilèges détaillés
+
 | Privilège | Sur | Permet |
 |---|---|---|
 | `CREATE STORAGE CREDENTIAL` | Metastore | Créer une storage credential |
@@ -146,7 +148,7 @@ ALTER SCHEMA prod.finance SET MANAGED LOCATION 'abfss://fin2@monstockage.dfs.cor
 | Catalog | Créateur du catalog avec `CREATE MANAGED STORAGE` | **Recommandé** : isolation par environnement / BU |
 | Schema | Créateur du schema avec `CREATE MANAGED STORAGE` | Isolation plus fine (ex. données réglementées d'un domaine) |
 
-## Workspace-catalog binding
+## Liaison catalog-workspaces (workspace-catalog binding)
 - **Défaut** : « all catalogs are accessible by default from any workspace attached to the same metastore ». Mode d'isolation `OPEN`.
 - **Binding** : passer le catalog en `ISOLATED` puis l'assigner à une liste de workspaces. Depuis un workspace non lié, l'accès est **refusé, même avec des grants explicites**.
 - **Lecture seule** : on peut lier un workspace en **read-only** (`BINDING_TYPE_READ_ONLY`) ; toutes les écritures depuis ce workspace vers le catalog sont bloquées. Usage typique : le workspace de dev lit le catalog `prod` sans pouvoir y écrire.
@@ -158,7 +160,7 @@ ALTER SCHEMA prod.finance SET MANAGED LOCATION 'abfss://fin2@monstockage.dfs.cor
 - **Workspace catalog** : lié à son seul workspace par défaut ; ses droits sont donnés au groupe workspace-local des admins. Si on le lie ailleurs, il faut accorder les droits à la main.
 - **Autres objets liables** : external locations, storage credentials, service credentials.
 
-## Catalog par défaut
+## Catalog par défaut (approfondissement)
 - **Définition** : catalog utilisé quand une requête ne précise pas le catalog (`SELECT * FROM sales.orders`).
 - **Valeur initiale** : le **workspace catalog** pour certains workspaces activés automatiquement ; `hive_metastore` pour les autres (utile pour ne pas casser le code existant pendant une migration).
 - **Changer au niveau workspace** (admin) : *Admin Settings → Advanced → Default catalog for the workspace*, puis redémarrer warehouses et clusters.
@@ -171,6 +173,7 @@ ALTER SCHEMA prod.finance SET MANAGED LOCATION 'abfss://fin2@monstockage.dfs.cor
 - Vérifier : `SELECT current_catalog();`.
 
 ## Rôles d'administration
+
 | Rôle | Portée | Points clés |
 |---|---|---|
 | **Account admin** | Tout le compte | Crée les metastores, les rattache aux workspaces, nomme les admins, active les tables système et OpenSharing ; devient metastore admin initial du metastore qu'il crée |
@@ -180,6 +183,7 @@ ALTER SCHEMA prod.finance SET MANAGED LOCATION 'abfss://fin2@monstockage.dfs.cor
 - Droits par défaut des utilisateurs sur le **workspace catalog** : `USE CATALOG` sur le catalog ; `USE SCHEMA`, `CREATE TABLE`, `CREATE VOLUME`, `CREATE MODEL`, `CREATE FUNCTION`, `CREATE MATERIALIZED VIEW` sur le schema `default`.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Où agir |
 |---|---|
 | Isoler prod / dev / test | Un **catalog** par environnement (+ managed storage par catalog, + binding) |

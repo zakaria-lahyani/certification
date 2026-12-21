@@ -20,17 +20,7 @@
 
 ## Vocabulaire 2026 (les vieux supports utilisent les anciens noms)
 
-| Ancien nom | Nom actuel dans l'examen |
-|---|---|
-| Delta Live Tables (DLT) | Lakeflow Declarative Pipelines (nom du guide d'examen) ; « Lakeflow pipelines » dans la doc de déc. 2026 ; moteur open source : Apache Spark Declarative Pipelines |
-| Delta Sharing | OpenSharing (renommé en juin 2026) |
-| SQL endpoint | SQL warehouse |
-| Interactive / automated cluster | All-purpose / job compute |
-| Data Intelligence Platform | Data + AI Platform (l'examen dit encore « Intelligence Platform ») |
-| Workflows / Jobs | Lakeflow Jobs |
-| Databricks Asset Bundles (DABs) | **Declarative Automation Bundles** |
-| Repos | Databricks Git folders |
-| Partner Connect / ingestion | Lakeflow Connect (connecteurs standard et managés) |
+Les anciens noms (DLT, Delta Sharing, SQL endpoint, Workflows, DABs, Repos…) et leurs noms actuels sont regroupés dans une seule table : [Retraits et renommages](fiche-synthese.md#3-retraits-et-renommages) de la fiche de synthèse. Un ancien nom dans une option ne la rend pas fausse.
 
 ## Programme officiel — ce que je dois préparer
 
@@ -101,7 +91,9 @@ Coche un objectif quand tu sais le faire **en lab**, pas seulement le réciter.
 - Doc officielle : https://docs.databricks.com
 
 ## Fiches par topic
-Chaque fiche contient : ce qu'il faut maîtriser, mind map, cheat codes, pièges, **lab guidé**, **questions d'entraînement** (en anglais, explications en français), auto-test et sources officielles.
+Chaque fiche contient : le principe, ce qu'il faut maîtriser, mind map, cheat codes, chiffres à connaître, pièges, **lab guidé**, **questions d'entraînement** (en anglais, explications en français), auto-test et sources officielles.
+
+**Organisation des fiches** : chaque fiche de topic commence par « **Le principe** » (une phrase, une image, la question à se poser, puis un arbre de décision) ; ses chiffres sont réunis dans « **Chiffres à connaître** » (et tous ensemble dans la [carte des chiffres](fiche-synthese.md#2-carte-des-chiffres)). Dans les fiches détaillées, les sections marquées « **(approfondissement)** » vont au-delà de l'examen : saute-les en révision de dernière minute.
 
 **Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/01-platform/02-delta-lake.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (syntaxe, défauts, limites, exemples SQL/PySpark), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 42 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
 
@@ -117,6 +109,6 @@ Chaque fiche contient : ce qu'il faut maîtriser, mind map, cheat codes, pièges
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 45 questions réparties selon les pondérations officielles, avec corrigé et explications sourcées
-- [Fiche de synthèse](fiche-synthese.md) : les réflexes, les chiffres et les pièges sur 2 pages, à relire à J-2
+- [Fiche de synthèse](fiche-synthese.md) : les principes des 7 topics, les réflexes, la carte des chiffres, les retraits et renommages et les pièges, à relire à J-2
 - [Glossaire](glossaire.md) : les termes de l'examen et leurs anciens noms
 - [Guide officiel (PDF, août 2026)](guide-officiel-aout-2026.pdf)

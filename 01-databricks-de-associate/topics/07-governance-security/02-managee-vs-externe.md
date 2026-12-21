@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Managée vs externe » de la mind map de [07 — Gouvernance et sécurité](../07-governance-security.md). Section(s) du guide officiel : 7 — Governance and Security, objectif 1 « Differentiate between managed and external tables in Unity Catalog and perform basic operations (create, modify, delete, and convert between managed and external tables) on them ».
 
 ## L'essentiel en 5 lignes
-- **Managée** = UC gère métadonnées **et** fichiers (dans le managed storage) ; **externe** = UC gère les métadonnées, les fichiers vivent à un `LOCATION` couvert par une external location.
-- `DROP` d'une **managée** supprime les données (après la période de récupération) ; `DROP` d'une **externe** laisse les fichiers.
+- **Principe** : **managée** = UC gère métadonnées **et** fichiers ; **externe** = UC gère les métadonnées, les fichiers restent à un `LOCATION` sous une external location.
+- `DROP` d'une **managée** supprime les données après la période de récupération ; `DROP` d'une **externe** laisse les fichiers en place.
 - `UNDROP TABLE` récupère une table supprimée pendant **7 jours** par défaut (réglable : 0 h ou 7 à 30 jours).
-- `ALTER TABLE ... SET MANAGED` convertit externe → managée (**DBR 17.3 LTS+ ou serverless**) ; `UNSET MANAGED` annule **dans les 14 jours**. Pas de `SET EXTERNAL`.
-- Même logique pour les **volumes** : managé (fichiers supprimés au `DROP`, récupérables 7 jours) vs externe (fichiers conservés).
+- `SET MANAGED` convertit externe → managée (**DBR 17.3 LTS+ ou serverless**) ; `UNSET MANAGED` annule **sous 14 jours** ; `SET EXTERNAL` n'existe pas.
+- Même logique pour les **volumes** : managé (fichiers supprimés, récupérables 7 jours) contre externe (fichiers conservés).
 
 ## Tables managées
 ### Définition
@@ -15,6 +15,7 @@
 - Formats : **Delta** par défaut ; **Iceberg** avec `USING iceberg` (format version 2 par défaut ; v3 via `'format-version' = 3`).
 
 ### Ce que seules les tables managées obtiennent
+
 | Fonctionnalité | Défaut |
 |---|---|
 | **Predictive Optimization** (`OPTIMIZE`, `VACUUM`, `ANALYZE` automatiques) | Activée par défaut |
@@ -78,6 +79,7 @@ DESCRIBE DETAIL  main.sales.orders;    -- format, location, nombre de fichiers, 
 
 ## DROP et UNDROP
 ### Ce que fait DROP
+
 | | Managée | Externe |
 |---|---|---|
 | Métadonnées UC | Supprimées | Supprimées |
@@ -110,13 +112,15 @@ ALTER SCHEMA main.sales RETAIN DROPPED TO 14 DAYS;
 ALTER SCHEMA main.tmp   RETAIN DROPPED TO 0 HOURS;   -- pas de UNDROP possible
 ```
 - Réglable au niveau **catalog** ou **schema** ; le schema l'emporte. Défaut hérité du catalog (7 jours si rien n'est défini).
-- S'applique aux tables **et volumes** supprimés **après** le réglage. Syntaxe exacte au niveau catalog : `ALTER CATALOG ... RETAIN DROPPED TO ...` (à vérifier).
+- S'applique aux tables **et volumes** managés supprimés **après** le réglage.
+- Même syntaxe au niveau catalog : `ALTER CATALOG main RETAIN DROPPED TO 30 DAYS;` (`SET` optionnel). Droits : propriétaire ou `MANAGE` sur le catalog / schema.
 
 ## Conversion externe → managée : SET MANAGED
 ```sql
 ALTER TABLE main.sales.orders_ext SET MANAGED;
 DESCRIBE EXTENDED main.sales.orders_ext;     -- Type = MANAGED
 ```
+
 | Point | Règle |
 |---|---|
 | Compute | **DBR 17.3 LTS+** ou **serverless** |
@@ -167,6 +171,7 @@ GRANT READ VOLUME  ON VOLUME main.raw.landing TO `analysts`;
 GRANT WRITE VOLUME ON VOLUME main.raw.landing TO `ingest_sp`;
 DROP VOLUME IF EXISTS main.raw.landing;
 ```
+
 | | Volume managé | Volume externe |
 |---|---|---|
 | Stockage | Dans le managed storage du schema | Chemin cloud existant (pas de copie) |
@@ -180,7 +185,7 @@ DROP VOLUME IF EXISTS main.raw.landing;
 - **On ne peut pas enregistrer les fichiers d'un volume comme table UC** : les volumes servent à l'accès par chemin.
 - Compute : UC, DBR **13.3 LTS+** ou SQL warehouse.
 - `%sh mv` ne marche pas entre volumes : utiliser `dbutils.fs.mv` ou `%sh cp`.
-- `UNDROP VOLUME` / `SHOW VOLUMES DROPPED` : compute requis récent (DBR 19+ ou Databricks SQL selon la doc ALTER SCHEMA, à vérifier).
+- `UNDROP VOLUME` : Databricks SQL ou DBR **19+**.
 
 ## Lien avec Predictive Optimization
 - Exécute automatiquement `OPTIMIZE`, `VACUUM`, `ANALYZE` (et choisit les clés du liquid clustering automatique) **sur les tables managées UC uniquement** (Delta et Iceberg). Pas sur les tables externes.
@@ -195,6 +200,7 @@ SELECT * FROM system.storage.predictive_optimization_operations_history;
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Critère | Managée | Externe |
 |---|---|---|
 | Emplacement | Managed storage (schema → catalog → metastore) | `LOCATION` explicite sous une external location |

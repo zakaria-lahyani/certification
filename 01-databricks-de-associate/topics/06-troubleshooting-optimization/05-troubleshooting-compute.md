@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Compute » de la mind map de [06 — Troubleshooting et optimisation](../06-troubleshooting-optimization.md). Section(s) du guide officiel : **6.5** *Diagnose cluster startup failures, library conflicts, and out-of-memory issues*.
 
 ## L'essentiel en 5 lignes
-1. Un compute qui ne démarre pas : onglet **Event log** (60 jours) → **code de terminaison** + type + paramètres (`databricks_error_message`). Le code oriente le fix : capacité, quota, init script, réseau, config.
-2. **Init script** en échec : lire les logs `<log-path>/<cluster-id>/init_scripts/…sh.stderr.log`. Il faut une **log delivery** pour les lire quand le cluster n'a pas démarré.
-3. **Librairies** : `%pip install pkg==x.y` en **tête** de notebook, puis `dbutils.library.restartPython()`. Versions **épinglées**. Pas de librairies de compute ni d'init scripts sur **serverless** (panneau *Environment*).
-4. **OOM driver** (`collect`, `toPandas`, broadcast trop gros) : rester distribué ou driver plus gros. **Ajouter des workers n'y change rien.**
-5. **OOM executor** (`ExecutorLostFailure`, skew, trop peu de partitions, UDF) : `shuffle.partitions=auto`, traiter le skew, **plus de mémoire par cœur**. Spill = lent ; OOM = échec.
+- **Principe** : lire le bon journal avant d'agir. Event log pour le démarrage, sortie de cellule pour les librairies, côté driver ou executor pour l'OOM.
+- Démarrage raté : **Event log** → **code de terminaison** (capacité, quota, init script, réseau). Logs d'init script : **log delivery** configurée avant l'échec.
+- **Librairies** : `%pip install pkg==x.y` en **tête**, puis `dbutils.library.restartPython()`. Serverless : panneau *Environment*, ni librairies de compute ni init scripts.
+- **OOM driver** (`collect`, `toPandas`, broadcast trop gros) : rester distribué ou driver plus gros. **Ajouter des workers n'y change rien.**
+- **OOM executor** (`ExecutorLostFailure`) : `shuffle.partitions=auto`, traiter le skew, **plus de mémoire par cœur**. Spill = lent ; OOM = échec.
 
 ## Méthode générale
+
 | Étape | Où | Ce qu'on cherche |
 |---|---|---|
 | 1 | Message d'erreur (cellule, *Task run details*, list view du job) | Type d'échec, error code |
@@ -18,7 +19,7 @@
 | 5 | Libraries (statut) | *Failed*, bouton **Diagnose error** |
 | 6 | Spark UI (Executors, Stages) | Executors perdus, skew, spill |
 
-## Compute event log
+## Event log du compute
 - Page du compute → onglet **Event log**. Événements du cycle de vie : création, démarrage, redimensionnement, terminaison, modifications de config… déclenchés par un utilisateur ou par Databricks.
 - **Rétention : 60 jours.**
 - Sélectionner une ligne → onglet **JSON** pour le détail.
@@ -42,6 +43,7 @@ Une entrée de terminaison donne : le **code**, un **type** entre parenthèses (
 
 ## Codes de terminaison par famille
 ### Capacité, quota, cloud
+
 | Code | Cause | Correction |
 |---|---|---|
 | `AWS_INSUFFICIENT_INSTANCE_CAPACITY_FAILURE` (équivalents Azure/GCP) | Plus de capacité pour ce type d'instance dans la zone | Autre zone ou `auto`, autre type, on-demand au lieu de spot, flexible node types |
@@ -55,15 +57,17 @@ Une entrée de terminaison donne : le **code**, un **type** entre parenthèses (
 **Capacité ≠ quota** : la **capacité** est un manque de machines chez le fournisseur dans une zone (on change de zone ou de type) ; le **quota** est une limite de **votre compte** cloud (on demande une hausse).
 
 ### Init scripts
+
 | Code | Cause | Correction |
 |---|---|---|
 | `INIT_SCRIPT_FAILURE` | Script **cluster-scoped** introuvable ou code de sortie ≠ 0 sur un nœud | Lire les logs, corriger chemin, droits ou commande |
 | `GLOBAL_INIT_SCRIPT_FAILURE` | Script **global** (posé par un admin) en échec | Un admin lit les logs et corrige |
 
 ### Réseau
+
 | Code / indice | Cause | Correction |
 |---|---|---|
-| `NETWORK_CONFIGURATION_FAILURE` | Routes, NSG / security group, DNS, inspection TLS, HTTP 401 | Corriger le réseau, puis relancer (pas de retry automatique utile) |
+| `NETWORK_CONFIGURATION_FAILURE`, message *Node daemon ping timeout* | Routes, NSG / security group, DNS, subnet sans IP libre, inspection TLS, HTTP 401 | Corriger le réseau, puis relancer (pas de retry automatique utile) |
 | `NETWORK_CHECK_*` (`CONTROL_PLANE`, `DNS_SERVER`, `STORAGE`, `METADATA_ENDPOINT`…) | Un contrôle réseau avant bootstrap échoue | Sortie HTTPS, DNS (port 53), pare-feu, UDR |
 | `BOOTSTRAP_TIMEOUT_DUE_TO_MISCONFIG` | Bootstrap de la VM > **700 s** | Connectivité stockage et control plane, DNS |
 | `NPIP_TUNNEL_SETUP_FAILURE` | Tunnel du relais SCC non établi | Port 443 (ou Private Link) vers le relais, proxys |
@@ -71,6 +75,7 @@ Une entrée de terminaison donne : le **code**, un **type** entre parenthèses (
 | Message *The compute plane network is misconfigured* après 20–30 min | Routage ou pare-feu empêchent le bootstrap | Tester le port 443 (`nc`), `curl` de l'API ; si `curl` ne marche qu'avec `-k`, un pare-feu casse le TLS |
 
 ### Spark, image, configuration
+
 | Code | Cause | Correction |
 |---|---|---|
 | `SPARK_STARTUP_FAILURE` | Le driver ne démarre pas dans le délai (typiquement **200 s**) | Retirer confs Spark et init scripts custom pour isoler, autre type d'instance |
@@ -80,6 +85,7 @@ Une entrée de terminaison donne : le **code**, un **type** entre parenthèses (
 | `WORKSPACE_CONFIGURATION_ERROR` | Problème IAM / rôle | Relations de confiance, droits de l'instance profile |
 
 ### Pools et policies
+
 | Code / indice | Cause | Correction |
 |---|---|---|
 | `INSTANCE_POOL_MAX_CAPACITY_REACHED` | Pool plein | Augmenter le max, ajouter un pool, libérer des clusters |
@@ -100,6 +106,7 @@ Une entrée de terminaison donne : le **code**, un **type** entre parenthèses (
 - **Serverless** : pas d'init scripts compute-scoped ; on utilise un base environment ou les dépendances du notebook.
 
 ## Démarrage lent (pas un échec)
+
 | Phase | Classique | Serverless |
 |---|---|---|
 | Attente du compute | VM lentes, quota, capacité | Mode *standard* : démarrage typique **4 à 6 min** ; mode *performance optimized* plus rapide |
@@ -108,6 +115,7 @@ Une entrée de terminaison donne : le **code**, un **type** entre parenthèses (
 
 ## Librairies et conflits
 ### Les quatre portées
+
 | Portée | Comment | Points clés |
 |---|---|---|
 | **Compute-scoped** | Onglet **Libraries** du cluster → *Install new* (workspace files, volumes, chemin/S3, PyPI, Maven, CRAN) | Pour tous les notebooks et jobs du cluster. Un notebook déjà attaché doit ouvrir une **nouvelle session**. Échec si l'install dure plus de **2 h** |
@@ -153,6 +161,7 @@ print(requests.__version__, pd.__version__)
 - Job : un échec d'installation donne le `termination_code` **`LIBRARY_INSTALLATION_ERROR`** (system tables).
 
 ### Symptômes, causes, remèdes
+
 | Symptôme | Cause probable | Remède |
 |---|---|---|
 | `ModuleNotFoundError` | Librairie non installée dans cette session, installée sur un autre notebook, session redémarrée | `%pip` en tête, environment serverless, librairie de tâche |
@@ -162,7 +171,7 @@ print(requests.__version__, pd.__version__)
 | Statut *Failed* dans Libraries | Paquet introuvable, réseau, droits | **Diagnose error**, vérifier la source |
 | Une fonction du DBR casse après install | Version écrasée d'une dépendance du runtime | Revenir à la version du DBR (`%pip uninstall -y`) |
 
-## Driver logs
+## Logs du driver (Driver logs)
 - Onglet **Driver logs** du compute : trois sorties, **standard output** (`print`, stdout), **standard error** (stack traces Python), **Log4j** (logs JVM et Spark, GC). Clic sur un fichier pour le télécharger.
 - Les logs des **workers** passent par la Spark UI (onglet Executors → stdout/stderr).
 - Pour garder les logs après la suppression du cluster (un cluster terminé est supprimé **30 jours** après, sauf s'il est épinglé), configurer la **log delivery**.
@@ -215,6 +224,7 @@ pdf = spark.table("main.silver.orders").groupBy("country").count().toPandas()
 **Avant d'accuser la mémoire** : chercher dans l'event log une perte de nœuds (`NODES_LOST`, spot récupéré, `SPOT_INSTANCE_TERMINATION`) ou un downscaling d'autoscaling.
 
 ## Spill ou OOM ?
+
 | | Spill | OOM |
 |---|---|---|
 | Effet | Lent, mais le run passe | Tâche, executor ou driver qui tombe |
@@ -234,6 +244,7 @@ pdf = spark.table("main.silver.orders").groupBy("country").count().toPandas()
 - Streaming : `Trigger.AvailableNow()` (ou `Once`, déprécié) ; `ProcessingTime` et `Continuous` lèvent `INFINITE_STREAMING_TRIGGER_NOT_SUPPORTED`.
 
 ## Tableaux de comparaison / de décision
+
 | Symptôme | Où regarder | Cause | Fix |
 |---|---|---|---|
 | Cluster *Terminated* au démarrage | **Event log** | Quota, capacité, init script, réseau | Selon le code |

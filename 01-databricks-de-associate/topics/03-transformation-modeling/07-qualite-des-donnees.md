@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Qualité » de la mind map de [03 — Transformation](../03-transformation-modeling.md). Section(s) du guide officiel : **3. Data Transformation and Modeling** — « Apply data quality checks and validation rules to ensure reliable Silver and Gold datasets ».
 
 ## L'essentiel en 5 lignes
-1. **Expectations** (pipelines Lakeflow, MV/ST standalone) : `CONSTRAINT nom EXPECT (cond)` ; action **warn** par défaut (ligne écrite, comptée), **`DROP ROW`** (ligne supprimée, comptée), **`FAIL UPDATE`** (update en échec, rollback, **pas de métriques**).
-2. Python : `@dp.expect`, `@dp.expect_or_drop`, `@dp.expect_or_fail` ; groupes avec un dict : `@dp.expect_all`, `expect_all_or_drop`, `expect_all_or_fail` (**Python uniquement**).
-3. **Contraintes Delta** (`CHECK`, `NOT NULL`) sur toute table Delta : une ligne invalide fait échouer **toute la transaction** ; l'ajout vérifie les **lignes existantes** ; PK/FK/UNIQUE sont **informatives**.
-4. **Quarantaine** : ne rien perdre — marquer `is_quarantined = NOT (règles)`, puis séparer `valid` / `invalid`.
-5. **Data quality monitoring** : **anomaly detection** (par schéma : fraîcheur, complétude) et **data profiling** (ex-Lakehouse Monitoring, par table : profils et dérive) — **observe et alerte**, ne bloque pas les écritures.
+- Deux familles : les règles qui **agissent à l'écriture** (expectations, `CHECK`) et le monitoring qui **observe après coup**, sans jamais bloquer.
+- Expectation : **warn** par défaut (ligne écrite, comptée), `DROP ROW` (supprimée, comptée), `FAIL UPDATE` (échec, rollback, **sans métriques**).
+- Python : `@dp.expect`, `expect_or_drop`, `expect_or_fail` ; même action pour un groupe avec un dict `expect_all*` (**Python uniquement**).
+- `CHECK` / `NOT NULL` Delta : une ligne invalide fait échouer **toute** la transaction ; PK/FK informatives. La quarantaine est un pattern à coder.
+- Monitoring : **anomaly detection** (schéma : fraîcheur, complétude) et **data profiling** (ex-Lakehouse Monitoring, table : profils, dérive).
 
 ## 1. Expectations
 ### 1.1 Syntaxe
@@ -42,6 +42,7 @@ def gold_orders():
 - Le **nom** doit être **unique par dataset** (réutilisable sur d'autres datasets).
 
 ### 1.2 Les trois actions
+
 | Action | SQL | Python | Ligne invalide | Métriques | Effet sur l'update |
 |---|---|---|---|---|---|
 | **warn** (défaut) | `EXPECT (c)` | `expect`, `expect_all` | **Écrite** | Oui | Continue |
@@ -54,7 +55,7 @@ def gold_orders():
 - Une expression SQL **booléenne** évaluée **ligne par ligne** : colonnes, littéraux, fonctions SQL (`IS NOT NULL`, `IN`, `rlike`, `length`, `CASE WHEN`...).
 - **Interdit** : fonctions Python personnalisées (UDF), appels de services externes, sous-requêtes vers d'autres tables. Pas de contrôle « multi-lignes » (unicité, nombre de lignes) dans une expectation simple.
 - Contrôles multi-lignes → **MV de validation** + `expect_or_fail` (section 3.2).
-- NULL : traitement exact d'une condition qui s'évalue à NULL (`amount >= 0` avec `amount` NULL) par une expectation : à vérifier → pour lever toute ambiguïté, écrire explicitement `amount IS NOT NULL AND amount >= 0` ou `amount IS NULL OR amount >= 0` selon l'intention.
+- NULL : la doc demande une condition qui s'évalue à **vrai ou faux** pour chaque ligne. Une règle comme `amount >= 0` vaut NULL si `amount` est NULL → écrire explicitement `amount IS NOT NULL AND amount >= 0` (NULL interdit) ou `amount IS NULL OR amount >= 0` (NULL toléré).
 
 ### 1.4 Où s'appliquent-elles ?
 - Datasets supportés : **streaming tables**, **materialized views**, **temporary views** d'un pipeline (« Only streaming tables, materialized views, and temporary views support expectations »).
@@ -201,6 +202,7 @@ dups = spark.table("main.silver.orders").groupBy("order_id").count().filter("cou
 | Configuration | Règles écrites par toi | Aucune règle (appris sur l'historique) | Type de profil, slices |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Solution |
 |---|---|
 | Suivre un taux de lignes douteuses sans rien bloquer | Expectation **warn** |
@@ -288,6 +290,9 @@ Fraîcheur (commits en retard) et complétude (lignes des dernières 24 h) ; par
 
 Dans l'event log du pipeline (`event_log(...)`, événements `flow_progress`) ; pas dans l'UI.
 </details>
+
+## Points non confirmés
+- Sort d'une ligne dont la condition d'expectation s'évalue à NULL (comptée comme violation ou comme succès) : la page *Expectations* ne le précise pas. D'où la règle ci-dessus : ne jamais laisser une condition renvoyer NULL.
 
 ## Sources
 - https://docs.databricks.com/aws/en/ldp/expectations — syntaxe, actions, datasets supportés, métriques, triggered vs continuous, limites

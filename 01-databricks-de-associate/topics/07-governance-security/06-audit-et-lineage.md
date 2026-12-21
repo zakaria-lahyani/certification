@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Audit et lineage » de la mind map de [07 — Gouvernance et sécurité](../07-governance-security.md). Section(s) du guide officiel : 7 — Governance and Security (pas d'objectif dédié en août 2026 : notions d'appui pour la gouvernance ; les logs d'audit apparaissent aussi en section 6 — Troubleshooting, Monitoring & Optimization).
 
 ## L'essentiel en 5 lignes
-- **Audit** : table système **`system.access.audit`** (qui a fait quoi, quand, d'où), Public Preview, rétention gratuite **395 jours** ; ou **livraison des logs en JSON** vers un stockage (fichiers **pouvant être écrasés**).
-- **Lineage** : capturé **automatiquement** pour les requêtes UC (Spark DataFrame ou SQL), au niveau **table et colonne** ; onglet *Lineage* de Catalog Explorer ; tables **`system.access.table_lineage`** et **`system.access.column_lineage`**.
-- **Information schema** : `<catalog>.information_schema` (un catalog) et `system.information_schema` (tout le metastore, sans `hive_metastore`), filtrés selon **tes** droits.
-- Tables système : **lecture seule**, régionales pour la plupart, accessibles par défaut aux **account admins** seulement ; les autres reçoivent `USE CATALOG` + `USE SCHEMA` + `SELECT`.
-- **OpenSharing** (ex-Delta Sharing) : share → recipient, lecture seule, sans copie ; pas de table avec masque/filtre au niveau table ; table ABAC seulement si le propriétaire du share est en `EXCEPT`.
+- **Principe** : UC **trace tout** : qui a fait quoi (audit), d'où viennent les données (lineage), ce qui existe et qui a quels droits (information schema).
+- **Audit** : `system.access.audit`, rétention gratuite **395 jours** ; ou livraison de logs **JSON** vers un stockage, fichiers **pouvant être écrasés**.
+- **Lineage** automatique, table **et colonne** : onglet *Lineage* de Catalog Explorer, tables `system.access.table_lineage` et `system.access.column_lineage`.
+- **Information schema** filtré selon **tes** droits ; tables système en lecture seule, accessibles par défaut aux **account admins** seulement.
+- **OpenSharing** (ex-Delta Sharing) : share → recipient, lecture seule, sans copie ; table ABAC partageable seulement si le propriétaire du share est en `EXCEPT`.
 
 ## Les tables système (socle)
 - Schéma `system` : `access` (audit, lineage), `billing` (usage, list_prices…), `compute`, `lakeflow` (jobs, pipelines), `query` (history), `storage`, `information_schema`, etc.
@@ -22,7 +22,9 @@ GRANT SELECT ON SCHEMA system.access TO `auditors`;
 ```
 
 ## system.access.audit
+- Table système en **Public Preview** ; une ligne par événement, régionale pour les événements de workspace.
 ### Colonnes clés
+
 | Colonne | Contenu |
 |---|---|
 | `event_time` / `event_date` | Horodatage UTC / date (**filtrer sur `event_date`** pour la performance) |
@@ -31,12 +33,13 @@ GRANT SELECT ON SCHEMA system.access TO `auditors`;
 | `service_name` | Service : `unityCatalog` (y compris les événements de partage `deltaSharing*`), `clusters`, `jobs`, `notebook`, `databrickssql`… |
 | `action_name` | Action : `getTable`, `deleteTable`, `updatePermissions`, `generateTemporaryTableCredential`, `createPolicy`… |
 | `request_params` | Map des paramètres (ex. `full_name_arg`, `securable_full_name`, `changes`) |
-| `response` | Code de statut, message d'erreur, résultat (exemple doc : `statusCode`, `errorMessage`, `result` ; nom exact des champs dans la table : à vérifier) |
+| `response` | Struct de retour : code de statut, message d'erreur, résultat (exemple doc : `{"statusCode": 200, "errorMessage": null, "result": null}`) |
 | `source_ip_address`, `user_agent`, `session_id` | D'où |
 | `identity_metadata` | `run_by`, `run_as` (ex. job exécuté sous un service principal) |
 | `audit_level` | `ACCOUNT_LEVEL` ou `WORKSPACE_LEVEL` |
 
 ### Événements UC utiles
+
 | `action_name` (service `unityCatalog`) | Signification |
 |---|---|
 | `getTable` | Un utilisateur demande les détails d'une table |
@@ -68,18 +71,13 @@ WHERE event_date >= current_date() - INTERVAL 30 DAYS
   AND (request_params.full_name_arg = 'prod.hr.salaries'
        OR request_params.table_full_name = 'prod.hr.salaries')
 GROUP BY ALL ORDER BY n DESC;
-
--- Accès refusés
-SELECT event_time, user_identity.email, action_name, response.error_message
-FROM system.access.audit
-WHERE event_date = current_date() AND response.status_code = 403;   -- nom du champ à vérifier
 ```
-Les noms exacts des clés de `request_params` varient selon l'action (vérifier dans la référence des logs d'audit).
+- Les clés de `request_params` varient selon l'action : voir la référence des logs d'audit.
 
 ## Livraison des logs d'audit (JSON)
 - Option historique : logs livrés en **JSON** dans un bucket / conteneur (un fichier par workspace + événements de compte dans la partition `workspaceId=0`).
 - Latence : jusqu'à **1 heure** pour démarrer la livraison, puis les événements arrivent en général **sous 15 minutes**.
-- **Écrasement** : « New JSON files are delivered every few minutes, potentially overwriting existing files. » Un fichier écrasé garde son contenu et peut recevoir des lignes en plus (sémantique exactly-once sans droit de lecture/suppression sur ton stockage). Retenu dans les questions officielles : les logs « peuvent être écrasés ».
+- **Écrasement** : « New JSON files are delivered every few minutes, potentially overwriting existing files. » Un fichier écrasé garde son contenu et peut recevoir des lignes en plus (sémantique exactly-once sans droit de lecture/suppression sur ton stockage). À l'examen : retenir que les fichiers livrés « peuvent être écrasés ».
 - `requestParams` tronqué au-delà de 100 Ko.
 - Databricks **recommande la table système** `system.access.audit` plutôt que l'export.
 
@@ -105,6 +103,7 @@ Les noms exacts des clés de `request_params` varient selon l'action (vérifier 
 - Compute : streaming entre tables Delta DBR 11.3 LTS+ ; lineage de colonnes des pipelines DBR 13.3 LTS+.
 
 ### Tables système de lineage
+
 | Colonne | Contenu |
 |---|---|
 | `source_table_full_name` / `target_table_full_name` | Nom à 3 niveaux |
@@ -180,6 +179,7 @@ SHOW GRANTS TO RECIPIENT partner_dbx;
 - Audit côté provider : événement `deltaSharingQueriedTable` (actions préfixées `deltaSharing`, journalisées sous le `service_name` `unityCatalog`).
 
 ## Tableaux de comparaison / de décision
+
 | Question | Outil |
 |---|---|
 | Qui a lu / modifié / supprimé tel objet, qui a changé un droit ? | `system.access.audit` |
@@ -268,6 +268,9 @@ JSON ; les fichiers peuvent être écrasés (avec des lignes supplémentaires).
 
 `GRANT SELECT ON SHARE <share> TO RECIPIENT <recipient>;`
 </details>
+
+## Points non confirmés
+- Nom exact des champs du struct `response` dans la table `system.access.audit` : la doc ne montre qu'un exemple en camelCase (`statusCode`, `errorMessage`) ; vérifier avec `DESCRIBE system.access.audit` avant d'écrire un filtre du type « accès refusés (code 403) ».
 
 ## Sources
 - https://docs.databricks.com/aws/en/admin/system-tables/

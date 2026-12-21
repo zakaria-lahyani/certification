@@ -2,17 +2,18 @@
 > Fiche détaillée du sujet « Masques et filtres » de la mind map de [07 — Gouvernance et sécurité](../07-governance-security.md). Section(s) du guide officiel : 7 — Governance and Security, objectif 3 « Understand column-level masking and row-level security to restrict data visibility based on user groups ».
 
 ## L'essentiel en 5 lignes
-- **Row filter** = UDF SQL qui renvoie un **BOOLEAN**, attachée par `ALTER TABLE ... SET ROW FILTER f ON (col)` : les lignes où elle renvoie `FALSE` disparaissent.
-- **Column mask** = UDF qui renvoie la valeur d'origine ou une version masquée (type **castable** vers celui de la colonne), attachée par `ALTER TABLE ... ALTER COLUMN c SET MASK f`.
-- Dans la fonction, tester le groupe avec **`is_account_group_member('g')`** (groupe de compte) ; `is_member` est legacy.
-- **Une seule table**, des résultats différents selon l'utilisateur : pas de copies par groupe. Impossible **sur une vue**, pas de time travel, pas de clone.
-- Alternative historique : la **vue dynamique** (`CASE WHEN is_account_group_member(...)` dans une vue, `SELECT` sur la vue seulement).
+- **Principe** : **une seule table**, des résultats différents selon l'utilisateur ; une UDF décide, à la lecture, quelles lignes et quelles valeurs il voit.
+- **Row filter** = UDF qui renvoie un `BOOLEAN`, posée par `SET ROW FILTER f ON (col)` ; `FALSE` ou `NULL` → ligne exclue.
+- **Column mask** = UDF dont le retour est **castable vers le type de la colonne**, posée par `ALTER COLUMN c SET MASK f`.
+- Tester le groupe avec **`is_account_group_member('g')`** ; impossible **sur une vue**, pas de time travel, pas de clone.
+- Alternative historique : la **vue dynamique** (`CASE WHEN is_account_group_member(...)`), avec `SELECT` sur la vue seulement.
 
 ## Row filters (filtres de lignes)
 ### Principe
 - Fonction SQL (UDF UC) dont les **paramètres** sont liés à des colonnes de la table (ou à des constantes). Évaluée pour chaque ligne au moment de la requête.
-- « Rows where the function returns FALSE are excluded from query results. »
-- Au niveau table : **un seul row filter par table** (comportement d'un second `SET ROW FILTER` : remplacement ou erreur, à vérifier ; dans le doute, `DROP ROW FILTER` d'abord). Avec ABAC : un seul filtre **distinct** peut s'appliquer à un utilisateur pour une table, sinon erreur.
+- La ligne reste si la fonction renvoie `TRUE` ; elle est exclue si elle renvoie `FALSE` **ou `NULL`**. Le type de retour doit être `BOOLEAN`.
+- Pas de copies par groupe : une seule table sert tout le monde.
+- Au niveau table : **un seul row filter par table**. Pour changer de filtre : `DROP ROW FILTER` puis `SET ROW FILTER`, ou modifier la logique de la fonction. Avec ABAC : un seul filtre **distinct** peut s'appliquer à un utilisateur pour une table, sinon erreur.
 
 ### Syntaxe
 ```sql
@@ -58,13 +59,14 @@ ALTER TABLE main.sales.orders SET ROW FILTER main.sec.region_filter ON (region);
 
 ## Column masks (masques de colonnes)
 ### Principe
-- UDF dont le **premier paramètre** reçoit la valeur de la colonne ; elle renvoie la valeur ou une version masquée. Le type de retour doit correspondre (ou être castable) au type de la colonne.
+- UDF dont le **premier paramètre** reçoit la valeur de la colonne ; elle renvoie la valeur ou une version masquée.
+- **Type de retour** : il doit être **castable vers le type de la colonne** masquée (« The return type of the function must be castable to the data type of the masked column »). En pratique, on renvoie le même type. Dans l'autre sens, la valeur de la colonne est castée implicitement vers le type du paramètre.
 - **Un masque par colonne** ; plusieurs colonnes d'une table peuvent avoir chacune un masque.
 - Le masque peut prendre **d'autres colonnes** en entrée (`USING COLUMNS`) et des constantes.
 
 ### Syntaxe
 ```sql
--- 1. La fonction (même type que la colonne)
+-- 1. La fonction (retour castable vers le type de la colonne ; ici STRING → STRING)
 CREATE FUNCTION main.sec.mask_cc(cc STRING) RETURNS STRING
 RETURN CASE WHEN is_account_group_member('finance_team') THEN cc
             ELSE concat('****-', right(cc, 4)) END;
@@ -92,6 +94,7 @@ ALTER TABLE main.sales.payments ALTER COLUMN credit_card_number DROP MASK;
 - Les masques ne peuvent pas porter sur une colonne référencée par une **colonne générée**.
 
 ## Les fonctions d'identité
+
 | Fonction | Renvoie / teste | Usage |
 |---|---|---|
 | `is_account_group_member('g')` | `TRUE` si l'utilisateur de la session est membre **direct ou indirect** d'un **groupe de compte** | **La bonne réponse** dans UC (« Unity Catalog only ») |
@@ -107,6 +110,7 @@ ALTER TABLE main.crm.leads SET ROW FILTER main.sec.own_rows ON (owner_email);
 ```
 
 ## Privilèges requis
+
 | Action | Privilèges |
 |---|---|
 | Attacher un filtre / masque | `EXECUTE` sur la fonction + `USE SCHEMA` + `USE CATALOG` |
@@ -119,6 +123,7 @@ ALTER TABLE main.crm.leads SET ROW FILTER main.sec.own_rows ON (owner_email);
 - Les filtres et masques **ne donnent aucun accès** : l'utilisateur a toujours besoin de `USE CATALOG` + `USE SCHEMA` + `SELECT`.
 
 ## Compute requis
+
 | Compute | Support |
 |---|---|
 | DBR < 12.2 LTS | **Non supporté** ; échoue de façon sûre : aucune donnée renvoyée |
@@ -138,7 +143,7 @@ ALTER TABLE main.crm.leads SET ROW FILTER main.sec.own_rows ON (owner_email);
 - Pas d'index AI Search (ex-Vector Search) sur une table filtrée/masquée.
 - Pas de dépendances circulaires ; un filtre/masque ne peut pas référencer une table filtrée/masquée.
 
-## Performances
+## Performances (approfondissement)
 - Fonctions **simples** : préférer un `CASE` à des sous-requêtes ou mapping tables.
 - Limiter le nombre de masques distincts sur les grosses tables ; **réutiliser** les fonctions.
 - Peu d'arguments (les colonnes référencées ne peuvent pas être élaguées).
@@ -177,14 +182,16 @@ GRANT SELECT ON VIEW main.sales.sales_redacted TO `analysts`;   -- PAS de SELECT
 - Utile pour : exposer une version **transformée/curée**, combiner **plusieurs tables sources**, partager des données (vue dynamique filtrée selon les propriétés du recipient).
 - Faiblesses : il faut forcer le passage par la vue, audit moins fin, pas de barrière `SecureView` contre le « probing ».
 
-## Inspecter
+## Inspecter les filtres et masques (approfondissement)
 ```sql
-DESCRIBE TABLE EXTENDED main.sales.payments;   -- détail des filtres/masques (à vérifier)
+DESCRIBE TABLE EXTENDED main.sales.payments AS JSON;  -- champs row_filter et column_masks (DBR 17.0+)
 SELECT * FROM main.information_schema.row_filters;
 SELECT * FROM main.information_schema.column_masks;
 ```
+- Dans Catalog Explorer, la table affiche des entrées **fx Row filter** et **fx Column mask**, cliquables pour voir ou retirer.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Solution |
 |---|---|
 | Masquer la **valeur** d'une colonne pour certains groupes | Column mask |
@@ -275,9 +282,15 @@ L'utilisateur qui exécute la requête ; c'est un alias déprécié de `session_
 Si l'utilisateur a aussi `SELECT` sur la table source, il la lit directement sans passer par la logique de la vue.
 </details>
 
+## Points non confirmés
+- Second `SET ROW FILTER` sur une table qui a déjà un filtre : la doc (`ALTER TABLE`, `ROW FILTER`) ne dit pas s'il remplace le premier ou renvoie une erreur. D'où la règle sûre : `DROP ROW FILTER` d'abord.
+
 ## Sources
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply
+- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-column-mask
+- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-row-filter
+- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-describe-table
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/is_account_group_member
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/is_member
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/current_user

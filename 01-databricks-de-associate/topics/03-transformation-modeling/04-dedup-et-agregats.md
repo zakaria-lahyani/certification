@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Dedup et agrégats » de la mind map de [03 — Transformation](../03-transformation-modeling.md). Section(s) du guide officiel : **3. Data Transformation and Modeling** — « Perform data deduplication operations and aggregate operations on DataFrames, such as count, approximate count distinct, and mean, summary ».
 
 ## L'essentiel en 5 lignes
-1. `distinct()` = `dropDuplicates()` sans argument = `SELECT DISTINCT *` : retire les lignes **entièrement** identiques.
-2. `dropDuplicates(["k"])` garde **une** ligne par clé, **sans garantir laquelle** ; pour la **plus récente** : `row_number()` sur une fenêtre `partitionBy(k).orderBy(desc(ts))` puis `rn = 1` (SQL : `QUALIFY`).
-3. `row_number` (1, 2, 3), `rank` (1, 1, **3**), `dense_rank` (1, 1, **2**) : seul `row_number` garantit **une** ligne par partition.
-4. `count(*)` compte toutes les lignes, `count(col)` **ignore les NULL**, `count(DISTINCT col)` exact, `approx_count_distinct(col)` approché (HyperLogLog++, **5 %** d'erreur par défaut).
-5. `describe()` = count, mean, stddev, min, max ; `summary()` = idem **+ 25 %, 50 %, 75 %** (et statistiques à la carte) ; les deux renvoient des **strings**. `pivot` transforme des valeurs en colonnes.
+- Dédoublonner, c'est choisir **quelle** ligne garder : identique partout → `distinct` ; une par clé, la plus récente → `row_number`.
+- `distinct()` = `dropDuplicates()` = `SELECT DISTINCT *` ; `dropDuplicates(["k"])` garde une ligne par clé **sans garantir laquelle**.
+- `row_number` (1, 2, 3) garantit une ligne par clé ; `rank` (1, 1, 3) et `dense_rank` (1, 1, 2) gardent les ex aequo.
+- `count(*)` compte toutes les lignes, `count(col)` ignore les NULL ; `approx_count_distinct` = HyperLogLog++, 5 % d'erreur par défaut.
+- `describe()` : count, mean, stddev, min, max ; `summary()` ajoute 25, 50 et 75 % ; résultats en string. `pivot` : valeurs → colonnes.
 
 ## 1. Doublons exacts : `distinct` / `dropDuplicates()`
 ```python
@@ -162,19 +162,19 @@ df.summary().show()                        # count, mean, stddev, min, 25%, 50%,
 df.summary("count", "min", "10%", "90%", "max").show()        # statistiques à la carte, percentiles arbitraires
 df.select("amount").summary().show()       # sur une sélection de colonnes
 ```
+
 | | `describe(*cols)` | `summary(*statistics)` |
 |---|---|---|
 | Argument | **Colonnes** à décrire | **Statistiques** à calculer |
 | Statistiques par défaut | count, mean, stddev, min, max | count, mean, stddev, min, **25 %, 50 %, 75 %**, max |
 | Percentiles arbitraires | Non | Oui (`"90%"`), **approchés** |
-| `count_distinct`, `approx_count_distinct` | Non | Non listés par la doc PySpark (l'API Scala les cite : à vérifier) |
 | Type du résultat | Colonnes **string** | Colonnes **string** |
 
 - Les deux renvoient un **DataFrame** (à afficher avec `.show()` / `display`), pas un dict Python ; pour exploiter un chiffre, `collect()` puis convertir la string.
 - Sur Databricks : `display(df)` puis onglet **Data Profile**, ou `dbutils.data.summarize(df)` (culture).
 - SQL `DESCRIBE TABLE` / `DESCRIBE DETAIL` décrivent le **schéma** et les métadonnées, pas les statistiques. `DESCRIBE TABLE EXTENDED t col` peut afficher les stats de colonne si `ANALYZE TABLE ... COMPUTE STATISTICS FOR COLUMNS` a été exécuté.
 
-## 8. `pivot` et `unpivot`
+## 8. `pivot` et `unpivot` (approfondissement)
 ```python
 (df.groupBy("store")
    .pivot("quarter", ["Q1", "Q2", "Q3", "Q4"])      # valeurs fournies = pas de job pour les découvrir
@@ -193,6 +193,7 @@ UNPIVOT (amount FOR quarter IN (Q1, Q2, Q3, Q4));   -- les NULL sont exclus par 
 - Une combinaison absente donne NULL dans la cellule.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | PySpark | SQL |
 |---|---|---|
 | Doublons exacts | `distinct()` / `dropDuplicates()` | `SELECT DISTINCT *` |
@@ -282,6 +283,9 @@ Spark n'a pas à lancer un job pour calculer les valeurs distinctes, et l'ordre/
 
 Non, c'est une transformation ; le job part à l'action (`show`, `write`, `collect`...).
 </details>
+
+## Points non confirmés
+- `summary("count_distinct", "approx_count_distinct")` : la doc PySpark de `summary` ne liste que count, mean, stddev, min, max et les percentiles ; la doc de l'API Scala `Dataset.summary` cite aussi ces deux statistiques. Hors examen : ne retiens que la liste PySpark.
 
 ## Sources
 - https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.DataFrame.dropDuplicates.html — subset, streaming, watermark

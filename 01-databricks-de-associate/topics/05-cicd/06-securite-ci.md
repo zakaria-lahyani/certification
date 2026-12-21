@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Sécurité » de la mind map de [05 — CI/CD](../05-cicd.md). Section du guide officiel : **Section 5 — Implementing CI/CD**, objectif 4 (utiliser le Databricks CLI pour valider, déployer et gérer bundles et assets dans une CI/CD automatisée).
 
 ## L'essentiel en 5 lignes
-1. En CI, on s'authentifie avec un **service principal** en **OAuth M2M** : `DATABRICKS_HOST` + `DATABRICKS_CLIENT_ID` (application ID) + `DATABRICKS_CLIENT_SECRET`, lus dans le **coffre de la CI**.
-2. Sur GitHub Actions, Databricks recommande la **workload identity federation** (`DATABRICKS_AUTH_TYPE: github-oidc`, `permissions: id-token: write`) : **aucun secret Databricks stocké**.
-3. Une valeur secrète dont le bundle a besoin au déploiement = **variable déclarée** + **`BUNDLE_VAR_<nom>`** injectée par la CI. Jamais dans `databricks.yml`. `databricks bundle encrypt` **n'existe pas**.
-4. À l'exécution, le code lit ses secrets dans un **secret scope** : `dbutils.secrets.get(scope, key)` ou `{{secrets/<scope>/<key>}}` ; la valeur affichée est **`[REDACTED]`**.
-5. Pipeline type : **PR** → `validate` + `deploy -t test` + `run -t test` ; **merge sur `main`** → `deploy -t prod` avec le SP.
+- **Principe :** aucun secret dans Git ; la CI s'authentifie avec une identité non humaine, et le code lit ses secrets à l'exécution.
+- CI = **service principal** en **OAuth M2M** : `DATABRICKS_HOST` + `DATABRICKS_CLIENT_ID` + `DATABRICKS_CLIENT_SECRET`, lus dans le coffre de la CI.
+- Sur GitHub Actions, Databricks recommande la **workload identity federation** (`github-oidc`, `id-token: write`) : aucun secret Databricks stocké.
+- Secret requis au déploiement : variable + **`BUNDLE_VAR_<nom>`** injectée par la CI ; secret lu au run : **secret scope** (`dbutils.secrets.get`).
+- Pipeline type : **PR** → `validate` + `deploy -t test` + `run -t test` ; **merge sur `main`** → `deploy -t prod`.
 
 ## Service principal et OAuth M2M
 ### Pourquoi un service principal
@@ -38,21 +38,24 @@ databricks bundle deploy -t prod
 
 ## Workload identity federation (OIDC)
 - Principe : la CI présente un **token OIDC** émis par son fournisseur (GitHub, Azure DevOps, GitLab…) ; Databricks l'échange contre un token OAuth **si une federation policy du SP l'autorise**. Plus de secret longue durée à stocker ni à faire tourner.
-- **Federation policy** du SP pour GitHub Actions :
+- Dans le workflow GitHub Actions : `permissions: id-token: write` (+ `contents: read`), `DATABRICKS_AUTH_TYPE: github-oidc`, `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`.
+- **Pas** de `DATABRICKS_CLIENT_SECRET` ni de `DATABRICKS_TOKEN`. Si le job déclare `environment: prod`, il doit correspondre au subject de la policy.
+- Autres fournisseurs documentés : **Azure DevOps** (`DATABRICKS_AUTH_TYPE: azure-devops-oidc`) et **GitLab CI/CD** (`DATABRICKS_AUTH_TYPE: env-oidc`, le job déclarant un bloc `id_tokens` qui produit `DATABRICKS_OIDC_TOKEN`).
 
-| Champ | Valeur |
+## Federation policy du service principal (approfondissement)
+
+| Champ | Valeur pour GitHub Actions |
 |---|---|
 | Issuer URL | `https://token.actions.githubusercontent.com` |
-| Subject | Doit correspondre exactement au claim `sub`, ex. `repo:my-org/my-repo:environment:prod` (format avec IDs numériques pour les repos créés, renommés ou transférés depuis le 15 juillet 2026) |
+| Subject | Doit correspondre exactement au claim `sub`, ex. `repo:my-org/my-repo:environment:prod` |
 | Audiences | Recommandé : l'**account ID** Databricks (valeur par défaut si omis) |
 | Entity type | Défaut *Branch* ; Databricks recommande *Environment* |
+
+- Format du subject : les repos créés, renommés ou transférés depuis le **15 juillet 2026** utilisent des IDs numériques (`repo:octo-org@123456/octo-repo@456789:environment:prod`).
 
 ```bash
 databricks account service-principal-federation-policy create <SP_ID> --json '{...}'
 ```
-
-- Dans le workflow : `permissions: id-token: write` (+ `contents: read`), `DATABRICKS_AUTH_TYPE: github-oidc`, `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID` ; **pas** de `DATABRICKS_CLIENT_SECRET` ni de `DATABRICKS_TOKEN`. Si le job déclare `environment: prod`, il doit correspondre au subject de la policy.
-- Autres fournisseurs documentés : **Azure DevOps** (`DATABRICKS_AUTH_TYPE: azure-devops-oidc`) et **GitLab CI/CD** (`DATABRICKS_AUTH_TYPE: env-oidc` avec un bloc `id_tokens`) *(à vérifier : valeurs lues dans des extraits de recherche, pages non ouvertes en entier)*.
 
 ## Exemple GitHub Actions
 ### Variante fédération (recommandée)
@@ -204,6 +207,7 @@ DB_PASSWORD={{secrets/kv-sales/db_pwd}}
 - Les valeurs renvoyées par l'**API REST / CLI** (`get-secret`, en base64) ne sont **pas** masquées.
 
 ## Où mettre quoi
+
 | Information | Où | Jamais |
 |---|---|---|
 | Identifiants Databricks de la CI | Coffre de la CI (ou rien avec la fédération) | `databricks.yml`, `.databrickscfg` commité |
@@ -221,6 +225,7 @@ DB_PASSWORD={{secrets/kv-sales/db_pwd}}
 6. Variante « code seulement » : la CI met à jour un Git folder de prod (`databricks repos update`), voir [01 — Git folders](01-git-folders.md).
 
 ## Tableaux de comparaison / de décision
+
 | Méthode d'auth | Interactif ? | Secret stocké ? | Usage |
 |---|---|---|---|
 | OAuth U2M (`auth login`) | Oui | Token en cache local | Développeur |

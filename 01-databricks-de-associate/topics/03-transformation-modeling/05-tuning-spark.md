@@ -2,18 +2,18 @@
 > Fiche détaillée du sujet « Tuning » de la mind map de [03 — Transformation](../03-transformation-modeling.md). Section(s) du guide officiel : **3. Data Transformation and Modeling** — « Understand the basic tuning parameters (spark.sql.shuffle.partitions, spark.default.parallelism, spark.executor/driver.memory, spark.sql.autoBroadcastJoinThreshold) and re-measure the performance ». Diagnostic Spark UI détaillé : [fiche 06](../06-troubleshooting-optimization.md).
 
 ## L'essentiel en 5 lignes
-1. `spark.sql.shuffle.partitions` = nombre de partitions **après un shuffle DataFrame/SQL** (join, groupBy, distinct, window) : **200** en Spark, **`auto`** (auto-optimized shuffle) en serverless ; modifiable en session.
-2. `spark.default.parallelism` ne concerne **que les RDD** : sans effet sur un groupBy/join DataFrame, et l'API RDD n'existe pas en serverless.
-3. `spark.executor.memory` / `spark.driver.memory` se règlent **au niveau du compute** (Spark config du cluster classic ou type de nœud), jamais avec `spark.conf.set` en cours de session ; rien à régler en serverless.
-4. `spark.sql.autoBroadcastJoinThreshold` = **10 Mo** (`-1` désactive), décidé au **plan** ; l'**AQE** Databricks convertit à l'exécution sous **30 Mo** ; non modifiable en serverless → hint `BROADCAST`.
-5. **AQE** (actif par défaut) : coalesce les petites partitions (~64 Mo), convertit SMJ → BHJ, découpe les partitions skewées **des jointures**, propage les relations vides. Méthode : mesurer → changer **un** paramètre → re-mesurer.
+- Mesurer, changer **un seul** paramètre, re-mesurer : chaque réglage agit à un niveau précis (shuffle, RDD, mémoire du compute, plan de jointure).
+- `spark.sql.shuffle.partitions` : partitions après un shuffle DataFrame/SQL ; **200** en Spark, **`auto`** en serverless ; réglable en session.
+- `spark.default.parallelism` ne vise que les **RDD** ; `executor/driver.memory` se règlent sur le compute classic, jamais en session.
+- `autoBroadcastJoinThreshold` = **10 Mo** au plan (`-1` désactive) ; l'AQE broadcast sous **30 Mo** à l'exécution ; serverless → hint `BROADCAST`.
+- **AQE** (actif par défaut) : coalesce vers ~64 Mo, SMJ → BHJ, skew des **jointures**, relations vides ; jamais sur une requête streaming.
 
 ## 1. Rappels : partitions, tâches, shuffle
 - **Partition** = morceau de données traité par **une tâche** sur **un cœur**. Nombre de tâches d'un stage = nombre de partitions.
 - **Lecture de fichiers** : partitions d'au plus `spark.sql.files.maxPartitionBytes` (**128 Mo**, modifiable en serverless), avec un coût d'ouverture par fichier `spark.sql.files.openCostInBytes` (4 Mo).
 - **Transformation étroite** (`filter`, `select`, `withColumn`) : pas d'échange entre partitions. **Large** (`groupBy`, `join` non broadcast, `distinct`, `orderBy`, fenêtre, `repartition`) : **shuffle** = écriture disque + réseau + nouveau stage.
 - Trop de partitions : des milliers de tâches minuscules, overhead de planification, petits fichiers. Trop peu : tâches énormes, **spill** sur disque, OOM, cœurs inactifs.
-- Plan : `df.explain("formatted")` → `Exchange hashpartitioning(k, 200)` = shuffle vers 200 partitions ; `BroadcastExchange` + `BroadcastHashJoin` ; `SortMergeJoin` ; `AdaptiveSparkPlan isFinalPlan=true` ; `AQEShuffleRead coalesced`.
+- Plan : `df.explain("formatted")` → `Exchange hashpartitioning(k, 200)` = shuffle vers 200 partitions ; `BroadcastExchange` + `BroadcastHashJoin` ; `SortMergeJoin` ; `AdaptiveSparkPlan isFinalPlan=true` ; `AQEShuffleRead coalesced` (nom Spark 3.2+ ; la page AQE de Databricks écrit encore `CustomShuffleReader` *Coalesced* : c'est le même nœud).
 
 ## 2. `spark.sql.shuffle.partitions`
 ```python
@@ -32,6 +32,7 @@ SET spark.sql.shuffle.partitions = 64;
 - N'affecte **pas** le nombre de partitions à la lecture (→ `maxPartitionBytes`) ni les RDD (→ `default.parallelism`).
 
 ## 3. `spark.default.parallelism`
+
 | | `spark.sql.shuffle.partitions` | `spark.default.parallelism` |
 |---|---|---|
 | API concernée | DataFrame / SQL / Dataset | **RDD** (`parallelize`, `reduceByKey`, `join` RDD) |
@@ -55,6 +56,7 @@ SELECT /*+ REPARTITION(50, country) */ * FROM t;
 SELECT /*+ COALESCE(8) */ * FROM t;
 SELECT /*+ REBALANCE(country) */ * FROM t;      -- tailles raisonnables, best effort ; ignoré sans AQE
 ```
+
 | | `repartition(n)` | `coalesce(n)` |
 |---|---|---|
 | Shuffle | **Oui** (complet) | **Non** (fusion de partitions voisines) |
@@ -75,11 +77,12 @@ SELECT /*+ REBALANCE(country) */ * FROM t;      -- tailles raisonnables, best ef
 - `spark.driver.maxResultSize` (Spark : 1g) limite la taille totale des résultats renvoyés au driver par une action (`collect`).
 
 ### 5.2 Où et comment
+
 | Compute | Régler la mémoire |
 |---|---|
 | Classic (all-purpose / jobs) | **Advanced → Spark → Spark config** (une paire `clé valeur` par ligne), API `spark_conf`, ou **compute policy** ; ou choisir un **type de nœud** plus gros (driver plus gros pour `collect`/`toPandas`/broadcast) |
 | Session de notebook | **Impossible** : la JVM est déjà lancée, `spark.conf.set("spark.executor.memory", ...)` est sans effet |
-| Serverless | **Pas de réglage** Spark (géré par Databricks) ; l'environnement serverless des notebooks propose un choix de mémoire standard / élevée (à vérifier) |
+| Serverless | **Pas de réglage** Spark (géré par Databricks) ; le panneau *Environment* d'un notebook serverless propose une mémoire **Standard (16 Go)** ou **High (32 Go)**, en préversion publique : elle agrandit la mémoire du REPL du notebook, pas celle de la session Spark |
 | SQL warehouse | Taille du warehouse (2X-Small … 4X-Large) |
 
 ```text
@@ -115,6 +118,7 @@ Réoptimise le plan **pendant** l'exécution, avec les tailles réelles mesurée
 4. **Propage** les relations vides (une branche sans ligne court-circuite la suite).
 
 ### 7.2 Réglages et défauts (Databricks)
+
 | Propriété | Défaut |
 |---|---|
 | `spark.databricks.optimizer.adaptive.enabled` (Spark : `spark.sql.adaptive.enabled`) | `true` (Spark ≥ 3.2) |
@@ -131,12 +135,13 @@ Réoptimise le plan **pendant** l'exécution, avec les tailles réelles mesurée
 
 ### 7.3 Ce qu'elle ne fait pas
 - Pas de requêtes **streaming** ; il faut au moins un échange (shuffle) ou une sous-requête.
-- Pas de skew sur les **agrégations** (`groupBy`) d'après la page AQE Databricks (seules les jointures sont citées) → *salting* (ajouter une clé aléatoire, agréger en deux temps).
+- Pas de skew sur les **agrégations** (`groupBy`) : la page AQE Databricks ne traite le skew que des jointures sort-merge et shuffle hash → *salting* (ajouter une clé aléatoire, agréger en deux temps).
 - Pas de skew dans un broadcast join ; côtés optimisables selon le type (gauche d'un left outer oui, droite non ; full outer : aucun).
 - Ne **réordonne pas** les jointures (→ statistiques + CBO).
 - Peut ne pas broadcaster si trop peu de partitions sont non vides (`nonEmptyPartitionRatioForBroadcastJoin`). Un hint juste peut battre l'AQE (qui ne convertit qu'après avoir shufflé).
 
 ## 8. Serverless : ce qui reste réglable
+
 | Conf modifiable en serverless | Défaut |
 |---|---|
 | `spark.sql.shuffle.partitions` | `auto` |
@@ -175,6 +180,7 @@ for p in ["50", "200", "800", "auto"]:
 | Trop de petits fichiers en sortie | `coalesce`, optimized writes, `OPTIMIZE` |
 
 ## Tableaux de comparaison / de décision
+
 | Paramètre | Portée | Défaut | Session ? | Serverless ? |
 |---|---|---|---|---|
 | `spark.sql.shuffle.partitions` | Shuffles DataFrame/SQL | 200 / `auto` | Oui | Oui |
@@ -269,4 +275,5 @@ Taille > 5 × médiane **et** > 256 Mo.
 - https://docs.databricks.com/aws/en/spark/conf — 6 confs serverless et leurs défauts, `SET` / `spark.conf.set`, Databricks SQL
 - https://docs.databricks.com/aws/en/compute/configure — Spark config du compute, un executor par worker, driver = type du worker
 - https://docs.databricks.com/aws/en/compute/serverless/limitations — pas de Spark UI, pas d'RDD, cache, confs
+- https://docs.databricks.com/aws/en/compute/serverless/dependencies — mémoire Standard 16 Go / High 32 Go des notebooks serverless (REPL, pas la session Spark)
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints — hints `COALESCE`, `REPARTITION`, `REBALANCE`

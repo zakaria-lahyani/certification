@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « SQL » de la mind map de [02 — Ingestion](../02-ingestion-loading.md). Section(s) du guide officiel : **Section 2 — Data Ingestion and Loading (21 %)**, objectifs « modes d'ingestion batch / streaming / incrémental » et « choisir entre Auto Loader, `COPY INTO`, Lakeflow Connect… » ; recoupe la Section 3 (streaming table vs materialized view).
 
 ## L'essentiel en 5 lignes
-- `read_files(path, option => valeur, …)` est une **fonction table** SQL (DBR 13.3 LTS+ et Databricks SQL) qui lit des fichiers : format et schéma **auto-détectés**, `inferColumnTypes = true` par défaut, colonne `_rescued_data` par défaut.
-- **Sans `STREAM`** : lecture batch qui relit **tout** à chaque exécution (exploration, CTAS).
-- **Avec `STREAM read_files(...)`** dans une **streaming table** : Auto Loader sous le capot, chaque fichier traité une fois.
-- `CREATE OR REFRESH STREAMING TABLE … SCHEDULE EVERY 1 HOUR AS SELECT … FROM STREAM read_files(...)` : pipeline **serverless** géré par le système, pas de SQL warehouse consommé pour le refresh.
-- `REFRESH STREAMING TABLE t` = incrémental ; `… FULL` = retraite toute la source (dangereux si la source ne garde pas l'historique).
+- **Principe** : `read_files` lit des fichiers en SQL ; seul le mot-clé `STREAM` dans une streaming table le rend incrémental, avec Auto Loader dessous.
+- Sans `STREAM` : lecture batch qui relit tout à chaque exécution, pour explorer un dossier ou faire un CTAS.
+- Format et schéma auto-détectés, `inferColumnTypes = true` par défaut (inverse d'Auto Loader Python), colonne `_rescued_data` présente par défaut.
+- `CREATE OR REFRESH STREAMING TABLE … SCHEDULE EVERY 1 HOUR` tourne sur un pipeline serverless géré, sans consommer de SQL warehouse.
+- `REFRESH STREAMING TABLE t` traite le nouveau ; `… FULL` retraite toute la source, risqué si elle ne garde pas l'historique.
 
 ## `read_files` : la fonction
 ### Syntaxe et arguments
@@ -19,6 +19,7 @@ read_files(path [, option_key => option_value ] [...])
 - Privilèges : **`READ FILES`** sur l'external location, ou **`READ VOLUME`** sur le volume.
 
 ### Formats
+
 | `format =>` | Schéma |
 |---|---|
 | `json`, `csv`, `xml`, `parquet`, `avro`, `orc` | Inféré (sauf `schema` fourni) |
@@ -27,6 +28,7 @@ read_files(path [, option_key => option_value ] [...])
 | omis | **Auto-détecté** |
 
 ### Options de base
+
 | Option | Défaut | À retenir |
 |---|---|---|
 | `format` | auto-inféré | Préciser pour lever toute ambiguïté |
@@ -43,6 +45,7 @@ read_files(path [, option_key => option_value ] [...])
 - CSV sans `schema` : les fichiers sont supposés **avoir un header**.
 
 ### Options streaming (avec `STREAM`)
+
 | Option | Défaut | À retenir |
 |---|---|---|
 | `includeExistingFiles` | `true` | Évalué seulement au **premier** démarrage ; `false` = ne prendre que les nouveaux fichiers |
@@ -102,7 +105,8 @@ CREATE [OR REFRESH] STREAMING TABLE [IF NOT EXISTS] table_name
     | TRIGGER ON UPDATE [AT MOST EVERY interval] ]
   AS query
 ```
-| Clause | Détails vérifiés |
+
+| Clause | Détails |
 |---|---|
 | `STREAM` | **Obligatoire** : la requête doit être un streaming query ; `STREAM` devant chaque relation lue en incrémental |
 | `OR REFRESH` | Déclaratif : une métadonnée omise lors d'un nouveau `CREATE OR REFRESH` est **supprimée** |
@@ -118,13 +122,17 @@ CREATE [OR REFRESH] STREAMING TABLE [IF NOT EXISTS] table_name
 REFRESH STREAMING TABLE main.bronze.orders_st;        -- incrémental : nouvelles données arrivées avant le début du refresh
 REFRESH STREAMING TABLE main.bronze.orders_st FULL;   -- retraite toute la source avec la définition actuelle
 DESCRIBE TABLE EXTENDED main.bronze.orders_st;        -- statut du dernier refresh, planning
-ALTER STREAMING TABLE main.bronze.orders_st ADD SCHEDULE EVERY 4 HOURS;   -- gérer le planning après coup (à vérifier : variantes ALTER/DROP SCHEDULE)
+ALTER STREAMING TABLE main.bronze.orders_st ADD SCHEDULE EVERY 4 HOURS;      -- ajouter un planning après coup
+ALTER STREAMING TABLE main.bronze.orders_st ALTER SCHEDULE EVERY 1 DAY;      -- le modifier
+ALTER STREAMING TABLE main.bronze.orders_st DROP SCHEDULE;                   -- le retirer
 ```
 - « *Only new data that arrives before the query starts is processed* ».
+- `ALTER STREAMING TABLE { ADD | ALTER } SCHEDULE …` accepte aussi `TRIGGER ON UPDATE` ; il ne s'applique pas aux streaming tables définies dans un Lakeflow pipeline (planning géré par le pipeline).
 - **Full refresh** : déconseillé sur des sources qui ne gardent pas tout l'historique (Kafka, fichiers purgés) → perte de données.
 - Création et refresh tournent sur un **pipeline serverless géré par le système**, pas sur le SQL warehouse ; la population initiale démarre immédiatement.
 
 ### Droits et propriété
+
 | Action | Privilèges |
 |---|---|
 | Créer | `USE CATALOG`, `USE SCHEMA`, `CREATE TABLE` sur le schéma, `SELECT` sur les sources (ou `READ FILES` / `READ VOLUME`) |
@@ -153,8 +161,8 @@ CREATE OR REFRESH STREAMING TABLE orders_silver (
 CREATE OR REFRESH MATERIALIZED VIEW orders_by_day
 AS SELECT order_date, sum(amount) AS total FROM orders_silver GROUP BY order_date;
 ```
-- L'ancienne fonction `cloud_files()` des pipelines DLT est l'ancêtre de `read_files` *(legacy ; la doc actuelle utilise `read_files`)*.
-- Kafka en SQL : `STREAM read_kafka(bootstrapServers => '…', subscribe => 'topic')` *(noms d'arguments à vérifier)*, seulement dans un pipeline ou une streaming table.
+- L'ancienne fonction `cloud_files()` des pipelines DLT est l'ancêtre de `read_files` ; c'est une syntaxe legacy, la doc actuelle utilise `read_files`.
+- Kafka en SQL : `STREAM read_kafka(bootstrapServers => '…', subscribe => 'topic')` ; le streaming SQL n'est possible que dans un pipeline ou une streaming table. En batch, `SELECT … FROM read_kafka(...)` fonctionne aussi dans une requête ordinaire.
 - SharePoint en SQL via API standard : `read_files` sur l'URL SharePoint avec l'option `` `databricks.connection` => 'my_sharepoint_conn' `` et `format => 'binaryFile'` (DBR 17.3 LTS+).
 
 ## Tableaux de comparaison / de décision
@@ -266,6 +274,8 @@ Non, le pipeline géré s'en occupe.
 - https://docs.databricks.com/aws/en/sql/mv-st/streaming — streaming tables en SQL, refresh, `FULL`, droits, monitoring
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-streaming-table — grammaire, `SCHEDULE`, `TRIGGER ON UPDATE`, limites, droits
 - https://docs.databricks.com/aws/en/ingestion/ — streaming table « recommended alternative to COPY INTO »
-- https://docs.databricks.com/aws/en/connect/streaming/kafka — `read_kafka` limité aux pipelines et streaming tables
+- https://docs.databricks.com/aws/en/connect/streaming/kafka — streaming SQL limité aux pipelines et streaming tables
+- https://docs.databricks.com/aws/en/sql/language-manual/functions/read_kafka — arguments `bootstrapServers`, `subscribe`, `subscribePattern`, `assign` ; batch et streaming
+- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-streaming-table — `ADD`, `ALTER`, `DROP SCHEDULE`
 - https://docs.databricks.com/aws/en/ingestion/sharepoint — `read_files` avec `databricks.connection`
 - https://docs.databricks.com/aws/en/query/formats/xml — `read_files` en XML avec `rowTag`

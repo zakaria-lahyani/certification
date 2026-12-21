@@ -2,10 +2,10 @@
 > Fiche détaillée du sujet « Privilèges » de la mind map de [07 — Gouvernance et sécurité](../07-governance-security.md). Section(s) du guide officiel : 7 — Governance and Security, objectif 2 « Configure access controls using the UI and SQL by applying GRANT, REVOKE, and DENY privileges to principals (users, groups, and service principals) at appropriate levels of the security hierarchy ».
 
 ## L'essentiel en 5 lignes
+- **Principe** : les droits UC sont **additifs** et **héritent vers le bas** ; sans grant pas d'accès, et **pas de `DENY`** : on n'accorde pas, on `REVOKE`, on filtre.
 - **Lire une table = `USE CATALOG` + `USE SCHEMA` + `SELECT`** ; écrire = la même chose + `MODIFY`.
-- Les privilèges sont **additifs** et **héritent vers le bas** (catalog → schema → objets, présents et futurs). **Pas de `DENY` dans UC** : on n'accorde pas, on `REVOKE`, ou on filtre/masque.
-- Principals : **utilisateur** (email), **groupe de compte**, **service principal** (désigné par son **application ID**). Les groupes **workspace-local** (dont `users`) ne peuvent rien recevoir.
-- `MANAGE` = gérer les droits, transférer la propriété, supprimer, **sans lire les données** ; **`ALL PRIVILEGES` n'inclut pas `MANAGE`**.
+- Principals : utilisateur (email), **groupe de compte**, **service principal** (application ID) ; les groupes workspace-local, dont `users`, ne reçoivent rien.
+- `MANAGE` gère droits, propriété et suppression **sans lire les données** ; **`ALL PRIVILEGES` n'inclut pas `MANAGE`**.
 - Chaque objet a **un propriétaire** (le créateur au départ) ; transfert : `ALTER <type> <nom> OWNER TO <principal>`.
 
 ## Le modèle
@@ -17,6 +17,7 @@
 - Exception : `MANAGE` n'exige pas les usage privileges **sur l'objet où il est accordé**, mais exige ceux des containers au-dessus. Les droits de lecture/écriture restent soumis aux usage privileges, même pour un détenteur de `MANAGE`.
 
 ## Les principals
+
 | Principal | Comment le nommer dans le SQL | Remarques |
 |---|---|---|
 | Utilisateur | `` `alice@corp.com` `` | Backticks à cause du `@` |
@@ -31,20 +32,22 @@
 
 ## Les privilèges à connaître
 ### Accès et lecture/écriture
+
 | Privilège | Sur | Permet |
 |---|---|---|
 | `USE CATALOG` | Catalog | Traverser le catalog (obligatoire, pas d'accès aux données) |
 | `USE SCHEMA` | Schema, catalog | Traverser le schema (obligatoire, pas d'accès aux données) |
 | `BROWSE` | Catalog (pour les objets de données), external location | Découvrir les objets, voir leurs métadonnées et demander l'accès **sans** `USE CATALOG`/`USE SCHEMA` ni accès aux données. À accorder au niveau catalog ; Databricks recommande de le donner à `account users` |
 | `SELECT` | Table, vue, MV (ou schema/catalog par héritage), share | Lire ; exige aussi `USE CATALOG` et `USE SCHEMA` |
-| `MODIFY` | Table | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `ADD/ALTER/DROP COLUMN`, `SET TBLPROPERTIES` ; exige aussi **`SELECT`**, `USE SCHEMA`, `USE CATALOG` |
-| `INSERT` / `UPDATE` / `DELETE` | Table | Variantes fines de `MODIFY` (**Beta**) |
+| `MODIFY` | Table | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `ADD/ALTER/DROP COLUMN`, `SET TBLPROPERTIES`, `OPTIMIZE`, `VACUUM`, `MSCK` ; exige aussi **`SELECT`**, `USE SCHEMA`, `USE CATALOG` |
+| `INSERT` / `UPDATE` / `DELETE` | Table | Variantes fines de `MODIFY` (**Beta**) ; ne couvrent pas `OPTIMIZE` ni `VACUUM` |
 | `REFRESH` | Materialized view | Rafraîchir manuellement une MV |
 | `READ VOLUME` / `WRITE VOLUME` | Volume (ou schema/catalog) | Lire / ajouter, modifier, supprimer des fichiers d'un volume |
 | `EXECUTE` | Function, model (ou schema/catalog) | Appeler une UDF, charger un modèle ; voir leur définition |
 | `APPLY TAG` | Table, vue, volume, MV, model, schema, catalog… | Poser et modifier des tags (+ `USE CATALOG`/`USE SCHEMA`) |
 
 ### Création
+
 | Privilège | Sur | Permet |
 |---|---|---|
 | `CREATE CATALOG` | Metastore | Créer un catalog |
@@ -57,6 +60,7 @@
 | `READ FILES` / `WRITE FILES` | External location | Accès direct par chemin (à éviter pour les utilisateurs finaux) |
 
 ### Administration
+
 | Privilège | Points clés |
 |---|---|
 | `MANAGE` | Gérer les privilèges, **transférer la propriété**, **renommer**, **supprimer** l'objet sans en être propriétaire. Hérité vers les enfants s'il est donné sur un catalog/schema. **Ne donne pas** les autres privilèges (pour lire, il faut s'accorder `SELECT`). **Pas inclus** dans `ALL PRIVILEGES` |
@@ -81,6 +85,7 @@ ALTER VOLUME prod.raw.landing OWNER TO `data_eng`;
 ```
 
 ## Héritage : ce qui descend et ce qui ne descend pas
+
 | Élément | Hérite vers les enfants ? |
 |---|---|
 | Privilège sur un **catalog** ou un **schema** (`SELECT`, `MODIFY`, `USE SCHEMA`, `READ VOLUME`, `EXECUTE`, `MANAGE`…) | **Oui**, objets présents et futurs |
@@ -117,7 +122,7 @@ REVOKE ALL PRIVILEGES ON SCHEMA main.sales FROM `old_team`;
 SHOW GRANTS ON TABLE main.sales.orders;            -- tous les principals, droits hérités inclus
 SHOW GRANTS `analysts` ON SCHEMA main.sales;       -- filtré sur un principal
 ```
-- Formes de `securable_object` : `CATALOG`, `SCHEMA`, `[TABLE]` (mot-clé optionnel pour une table), `VIEW`, `MATERIALIZED VIEW`, `VOLUME`, `FUNCTION`, `EXTERNAL LOCATION`, `STORAGE CREDENTIAL`, `CONNECTION`, `METASTORE`… Le mot-clé `TABLE` fonctionne aussi pour une vue (à vérifier ; la grammaire documente `VIEW`).
+- Formes de `securable_object` : `CATALOG`, `SCHEMA`, `[TABLE]` (mot-clé optionnel pour une table), `VIEW`, `MATERIALIZED VIEW`, `VOLUME`, `FUNCTION`, `EXTERNAL LOCATION`, `STORAGE CREDENTIAL`, `CONNECTION`, `METASTORE`… Pour une vue, écrire `ON VIEW`.
 - `GRANT ALL PRIVILEGES ON TABLE t TO finance;` est valide mais rarement la bonne réponse.
 - **`REVOKE` est idempotent** : il réussit même si le privilège n'avait pas été accordé.
 - **`REVOKE` ne retire que ce qui a été accordé à ce principal, sur cet objet.** Un droit hérité du schema ou reçu via un groupe reste actif.
@@ -133,6 +138,7 @@ SHOW GRANTS `analysts` ON SCHEMA main.sales;       -- filtré sur un principal
 - Même effet que le SQL ; `SHOW GRANTS` permet de vérifier.
 
 ## Privilèges par scénario
+
 | Action | Privilèges minimum |
 |---|---|
 | Lire une table | `USE CATALOG` + `USE SCHEMA` + `SELECT` |
@@ -156,6 +162,7 @@ SHOW GRANTS `analysts` ON SCHEMA main.sales;       -- filtré sur un principal
 - Transférer la propriété d'une vue à un groupe permet l'édition collaborative de sa définition.
 
 ## Le cas DENY
+
 | Contexte | `DENY` ? |
 |---|---|
 | **Unity Catalog** | **Non supporté**. Modèle additif : ne pas accorder, `REVOKE`, row filter / column mask, ABAC |
@@ -163,6 +170,7 @@ SHOW GRANTS `analysts` ON SCHEMA main.sales;       -- filtré sur un principal
 | **Policies ABAC DENY** (UC, **Beta**) | Refusent uniquement `MANAGE ACCESS CONTROL` ; elles l'emportent sur tout grant, mais ne refusent ni `SELECT` ni `MODIFY` |
 
 Réflexes d'examen :
+- **Règle : si une option propose `DENY` en Unity Catalog, elle est fausse.** Pour restreindre : **ne pas accorder**, **`REVOKE`** (au niveau où le droit a été accordé), **row filter** ou **column mask**.
 - « Empêcher Alice de lire une table alors que son groupe a `SELECT` sur le schema » → la sortir du groupe (ou restructurer les grants au niveau table), pas `DENY`, pas `REVOKE` au niveau table.
 - « Cacher une colonne / des lignes » → column mask / row filter (voir [Masques et filtres](04-masques-et-filtres.md)).
 - Question explicitement sur `hive_metastore` → `DENY` l'emporte.
@@ -173,7 +181,7 @@ Réflexes d'examen :
 - **Account admin** : accède aux tables système par défaut ; nomme les metastore admins.
 - Détails : [Hiérarchie](01-hierarchie-uc.md#rôles-dadministration).
 
-## Voir les droits en SQL (information_schema)
+## Voir les droits en SQL avec information_schema (approfondissement)
 ```sql
 SELECT grantee, privilege_type, table_schema, table_name
 FROM main.information_schema.table_privileges
@@ -181,9 +189,10 @@ WHERE table_schema = 'sales';
 SELECT * FROM main.information_schema.schema_privileges;
 SELECT * FROM system.information_schema.catalog_privileges;
 ```
-- Limite connue : un détenteur de `MANAGE` ne voit pas tous les grants de l'objet dans `INFORMATION_SCHEMA` (à corriger par Databricks).
+- Limite connue : un détenteur de `MANAGE` ne voit pas tous les grants de l'objet dans `INFORMATION_SCHEMA`.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Bon grant |
 |---|---|
 | Un groupe lit toutes les tables d'un schema, y compris futures | `USE CATALOG` (catalog) + `USE SCHEMA, SELECT` (schema) |
@@ -275,6 +284,9 @@ Dans le Hive metastore legacy (table ACLs), où il prime sur les GRANT. Dans UC,
 Oui : `MODIFY` exige aussi `SELECT` sur la table, `USE SCHEMA` et `USE CATALOG`.
 </details>
 
+## Points non confirmés
+- Le mot-clé `TABLE` accepte-t-il aussi une vue (`GRANT SELECT ON TABLE <vue>`) ? La doc de `GRANT` n'a que des exemples `ON TABLE` sur des tables et ne le dit pas ; écrire `ON VIEW` pour une vue.
+
 ## Sources
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/
@@ -289,3 +301,4 @@ Oui : `MODIFY` exige aussi `SELECT` sur la table, `USE SCHEMA` et `USE CATALOG`.
 - https://docs.databricks.com/aws/en/views/
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/deny-policies
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/best-practices
+- https://docs.databricks.com/aws/en/admin/users-groups/groups

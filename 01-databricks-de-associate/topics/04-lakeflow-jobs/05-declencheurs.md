@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Déclencheurs » de la mind map de [04 — Lakeflow Jobs](../04-lakeflow-jobs.md). Section(s) du guide officiel : **Section 4 — Working with Lakeflow Jobs** (déclencheurs planifié, file arrival, table update ; choisir entre déclencheur horaire et déclencheur sur arrivée de données).
 
 ## L'essentiel en 5 lignes
-- **Scheduled** = l'heure est le contrat : *simple* (intervalle) ou *advanced* (**cron Quartz** + **fuseau**) ; minimum **10 s** entre deux runs ; pas fait pour la faible latence.
-- **File arrival** = de **nouveaux fichiers** dans un **volume UC** ou une **external location** (récursif, sans wildcard), vérifiés environ **chaque minute**, sans coût Databricks.
-- **Table update** = une ou plusieurs tables UC modifiées : **Any** ou **All** ; **25 tables** max (**10** sans file events) ; le *Run as* doit avoir `SELECT` + `USE CATALOG` + `USE SCHEMA`.
-- **Continuous** = toujours un run actif, **un seul** à la fois, relance en **< 60 s**, backoff exponentiel en cas d'échec ; compute permanent.
-- Réglages avancés file arrival / table update : **Minimum time between triggers** et **Wait after last change**, chacun **≥ 60 s** ; sans trigger, un job ne part que par **Run now**, l'API ou une tâche Run Job.
+- **Time-based** quand l'heure est le contrat ; **data-driven** (file arrival, table update) quand c'est la disponibilité de la donnée qui compte.
+- **Scheduled** : cron **Quartz** (seconde en premier, `?`) et **fuseau** ; 10 s minimum entre deux runs ; pas fait pour la faible latence.
+- **File arrival** : nouveaux fichiers dans un **volume** ou une **external location** UC, sans wildcard, vérifiés environ chaque minute, sans coût Databricks.
+- **Table update** : **Any** ou **All** ; **25 tables** max (**10** sans file events) ; le *Run as* doit pouvoir lire chaque table.
+- **Continuous** : un seul run, toujours actif, compute permanent. Réglages anti-rafale de file arrival et table update : **≥ 60 s** chacun.
 
 ## Vue d'ensemble
+
 | Déclencheur | Lance un run quand… | Statut |
 |---|---|---|
 | **Scheduled** | une heure / un intervalle est atteint | GA |
@@ -26,8 +27,9 @@
 - **Overrides de paramètres par trigger** : chaque trigger automatique (sauf Continuous) peut surcharger des **job parameters** (littéral ou référence dynamique) ; un override vide passe une chaîne vide.
 - **Conditions SQL** (Beta) sur scheduled, file arrival, table update, model update et job completion : le run ne part que si une requête confirme que les données sont prêtes.
 
-## Scheduled
-### Simple ou advanced
+## Scheduled : l'heure comme contrat
+### Mode simple ou avancé
+
 | Mode | Réglage | Particularités |
 |---|---|---|
 | **Simple** | Unité + intervalle (ex. toutes les 12 h) | On ne choisit pas l'heure du premier run |
@@ -58,7 +60,7 @@ Champs : `secondes minutes heures jour-du-mois mois jour-de-semaine [année]`.
 | `0 0 8 1 * ?` | 8 h le 1er de chaque mois |
 | `0 0 22 ? * 6L` | 22 h le dernier vendredi du mois |
 
-### Comportements
+### Comportements du planificateur
 - **Minimum 10 s** entre deux runs planifiés d'un même job, quelle que soit l'expression.
 - Fuseau avec **heure d'été** : un job horaire peut être **sauté** ou paraître décalé d'1 à 2 h aux changements d'heure ; choisir **UTC** pour un rythme absolu. Inversement, `Europe/Paris` garde « 6 h heure de Paris » toute l'année.
 - Retards possibles de **plusieurs minutes** (réseau, cloud) ; les runs retardés partent dès que possible. Le scheduler **n'est pas fait pour la faible latence**.
@@ -66,7 +68,7 @@ Champs : `secondes minutes heures jour-du-mois mois jour-de-semaine [année]`.
 - `{{job.trigger.time.<format>}}` = heure prévue du déclenchement (arrondie à la minute pour un cron), pratique pour traiter « la date du jour » même si le run démarre en retard.
 - On peut aussi planifier un notebook depuis l'UI du notebook (*Schedule*), ce qui crée un job.
 
-## File arrival
+## File arrival : réagir à de nouveaux fichiers
 ### Emplacements et détection
 - Racine ou sous-chemin d'une **external location** UC (S3, ADLS, GCS) ou d'un **volume** UC ; Unity Catalog requis.
 - Surveillance **récursive** des sous-dossiers ; **pas de wildcards** (`*`, `?`) ; le chemin ne doit pas contenir de tables externes ni les emplacements managés de catalogues/schémas.
@@ -74,7 +76,8 @@ Champs : `secondes minutes heures jour-du-mois mois jour-de-semaine [année]`.
 - **Seuls les nouveaux fichiers** déclenchent : réécrire un fichier sous le même nom ne déclenche pas (sauf avec file events, si les métadonnées du fichier sont sorties de la période de rétention).
 - Chemin inexistant (S3, GCS) : pas d'erreur, aucun run jusqu'à ce que des fichiers apparaissent.
 
-### Limites
+### Limites avec et sans file events
+
 | | Sans file events | Avec **file events** (recommandé) |
 |---|---|---|
 | Fichiers dans l'emplacement | **10 000** max (pour un sous-chemin, la limite porte sur le sous-chemin) | Pas de limite |
@@ -83,14 +86,15 @@ Champs : `secondes minutes heures jour-du-mois mois jour-de-semaine [année]`.
 
 - Activer les file events sur une external location : en être **owner** ou avoir **MANAGE**. Trop de modifications parasites (y compris hors du sous-chemin) peuvent faire expirer l'évaluation.
 
-### Réglages avancés
+### Réglages avancés du file arrival
+
 | Réglage | Champ | Rôle |
 |---|---|---|
 | **Minimum time between triggers** | `min_time_between_triggers_seconds` | Refroidissement : au plus un run par intervalle (ex. `900` = un run max toutes les 15 min) |
 | **Wait after last change** | `wait_after_last_change_seconds` | Anti-rafale : minuterie relancée à chaque nouveau fichier ; un seul run à la fin du lot |
 
-- Chacun **≥ 60 s** (API) ; utilisables seuls ou ensemble.
-- **Permissions** : `READ` sur l'emplacement (`READ FILES` sur une external location, `READ VOLUME` sur un volume : à vérifier) **et** **CAN MANAGE** sur le job.
+- Chacun **≥ 60 s** : c'est la valeur minimale imposée par le schéma Jobs (bundle et API) ; utilisables seuls ou ensemble.
+- **Permissions** : `READ` sur l'emplacement **et** **CAN MANAGE** sur le job. En privilèges Unity Catalog, ce `READ` est `READ FILES` sur une external location et `READ VOLUME` sur un volume.
 - UI : *Add trigger → File arrival → Storage location → Advanced → **Test connection** → Save*.
 - Référence : `{{job.trigger.file_arrival.location}}`.
 - Si l'évaluation échoue (droits, emplacement), aucun run ne part : configurer une **notification d'échec** pour le savoir.
@@ -107,14 +111,15 @@ trigger:
 ### Avec quoi lire les fichiers ?
 Le trigger dit **quand** lancer, pas **quoi** lire. Pour traiter exactement une fois les nouveaux fichiers : **Auto Loader** (`cloudFiles`) avec `trigger(availableNow=True)`, `cloudFiles.useManagedFileEvents = true` et un checkpoint dédié (`foreachBatch` personnalisé = au moins une fois seulement).
 
-## Table update
-### Objets supportés
+## Table update : réagir à une table mise à jour
+### Objets surveillables
 - Tables UC **Delta et Iceberg managées**, tables **externes Delta**, **materialized views**, **streaming tables**.
 - **Vues** et **metric views** UC si elles ne dépendent que de tables supportées (pas `read_files`, pas de tables hors UC ou fédérées : le trigger se crée mais ne se déclenche jamais) ; une vue est « mise à jour » dès qu'une table source change, même hors de son filtre.
 - Objets **OpenSharing** (ex-Delta Sharing) et **tables système**.
 - Détecte les changements de données (update, merge, delete…) via les métadonnées et l'historique des commits.
 
-### Conditions et limites
+### Conditions et limites du table update
+
 | Élément | Valeur |
 |---|---|
 | Condition | **Any** (`ANY_UPDATED`) : une table suffit ; **All** (`ALL_UPDATED`) : toutes doivent avoir été mises à jour |
@@ -123,11 +128,11 @@ Le trigger dit **quand** lancer, pas **quoi** lire. Pour traiter exactement une 
 | Jobs sans file events | 1 000 max |
 | Triggers sur OpenSharing / tables système | 1 000 max par workspace |
 
-### Permissions et échecs
+### Permissions du Run as et échecs silencieux
 - Le **Run as** doit avoir `SELECT` sur chaque objet, `USE CATALOG` et `USE SCHEMA` ; pour une vue, `SELECT` sur ses tables sources.
 - Sans ces droits, le trigger **échoue à s'évaluer** et le job **ne tourne pas**, sans run visible : ajouter une **notification d'échec** au job.
 
-### Réglages avancés
+### Réglages avancés du table update
 - **Minimum time between triggers** : attendre ce délai après la fin d'un run avant d'en relancer un, même si les tables changent.
 - **Wait after last change** : attendre ce délai après une mise à jour, minuterie relancée à chaque nouvelle mise à jour.
 - Les deux : d'abord le minimum, puis l'attente après le dernier changement. Exemple doc : 120 s et 60 s, mises à jour à 5 s et 115 s → run à **175 s**.
@@ -142,11 +147,11 @@ trigger:
 ```
 Références : `{{job.trigger.table_update.updated_tables}}` (liste JSON), ``{{job.trigger.table_update.`main.silver.orders`.version}}``, ``…commit_timestamp.iso_datetime`` (sans le nom de table si une seule table est surveillée).
 
-## Continuous
+## Continuous : un run toujours actif
 - Un run est **toujours** actif ; le suivant démarre **moins de 60 s** après la fin du précédent ; `max_concurrent_runs` = **1** de fait.
 - Remplace l'ancien bricolage « retries infinis + 1 run concurrent ». Recommandé pour le **streaming permanent**.
 - **Pas de dépendances de tâches** (Run if) ni de **retry policy** classique dans un job continu : en cas d'échec, tout le job est relancé avec un **backoff exponentiel** (délai croissant jusqu'à un plafond système, nombre de relances illimité ; la séquence se remet à zéro après un run réussi ou assez long).
-- **Task retry mode** : *On failure* (retries de tâche à délais croissants ; job mono-tâche : 3 retries puis nouveau run) ou *Never* (retry au niveau job seulement). La page UI indique *On failure* par défaut, la référence API indique `NEVER` par défaut pour `continuous.task_retry_mode` (à vérifier).
+- **Task retry mode** : *On failure*, le défaut dans l'UI (retries de tâche à délais croissants ; job mono-tâche : 3 retries, puis le run est annulé et un nouveau run démarre) ou *Never* (retry au niveau job seulement).
 - **Serverless** : uniquement des triggers Structured Streaming bornés (`AvailableNow`), relancés par le scheduler, le checkpoint évitant le retraitement. Basse latence : **pipeline** dans un job continu.
 - Pipelines : fenêtre de **maintenance** optionnelle (*Advanced*) pour les mises à jour qui redémarrent le pipeline.
 - **Pause** = arrêt ; *Resume* = reprise ; *Run now* sur un job continu en pause lance un run ; **Restart run** applique une nouvelle config (annule le run actif, remet le backoff à zéro).
@@ -158,11 +163,12 @@ continuous:
   task_retry_mode: ON_FAILURE      # ou NEVER
 ```
 
-## Job completion (Beta) et model update (Beta)
+## Déclencheurs Job completion et Model update, en Beta (approfondissement)
 - **Job completion** : surveille **1 à 10** jobs amont (même dans d'autres workspaces du même metastore) avec un filtre commun : *Succeeded* (`SUCCESS`, inclut *Succeeded with failures*), *Failed* (`FAILED`), *Completed* (`DONE`). Plusieurs jobs amont = run quand **tous** ont une nouvelle complétion. CAN MANAGE sur le job aval, CAN VIEW du *Run as* sur les jobs amont. Les complétions prêtes sont gardées si la concurrence est saturée.
 - **Model update** : run quand un modèle UC est créé, qu'une version est prête ou qu'un alias est posé.
 
-## Manuel et API
+## Lancement manuel et par API
+
 | Moyen | Exemple |
 |---|---|
 | UI | **Run now** ; **Run now with different parameters** (paramètres, sous-ensemble de tâches) |
@@ -174,7 +180,8 @@ continuous:
 
 - Un run manuel s'exécute sous l'identité **Run as** du job, pas sous celle de la personne qui clique.
 
-## Le « 60 s » de la mind map
+## Les durées à ne pas confondre
+
 | Chiffre | Où |
 |---|---|
 | **≥ 60 s** | `min_time_between_triggers_seconds` et `wait_after_last_change_seconds` (file arrival, table update) |
@@ -183,6 +190,7 @@ continuous:
 | **10 s** | Intervalle minimal entre deux runs planifiés |
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Déclencheur |
 |---|---|
 | Fichiers à heures **imprévisibles**, pas de compute au repos | **File arrival** |
@@ -281,4 +289,5 @@ Jusqu'à **5** ; Continuous ne se combine avec aucun autre.
 - https://docs.databricks.com/aws/en/jobs/job-completion-triggers
 - https://docs.databricks.com/aws/en/jobs/dynamic-value-references — références de trigger
 - https://docs.databricks.com/aws/en/jobs/privileges — CAN MANAGE pour pause/reprise
-- https://docs.databricks.com/api/jobs/v2/create-job — `schedule`, `trigger.periodic`, `file_arrival` (≥ 60 s), `table_update`, `continuous.task_retry_mode`
+- https://docs.databricks.com/api/jobs/v2/create-job — `schedule`, `trigger.periodic`, `file_arrival`, `table_update`, `continuous.task_retry_mode`
+- https://github.com/databricks/cli/blob/main/bundle/schema/jsonschema.json — `min_time_between_triggers_seconds` et `wait_after_last_change_seconds` : « The minimum allowed value is 60 seconds » (file arrival et table update)

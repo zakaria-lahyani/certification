@@ -2,11 +2,20 @@
 > Fiche détaillée du sujet « Gold » de la mind map de [03 — Transformation](../03-transformation-modeling.md). Section(s) du guide officiel : **3. Data Transformation and Modeling** — « Understand the difference between, and how to build, Gold layer objects such as materialized views, views, streaming tables, and tables for BI and analytics teams in Unity Catalog ».
 
 ## L'essentiel en 5 lignes
-1. **View** : ne stocke que le **texte** de la requête, recalculée à **chaque lecture** ; toujours à jour, coûteuse si la requête est lourde.
-2. **Materialized view (MV)** : résultat **stocké** (table Delta gérée), recalculé au **refresh** (manuel, `SCHEDULE`, `TRIGGER ON UPDATE`, pipeline), **incrémental** quand c'est possible ; reflète updates et deletes de la source.
-3. **Streaming table (ST)** : table Delta alimentée en **append**, chaque ligne source traitée **une fois** ; changer la requête ne retraite pas l'existant (→ `FULL` refresh).
-4. **Table Delta** : écrite par **ton code** (`MERGE`, `INSERT`, `saveAsTable`) ; contrôle total (SCD maison, upserts).
-5. MV et ST sont **gérées par un pipeline serverless** (Lakeflow Spark Declarative Pipelines, ex-DLT) ; standalone : MV sur **SQL warehouse Pro/Serverless** (ou notebook serverless récent), privilège `CREATE MATERIALIZED VIEW`.
+- Choisir un objet Gold, c'est choisir **quand** le calcul a lieu : à chaque lecture, au refresh, ou quand ton code tourne.
+- **View** : seul le texte est stocké, recalcul à chaque lecture. **Temp view** : non enregistrée dans UC, portée session ou requête.
+- **Materialized view (MV)** : résultat stocké, rafraîchi (manuel, `SCHEDULE`, `TRIGGER ON UPDATE`), incrémental si possible ; reflète updates et deletes.
+- **Streaming table (ST)** : append, chaque ligne source traitée une fois ; changer la requête ne retraite pas l'existant (`FULL` refresh).
+- **Table Delta** : écrite par ton code (`MERGE`). MV et ST tournent sur un pipeline serverless ; MV standalone sur warehouse Pro/Serverless.
+
+## Arbre de décision : quel objet Gold ?
+Pose les questions dans l'ordre, la première réponse « oui » donne l'objet :
+
+1. Le résultat ne sert que dans ce notebook, cette requête ou cette étape de pipeline ? → **Temp view** (rien dans UC).
+2. Logique légère (renommer, filtrer, sécuriser) qui doit être toujours à jour ? → **View**.
+3. Source **append-only** (fichiers, événements) à traiter de façon incrémentale, chaque ligne une fois ? → **Streaming table**.
+4. Agrégat ou jointure **coûteux**, lu souvent, sur une source qui reçoit updates et deletes ? → **Materialized view** (`SCHEDULE` ou `TRIGGER ON UPDATE`).
+5. Upserts maison, colonnes identity, `OPTIMIZE`, contrôle total du code ? → **Table Delta** écrite par un job.
 
 ## 1. View (vue standard Unity Catalog)
 ```sql
@@ -59,15 +68,17 @@ DESCRIBE EXTENDED main.gold.daily_revenue;                  -- statut du dernier
 ```sql
 -- Refresh déclenché par les mises à jour des sources
 CREATE OR REPLACE MATERIALIZED VIEW main.gold.kpi
-TRIGGER ON UPDATE AT MOST EVERY INTERVAL 5 MINUTES     -- forme exacte du littéral d'intervalle : à vérifier
+TRIGGER ON UPDATE AT MOST EVERY INTERVAL 5 MINUTES     -- au plus un refresh toutes les 5 minutes
 AS SELECT ...;
 ```
-- **Prérequis** : workspace Unity Catalog avec **serverless** ; création sur un **SQL warehouse Pro ou Serverless** (pas Classic), dans un **pipeline**, ou depuis un notebook serverless (DBR 18.1+ d'après la fiche parente). Un **pipeline serverless** est créé automatiquement pour chaque MV standalone ; le créateur en est propriétaire.
-- **Planification** : `SCHEDULE EVERY n HOURS|DAYS|WEEKS` (1–72 h, 1–31 j, 1–8 sem.), `SCHEDULE CRON` (quartz à 6 champs, fuseau requis via `AT TIME ZONE` ou fuseau de session), `TRIGGER ON UPDATE [AT MOST EVERY ...]` (minimum 1 min, jusqu'à 10 sources par MV). Standalone = mode **triggered** uniquement.
+- **Prérequis** : workspace Unity Catalog avec **serverless**. Création sur un **SQL warehouse Pro ou Serverless** (pas Classic), dans un **pipeline**, ou depuis un notebook sur **serverless general compute en DBR 18.1+** (page *Compute requirements* MV/ST). Un **pipeline serverless** est créé automatiquement pour chaque MV standalone ; le créateur en est propriétaire.
+- **Planification** : `SCHEDULE EVERY n HOURS|DAYS|WEEKS` (1–72 h, 1–31 j, 1–8 sem.), `SCHEDULE CRON` (quartz à 6 champs, fuseau requis via `AT TIME ZONE` ou fuseau de session), `TRIGGER ON UPDATE [AT MOST EVERY INTERVAL n MINUTES]`. Standalone = mode **triggered** uniquement.
+- **`TRIGGER ON UPDATE`** : `AT MOST EVERY` vaut 1 minute par défaut et ne peut pas descendre sous 1 minute ; au plus 10 sources amont par MV ; au plus 1 000 pipelines avec `TRIGGER ON UPDATE` par workspace.
 - **Incrémental** : sources Delta avec **row tracking** (deletion vectors recommandés) ; un **cost model** choisit incrémental ou complet ; `EXPLAIN CREATE MATERIALIZED VIEW ...` indique si la requête est incrémentalisable ; `REFRESH POLICY` force le choix.
 - `CREATE` est **synchrone** : il bloque jusqu'au premier chargement.
 
 ### 3.2 Droits et limites
+
 | Action | Droits |
 |---|---|
 | Créer | `CREATE MATERIALIZED VIEW` sur le schéma + `USE CATALOG/SCHEMA` + `SELECT` sur les sources |
@@ -75,7 +86,7 @@ AS SELECT ...;
 | Lire | `SELECT` + `USE CATALOG/SCHEMA` |
 | Supprimer | Propriétaire ou `MANAGE` |
 
-- Limites : **pas de time travel**, pas d'`OPTIMIZE` / `VACUUM` manuels (maintenance automatique), pas de colonne **identity** ni de surrogate key, pas de `CLONE`, les expressions non-colonnes doivent avoir un **alias**, `sum` d'une colonne devenue entièrement NULL renvoie **0** (pas NULL), le change data feed doit être activé explicitement.
+- Limites : **pas de time travel** (« Time travel queries are not supported on materialized views »), pas d'`OPTIMIZE` / `VACUUM` manuels (maintenance automatique), pas de colonne **identity** ni de surrogate key, pas de `CLONE`, les expressions non-colonnes doivent avoir un **alias**, `sum` d'une colonne devenue entièrement NULL renvoie **0** (pas NULL), le change data feed doit être activé explicitement.
 - Row filters / column masks : à déclarer **dans** le `CREATE`.
 
 ## 4. Streaming table
@@ -96,7 +107,10 @@ REFRESH STREAMING TABLE main.silver.sales_clean FULL;     -- tronque et relit TO
 - « Each record is processed exactly one time, assuming an append-only source » : une ligne déjà traitée n'est **jamais** recalculée, même si la requête change.
 - Source modifiée (update/delete) : la lecture en streaming **échoue** par défaut (sauf options `skipChangeCommits` en Python, ou lecture du change data feed) → pour un agrégat qui doit refléter les modifications, une **MV**.
 - `FULL` refresh : dangereux si la source a une rétention courte (Kafka, fichiers purgés) → données perdues.
-- Créer : tout SQL warehouse UC (y compris classic d'après la fiche parente), pipeline, notebook serverless récent ; privilège `CREATE TABLE`. Rafraîchir : propriétaire ou `SELECT` + `MANAGE`.
+- Créer : **tout SQL warehouse UC, y compris Classic** (contrairement à la MV), un pipeline, ou un notebook sur serverless general compute en DBR 18.1+ ; privilège `CREATE TABLE` sur le schéma. Rafraîchir : propriétaire ou `SELECT` + `MANAGE` (sur serverless general compute, seul le propriétaire peut rafraîchir).
+- Planification : mêmes clauses que la MV (`SCHEDULE`, `TRIGGER ON UPDATE`, au plus 10 sources amont).
+- **Time travel** : possible sur une ST ; la doc conseille de rafraîchir la ST avant une requête de time travel.
+- Commandes refusées sur une ST : `ALTER TABLE` (utiliser `ALTER STREAMING TABLE`), `CLONE`, `COPY INTO`, `RESTORE`, `TRUNCATE`, `CREATE OR REPLACE TABLE`, renommage, changement de propriétaire.
 
 ## 5. Table Delta « classique »
 ```sql
@@ -115,6 +129,7 @@ gold_df.write.mode("overwrite").saveAsTable("main.gold.customer_ltv")
 
 ## 6. Dans un pipeline Lakeflow Spark Declarative Pipelines
 ### 6.1 Les datasets
+
 | Dataset | SQL | Python (`from pyspark import pipelines as dp`) | Traitement |
 |---|---|---|---|
 | Streaming table | `CREATE OR REFRESH STREAMING TABLE x AS SELECT ... FROM STREAM(src)` | `@dp.table` renvoyant un DataFrame **streaming** | Incrémental, chaque ligne une fois |
@@ -146,12 +161,13 @@ def orders_fr():
 - Modes d'update : **triggered** (traite ce qui est disponible puis s'arrête) ou **continuous** (garde les tables fraîches en continu).
 - Une MV standalone (Databricks SQL) n'est qu'un pipeline serverless à un seul dataset, visible dans **Jobs & Pipelines** (filtre **MV/ST**).
 
-## 7. Autres objets utiles en Gold (culture)
+## 7. Autres objets utiles en Gold (approfondissement)
 - **Metric views** : mesures et dimensions métier définies en **YAML**, interrogées en SQL (couche sémantique).
 - **Dynamic views** : contrôle d'accès ligne/colonne et masquage dans une vue.
 - **Row filters / column masks** : fonctions attachées à une table (ou MV/ST) pour le même besoin, sans vue.
 
 ## Tableaux de comparaison / de décision
+
 | | View | Materialized view | Streaming table | Table Delta |
 |---|---|---|---|---|
 | Stockage | Aucun (texte) | Résultat stocké (Delta) | Delta | Delta |
@@ -160,8 +176,8 @@ def orders_fr():
 | Updates/deletes de la source | Reflétés | **Reflétés** au refresh | **Non** (append) ; erreur par défaut | Selon ton code |
 | Incrémental | Sans objet | Oui si possible (cost model) | Oui, natif | À coder |
 | Coût de lecture | Élevé si requête lourde | Faible | Faible | Faible |
-| Time travel | — | Non | Oui (à vérifier) | Oui |
-| Création hors pipeline | Toute compute UC | Warehouse Pro/Serverless, notebook serverless récent | Warehouse UC, notebook serverless récent | Toute compute UC |
+| Time travel | — | Non | Oui (rafraîchir avant) | Oui |
+| Création hors pipeline | Toute compute UC | Warehouse Pro/Serverless, notebook serverless DBR 18.1+ | Tout warehouse UC (même Classic), notebook serverless DBR 18.1+ | Toute compute UC |
 | Privilège schéma | `CREATE TABLE` | `CREATE MATERIALIZED VIEW` | `CREATE TABLE` | `CREATE TABLE` |
 
 | Besoin | Objet |
@@ -179,10 +195,10 @@ def orders_fr():
 ## Pièges d'examen
 - View pour un agrégat lourd lu en permanence : recalculé à chaque lecture.
 - Streaming table pour un agrégat sur une source avec updates/deletes : ST = append ; il faut une MV.
-- MV créée sur un SQL warehouse **Classic** : impossible.
+- MV créée sur un SQL warehouse **Classic** : impossible. Une **ST**, elle, peut être créée depuis un warehouse Classic.
 - Changer la requête d'une ST et attendre un retraitement : seulement les nouvelles lignes → `FULL`.
 - `REFRESH ... FULL` sur une ST lisant Kafka à rétention courte : perte des données anciennes.
-- Croire qu'une MV supporte le time travel, `OPTIMIZE` ou une colonne identity : non.
+- Croire qu'une MV supporte le time travel, `OPTIMIZE` ou une colonne identity : non. Le time travel reste possible sur une ST.
 - Temp view visible depuis un autre notebook / une autre requête DBSQL : non.
 - Global temp view en serverless : non supportée.
 - Refresh d'une MV par un utilisateur avec seulement `SELECT` : il faut aussi `REFRESH` (ou être propriétaire).
@@ -252,11 +268,13 @@ Le propriétaire, ou un utilisateur ayant `SELECT` et `REFRESH` sur la MV ; le r
 
 ## Sources
 - https://docs.databricks.com/aws/en/views/ — types de vues, temporary views, global temp views legacy, droits propriétaire
-- https://docs.databricks.com/aws/en/ldp/dbsql/materialized — MV en Databricks SQL, pipeline auto-créé, refresh SYNC/ASYNC, row tracking, limites
+- https://docs.databricks.com/aws/en/ldp/dbsql/materialized — MV en Databricks SQL, pipeline auto-créé, refresh SYNC/ASYNC, row tracking, limites (pas de time travel)
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-materialized-view — syntaxe, `SCHEDULE`, `TRIGGER ON UPDATE`, privilèges, limites
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-refresh-full — `REFRESH ... FULL | SYNC | ASYNC`
-- https://docs.databricks.com/aws/en/ldp/dbsql/streaming — ST en Databricks SQL, `FULL` refresh
-- https://docs.databricks.com/aws/en/sql/mv-st/compute — prérequis compute et privilèges MV/ST
+- https://docs.databricks.com/aws/en/ldp/dbsql/streaming — ST en Databricks SQL, `FULL` refresh, refresh avant time travel
+- https://docs.databricks.com/aws/en/sql/mv-st/compute — prérequis compute (MV : warehouse Pro/Serverless ; ST : tout warehouse UC dont Classic ; notebook serverless DBR 18.1+) et privilèges MV/ST
+- https://docs.databricks.com/aws/en/ldp/dbsql/schedule-refreshes — `TRIGGER ON UPDATE AT MOST EVERY INTERVAL 5 MINUTES`, minimum 1 minute, limites
+- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-streaming-table — `TRIGGER ON UPDATE` sur ST, commandes non supportées, refresh par le propriétaire sur serverless
 - https://docs.databricks.com/aws/en/ldp/concepts — datasets, flows, triggered/continuous, MV/ST = tables managées UC
 - https://docs.databricks.com/aws/en/ldp/developer/python-ref — `pyspark.pipelines`, décorateurs, `dlt` remplacé
 - https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-create-view — `CREATE VIEW` dans un pipeline : UC, pas d'expectations ni de streaming

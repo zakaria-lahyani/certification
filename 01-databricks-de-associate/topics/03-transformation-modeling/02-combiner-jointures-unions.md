@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Combiner » de la mind map de [03 — Transformation](../03-transformation-modeling.md). Section(s) du guide officiel : **3. Data Transformation and Modeling** — « Combine DataFrames with operations such as Inner join, left join, broadcast join, multiple keys, cross join, union, and union all ».
 
 ## L'essentiel en 5 lignes
-1. `a.join(b, on, how)` : `how` par défaut = **`inner`** ; `on` = nom, **liste de noms** (clé gardée une fois) ou **expression** (deux colonnes homonymes → ambiguïté).
-2. **Semi** = filtre « a un match », **anti** = « n'a pas de match » (orphelins) : aucune colonne de droite, aucune duplication.
-3. **Broadcast join** : la petite table est copiée sur chaque executor → le gros côté **n'est pas shufflé**. Auto sous **10 Mo** (plan) / **30 Mo** (AQE Databricks), forcé par `F.broadcast()` ou `/*+ BROADCAST(t) */`.
-4. `union` = `unionAll` = SQL `UNION ALL` : **par position**, **garde les doublons**. `unionByName` : **par nom**, `allowMissingColumns=True` pour les colonnes absentes.
-5. SQL `UNION` / `INTERSECT` / `EXCEPT` (= `MINUS`) : **DISTINCT par défaut**, `ALL` pour garder les doublons. Pas de `UNION BY NAME` en Databricks SQL.
+- Une jointure **ajoute des colonnes** (lignes appariées par clé), une union **ajoute des lignes** (tables empilées) : chaque règle découle de ce choix.
+- `a.join(b, on, how)` : `inner` par défaut ; liste de noms → clé gardée une fois ; expression → deux colonnes homonymes, donc ambiguïté.
+- **Semi** = lignes de gauche **avec** match, **anti** = lignes **sans** match (orphelins) : aucune colonne de droite, aucune duplication.
+- **Broadcast** : petite table copiée sur chaque executor, gros côté non shufflé ; auto sous 10 Mo (plan) ou 30 Mo (AQE), sinon hint.
+- `union` = `UNION ALL`, **par position** ; `unionByName` **par nom** ; SQL `UNION` / `INTERSECT` / `EXCEPT` sont **DISTINCT** par défaut.
 
 ## 1. Les types de jointure
 ### 1.1 Syntaxe
@@ -29,6 +29,7 @@ SELECT * FROM a NATURAL JOIN b;                            -- égalité sur TOUT
 ```
 
 ### 1.2 Sémantique et chaînes `how` acceptées
+
 | Type | Résultat | `how` PySpark (alias) | SQL |
 |---|---|---|---|
 | Inner | Lignes présentes des deux côtés | `inner` (défaut) | `[INNER] JOIN` |
@@ -102,6 +103,7 @@ fact.join(dim, "key").explain("formatted")    # chercher BroadcastHashJoin / Bro
 SELECT /*+ BROADCAST(d) */ f.*, d.label FROM fact f JOIN dim d ON f.key = d.key;
 -- alias du hint : BROADCASTJOIN, MAPJOIN ; si la table a un alias, le hint doit utiliser l'alias
 ```
+
 | Seuil | Valeur | Quand |
 |---|---|---|
 | `spark.sql.autoBroadcastJoinThreshold` | **10 Mo** (`-1` désactive) | À la **planification**, d'après les statistiques estimées |
@@ -113,6 +115,7 @@ SELECT /*+ BROADCAST(d) */ f.*, d.label FROM fact f JOIN dim d ON f.key = d.key;
 - Risques : broadcaster une table trop grosse → **OOM du driver** ou des executors, `spark.sql.broadcastTimeout` (300 s) dépassé.
 
 ### 4.3 Autres hints de jointure
+
 | Hint (alias) | Stratégie |
 |---|---|
 | `BROADCAST` (`BROADCASTJOIN`, `MAPJOIN`) | Broadcast hash join |
@@ -161,6 +164,7 @@ SELECT id FROM t1 INTERSECT ALL SELECT id FROM t2;    -- garde min(nb occurrence
 SELECT id FROM t1 EXCEPT SELECT id FROM t2;           -- = MINUS : dans t1, pas dans t2, distincts
 SELECT id FROM t1 EXCEPT ALL SELECT id FROM t2;       -- soustraction avec multiplicité
 ```
+
 | SQL | PySpark | Doublons |
 |---|---|---|
 | `UNION ALL` | `union` / `unionAll` | Gardés |
@@ -176,6 +180,7 @@ SELECT id FROM t1 EXCEPT ALL SELECT id FROM t2;       -- soustraction avec multi
 - Ne pas confondre `EXCEPT` ensembliste avec `SELECT * EXCEPT (c1, c2)` (exclusion de colonnes).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Opération |
 |---|---|
 | Enrichir les faits avec les attributs d'une dimension, garder tous les faits | `left` join (sur clé unique) |

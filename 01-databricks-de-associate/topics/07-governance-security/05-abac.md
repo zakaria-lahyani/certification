@@ -2,17 +2,17 @@
 > Fiche détaillée du sujet « ABAC » de la mind map de [07 — Gouvernance et sécurité](../07-governance-security.md). Section(s) du guide officiel : 7 — Governance and Security, objectif 4 « Understand Unity Catalog ABAC policies to centrally control row-level filtering and column masking for sensitive data ».
 
 ## L'essentiel en 5 lignes
-- ABAC = **governed tags** posés sur les données + **policies** (`CREATE POLICY`) attachées **une fois** à un catalog, un schema ou une table, qui s'appliquent à tous les descendants tagués, **y compris futurs**.
-- Deux types au programme : **`ROW FILTER`** et **`COLUMN MASK`**, qui appellent une UDF ; `MATCH COLUMNS has_tag_value('pii','ssn') AS c` repère les colonnes, `WHEN` filtre les tables.
-- `TO` = principals visés, `EXCEPT` = exemptés (≤ 20 principals au total par policy).
+- **Principe** : on décrit les données par des **governed tags**, puis une **policy** écrite une fois en haut s'applique à tout ce qui est tagué, futur compris.
+- Deux types au programme : **`ROW FILTER`** et **`COLUMN MASK`** ; `WHEN` choisit les tables, `MATCH COLUMNS` choisit les colonnes.
+- `TO` = principals visés, `EXCEPT` = principals exemptés ; 20 principals au plus par policy.
 - Compute : **serverless**, ou standard / dedicated en **DBR 16.4+** ; un runtime plus ancien **ne peut pas lire** une table protégée.
-- Différence clé avec les masques table par table : gérée **centralement**, et le **propriétaire de la table ne peut ni la modifier ni la retirer**.
+- Gérée **centralement** : le **propriétaire de la table ne peut ni la modifier ni la retirer**, contrairement à un masque posé table par table.
 
 ## Pourquoi ABAC
 - **Problème** des masques/filtres table par table : il faut configurer chaque table, les nouvelles tables ne sont pas couvertes, et le propriétaire de la table peut retirer la protection (`DROP MASK`).
 - **Solution** : décrire la donnée par des **attributs** (tags), écrire la règle **une fois** au niveau haut ; « When a securable object has the attributes targeted by a policy, that policy takes effect automatically. »
 - Databricks présente ABAC comme **l'approche recommandée** pour un filtrage/masquage cohérent sur de nombreuses tables ; la logique de policy est aussi évaluée plus efficacement que des UDF par table.
-- **Statut** (fin 2026) : policies row filter / column mask et governed tags **GA** (depuis mai 2026 selon le blog Databricks). **Beta** : policies au niveau **metastore**, **DENY policies**, **attributs d'identité** (et de contexte). Les **GRANT policies** sont GA pour les modèles et services IA (août 2026), Beta pour agent services et skills.
+- **Statut** (fin 2026) : policies row filter / column mask et governed tags **GA** (annonce du blog Databricks du 13 mai 2026). **Beta** : policies au niveau **metastore**, **DENY policies**, **attributs d'identité** (et de contexte). Les **GRANT policies** sont GA pour les modèles et services IA (août 2026), Beta pour agent services et skills.
 
 ## Governed tags
 ### Définition
@@ -23,6 +23,7 @@
 - **System governed tags** : prédéfinis par Databricks (préfixes `system.`, `class.`, `sap.`, `ai.`), non modifiables. Ex. `system.certification_status`, `class.email_address` (posé par la **Data Classification** automatique).
 
 ### Permissions sur les governed tags
+
 | Permission | Portée | Permet |
 |---|---|---|
 | `CREATE` | Compte | Créer des governed tags (account admins et, par défaut, workspace admins) |
@@ -49,6 +50,7 @@ UNSET TAG ON COLUMN prod.customers.people.ssn pii;
 SELECT * FROM prod.information_schema.column_tags WHERE tag_name = 'pii';
 SELECT * FROM prod.information_schema.table_tags;
 ```
+
 | Limite | Valeur |
 |---|---|
 | Tags par objet (table ou colonne) | 50 |
@@ -157,11 +159,12 @@ CREATE OR REPLACE POLICY mask_ssn ON SCHEMA prod.customers ...;  -- même nom, m
 DROP POLICY mask_ssn ON SCHEMA prod.customers;
 ```
 - **Pas de `ALTER POLICY`** : on remplace avec `CREATE OR REPLACE POLICY` (ou mise à jour partielle via SDK `update_policy`).
-- UI : Catalog Explorer → catalog/schema/table → onglet **Policies** (à vérifier).
+- UI : Catalog Explorer → catalog/schema/table → onglet **Policies** → *New policy* (nom, principals visés et exemptés, condition sur les tables, type row filter ou column mask, fonction) → *Create policy*.
 - Lister en SQL : `information_schema.abac_policy_definitions`.
 - Audit : événements `createPolicy`, `deletePolicy`, `getPolicy` du service `unityCatalog` dans `system.access.audit`.
 
 ### Privilèges
+
 | Action | Privilèges |
 |---|---|
 | Créer / modifier / supprimer une policy | `MANAGE` sur l'objet (ou propriété) + `EXECUTE` sur l'UDF |
@@ -170,6 +173,7 @@ DROP POLICY mask_ssn ON SCHEMA prod.customers;
 | Lire une table protégée | Toujours `USE CATALOG` + `USE SCHEMA` + `SELECT` : une policy **n'accorde rien** |
 
 ## Prérequis et quotas
+
 | Compute | ABAC |
 |---|---|
 | Serverless (SQL warehouse, notebooks, jobs) | Oui |
@@ -203,7 +207,8 @@ DROP POLICY mask_ssn ON SCHEMA prod.customers;
 - `CREATE OR REPLACE VIEW` efface les governed tags et policies attachées à la vue (sauf preview qui les préserve).
 - Time travel sur tables ABAC : Beta.
 
-## Les autres types de policies (hors cœur du programme)
+## Les autres types de policies (approfondissement)
+
 | Type | Rôle | Statut |
 |---|---|---|
 | **GRANT policies** | Accorder dynamiquement des privilèges selon les tags, sur **modèles et services IA** (pas sur les tables) ; n'apparaissent pas dans `SHOW GRANTS` ; ne peuvent qu'ajouter | GA (modèles, model services, MCP) ; Beta (agent services, skills) |
@@ -212,6 +217,7 @@ DROP POLICY mask_ssn ON SCHEMA prod.customers;
 | **Service policies** | Garde-fous IA sur model/MCP services | — |
 
 ## Tableaux de comparaison / de décision
+
 | | Masque / filtre **table** | **ABAC** | Vue dynamique |
 |---|---|---|---|
 | Scope | Une table | Catalog / schema / table + descendants | Une vue |
