@@ -3,6 +3,11 @@
 
 *Fiche vérifiée le 20/12/2026 sur Microsoft Learn. Guide d'étude : « skills measured as of April 17, 2026 » (page mise à jour le 30/11/2026, rien de changé pour ce domaine).*
 
+## Fiches détaillées par sujet
+- [Accès au stockage](02-stockage/01-acces.md) — pare-feu et VNet rules, trois types de SAS, stored access policies, clés et Shared Key, accès par identité à Azure Files
+- [Comptes de stockage](02-stockage/02-compte.md) — types et création, redondance, conversion et failover, object replication, chiffrement, AzCopy et Storage Explorer
+- [Données : Azure Files et Blob Storage](02-stockage/03-donnees.md) — partages et conteneurs, niveaux et réhydratation, soft delete, versioning, snapshots, PITR, lifecycle
+
 ## Ce qu'il faut maîtriser
 
 ### Accès au stockage
@@ -35,7 +40,7 @@
 - Si la date d'expiration dépasse 7 jours, le SAS meurt quand même à l'expiration de la clé de délégation.
 - La page *Prevent Shared Key* parle encore de « User delegation SAS (Blob Storage only) », alors que la page SAS 2026 cite Blob, Queue, Table et Files. À l'examen, pense Blob d'abord (à vérifier si une question porte sur Files).
 - **Stored access policy** : posée sur un **conteneur, partage, file d'attente ou table** ; **5 max** par ressource (6e = erreur 400). Un paramètre (début, fin, permissions) est soit dans le SAS, soit dans la policy, **jamais les deux**. Une modification met jusqu'à **30 s** à s'appliquer. Révoquer = supprimer la policy, changer son identifiant ou mettre son expiration dans le passé.
-- **SAS expiration policy** (`--sas-expiration-period`) : durée recommandée pour les service/account SAS. Au-delà, simple **avertissement** et log, pas de blocage.
+- **SAS expiration policy** (`--sas-expiration-period`) : durée maximale recommandée pour les user delegation, service et account SAS. Au-delà, action **Log** (défaut : la requête passe et est journalisée) ou **Block** (requête refusée).
 - La génération de SAS n'est **pas auditable** et Azure ne compte pas les SAS émis.
 
 **Anatomie d'une URL SAS**
@@ -215,7 +220,7 @@ azcopy set-properties 'https://monsa.blob.core.windows.net/raw/old/*' --block-bl
 | Média | Modèles de facturation | Protocoles | Redondance |
 |---|---|---|---|
 | **SSD (premium)**, compte `FileStorage` | Provisioned v2, provisioned v1 | SMB **et NFS 4.1** | LRS, ZRS |
-| **HDD (standard)**, compte GPv2 | Provisioned v2 (recommandé), **pay-as-you-go** avec niveaux *Transaction optimized*, *Hot*, *Cool* | SMB (NFS sur HDD en preview) | LRS, ZRS, GRS, GZRS |
+| **HDD (standard)** : provisioned v2 en compte `FileStorage` (`StandardV2_*`), pay-as-you-go en compte GPv2 | Provisioned v2 (recommandé), **pay-as-you-go** avec niveaux *Transaction optimized*, *Hot*, *Cool* | SMB (NFS sur HDD en preview) | LRS, ZRS, GRS, GZRS |
 
 - Un partage est SMB **ou** NFS, pas les deux. On ne change pas un partage de média (HDD → SSD) : nouveau partage + copie.
 - *Encryption in transit* activé par défaut : SMB 3.x chiffré ou HTTPS seulement.
@@ -281,7 +286,7 @@ azcopy set-properties 'https://monsa.blob.core.windows.net/raw/old/*' --block-bl
 **Cycle de vie (lifecycle management)**
 - Une politique JSON par compte, **100 règles max**, réécrite en entier à chaque modification. GPv2, premium block blob (sans tiering), Blob Storage legacy. Ignore `$logs` et `$web`.
 - Filtres (ET logique) : `blobTypes` (**obligatoire** : `blockBlob`, `appendBlob`), `prefixMatch` (**commence par le nom du conteneur**, 10 max, sans joker), `blobIndexMatch` (tags, 10 max).
-- Actions sur `baseBlob`, `snapshot`, `version` : `tierToCool`, `tierToCold`, `tierToArchive`, `tierToHot`, `enableAutoTierToHotFromCool` (avec le dernier accès seulement), `delete`.
+- Actions sur `baseBlob`, `snapshot`, `version` : `tierToCool`, `tierToCold`, `tierToArchive`, `tierToHot` (absente de la page de structure 2026, à vérifier), `enableAutoTierToHotFromCool` (avec le dernier accès seulement), `delete`.
 - Conditions : `daysAfterModificationGreaterThan`, `daysAfterCreationGreaterThan` (versions et snapshots), `daysAfterLastAccessTimeGreaterThan` (exige l'**access time tracking**), `daysAfterLastTierChangeGreaterThan` (pour `tierToArchive`).
 - Plusieurs actions applicables au même blob : la **moins chère** gagne (delete < archive < cool).
 - Une modification met **jusqu'à 24 h** avant la première exécution ; ensuite la politique tourne périodiquement (« une fois par jour » dans les anciennes versions de la doc). Une suppression par lifecycle reste soft-deleted si le soft delete est actif.

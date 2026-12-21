@@ -3,6 +3,13 @@
 
 > Guide d'étude vérifié le 2026-12-20 : compétences **au 17 avril 2026**, inchangées pour ce domaine (le change log ne mentionne aucune modification du domaine 1).
 
+## Fiches détaillées par sujet
+
+- [Microsoft Entra ID : utilisateurs, groupes, licences, B2B et SSPR](01-identites-gouvernance/01-entra-id.md) — types d'utilisateurs, bulk, restauration, groupes dynamiques et role-assignable, éditions et group-based licensing, collaboration externe, SSPR et two-gate
+- [Azure RBAC : rôles, portées et deny assignments](01-identites-gouvernance/02-azure-rbac.md) — rôles intégrés (Owner, Contributor, UAA, RBAC Administrator avec conditions), portées et héritage, droits effectifs, deny assignments, élévation d'accès, rôles personnalisés
+- [Gouvernance : Azure Policy, locks, tags, management groups](01-identites-gouvernance/03-gouvernance.md) — effets et ordre d'évaluation, remédiation, exclusions et exemptions, locks et effets de bord, tags, RG, déplacements, transfert d'abonnement, management groups
+- [Coûts : budgets, alertes, action groups et Azure Advisor](01-identites-gouvernance/04-couts.md) — budgets et seuils, action groups pour automatiser, cost alerts et anomalies, Cost analysis et exports, Advisor et ses alertes
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Utilisateurs et groupes Microsoft Entra

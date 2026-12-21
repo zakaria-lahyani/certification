@@ -127,11 +127,15 @@
 ## Fiches par topic
 > Chaque fiche a été validée contre Microsoft Learn (déc. 2026 ; guide d'étude mis à jour le 30 nov. 2026, compétences inchangées depuis le 17 avril 2026). Elle contient : ce qu'il faut maîtriser, une mind map, des cheat codes, les pièges, un **lab guidé** en Azure CLI (coût estimé et nettoyage), 12 questions au format Microsoft avec explications, un auto-test et les sources.
 
-- [1. Identités et gouvernance (20–25 %)](topics/01-identites-gouvernance.md)
-- [2. Stockage (15–20 %)](topics/02-stockage.md)
-- [3. Compute (20–25 %)](topics/03-compute.md)
-- [4. Réseau virtuel (15–20 %)](topics/04-reseau.md)
-- [5. Monitoring et sauvegarde (10–15 %)](topics/05-monitoring-sauvegarde.md)
+**Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/04-reseau/05-acces-prive.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (SKU et limites chiffrées, rôles RBAC, commandes Azure CLI / PowerShell / Bicep, arbres de décision), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 26 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
+
+| Topic | Fiches détaillées |
+|---|---|
+| [1. Identités et gouvernance (20–25 %)](topics/01-identites-gouvernance.md) | 4 : Entra ID, Azure RBAC, gouvernance, coûts |
+| [2. Stockage (15–20 %)](topics/02-stockage.md) | 3 : accès, compte, données |
+| [3. Compute (20–25 %)](topics/03-compute.md) | 4 : ARM et Bicep, VM, conteneurs, App Service |
+| [4. Réseau virtuel (15–20 %)](topics/04-reseau.md) | 8 : VNet et sous-réseaux, peering, UDR, NSG/ASG, accès privé, DNS, Load Balancer, Network Watcher |
+| [5. Monitoring et sauvegarde (10–15 %)](topics/05-monitoring-sauvegarde.md) | 7 : Azure Monitor, alertes, insights et réseau, coffres, restauration, Site Recovery, rapports et alertes backup |
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 50 questions selon les pondérations officielles (QCM, choix multiples, séries oui/non, étude de cas, ordonnancement, code à compléter), avec corrigé et explications sourcées

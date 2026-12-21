@@ -3,6 +3,12 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026** (page mise à jour le 30/11/2026, aucun changement pour ce domaine).
 
+## Fiches détaillées par sujet
+- [ARM et Bicep](03-compute/01-arm-bicep.md) — lire et modifier un template ou un fichier Bicep, modes Incremental/Complete, what-if, deployment stacks, export du groupe ou de l'historique, decompile
+- [Machines virtuelles](03-compute/02-vm.md) — création, encryption at host et retrait d'ADE, resize, move RG/abonnement, Resource Mover, disques, availability sets et zones, VMSS
+- [Conteneurs](03-compute/03-conteneurs.md) — ACR (SKU, geo-replication, AcrPull), ACI (container groups, restart policy, limites), Container Apps (scale, révisions, jobs)
+- [App Service](03-compute/04-app-service.md) — plans et scaling, domaine personnalisé, certificats et TLS, sauvegarde, réseau, slots et swap
+
 ## Ce qu'il faut maîtriser
 
 ### 1. ARM et Bicep : lire, modifier, déployer, exporter, convertir
@@ -247,7 +253,7 @@ az vm deallocate -g rg -n vm1                        # si la taille voulue n'est
 | Mécanisme | **3 fault domains** max (2 ou 3 selon région) + **20 update domains** max (5 par défaut) ; non modifiable après création | VM placées dans les zones 1, 2, 3 | Répartition automatique sur FD ou zones, **pas d'UD** (maintenance FD par FD) |
 | SLA (2+ VM) | **99,95 %** | **99,99 %** | 99,95 % (FD) / 99,99 % (zones) |
 | Latence entre VM | Plus faible | Un peu plus élevée | Selon répartition |
-| VM existante | **Non** : choix à la création, sinon recréer | Choix à la création (déplacement régional → zonal possible, à vérifier) | **Oui**, on peut attacher une VM existante |
+| VM existante | **Non** : choix à la création, sinon recréer | Choix à la création (déplacement régional → zonal possible : Availability + scaling > Edit, rôle Owner, copie de la VM) | **Oui**, on peut attacher une VM existante |
 | Autoscale | Non | Non (VM seules) | **Oui** |
 
 - Une VM est **soit** dans un availability set, **soit** dans une zone. Microsoft recommande aujourd'hui **VMSS Flexible**.

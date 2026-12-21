@@ -3,6 +3,15 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026** (page mise à jour le 30/11/2026, pas de nouvelle version). Le domaine 5 compte 6 + 7 puces, détaillées ci-dessous.
 
+## Fiches détaillées par sujet
+- [Azure Monitor : métriques, logs et Log Analytics](05-monitoring-sauvegarde/01-azure-monitor.md) — métriques et agrégations, diagnostic settings, Activity log, AMA/DCR, workspace, rétention, plans de table, KQL, rôles
+- [Alertes, action groups et alert processing rules](05-monitoring-sauvegarde/02-alertes.md) — metric, log search et activity log alerts, stateful/stateless, action groups, suppression et ajout d'action groups
+- [Insights (VM, stockage, réseau) et Network Watcher](05-monitoring-sauvegarde/03-insights-reseau.md) — VM/Storage/Network insights, outils Network Watcher (IP flow verify, next hop…), Connection monitor
+- [Coffres de sauvegarde et stratégies](05-monitoring-sauvegarde/04-coffres.md) — Recovery Services vault vs Backup vault, redondance et CRR, stratégies Standard/Enhanced, soft delete, immutabilité, MUA, rôles
+- [Restauration avec Azure Backup](05-monitoring-sauvegarde/05-restauration.md) — nouvelle VM, restore disks, replace existing, File Recovery, Cross Region / Subscription / Zonal Restore, Azure Files
+- [Azure Site Recovery](05-monitoring-sauvegarde/06-site-recovery.md) — réplication Azure vers Azure, politique, test failover, failover, commit, re-protect, recovery plans
+- [Rapports et alertes de sauvegarde](05-monitoring-sauvegarde/07-rapports-alertes-backup.md) — Resiliency, alertes intégrées Azure Monitor, processing rules, Backup Reports via Log Analytics
+
 ## Ce qu'il faut maîtriser
 
 ### Surveiller les ressources avec Azure Monitor
@@ -267,7 +276,7 @@ Tables à connaître : `Heartbeat`, `Perf`, `InsightsMetrics`, `Event` (Windows)
 |---|---|---|
 | Question | « Revenir **en arrière** » (suppression, corruption, ransomware) | « Continuer **ailleurs** » (panne régionale) |
 | RPO / RTO | Heures (1/jour, 4 h en Enhanced) / restauration en minutes-heures | Minutes (crash-consistent toutes les 5 min) / basculement en minutes |
-| Historique | Jours à années | 1 jour par défaut (jusqu'à 15 j) **(à vérifier : max)** |
+| Historique | Jours à années | 1 jour par défaut (jusqu'à 15 j) |
 | Coffre | RSV ou Backup vault, même région que la source | RSV hors région source |
 
 **Quelle option de restauration ?**

@@ -3,6 +3,16 @@
 
 *Fiche vérifiée le 20/12/2026 sur Microsoft Learn. Guide d'étude : compétences au **17 avril 2026** (toujours en vigueur ; page mise à jour le 30/11/2026, aucun changement sur ce domaine).*
 
+## Fiches détaillées par sujet
+- [VNet et sous-réseaux](04-reseau/01-vnet-sous-reseaux.md) — IP réservées, calcul CIDR, sous-réseaux imposés, délégation, sous-réseaux privés 2026, IP privées et publiques
+- [Peering](04-reseau/02-peering.md) — liens et états, réglages, gateway transit, non-transitivité, spoke vers spoke via NVA, AVNM
+- [Routage UDR](04-reseau/03-routage-udr.md) — routes système, route tables, next hops, sélection des routes, propagation BGP, IP forwarding, forced tunneling
+- [NSG et ASG](04-reseau/04-nsg-asg.md) — règles et priorités, règles par défaut, ordre sous-réseau / NIC, walk-through, règles effectives, ASG
+- [Accès privé](04-reseau/05-acces-prive.md) — Bastion et ses SKU, service endpoints et policies, private endpoints, zones privatelink
+- [DNS](04-reseau/06-dns.md) — zones publiques, délégation, alias records, zones privées et autoregistration, DNS du VNet, Private Resolver
+- [Load Balancer](04-reseau/07-load-balancer.md) — SKU Standard, composants, sondes, HA ports, outbound rules, checklist de dépannage
+- [Network Watcher](04-reseau/08-network-watcher.md) — IP flow verify, NSG diagnostics, next hop, connection troubleshoot et monitor, packet capture, flow logs
+
 ## Ce qu'il faut maîtriser
 
 ### Réseaux virtuels et sous-réseaux
@@ -26,7 +36,7 @@ az network nic ip-config update -g rg --nic-name nic-vm1 -n ipconfig1 --private-
 | /24 | 256 | **251** | Sous-réseau applicatif |
 | /25 | 128 | 123 | |
 | /26 | 64 | **59** | `AzureBastionSubnet` minimum |
-| /27 | 32 | **27** | `GatewaySubnet` recommandé (à vérifier) |
+| /27 | 32 | **27** | `GatewaySubnet` minimum (sauf SKU VPN Basic : /29) |
 | /28 | 16 | 11 | |
 | /29 | 8 | **3** | Plus petit sous-réseau possible |
 
@@ -84,7 +94,7 @@ az network vnet subnet update -g rg --vnet-name vnet1 -n app --default-outbound 
 
 **Routes définies par l'utilisateur (UDR)**
 - Azure crée des **routes système** pour chaque sous-réseau : espace du VNet → `Virtual network`, `0.0.0.0/0 → Internet`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` → `None`. Plus des routes optionnelles : `VNet peering`, `Virtual network gateway` (BGP/local network gateway), `VirtualNetworkServiceEndpoint`.
-- Une *route table* s'associe à **zéro, un ou plusieurs sous-réseaux** (jamais à une NIC). **Une seule table par sous-réseau.** Même région et même abonnement que le VNet (à vérifier). 400 routes par table par défaut.
+- Une *route table* s'associe à **zéro, un ou plusieurs sous-réseaux** (jamais à une NIC). **Une seule table par sous-réseau.** Même région et même abonnement que la route table. 400 routes par table par défaut.
 - Choix : **préfixe le plus long** d'abord ; à préfixe égal : **UDR > BGP > système**. Exception : les routes système VNet / peering / service endpoint restent préférées même face à une route BGP plus précise, et une route `VirtualNetworkServiceEndpoint` **ne peut pas** être remplacée.
 - Option de la route table *Propagate gateway routes* = **No** (`--disable-bgp-route-propagation`) : les routes VPN/ER n'arrivent plus dans le sous-réseau. Ne jamais la désactiver sur `GatewaySubnet`.
 - NVA : activer **IP forwarding** sur la NIC Azure **et** dans l'OS. Mettre la NVA dans **un autre sous-réseau** que les VM qu'elle filtre (sinon boucle).
