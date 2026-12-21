@@ -1,6 +1,15 @@
 # Définition, principes, scopes et personas
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Définition officielle du FinOps](01-principes-scopes-personas/01-definition.md) — texte actuel (2026), découpage, valeur plutôt qu'économies, historique 2021 → 2026
+- [Les six FinOps Principles](01-principes-scopes-personas/02-six-principes.md) — chaque principe mot pour mot avec toutes ses puces, symptômes de violation, renommages 2025, calculs
+- [FinOps Scopes](01-principes-scopes-personas/03-scopes.md) — définition 2026, decision context, Five whys, exemple de scope IA, chevauchement et cycle de vie
+- [Technology Categories](01-principes-scopes-personas/04-technology-categories.md) — les 7 catégories, les 5 pages dédiées, considérations et KPIs chiffrés, FOCUS et virtual currencies
+- [Core Personas](01-principes-scopes-personas/05-core-personas.md) — les 6 personas : primary goal, responsabilités, objectifs, challenges, KPIs, bénéfices, exécutifs
+- [Allied Personas](01-principes-scopes-personas/06-allied-personas.md) — ITAM, ITFM, ITSM, Security, Sustainability et la capability Intersecting Disciplines
+- [Modèles d'équipe FinOps](01-principes-scopes-personas/07-team-models.md) — Centralized, Distributed, Hub and spoke, rôles, rattachement, sponsor, FinOps Champions
+
 ## Ce qu'il faut maîtriser
 
 ### Définition officielle (version actuelle)
@@ -146,7 +155,7 @@
 
 | Ancien terme | Terme actuel | Quand / statut |
 |---|---|---|
-| *"…cloud financial management discipline…"* (définition 2021) puis *"…maximizes the business value of **cloud**…"* (déc. 2023) | *"…maximizes the business value of **technology**…"* | 2025 |
+| *"…cloud financial management discipline…"* (définition 2021) puis *"…maximizes the business value of **cloud**…"* (déc. 2023) puis ajout de *"and technology"* (2025) | *"…maximizes the business value of **technology**…"* | 2026 (Framework 2026, mars 2026) |
 | Reports should be accessible and timely | FinOps data should be accessible and timely → **FinOps data should be accessible, timely, and accurate** | 1re forme : livre *Cloud FinOps* 1re éd. (source secondaire) ; « accurate » ajouté en 2025 |
 | A centralized team drives FinOps | **FinOps should be enabled centrally** | 2025 |
 | Decisions are driven by business value of cloud | **Business value drives technology decisions** | 2025 |

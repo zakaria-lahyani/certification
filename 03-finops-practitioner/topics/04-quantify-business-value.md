@@ -1,6 +1,14 @@
 # Domaine 2 : Quantify Business Value
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Planning & Estimating](04-quantify-business-value/01-planning-estimating.md) — scénarios what-if, techniques (trial run), Engineering mène, fourchette et confiance, CPI et Time to Breakeven
+- [Forecasting](04-quantify-business-value/02-forecasting.md) — modèle statistique, méthodes trend / driver / rolling, maturité, Forecast Accuracy et Drift Rate, seuils selon la source
+- [Budgeting](04-quantify-business-value/03-budgeting.md) — budget vs prévision, holdback, escalade, cycle annuel → trimestriel glissant, seuils temps réel, BvA / BvF / burn rate, 20/15/12
+- [KPIs & Benchmarking](04-quantify-business-value/04-kpis-benchmarking.md) — benchmark interne et externe, 3 blocs, KPI Library, maturité, avoidance et baseline
+- [Unit Economics](04-quantify-business-value/05-unit-economics.md) — coût ÷ unité, resource efficiency vs business metrics, analyse marginale, tendance, TCO et fully loaded
+- [Savings vs Avoidance](04-quantify-business-value/06-savings-vs-avoidance.md) — run rate reduction vs dépense future évitée, 5 exigences, ESR, FOCUS, anomalies, doubles comptes
+
 ## Ce qu'il faut maîtriser
 
 **Le domaine** (quantifier la valeur business) : relier l'usage et le coût technologiques à la **valeur délivrée** aux parties prenantes. On rattache les métriques d'usage et de coût aux **budgets**, on **prévoit** à partir de l'historique et des plans futurs, on fixe et mesure des **KPIs**, on se **compare** (benchmark) entre équipes et avec d'autres organisations. Objectif : montrer que la valeur créée par l'usage reste **dans les attentes**.

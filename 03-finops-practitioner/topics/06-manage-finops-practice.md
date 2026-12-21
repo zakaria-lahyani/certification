@@ -1,6 +1,12 @@
 # Domaine 4 : Manage the FinOps Practice
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Diriger : Executive Strategy Alignment et FinOps Assessment](06-manage-finops-practice/01-lead.md) — sponsor, 4 volets d'ESA, droits de décision, FinOps input obligatoire ; Target Group, auto-évaluation, cycle, lenses et cadence
+- [Équipe : Practice Operations et Education & Enablement](06-manage-finops-practice/02-team.md) — formes d'équipe, rattachement, étapes d'adoption, modèle de décision ; vocabulaire commun, champions, certifications par persona
+- [Règles et argent : Governance, Policy & Risk et Invoicing & Chargeback](06-manage-finops-practice/03-rules-and-money.md) — guidelines/guardrails/automation, catégories et seuils de risque ; factures, estimations et true-up, showback vs chargeback, coûts partagés
+- [Outils et voisins : Automation, Tools & Services et Intersecting Disciplines](06-manage-finops-practice/04-tools-and-neighbors.md) — build/buy/natif, critères, shift left ; coordination avec ITFM, ITAM, ITSM et les autres disciplines
+
 ## Ce qu'il faut maîtriser
 
 **Le domaine** (gérer la pratique FinOps) : *« enables continuous improvement to change and align the entire organization »*. Il aligne personnes, processus et technologie pour que l'organisation adopte le FinOps et utilise la technologie de façon à créer de la valeur. On y construit et pilote l'équipe et la culture FinOps (**formation, outils, évaluations, gouvernance**) et on diffuse la responsabilité dans toute l'organisation, en particulier avec la **Finance** et les disciplines connexes.
@@ -55,7 +61,7 @@
 - **Formes d'équipe** (« FinOps team » est un terme inclusif) : équipe centrale · équipe **entièrement virtuelle** (comité, souvent Finance + Engineering) · **hub-and-spoke** (équipe centrale + membres intégrés aux équipes d'ingénierie) · autre. Autres appellations : *Technology Business Office*, fonction logée dans Platform Engineering ou un **Cloud Center of Excellence** (CCoE, parfois appelé *Cloud Business Office*).
 - **Rattachement** : au dirigeant *« responsible for making technology selections and use successful »* → souvent **CTO / CIO** (orientation transformation numérique), ou **CFO** (orientation contrôle financier). Relation forte avec tous les leaders de personas.
 - **Modèle de décision** : documenter qui décide et qui conseille pour les décisions **urgentes ou transverses** (prépaiement de réservations, dépassement de budget, anomalies).
-- Maturité : **Crawl** = responsables identifiés, plan de staffing initial, **soutien virtuel** plutôt que recrutements, KPIs génériques · **Walk** = équipe établie, stratégie FinOps explicite, planification transverse régulière, modèle de décision formel · **Run** = toute l'organisation a adopté le FinOps, financement **régulier**, **FinOps champions**, modèle de décision complet et documenté.
+- Maturité : **Crawl** = responsables identifiés, plan de staffing initial, **soutien virtuel** plutôt que recrutements, KPIs génériques · **Walk** = équipe établie, stratégie FinOps explicite, planification transverse régulière mais peu fréquente (fréquente en Run), modèle de décision formel · **Run** = toute l'organisation a adopté le FinOps, financement **régulier**, **FinOps champions**, modèle de décision complet et documenté.
 - KPIs : économies et coûts évités générés par l'équipe, notoriété de l'équipe et adoption de la culture, accès à tous les niveaux, **usage des dashboards** (usage faible → demander du feedback), modèle de décision défini.
 - Inputs : sponsorship exécutif (Leadership), **RH** (fiches de poste, recrutement, compétences), Education & Enablement, Tools & Services.
 

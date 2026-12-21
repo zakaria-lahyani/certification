@@ -1,6 +1,14 @@
 # Domaine 1 : Understand Usage & Cost
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Data Ingestion](03-understand-usage-cost/01-data-ingestion.md) — définition, 3 blocs, données obligatoires vs optionnelles, dimensionnement, KPIs de fraîcheur (Cost Visibility Delay, ETL), source unique de vérité
+- [FOCUS](03-understand-usage-cost/02-focus.md) — spec ouverte v1.5, datasets, 4 colonnes de coût, billed vs amorti, règles EffectiveCost, ChargeCategory, ChargeClass, fournisseurs
+- [Allocation](03-understand-usage-cost/03-allocation.md) — 3 stratégies + validation, hiérarchie et tags, méthodes de partage chiffrées, non alloué, shift left, KPIs (AAI)
+- [Showback vs Chargeback](03-understand-usage-cost/04-showback-chargeback.md) — formalité, showback toujours requis, Invoicing & Chargeback (personas, maturité, KPIs), exemple de bout en bout
+- [Reporting & Analytics](03-understand-usage-cost/05-reporting-analytics.md) — 3 blocs, taxonomie commune, projeté vs réel, self-service, 11 mesures de succès dont tags > 90 %
+- [Anomaly Management](03-understand-usage-cost/06-anomaly-management.md) — Detect / Enable / Manage, corriger ou ajuster, personas, maturité, MTTD, cost avoidance, Anomaly Detection Rate
+
 ## Ce qu'il faut maîtriser
 
 **Le domaine** a pour résultat de mieux comprendre comment l'organisation utilise la technologie, et ce dans **tous les FinOps Scopes**. Concrètement : collecter coûts, usage et métriques associées (utilisation, carbone), les **normaliser** entre sources (**FOCUS en priorité**), définir comment les **allouer** aux cost centers et aux utilisateurs internes, puis mettre en place un **reporting** utilisable par toutes les personas. Ses sorties **alimentent les autres domaines** et doivent être **adaptées à la maturité actuelle**.
@@ -38,7 +46,7 @@
 - **KPIs** :
   - données fournisseurs reçues **au moins une fois par jour** (exports AWS CUR, Azure, Google Cloud) ;
   - contrôles qualité et **FOCUS validator** réussis ;
-  - incident de données analysé sous **1 jour ouvré** et résolu sous **3** ; même règle **1 / 3 jours** pour repérer puis intégrer un **changement de format d'une source** ;
+  - incident de données analysé sous **1 jour ouvré** et résolu sous **3** ; même règle **1 / 3 jours** pour repérer puis intégrer un **changement dans une source de données** ;
   - % du coût disponible au format normalisé ;
   - **Cost Visibility Delay** = moment d'affichage du coût − moment où il est généré (Crawl ≈ un mois ; Run = au rythme du fournisseur) ;
   - **Data Update Frequency** ;

@@ -1,6 +1,15 @@
 # Phases (Inform, Optimize, Operate) et modèle de maturité (Crawl, Walk, Run)
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Inform : Visibility & Allocation](02-phases-maturite/01-inform.md) — capabilities citées, allocation, prévisions, benchmarks, unit metrics, validation de l'impact
+- [Optimize : Rates & Usage](02-phases-maturite/02-optimize.md) — identifier les options, usage (Engineering) vs rate (Procurement + Leadership), priorisation et backlog
+- [Operate : Continuous Improvement & Usage](02-phases-maturite/03-operate.md) — mise en œuvre, culture de la responsabilité, maturation des capabilities, rebouclage
+- [Le cycle itératif (FinOps Lifecycle)](02-phases-maturite/04-lifecycle.md) — vite et souvent, commencer petit, analysis paralysis, équipes dans des phases différentes
+- [Le modèle de maturité Crawl, Walk, Run](02-phases-maturite/05-maturity-model.md) — caractéristiques officielles, KPIs 70-85-90 / 60-75-80 / 20-10-5, exemples par capability
+- [Choisir la maturité cible](02-phases-maturite/06-target-maturity.md) — la valeur business décide, pas de Run partout, cible par capability et target group
+- [FinOps Assessment](02-phases-maturite/07-assessment.md) — capability, 3 activités, cycle Define/Measure/Analyze/Act, 5 lenses notées de 0 à 4, cadence
+
 ## Ce qu'il faut maîtriser
 
 ### Les 3 phases (FinOps Phases)

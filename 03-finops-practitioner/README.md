@@ -82,12 +82,16 @@
 ## Fiches par topic
 > Chaque fiche a été validée contre le framework officiel (finops.org, déc. 2026). Elle contient : ce qu'il faut maîtriser, une table « ancien nom → nom actuel », une mind map, des cheat codes, les pièges, un **exercice pratique** corrigé (calculs ou scénario), 10 à 12 QCM en anglais avec explications, un auto-test et les sources.
 
-- [01 · Définition, principes, scopes et personas](topics/01-principes-scopes-personas.md)
-- [02 · Phases et modèle de maturité](topics/02-phases-maturite.md)
-- [03 · Understand Usage & Cost](topics/03-understand-usage-cost.md)
-- [04 · Quantify Business Value](topics/04-quantify-business-value.md)
-- [05 · Optimize Usage & Cost](topics/05-optimize-usage-cost.md)
-- [06 · Manage the FinOps Practice](topics/06-manage-finops-practice.md)
+**Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/03-understand-usage-cost/02-focus.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (définitions officielles, KPIs avec formule, calculs chiffrés pas à pas, niveaux Crawl/Walk/Run), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 35 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
+
+| Topic | Fiches détaillées |
+|---|---|
+| [01 · Définition, principes, scopes et personas](topics/01-principes-scopes-personas.md) | 7 : définition, 6 principes, scopes, technology categories, core personas, allied personas, team models |
+| [02 · Phases et modèle de maturité](topics/02-phases-maturite.md) | 7 : Inform, Optimize, Operate, lifecycle, maturity model, target maturity, assessment |
+| [03 · Understand Usage & Cost](topics/03-understand-usage-cost.md) | 6 : data ingestion, FOCUS, allocation, showback/chargeback, reporting, anomalies |
+| [04 · Quantify Business Value](topics/04-quantify-business-value.md) | 6 : planning, forecasting, budgeting, KPIs/benchmarking, unit economics, savings vs avoidance |
+| [05 · Optimize Usage & Cost](topics/05-optimize-usage-cost.md) | 5 : architecting/placement, usage, rate, licensing/SaaS, sustainability |
+| [06 · Manage the FinOps Practice](topics/06-manage-finops-practice.md) | 4 : lead, team, rules and money, tools and neighbors |
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 50 questions en anglais selon une répartition estimée, avec corrigé et explications sourcées (finops.org)

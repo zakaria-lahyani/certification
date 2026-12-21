@@ -1,6 +1,13 @@
 # Domaine 3 : Optimize Usage & Cost
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Architecting & Workload Placement](05-optimize-usage-cost/01-architecting-placement.md) — 7 activités, trade-off model, transition states (double run chiffré), design variance, shift left, maturité, KPIs
+- [Usage Optimization](05-optimize-usage-cost/02-usage-optimization.md) — rightsizing, scheduling, autoscaling, waste, value thresholds, COIN pas à pas, Auto-scaling Efficiency Rate, PUE / WUE
+- [Rate Optimization](05-optimize-usage-cost/03-rate-optimization.md) — resource-based vs spend-based, spot, coverage vs utilization, optimal coverage point, ESR (dont FOCUS), break-even, portefeuille central et repères 80 / 9 / 10
+- [Licensing & SaaS](05-optimize-usage-cost/04-licensing-saas.md) — shelfware, true-up sans true-down, BYOL vs license-included, ITAM/SAM, KPIs licences et SaaS chiffrés
+- [Sustainability](05-optimize-usage-cost/05-sustainability.md) — Scopes 1-2-3, location vs market-based, embodied carbon, levier d'efficacité d'usage, conflit engagement vs carbone, KPIs carbone
+
 ## Ce qu'il faut maîtriser
 
 **Le domaine** (optimiser l'usage et le coût) : créer de la valeur en optimisant l'usage de la technologie dans tout **FinOps Scope**, en **concevant et construisant efficacement**, en **réduisant le gaspillage et l'usage inutile** au fil du temps et en **optimisant les taux** payés. L'efficacité se mesure en coût monétaire, en carbone ou en indicateurs IT classiques.
@@ -95,7 +102,7 @@ Questions auxquelles répond le domaine : *les équipes Engineering et Product p
 | Terme | Sens | À retenir |
 |---|---|---|
 | **Commitment Length** | Durée de l'engagement, en général **1 ou 3 ans** | Plus long = plus remisé |
-| **Payment Option** : **AURI / PURI / NURI** | *All Upfront*, *Partial Upfront*, *No Upfront* Reserved Instance | Plus on paie d'avance, plus la remise est forte en général ; l'**upfront** s'amortit sur la durée (EffectiveCost) |
+| **Payment Option** : **AURI / PURI / NURI** | *All Upfront*, *Partial Upfront*, *No Upfront* Reserved Instance | Chez AWS, plus on paie d'avance, plus la remise est forte ; Azure ne donne pas de remise de plus pour l'avance, GCP facture au mois ; l'**upfront** s'amortit sur la durée (EffectiveCost) |
 | **Standard vs Convertible** (RI AWS) | Standard : ni conversion ni changement pendant toute la durée · Convertible : on peut changer les caractéristiques | Convertible = plus flexible, **moins remisé** |
 | **Instance Size Flexibility** | La remise s'applique automatiquement à d'autres **tailles** de la même famille | Réduit le risque après un rightsizing |
 | **Zone Flexibility** / **Commitment Scope** | Portée régionale ou zonale de l'engagement | Régional = plus flexible |
@@ -216,7 +223,7 @@ mindmap
 - Question avec **« moins de gaspillage ET moins d'émissions »** → **usage efficiency**.
 - Question avec **« double run pendant une migration »** → **transition states**.
 - Question avec **« revu seulement au renouvellement »** → Licensing & SaaS **Crawl**.
-- **« A-P-N : tout, partie, rien d'avance »** → AURI, PURI, NURI ; plus d'avance = plus de remise, plus de trésorerie immobilisée.
+- **« A-P-N : tout, partie, rien d'avance »** → AURI, PURI, NURI ; plus d'avance = plus de remise chez AWS (pas chez Azure), plus de trésorerie immobilisée.
 - **« Convertible = conversion possible, remise moindre »** → même logique que « plus c'est rigide, plus c'est remisé ».
 - **« PUE 1,0 = parfait »** → toute l'énergie du site va aux équipements IT.
 
@@ -440,7 +447,7 @@ C. Partial Upfront; charged entirely to the central FinOps budget
 D. All Upfront; charged in full to the team in the purchase month
 <details><summary>Réponse</summary>
 
-**B.** AURI / PURI / NURI = All, Partial, No Upfront. Plus on paie d'avance, plus la remise est forte en général ; la terminologie précise que l'upfront peut être **amorti** sur la durée, ce qui évite de fausser le coût de l'équipe.
+**B.** AURI / PURI / NURI = All, Partial, No Upfront. Chez AWS, plus on paie d'avance, plus la remise est forte (pas chez Azure) ; la terminologie précise que l'upfront peut être **amorti** sur la durée, ce qui évite de fausser le coût de l'équipe.
 A : moins remisé. C : la répartition se décide en Allocation, pas par option de paiement. D : en coût facturé, tout tombe le mois d'achat et la vision de l'équipe est faussée.
 </details>
 
