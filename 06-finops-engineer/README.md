@@ -1,0 +1,108 @@
+# FinOps Certified Engineer (FCE)
+
+**Examen cible : vendredi 5 novembre 2027** · Préparation : 4 semaines (11 oct. → 5 nov.) · ~20 h
+
+## Fiche examen
+
+| | |
+|---|---|
+| Questions | 50 QCM |
+| Durée | ~60 min |
+| Score de réussite | 75 % |
+| Surveillance | **Non surveillé**, en ligne |
+| Tentatives | 3, dans les 12 mois suivant l'achat |
+| Prix | 325 USD l'examen seul ; cours en autonomie + examen ~500 USD (à vérifier au moment de l'achat) |
+| Prérequis | Aucun formel ; FOCP non obligatoire mais acquis dans ce plan |
+| Niveau | Intermédiaire, technique ; **neutre vis-à-vis des fournisseurs** (multi-cloud) |
+| Validité | 2 ans ; examen de recertification séparé (source secondaire) |
+
+Sources (déc. 2026) : la page officielle [exam only](https://learn.finops.org/finops-certified-engineer-certification-exam-only) pour le format, le prix et les tentatives, et la page [contenu du cours](https://learn.finops.org/finops-certified-engineer-course-materials) pour les thèmes. learn.finops.org bloque les accès automatisés : ces informations viennent des extraits de recherche de ces pages. La validité vient d'un guide tiers ([FinOps Weekly](https://finopsweekly.com/blog/finops-certified-engineer-fce-complete-certification-guide/)).
+
+### Thèmes officiels du cours
+Introduction · **Cloud Journey for Organizations** · **Data** · **FOCUS** · **Sustainability** · **Partnerships** · **The Iron Triangle** · **Optimizations** · **Automation** · **Data-Driven Decision Making** · Conclusion (+ préparation à l'examen, optionnelle).
+Aucune pondération n'est publiée. **Première tâche après l'achat : copier ici la description de chaque thème** depuis le cours.
+
+| Thème officiel | Fiche |
+|---|---|
+| Cloud Journey for Organizations, Data, FOCUS | [01](topics/01-comprendre-couts-allocation.md) |
+| The Iron Triangle, Optimizations (usage), Sustainability | [02](topics/02-optimisation-usage.md) |
+| Optimizations (tarif), Partnerships | [03](topics/03-optimisation-tarif.md) |
+| Data-Driven Decision Making | [04](topics/04-valeur-prevision.md) |
+| Automation | [05](topics/05-automatisation-gouvernance.md) |
+| Tous, appliqués à Azure et Databricks (hors examen) | [06](topics/06-azure-databricks-finops.md) |
+
+## Programme de travail — ce que je dois préparer
+
+> Base de travail construite à partir du Framework et des thèmes officiels ci-dessus (le FinOps vu par l'ingénieur qui conçoit et opère l'infrastructure).
+
+### Rappel FOCP (à revalider, pas à réapprendre)
+- [ ] Principes, personas, phases, maturité, 4 domaines : relire la fiche du [FOCP](../03-finops-practitioner/README.md)
+
+### Comprendre les coûts (vue ingénieur)
+- [ ] Les leviers de coût du cloud : compute, stockage, **transfert de données et egress**, licences, services managés
+- [ ] Lire une facture et un export de coûts ; colonnes **FOCUS** (BilledCost, EffectiveCost, ListCost, ChargeCategory…)
+- [ ] Allocation : stratégie de tags, tags obligatoires appliqués par la politique (Azure Policy *deny / modify*), coûts partagés
+- [ ] Détection d'anomalies : seuils, budgets, alertes automatiques
+
+### Optimiser l'usage
+- [ ] Redimensionnement (VM, bases, clusters) à partir des métriques réelles
+- [ ] Planification (éteindre le dev la nuit), autoscaling, scale-to-zero
+- [ ] Ressources orphelines : disques, IP publiques, snapshots
+- [ ] Stockage : tiers, cycle de vie, compression, formats (Parquet / Delta)
+- [ ] Architecture : serverless vs provisionné ; managé vs IaaS ; placement des charges ; limiter l'egress
+
+### Optimiser le tarif
+- [ ] Réservations vs savings plans vs spot : engagement, flexibilité, risque
+- [ ] Couverture vs utilisation ; taux de remise effectif ; amortissement
+- [ ] Hybrid Benefit et licences BYOL
+
+### Thèmes officiels ajoutés (absents de la première version)
+- [ ] **The Iron Triangle** : arbitrer coût, vitesse et qualité ; seuils de valeur pour décider
+- [ ] **Sustainability** : empreinte carbone du cloud, outils des fournisseurs, déplacement dans le temps ou entre régions, lien entre gaspillage et émissions
+- [ ] **Partnerships** : travailler avec les fournisseurs cloud (équipes de compte, support, programmes), les éditeurs d'outils, les MSP, et en interne avec Procurement et Finance
+
+### Valeur et pilotage
+- [ ] Unit economics (coût par pipeline, par To traité, par client) et KPIs d'ingénierie
+- [ ] Estimation de coût **avant** le déploiement (shift-left, calculateur, revue d'architecture)
+- [ ] Prévision basée sur l'usage
+
+### Automatisation
+- [ ] FinOps as code : politiques (Azure Policy, cluster policies Databricks), budgets en IaC (Bicep), garde-fous en CI/CD
+- [ ] Remédiation automatique (arrêt, redimensionnement, nettoyage)
+
+### Tes acquis à réinvestir (Azure + Databricks)
+- [ ] Azure : Cost Management (exports, budgets, vues), Advisor, réservations et savings plans, Hybrid Benefit
+- [ ] Databricks : `system.billing.usage` + `list_prices`, cluster policies, serverless vs classique, auto-termination, Photon, job vs all-purpose compute
+
+## Pièges
+- Comme au FOCP : la réponse attendue maximise la **valeur**, pas la baisse de coût brute.
+- Engagement tarifaire **après** l'optimisation de l'usage : on ne réserve pas une ressource surdimensionnée… mais on n'attend pas une optimisation parfaite pour engager la base stable.
+- Examen **neutre** : répondre avec le concept (*commitment-based discount*, *policy as code*), pas avec un nom de produit Azure ou Databricks.
+- FOCUS : `EffectiveCost` pour comparer et calculer des coûts unitaires, `BilledCost` pour rapprocher la facture ; seul un achat d'engagement a un `EffectiveCost` nul.
+- Automatisation : progressive (audit → deny, dry-run, délai de grâce) ; un budget alerte mais n'arrête rien.
+- Savings (baisse de la facture) et cost avoidance (dépense évitée) se reportent séparément.
+- Non surveillé ne veut pas dire facile : 75 % de barre, 1 min par question.
+
+## Ressources
+- https://learn.finops.org (page de l'examen FCE + cours)
+- https://www.finops.org/framework/capabilities/ (Usage Optimization, Rate Optimization, Architecting & Workload Placement, Allocation, Unit Economics)
+- https://focus.finops.org (spécification FOCUS)
+- Azure Well-Architected Framework, pilier *Cost Optimization*
+- Doc Databricks : *Best practices for cost optimization*, tables système de facturation
+
+## Fiches par topic
+
+Chaque fiche a été vérifiée en décembre 2026 sur le FinOps Framework (finops.org), la spécification FOCUS v1.5 et les docs des fournisseurs. Le contenu du cours officiel n'étant pas accessible, les points non confirmés sont marqués « (à vérifier) ». Chaque fiche contient : ce qu'il faut maîtriser, une mind map, des cheat codes, les pièges d'examen, un **Lab guidé** (ou un **Exercice pratique** chiffré pour la fiche 03), 10 à 15 questions d’entraînement en anglais corrigées en français, un auto-test et les sources.
+
+- [01 — Comprendre les coûts et les allouer](topics/01-comprendre-couts-allocation.md)
+- [02 — Optimiser l'usage](topics/02-optimisation-usage.md)
+- [03 — Optimiser le tarif](topics/03-optimisation-tarif.md)
+- [04 — Valeur, estimation et prévision](topics/04-valeur-prevision.md)
+- [05 — Automatisation et gouvernance (FinOps as code)](topics/05-automatisation-gouvernance.md)
+- [06 — FinOps appliqué à Azure et Databricks](topics/06-azure-databricks-finops.md)
+
+## Révision et entraînement
+- [Examen blanc](examen-blanc.md) : 50 questions neutres, réparties sur les thèmes officiels, dont 9 calculs et 4 « Choose two » ; à passer le lun. 1 nov. (J-4).
+- [Fiche de synthèse](fiche-synthese.md) : le condensé à relire à J-2 (réflexes, FOCUS, formules, calculs types).
+- [Glossaire](glossaire.md) : les termes techniques du FCE ; les bases sont dans le [glossaire FOCP](../03-finops-practitioner/glossaire.md).
+- [Suivi](suivi.md) : diagnostic par fiche, score par thème, fiche d'erreurs.

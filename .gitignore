@@ -1,0 +1,17 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Éditeurs
+.vscode/
+.idea/
+*.swp
+~$*
+
+# Claude Code (réglages locaux)
+.claude/settings.local.json
+
+# Brouillons et temporaires
+*.tmp
+*.bak

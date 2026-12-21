@@ -1,0 +1,33 @@
+# To-do — FinOps Certified Practitioner (26 avr. → 14 mai 2027)
+
+> 3 semaines, ~15–18 h. Chaque [fiche topic](README.md#fiches-par-topic) se travaille dans cet ordre : **Ce qu'il faut maîtriser → Exercice pratique → Questions d'entraînement → Auto-test**.
+> L'[examen blanc](examen-blanc.md) (50 Q) est gardé **intact** pour le lun. 10 mai : ne pas le lire avant.
+
+## S1 — 26 avr. → 2 mai : le framework (fiches 01 et 02)
+- [ ] **Lun. 26** : acheter l'examen (ou cours + examen) sur learn.finops.org, noter la date d'achat → [checklist](checklist-examen.md)
+- [ ] **Lun. 26** : **copier la liste officielle des objectifs** dans le [README](README.md) et la comparer au programme (ajuster si un thème manque)
+- [ ] **Mar. 27 : diagnostic à froid** : faire les **Questions d'entraînement** des 6 fiches sans rien lire (~70 Q, 75 min). Score par fiche → [suivi.md](suivi.md)
+- [ ] [Fiche 01 · Principes, scopes, personas](topics/01-principes-scopes-personas.md) : 6 principes **mot pour mot**, définition, table « qui possède quoi », exercice ShopNova
+- [ ] [Fiche 02 · Phases et maturité](topics/02-phases-maturite.md) : tableau « quelle phase ? », chiffres Crawl/Walk/Run, exercice DataNova
+- [ ] Recopier de mémoire les **22 capabilities** par domaine (4-5-5-8) jusqu'à zéro erreur
+- [ ] Lire la section 5 de la [fiche de synthèse](fiche-synthese.md) (anciens → nouveaux noms)
+
+## S2 — 3 → 9 mai : les domaines (fiches 03 à 06)
+> Commencer par les 2 fiches les plus faibles au diagnostic.
+- [ ] [Fiche 03 · Understand Usage & Cost](topics/03-understand-usage-cost.md) : billed vs amorti, répartition des coûts partagés, exercice de la facture (45 min)
+- [ ] [Fiche 04 · Quantify Business Value](topics/04-quantify-business-value.md) : formules d'écart, savings vs avoidance, exercice unit cost (45 min)
+- [ ] [Fiche 05 · Optimize Usage & Cost](topics/05-optimize-usage-cost.md) : coverage, utilization, ESR, break-even, exercice de la flotte (45 min)
+- [ ] [Fiche 06 · Manage the FinOps Practice](topics/06-manage-finops-practice.md) : meilleure première étape, showback/chargeback, exercice de la pratique à construire (45 min)
+- [ ] Lire l'introduction de FOCUS (focus.finops.org) et les colonnes de coût (ListCost, ContractedCost, BilledCost, EffectiveCost)
+- [ ] Refaire les Questions d'entraînement ratées au diagnostic → erreurs dans la fiche d'erreurs ([suivi.md](suivi.md))
+
+## S3 — 10 → 14 mai : examen blanc et révision
+- [ ] **Lun. 10 : [examen blanc](examen-blanc.md)** en conditions réelles (50 Q, 60 min). Score par thème → [suivi.md](suivi.md). Visé : ≥ 85 % (barre à 75 %)
+- [ ] Mar. 11 : relire les explications de **toutes** les questions ratées ou hésitantes, et la section « Pièges d'examen » des fiches concernées
+- [ ] Mar. 11 (optionnel) : un 2e examen blanc externe, par exemple les questions du cours officiel s'il a été acheté
+- [ ] **Mer. 12 : J-2** : [fiche de synthèse](fiche-synthese.md) + fiche d'erreurs + [glossaire](glossaire.md). Aucun nouveau sujet
+- [ ] Jeu. 13 : repos, relecture des cheat codes seulement
+- [ ] **Ven. 14 : examen** → [checklist-examen.md](checklist-examen.md)
+
+## En parallèle léger (optionnel)
+- [ ] Créer l'abonnement Azure de lab pour AZ-104 et poser les alertes de budget (gain de temps pour le 17 mai)
