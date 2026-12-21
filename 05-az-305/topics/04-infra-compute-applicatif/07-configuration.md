@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « Configuration » de la mind map de [04 — Infrastructure : compute et architecture applicative](../04-infra-compute-applicatif.md). Domaine officiel : **Design infrastructure solutions (30–35 %)**, objectif *Recommend an application configuration management solution*.
 
 ## L'essentiel en 5 lignes
-- **Azure App Configuration** centralise les paramètres **partagés** par plusieurs applications : clés hiérarchiques, **labels** (environnement, version), historique, **snapshots** immuables, rafraîchissement **dynamique** sans redéploiement ; les **app settings** d'App Service restent propres à une application.
-- **Feature flags** (App Configuration + bibliothèques Feature Management) : activer une fonctionnalité pour un pourcentage, un groupe ou une fenêtre de temps (**Targeting**, **Time Window**, filtres personnalisés), **variant flags** pour l'A/B testing, sans redéployer.
-- **Secret** (mot de passe, chaîne de connexion, certificat, clé) → **Key Vault**, jamais App Configuration ; on y place une **Key Vault reference** que l'application résout avec **sa propre identité**.
-- **Key Vault references** dans App Service / Functions / Logic Apps Standard : `@Microsoft.KeyVault(SecretUri=...)` ou `@Microsoft.KeyVault(VaultName=...;SecretName=...)`, identité managée + rôle **Key Vault Secrets User** ; sans version, la dernière valeur est prise **sous 24 h**.
-- Tiers App Configuration : **Free** (10 Mo, 1 000 requêtes/jour, pas de SLA), **Developer** (500 Mo, Private Link, pas de SLA), **Standard** (1 Go, SLA 99,9 %, 99,95 % avec geo-replication), **Premium** (4 Go, pas de quota de requêtes, 99,99 % avec geo-replication).
+- **Chaque donnée a sa place** : un paramètre partagé va dans App Configuration, un secret dans Key Vault, un accès Azure passe par une identité managée.
+- **App Configuration** : clés, labels par environnement, snapshots immuables, rafraîchissement dynamique sans redéployer ; les **app settings** restent propres à une seule application.
+- **Feature flags** : activer une fonctionnalité pour un pourcentage, un groupe ou une période (Targeting, Time Window), sans redéploiement ; **variant flags** pour l'A/B testing.
+- **Key Vault reference** : l'application ou la plateforme lit le secret avec son identité (rôle **Key Vault Secrets User**) ; sans version, nouvelle valeur sous **24 h**.
+- Tiers : **Free** et **Developer** sans SLA ; **Standard** 99,9 % (99,95 % avec geo-replication) ; **Premium** sans quota de requêtes, **99,99 %** avec geo-replication.
 
-## App Configuration flags
+## App Configuration : paramètres partagés et feature flags
 
 ### Modèle de données
+
 | Élément | Rôle | Exemple |
 |---|---|---|
 | **Clé** | Nom hiérarchique (séparateur libre `:` ou `/`) | `Checkout:PaymentTimeout` |
@@ -27,11 +28,12 @@
 - Configuration figée pour une release → **snapshot** (immuable, référencé par nom au démarrage).
 
 ### Rafraîchissement dynamique
-- Le provider recharge la configuration à intervalle (30 s par défaut dans le provider .NET, à vérifier selon le langage), soit en surveillant une **sentinel key** (on modifie toutes les clés puis la sentinelle pour un rechargement cohérent), soit en surveillant **toutes** les clés sélectionnées.
+- Le provider recharge la configuration à intervalle (**30 s** par défaut dans le provider .NET, réglable par `SetRefreshInterval`), soit en surveillant une **sentinel key** (on modifie toutes les clés puis la sentinelle pour un rechargement cohérent), soit en surveillant **toutes** les clés sélectionnées.
 - Mode **push** : App Configuration publie des événements (key-value modifié/supprimé) vers **Event Grid**, qui peut déclencher le rafraîchissement.
 - Les requêtes de lecture renvoient jusqu'à 100 key-values par page : charger seulement les clés utiles (filtres clé/label).
 
 ### Feature flags
+
 | Filtre | Comportement |
 |---|---|
 | **Targeting** | Utilisateurs ou groupes nommés, et **pourcentage** du reste de l'audience (déploiement progressif, ring) |
@@ -42,20 +44,8 @@
 
 Feature flag ≠ deployment slot : le slot **déploie** une nouvelle version de l'application ; le flag **active** une fonctionnalité déjà déployée pour une audience, réversible en un clic, sans redéploiement.
 
-```bash
-# Store Standard avec protection contre la purge, une clé par environnement et un flag
-az appconfig create --resource-group rg-config --name appcs-contoso --location westeurope \
-  --sku Standard --enable-purge-protection true --disable-local-auth true
-az appconfig kv set --name appcs-contoso --key Checkout:PaymentTimeout --value 30 --label prod --auth-mode login
-az appconfig feature set --name appcs-contoso --feature NewCheckout --label prod --auth-mode login
-az appconfig feature filter add --name appcs-contoso --feature NewCheckout --label prod \
-  --filter-name Microsoft.Targeting \
-  --filter-parameters Audience={\"DefaultRolloutPercentage\":10} --auth-mode login
-az appconfig snapshot create --name appcs-contoso --snapshot-name release-2-1 \
-  --filters '{"key":"Checkout:*","label":"prod"}' --auth-mode login
-```
-
 ### Tiers App Configuration
+
 | | **Free** | **Developer** | **Standard** | **Premium** |
 |---|---|---|---|---|
 | Stockage | 10 Mo (+ 10 Mo snapshots) | 500 Mo | 1 Go | 4 Go |
@@ -77,9 +67,10 @@ az appconfig snapshot create --name appcs-contoso --snapshot-name release-2-1 \
 - **Private endpoint** pour sortir le store d'Internet (Developer et au-dessus).
 - Le plan de contrôle (création du store) et le plan de données (lecture des clés) ont des rôles distincts : voir [Autorisation](../01-identite-gouvernance-monitoring/05-autorisation.md).
 
-## Key Vault références
+## Key Vault references : les secrets hors de la configuration
 
 ### Deux mécanismes
+
 | Mécanisme | Qui lit le secret ? | Syntaxe / usage |
 |---|---|---|
 | **Key Vault reference dans App Configuration** | L'**application** (provider App Configuration) avec **son identité**, directement dans Key Vault ; App Configuration ne voit jamais la valeur | Key-value de content type Key Vault reference, pointant l'URI du secret |
@@ -94,33 +85,8 @@ az appconfig snapshot create --name appcs-contoso --snapshot-name release-2-1 \
 - Marquer les références comme **slot settings** si chaque slot doit garder son propre secret lors d'un swap.
 - Si la référence ne se résout pas, l'app reçoit la **chaîne littérale** `@Microsoft.KeyVault(...)` : surveiller le statut dans le portail (diagnostic « Key Vault Application Settings Diagnostics »).
 
-```bash
-# Identité managée + rôle sur le coffre + app setting qui référence le secret
-az webapp identity assign --resource-group rg-web --name app-contoso
-principalId=$(az webapp identity show --resource-group rg-web --name app-contoso --query principalId -o tsv)
-az role assignment create --assignee-object-id $principalId --assignee-principal-type ServicePrincipal \
-  --role "Key Vault Secrets User" \
-  --scope /subscriptions/<sub>/resourceGroups/rg-sec/providers/Microsoft.KeyVault/vaults/kv-contoso
-az webapp config appsettings set --resource-group rg-web --name app-contoso \
-  --settings "DbPassword=@Microsoft.KeyVault(VaultName=kv-contoso;SecretName=db-password)"
-```
-
-### Key Vault reference dans App Configuration (Bicep)
-```bicep
-// Key-value App Configuration qui pointe vers un secret Key Vault (la valeur ne contient que l'URI)
-resource appcs 'Microsoft.AppConfiguration/configurationStores@2024-05-01' existing = {
-  name: 'appcs-contoso'
-}
-resource dbSecretRef 'Microsoft.AppConfiguration/configurationStores/keyValues@2024-05-01' = {
-  parent: appcs
-  name: 'Checkout:DbPassword$prod'   // clé$label
-  properties: {
-    contentType: 'application/vnd.microsoft.appconfig.keyvaultref+json;charset=utf-8'
-    value: '{"uri":"https://kv-contoso.vault.azure.net/secrets/db-password"}'
-  }
-}
-```
-L'application a donc besoin de **deux** autorisations : **App Configuration Data Reader** sur le store et **Key Vault Secrets User** sur le coffre ; le provider doit être configuré pour résoudre les références (identité fournie au client Key Vault).
+### Key Vault reference dans App Configuration : deux autorisations
+Une Key Vault reference stockée dans App Configuration demande à l'application **deux** autorisations : **App Configuration Data Reader** sur le store et **Key Vault Secrets User** sur le coffre ; le provider doit être configuré pour résoudre les références (identité fournie au client Key Vault).
 
 ### Scénario type
 Vingt microservices sur Container Apps et App Service, trois environnements, exigence « zéro secret dans le code, activation progressive des fonctionnalités, haute disponibilité de la configuration » :
@@ -131,6 +97,7 @@ Vingt microservices sur Container Apps et App Service, trois environnements, exi
 5. Accès réseau par **private endpoints** ; access keys désactivées ; rôles Data Reader attribués aux identités des services.
 
 ### Ce qui va où
+
 | Donnée | Emplacement | Raison |
 |---|---|---|
 | Timeout, URL d'API publique, taille de page | **App Configuration** | Non sensible, partagé, modifiable à chaud |
@@ -140,11 +107,16 @@ Vingt microservices sur Container Apps et App Service, trois environnements, exi
 | Accès aux ressources Azure (SQL, Storage, Service Bus) | **Identité managée** + RBAC | **Aucun secret** à stocker ni faire tourner |
 | Paramètre propre à une seule app | **App settings** App Service | Simple, mais pas partagé ni versionné |
 
-Rappel sur les **app settings** App Service / Functions : exposés à l'application comme **variables d'environnement**, chiffrés au repos, modifiables sans redéployer mais avec **redémarrage** de l'app ; ils peuvent eux-mêmes contenir des Key Vault references, ou pointer vers le endpoint App Configuration (le provider fait le reste). Ils conviennent à une application isolée ; dès que plusieurs applications partagent la configuration, App Configuration évite la duplication et la dérive entre services.
+Rappel sur les **app settings** App Service / Functions :
+- exposés à l'application comme **variables d'environnement**, chiffrés au repos ;
+- modifiables sans redéployer, mais avec **redémarrage** de l'app ;
+- ils peuvent contenir des Key Vault references, ou pointer vers le endpoint App Configuration (le provider fait le reste) ;
+- ils conviennent à une application isolée ; dès que plusieurs applications partagent la configuration, App Configuration évite la duplication et la dérive entre services.
 
 Le meilleur secret est celui qui n'existe pas : préférer l'identité managée (Entra ID) partout où le service cible la supporte, puis Key Vault pour le reste. Détails sur les coffres (tiers, purge protection, rotation) dans [Secrets](../01-identite-gouvernance-monitoring/06-secrets.md) et sur les identités dans [Identités](../01-identite-gouvernance-monitoring/04-identites.md).
 
-## Tableaux de comparaison / de décision
+## Tableaux de décision
+
 | Besoin | Service | Pourquoi pas … |
 |---|---|---|
 | Paramètres partagés par plusieurs apps, par environnement, rafraîchis à chaud | **App Configuration** | App settings : par app |
@@ -243,6 +215,54 @@ Un **snapshot** (immuable).
 **App Service**, **Azure Functions** et **Logic Apps Standard**.
 </details>
 
+## Syntaxe de référence (approfondissement)
+Commandes et modèles pour se représenter la mise en œuvre. L'examen AZ-305 teste la décision d'architecture, pas la syntaxe.
+
+### Store, clé, feature flag et snapshot en CLI
+
+```bash
+# Store Standard avec protection contre la purge, une clé par environnement et un flag
+az appconfig create --resource-group rg-config --name appcs-contoso --location westeurope \
+  --sku Standard --enable-purge-protection true --disable-local-auth true
+az appconfig kv set --name appcs-contoso --key Checkout:PaymentTimeout --value 30 --label prod --auth-mode login
+az appconfig feature set --name appcs-contoso --feature NewCheckout --label prod --auth-mode login
+az appconfig feature filter add --name appcs-contoso --feature NewCheckout --label prod \
+  --filter-name Microsoft.Targeting \
+  --filter-parameters Audience={\"DefaultRolloutPercentage\":10} --auth-mode login
+az appconfig snapshot create --name appcs-contoso --snapshot-name release-2-1 \
+  --filters '{"key":"Checkout:*","label":"prod"}' --auth-mode login
+```
+
+### Key Vault reference dans App Service en CLI
+
+```bash
+# Identité managée + rôle sur le coffre + app setting qui référence le secret
+az webapp identity assign --resource-group rg-web --name app-contoso
+principalId=$(az webapp identity show --resource-group rg-web --name app-contoso --query principalId -o tsv)
+az role assignment create --assignee-object-id $principalId --assignee-principal-type ServicePrincipal \
+  --role "Key Vault Secrets User" \
+  --scope /subscriptions/<sub>/resourceGroups/rg-sec/providers/Microsoft.KeyVault/vaults/kv-contoso
+az webapp config appsettings set --resource-group rg-web --name app-contoso \
+  --settings "DbPassword=@Microsoft.KeyVault(VaultName=kv-contoso;SecretName=db-password)"
+```
+
+### Key Vault reference dans App Configuration en Bicep
+
+```bicep
+// Key-value App Configuration qui pointe vers un secret Key Vault (la valeur ne contient que l'URI)
+resource appcs 'Microsoft.AppConfiguration/configurationStores@2024-05-01' existing = {
+  name: 'appcs-contoso'
+}
+resource dbSecretRef 'Microsoft.AppConfiguration/configurationStores/keyValues@2024-05-01' = {
+  parent: appcs
+  name: 'Checkout:DbPassword$prod'   // clé$label
+  properties: {
+    contentType: 'application/vnd.microsoft.appconfig.keyvaultref+json;charset=utf-8'
+    value: '{"uri":"https://kv-contoso.vault.azure.net/secrets/db-password"}'
+  }
+}
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — objectif « Recommend an application configuration management solution »
 - https://learn.microsoft.com/en-us/azure/azure-app-configuration/overview — rôle, labels, point-in-time replay, feature flags, rafraîchissement dynamique
@@ -251,4 +271,5 @@ Un **snapshot** (immuable).
 - https://learn.microsoft.com/en-us/azure/azure-app-configuration/concept-snapshots — snapshots immuables
 - https://learn.microsoft.com/en-us/azure/azure-app-configuration/use-key-vault-references-dotnet-core — Key Vault references résolues par l'application
 - https://learn.microsoft.com/en-us/azure/azure-app-configuration/concept-geo-replication — geo-replication des stores
+- https://learn.microsoft.com/en-us/azure/azure-app-configuration/enable-dynamic-configuration-aspnet-core — rafraîchissement dynamique, intervalle de 30 s par défaut
 - https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references — syntaxe, identité, rôle, rotation 24 h, coffres restreints, slot settings

@@ -2,23 +2,24 @@
 > Fiche détaillée du sujet « Load balancing » de la mind map de [05 — Infrastructure : migrations et réseau](../05-infra-migration-reseau.md). Domaine officiel : **Design infrastructure solutions (30–35 %)** → *Design network solutions* → « Recommend a load-balancing and routing solution ».
 
 ## L'essentiel en 5 lignes
-- Deux axes suffisent pour 90 % des questions : **portée** (régional ou **global**) × **couche** (**HTTP(S)** L7 ou **non HTTP(S)** L4). Global + HTTP(S) → **Front Door** ; régional + HTTP(S) → **Application Gateway** ; régional + TCP/UDP → **Load Balancer** ; global + non HTTP(S) → **Global load balancer** (anycast L4) ou **Traffic Manager** (DNS).
-- **Front Door** = point d'entrée **global** en edge (anycast, split TCP, cache, WAF, failover entre régions en quelques secondes) ; **Premium** ajoute **règles WAF managées**, **bot protection** et **Private Link vers l'origine**.
-- **Application Gateway v2** = reverse proxy **régional** L7 (routage par chemin/hôte, terminaison et ré-chiffrement TLS, affinité par cookie, **WAF v2**, autoscaling, zones) ; il sait aussi proxifier du **TCP/TLS** (L4). La v1 est **retirée depuis le 28/04/2026**.
-- **Load Balancer Standard** = L4 pass-through régional, **public ou interne**, zone-redundant, **HA ports**, **outbound rules** ; variantes **Global** (ex-*cross-region*, IP anycast devant des LB régionaux publics) et **Gateway** (chaînage transparent de NVA).
-- **Traffic Manager** = **DNS** uniquement : il renvoie une adresse, le client se connecte **directement** au point de terminaison ; tout protocole, endpoints Azure **et externes**, mais failover **plus lent** (TTL et caches DNS) et ni WAF, ni cache, ni terminaison TLS.
+- Deux axes décident : la portée (régionale ou globale) et le trafic (HTTP(S) ou non) ; chaque case de ce croisement a son service.
+- Front Door : entrée HTTP(S) globale en edge (anycast, cache, WAF, failover rapide) ; Premium pour règles WAF managées, bot protection et Private Link.
+- Application Gateway v2 : reverse proxy HTTP(S) régional (routage par chemin, TLS, WAF v2) ; la v1 est retirée depuis le 28/04/2026.
+- Load Balancer Standard : L4 régional, public ou interne, zones, HA ports ; Global (ex-cross-region) = IP anycast devant des LB régionaux publics.
+- Traffic Manager : DNS seulement, tout protocole et endpoints externes, mais failover lié au TTL, sans WAF, cache ni terminaison TLS.
 
-## Front Door global L7
+## Front Door : entrée HTTP(S) globale
 ### Ce que fait Front Door
 - Réseau **edge** Microsoft mondial : le client se connecte au **point de présence le plus proche** via une **IP anycast**, la connexion TCP/TLS est terminée en edge (**split TCP**) et le trafic vers l'origine emprunte le **backbone Microsoft**.
 - **Accélération** des contenus dynamiques (split TCP, connexions réutilisées) et **cache** des contenus statiques (CDN intégré, compression).
 - **Routage** vers des **origin groups** : selon la **latence** (origine la plus rapide parmi celles dans la plage de sensibilité), la **priorité** (actif/passif), le **poids** (répartition pondérée), avec **affinité de session** optionnelle. Sondes de santé par origine.
 - **Rules engine** : réécriture d'URL, redirections, en-têtes, override de cache par règle.
-- **WAF** intégré (politique Front Door) appliqué **en edge**, avant que le trafic n'atteigne la région.
+- **WAF** intégré (politique Front Door) appliqué **en edge**, avant que le trafic n'atteigne la région ; **failover** rapide entre régions (proxy), sans dépendre du TTL DNS.
 - **Certificats TLS managés** pour les domaines personnalisés, HTTPS de bout en bout.
 - Origines possibles : App Service, Storage (static website), Container Apps, Application Gateway, IP publique de LB, tout nom d'hôte public (y compris hors Azure).
 
 ### Standard ou Premium
+
 | Fonction | Standard | Premium |
 |---|---|---|
 | Accélération, cache, routage global, rules engine | Oui | Oui |
@@ -38,19 +39,12 @@
 - **Azure CDN Standard from Microsoft (classic)** : **retrait le 30/09/2027** → Front Door Standard/Premium.
 - Toute réponse proposant « créer un Front Door (classic) » ou « Azure CDN classic » pour un nouveau projet est fausse.
 
-```bash
-# Profil Front Door Premium (WAF managé + Private Link vers l'origine)
-az afd profile create -g rg-edge --profile-name fd-shop --sku Premium_AzureFrontDoor
-az afd endpoint create -g rg-edge --profile-name fd-shop --endpoint-name shop \
-  --enabled-state Enabled
-```
-
 ### Quand Front Door seul ne suffit pas
 - Besoin de **traitement L7 par requête dans le VNet** (routage interne par chemin vers plusieurs pools, WAF régional, terminaison TLS dans la région) → **Front Door + Application Gateway** dans chaque région.
 - **APIs** à gouverner (quotas, clés, transformation, portail) → **Front Door + API Management** (voir [API Management et cache](../04-infra-compute-applicatif/06-api-cache.md)).
 - **VMs IaaS** derrière → **Front Door + Load Balancer** régional ; **AKS** → **Front Door + Application Gateway for Containers / AGIC**.
 
-## App Gateway régional L7
+## Application Gateway : proxy HTTP(S) régional
 ### Fonctions clés (v2)
 - **Reverse proxy terminant** : la connexion client se termine sur la passerelle, qui en ouvre une nouvelle vers le backend.
 - **Routage** : par **chemin d'URL** (`/images/*` → pool A, `/api/*` → pool B), **multi-site** (plusieurs noms d'hôte sur une même passerelle), **redirections** (HTTP → HTTPS), **réécriture** d'en-têtes et d'URL.
@@ -62,6 +56,7 @@ az afd endpoint create -g rg-edge --profile-name fd-shop --endpoint-name shop \
 - Déployée dans un **sous-réseau dédié** du VNet → backends possibles : VMs, VMSS, App Service, IP privées (y compris on-prem via VPN/ExpressRoute), AKS.
 
 ### Variantes et retraits
+
 | Option | Pour quoi | Remarque |
 |---|---|---|
 | **Application Gateway v2** (Standard_v2 / WAF_v2) | Entrée HTTP(S) régionale, WAF régional | SKU de référence |
@@ -74,7 +69,7 @@ az afd endpoint create -g rg-edge --profile-name fd-shop --endpoint-name shop \
 - **App Gateway et Azure Firewall** : pour inspecter à la fois en L7 (WAF) et en L3–L7 (IDPS), les deux se combinent (en parallèle ou App Gateway avant le Firewall) ; c'est **App Gateway** qui termine le TLS **entrant**.
 - **Application interne** (intranet, HTTP) : App Gateway avec **frontend privé** seulement, joignable via VPN/ExpressRoute.
 
-## Load Balancer régional L4
+## Load Balancer : L4 régional, Global et Gateway
 ### Load Balancer Standard
 - **Pass-through L4** (TCP/UDP) : pas de terminaison, pas de lecture HTTP, latence très faible, l'**IP du client est conservée**.
 - **Public** (IP publique Standard en frontend) ou **interne** (IP privée d'un sous-réseau).
@@ -97,13 +92,14 @@ az afd endpoint create -g rg-edge --profile-name fd-shop --endpoint-name shop \
 - Frontend **privé**, règle en **HA ports**, encapsulation **VXLAN** ; on le **chaîne** au frontend d'un **LB public Standard** ou à la configuration IP publique Standard d'une VM.
 - Ne peut pas servir de **next hop** dans une UDR, et ne se chaîne pas au Global load balancer.
 
-## Traffic Manager DNS
+## Traffic Manager : routage DNS global
 ### Principe
 - Traffic Manager répond aux **requêtes DNS** avec l'endpoint choisi selon la méthode de routage ; le client se connecte ensuite **directement** à cet endpoint. Il ne voit **jamais** le trafic applicatif.
 - Conséquences : **tout protocole**, coût faible, endpoints **hors Azure** possibles ; mais **pas** de WAF, de cache, de terminaison TLS, d'affinité de session, et un failover qui dépend du **TTL** et des **caches DNS** des clients (plus lent que Front Door ou que l'anycast du Global LB).
 - **Surveillance** des endpoints en HTTP, HTTPS ou TCP (intervalle, nombre d'échecs tolérés et TTL réglables).
 
 ### Méthodes de routage
+
 | Méthode | Comportement | Cas typique |
 |---|---|---|
 | **Priority** | Endpoint principal, les autres en secours | Actif/passif, reprise après sinistre |
@@ -119,17 +115,6 @@ az afd endpoint create -g rg-edge --profile-name fd-shop --endpoint-name shop \
 - **Performance** se base sur l'IP du **résolveur DNS récursif** du client, pas sur l'IP réelle de l'utilisateur.
 - **MultiValue** n'accepte que des endpoints **externes** IPv4/IPv6.
 
-```bash
-# Actif/passif entre deux régions, sondes HTTPS
-az network traffic-manager profile create -g rg-global -n tm-erp \
-  --routing-method Priority --unique-dns-name contoso-erp \
-  --ttl 30 --protocol HTTPS --port 443 --path /health
-az network traffic-manager endpoint create -g rg-global --profile-name tm-erp \
-  -n weu --type azureEndpoints --target-resource-id "$PIP_WEU_ID" --priority 1
-az network traffic-manager endpoint create -g rg-global --profile-name tm-erp \
-  -n onprem --type externalEndpoints --target erp.contoso.com --priority 2
-```
-
 ### Quand préférer Traffic Manager
 - Protocole **non HTTP(S)** et besoin global, avec endpoints **hors Azure** ou backends qui ne sont pas des LB publics Standard (ce que le Global LB ne couvre pas).
 - **Migration progressive** on-prem → Azure par poids (endpoint externe on-prem + endpoint Azure).
@@ -141,8 +126,30 @@ az network traffic-manager endpoint create -g rg-global --profile-name tm-erp \
 - Il peut **répartir vers des backends** (pools de backends avec répartition round-robin, pondérée ou par priorité, et circuit breaker) et se déployer en **multi-région** (niveau Premium), d'où sa présence dans le tableau de l'Architecture Center pour les **APIs HTTP(S)**.
 - Combinaison classique : **Front Door → APIM** (global) ou **Application Gateway → APIM interne** (régional, WAF devant APIM).
 
+## Mise en œuvre en ligne de commande (approfondissement)
+### Profil Front Door Premium
+```bash
+# Profil Front Door Premium (WAF managé + Private Link vers l'origine)
+az afd profile create -g rg-edge --profile-name fd-shop --sku Premium_AzureFrontDoor
+az afd endpoint create -g rg-edge --profile-name fd-shop --endpoint-name shop \
+  --enabled-state Enabled
+```
+
+### Traffic Manager actif/passif
+```bash
+# Actif/passif entre deux régions, sondes HTTPS
+az network traffic-manager profile create -g rg-global -n tm-erp \
+  --routing-method Priority --unique-dns-name contoso-erp \
+  --ttl 30 --protocol HTTPS --port 443 --path /health
+az network traffic-manager endpoint create -g rg-global --profile-name tm-erp \
+  -n weu --type azureEndpoints --target-resource-id "$PIP_WEU_ID" --priority 1
+az network traffic-manager endpoint create -g rg-global --profile-name tm-erp \
+  -n onprem --type externalEndpoints --target erp.contoso.com --priority 2
+```
+
 ## Tableaux de comparaison / de décision
 ### Les services d'un coup d'œil
+
 | Service | Portée | Couche | Trafic | Proxy ? | Points forts |
 |---|---|---|---|---|---|
 | **Front Door** | Global | L7 | HTTP(S) | Oui (edge) | Accélération, cache, WAF en edge, failover rapide multi-région, Private Link (Premium) |
@@ -155,6 +162,7 @@ az network traffic-manager endpoint create -g rg-global --profile-name tm-erp \
 | **API Management** | Régional / global | L7 | APIs HTTP(S) | Oui | Gouvernance d'APIs, pools de backends |
 
 ### Arbre de décision (adapté de l'Architecture Center)
+
 | Étape | Question | Oui → | Non → |
 |---|---|---|---|
 | 1 | Trafic **HTTP(S)** ? | Étape 2 | Étape 5 |
@@ -164,6 +172,7 @@ az network traffic-manager endpoint create -g rg-global --profile-name tm-erp \
 | 5 | **Global** ? | **Global load balancer** (anycast, LB publics) ou **Traffic Manager** (DNS, endpoints externes) | **Load Balancer** (public ou interne) |
 
 ### Mot-clé → réponse
+
 | Indice dans l'énoncé | Réponse |
 |---|---|
 | « routage par chemin d'URL », « multi-site », « une région » | **Application Gateway** |
@@ -179,6 +188,7 @@ az network traffic-manager endpoint create -g rg-global --profile-name tm-erp \
 | « APIs », « quotas », « clés d'abonnement » | **API Management** (derrière Front Door ou App Gateway) |
 
 ### Combinaisons classiques
+
 | Architecture | Usage |
 |---|---|
 | Front Door → App Service (Private Link, Premium) | Web PaaS mondial, origine sans accès public |

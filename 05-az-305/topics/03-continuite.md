@@ -3,6 +3,30 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026**, inchangées (page mise à jour le 30/11/2026, change log « Minor » sur le seul profil d'audience). Domaine 3 = 4 bullets « backup and disaster recovery » + 3 bullets « high availability ».
 
+## Le principe
+- **En une phrase :** on choisit la protection d'après la menace (zone, région ou erreur dans le temps) et d'après la perte et l'arrêt tolérés (RPO, RTO), au moindre coût.
+- **L'image à retenir :** une maison. La HA est le groupe électrogène (le courant revient tout seul), le DR la résidence secondaire (on déménage), la sauvegarde l'album photo (on revient en arrière).
+- **La question à se poser à l'examen :** « Contre quoi protège-t-on (une zone, une région ou une erreur), et combien de minutes de données et d'arrêt l'énoncé accepte-t-il ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Suppression, corruption, ransomware, « previous version » | **Backup**, soft delete, versioning (la réplication recopie l'erreur) |
+| Perte d'un datacenter, RPO 0, sans intervention | **Availability zones**, services zone-redundant (copie synchrone, bascule automatique) |
+| VMs Azure vers une autre région, RTO d'environ 1 h | **ASR Azure-to-Azure** + recovery plan (réplication continue, bascule orchestrée) |
+| VMware, Hyper-V ou serveurs physiques vers Azure | **ASR**, appliance de réplication modernisée (le classic est retiré) |
+| Plusieurs bases SQL ensemble, chaîne de connexion inchangée | **Failover group** (listeners stables, Managed Instance compris) |
+| Une seule base SQL, secondaire lisible, même région possible | **Active geo-replication** (SQL Database seulement) |
+| Coût minimal, RTO de plusieurs heures accepté | **Geo-restore**, Azure Backup + CRR, cold standby (restaurer plutôt que répliquer) |
+| Conserver 7 à 10 ans pour l'audit | **LTR** SQL, **vaulted** backup, immutabilité WORM (le PITR plafonne à 35 j) |
+| Personne ne doit pouvoir supprimer les sauvegardes, de façon irréversible | **Immutable vault locked** (+ MUA pour une seconde approbation) |
+| Cosmos DB restauré à la seconde, sans ticket au support | **Continuous backup** (le periodic passe par le support) |
+| Cosmos DB, écritures dans toutes les régions | **Multi-region writes** (jamais avec la cohérence Strong) |
+| Stockage lisible pendant une panne régionale | **RA-GZRS** (lecture sur le secondaire sans bascule) |
+| VMs avec un SLA de 99,99 % | **≥ 2 VMs sur ≥ 2 zones** (VMSS Flexible + LB Standard zone-redundant) |
+| Composants en série ou redondants | **Multiplier** les SLA en série ; `1 − (1 − SLA)^N` pour N copies |
+
 ## Fiches détaillées par sujet
 
 - [Objectifs de continuité : RPO, RTO, SLA composite](03-continuite/01-objectifs.md) — RPO/RTO, HA vs DR vs sauvegarde, modèles multi-région, cinq calculs de SLA composite pas à pas, paires de régions, FMA et exercices de DR
@@ -15,202 +39,84 @@
 ## Ce qu'il faut maîtriser
 
 ### Les notions qui pilotent tout (Well-Architected, pilier Reliability)
-- **RPO** (Recovery Point Objective) = perte de données maximale acceptable, mesurée en temps → choix de la **fréquence** de sauvegarde ou du mode de **réplication** (synchrone = RPO 0, asynchrone = RPO > 0).
-- **RTO** (Recovery Time Objective) = durée maximale d'indisponibilité acceptable → **restaurer** (lent) ou **basculer** (rapide).
-- **SLA** = contrat Microsoft (crédits de service) ; **SLO** = ton objectif interne ; **MTTR / MTBF** = temps moyen de réparation / entre pannes.
-- **HA** (même région, zones) ≠ **DR** (autre région) ≠ **Backup** (retour dans le passé : suppression, corruption, ransomware, rétention légale). Un design complet combine souvent les trois.
-- **Failure mode analysis (FMA)** (WAF RE:03) : décomposer la charge en flux critiques → lister dépendances (fortes/faibles) → pour chaque composant, évaluer les modes de panne (zone, région, service, DDoS, mauvaise config, erreur humaine, maintenance, surcharge) → probabilité, **blast radius**, détection, mitigation (redondance ou **mode dégradé**).
-- **Tiers de criticité** (WAF RE:09) : classer les charges (*mission-critical*, *business-critical*, *business operational*…) → chaque tier a son RPO/RTO, son budget et son **ordre de reprise** (bases avant les apps).
-- **DR drills** : test failover, exercices sur table, drills en prod ; plan de **failback** distinct du plan de failover.
+- **RPO** = perte de données maximale acceptable (en temps) → fréquence de sauvegarde ou mode de réplication (synchrone = RPO 0, asynchrone = RPO > 0). **RTO** = durée d'arrêt maximale acceptable → **restaurer** (lent) ou **basculer** (rapide).
+- **SLA** = contrat Microsoft (crédits) ; **SLO** = objectif interne ; **MTTR / MTBF** = temps moyen de réparation / entre pannes.
+- **HA** (même région, zones) ≠ **DR** (autre région) ≠ **Backup** (retour dans le passé). Un design complet combine souvent les trois.
+- **FMA** (RE:03), **tiers de criticité** (RE:09, chacun avec son RPO/RTO et son ordre de reprise : bases avant applis) et **DR drills** (test failover, tabletop, failback distinct) : détail dans [Objectifs](03-continuite/01-objectifs.md).
+- Règle de décision : erreur dans le temps → **Backup** ; panne de zone → **zones** ; panne de région et RTO de minutes → **réplication + failover** ; RTO de plusieurs heures et coût minimal → **restauration géo** (geo-restore, CRR).
 
-Règle de décision :
-- Suppression accidentelle, corruption, ransomware, rétention légale → **Backup** (points de restauration, immuabilité).
-- Panne de zone → **availability zones** / services **zone-redundant**.
-- Panne de région avec RTO de minutes → **réplication + failover** (Site Recovery, failover groups, Cosmos multi-région, GZRS).
-- Panne de région, RTO de plusieurs heures acceptable et **coût minimal** → **restauration géo** (geo-restore, Cross Region Restore).
-
-### Régions : pairs et non appariées
-- **Region pair** (ex. West Europe ↔ North Europe) : mises à jour **séquentielles**, région **prioritaire** à la reprise lors d'une panne géographique, résidence des données (même géographie, sauf exceptions comme Brazil South → South Central US).
-- Services qui **dépendent** du pair : **GRS/GZRS** du stockage, geo-restore SQL / PostgreSQL (geo-redundant backup), Cross Region Restore d'Azure Backup, backups périodiques Cosmos DB.
-- Beaucoup de régions récentes sont **non appariées** (Italy North, Poland Central, Spain Central, Israel Central, Mexico Central…) : elles misent sur les **zones** ; pour le DR, choisir des services qui répliquent vers **n'importe quelle région** (ASR, failover groups, Cosmos DB, object replication).
-- Certaines régions paires sont **à accès restreint** (France South, Germany North, Norway West, Switzerland West…).
+### Régions : paires et non appariées
+- **Region pair** (ex. West Europe ↔ North Europe) : mises à jour **séquentielles**, région **prioritaire** à la reprise, même géographie (sauf exceptions comme Brazil South → South Central US). En dépendent : GRS/GZRS, geo-restore SQL et PostgreSQL, Cross Region Restore, backups périodiques Cosmos DB.
+- Régions **non appariées** (Italy North, Poland Central, Spain Central…) : elles misent sur les **zones** ; pour le DR, prendre des services qui répliquent vers **n'importe quelle région** (ASR, failover groups, Cosmos DB, object replication). Certaines régions de paire sont **à accès restreint** (France South, Germany North…).
 - Déployer dans un pair ne donne **aucun** DR automatique ; ne jamais compter sur un failover géré par Microsoft.
 
 ### Reprise après sinistre Azure et hybride (Site Recovery)
 
 | Scénario | Solution |
 |---|---|
-| VM Azure → autre région Azure, RTO faible | **Azure Site Recovery (ASR)** Azure-to-Azure (presque toute région cible, appairée ou non) |
-| VM zonale → autre zone de la même région | ASR **zone-to-zone** (limitations, pour une app qui tourne dans une seule zone) |
-| VMware / serveurs physiques on-prem → Azure | ASR **modernized** : **Azure Site Recovery replication appliance** + Mobility service sur chaque VM |
+| VM Azure → autre région Azure, RTO faible | **ASR Azure-to-Azure** (toute région cible, appairée ou non) |
+| VM zonale → autre zone de la même région | ASR **zone-to-zone** (résidence stricte ; ne couvre pas la panne régionale) |
+| VMware / serveurs physiques on-prem → Azure | ASR **modernisé** : appliance de réplication + Mobility service sur chaque VM |
 | Hyper-V on-prem → Azure | **ASR** (avec ou sans VMM) |
-| Orchestrer l'ordre de démarrage multi-tiers, scripts, runbooks, pauses manuelles | **Recovery plans** ASR |
+| Ordre de démarrage multi-tiers, scripts, runbooks, pauses manuelles | **Recovery plans** |
 | Tester le DR sans impact sur la prod | **Test failover** dans un VNet isolé |
 | Retour à la normale | **Re-protect** puis **failback** |
 
-- L'expérience **classic** VMware/physique (configuration server) n'est plus supportée depuis **mars 2026** : toute nouvelle protection passe par l'appliance modernisée.
-- Points de récupération **crash-consistent toutes les 5 min** (non modifiable) ; **app-consistent** (VSS) toutes les 1 à 12 h si activé (désactivé par défaut) ; rétention des points 1 jour par défaut, **15 jours max**.
-- **Multi-VM consistency** (replication group) : points cohérents entre plusieurs VMs (coût en performance).
-- ASR = **DR** (basculer), pas un remplacement du **Backup** (rétention longue, retour arrière sur corruption). Les deux coexistent.
-- Pas de compute payé dans la région cible avant le failover → profil **active-passive cold/warm standby** économique.
-- RTO ASR : l'SLA Site Recovery annonce un RTO de **2 h** par instance protégée (à vérifier sur la page SLA for Online Services).
-- Pour une **migration**, on recommande **Azure Migrate** (renommé **Azure Catalyst** en novembre 2026), pas ASR.
-- **Confidential VMs** : **pas de support ASR** (et Azure Backup en preview seulement) → prévoir le DR par redéploiement IaC + réplication des données.
+- Points **crash-consistent toutes les 5 min** (non modifiable), **app-consistent** en option ; rétention 1 jour par défaut, **15 jours max**. **SLA de RTO : 1 heure**.
+- ASR = **DR** (basculer), pas un **Backup** (rétention longue, retour avant une corruption) : les deux coexistent. Aucun compute payé dans la cible avant la bascule.
+- Expérience **classic** VMware (configuration server) retirée en **mars 2026**. **Confidential VMs** : pas d'ASR. Migration ponctuelle → **Azure Migrate**, renommé **Azure Catalyst** en novembre 2026. Détail : [Site Recovery](03-continuite/02-site-recovery.md).
 
 ### Sauvegarde du compute (Azure Backup)
-
-**Deux types de coffres**
-
-| Coffre | Protège |
-|---|---|
-| **Recovery Services vault** | VMs Azure, SQL Server / SAP HANA dans une VM, Azure Files, agent **MARS**, **MABS**/DPM ; héberge aussi **ASR** |
-| **Backup vault** | **Azure Disks**, **Blobs** (vaulted), **ADLS** (vaulted), Azure Database for **PostgreSQL** flexible (LTR), **AKS**, Cosmos DB |
-
-**VM : Standard vs Enhanced policy**
-
-| | Standard | Enhanced |
-|---|---|---|
-| Fréquence | 1/jour | Jusqu'à **toutes les 4 h** (4, 6, 8, 12, 24 h) |
-| Instant restore (snapshots) | 1–5 jours | **1–30 jours**, snapshots en **ZRS** |
-| Trusted Launch, Premium SSD v2, Ultra Disk | Trusted Launch seulement via CLI/PS/API récents ; pas Ultra ni Premium SSD v2 | **Oui** |
-| Retour arrière | — | Enhanced → Standard **impossible** (migration Standard → Enhanced possible, aller simple) |
-
-**Autres options**
-- **SQL Server dans une VM** : sauvegarde *workload* SQL (logs fréquents, RPO ~15 min), pas la simple sauvegarde de VM.
-- **Azure Disk Backup** (Backup vault) : snapshots incrémentaux **crash-consistent**, plusieurs par jour → un disque, pas une VM complète app-consistent.
-- **Cross Region Restore (CRR)** : coffre en **GRS** + CRR activé → restaurer dans la **région appairée** à tout moment (drill compris), sans attendre une déclaration de panne. Redondance du coffre : LRS / ZRS / GRS.
-- **On-prem** : **MARS agent** (fichiers, dossiers, état système Windows, sans serveur) ou **MABS** (Hyper-V, VMware, SQL, SharePoint, Exchange…, nécessite un serveur de sauvegarde).
-- Vue centralisée : **Resiliency** (ex-Backup center / Business Continuity Center).
-
-**Sécurité des sauvegardes (anti-ransomware)**
-- **Soft delete** : imposé par défaut dans les régions publiques (non désactivable), **14 jours gratuits**, extensible jusqu'à **180 jours** ; s'applique aussi au coffre supprimé.
-- **Immutable vault** : *Disabled* → *Enabled* (réversible) → **Enabled and locked** (irréversible, stockage WORM) ; bloque la suppression des points et la réduction de rétention. Ne couvre pas les sauvegardes **opérationnelles** (blobs, files, disks).
-- **Multi-user authorization (MUA)** : opérations critiques protégées par un **Resource Guard**, idéalement dans un autre abonnement/tenant.
-- Chiffrement **CMK**, RBAC (Backup Operator / Contributor), private endpoints.
+- **Recovery Services vault** : VMs, SQL/SAP HANA dans une VM, Azure Files, MARS, MABS/DPM, et ASR. **Backup vault** : Disks, Blobs, ADLS, PostgreSQL (LTR), AKS, Cosmos DB.
+- Politique VM **Standard** (1/jour) ou **Enhanced** (toutes les 4 h au mieux, instant restore jusqu'à 30 j, obligatoire pour Premium SSD v2 / Ultra, aller simple depuis Standard).
+- **SQL Server dans une VM** : sauvegarde *workload* (logs toutes les 15 min). **Azure Disk Backup** : crash-consistent, un disque, pas une VM app-consistent.
+- **CRR** : coffre GRS → restaurer dans la **région appairée** à tout moment. **On-prem** : **MARS** (fichiers, sans serveur) ou **MABS** (applications, avec serveur).
+- **Anti-ransomware** : soft delete imposé (14 j gratuits, jusqu'à 180), **immutable vault** (*Enabled and locked* = irréversible, ne couvre pas les sauvegardes operational), **MUA** avec un Resource Guard tenu par une autre équipe. Détail : [Azure Backup](03-continuite/03-azure-backup.md).
 
 ### Sauvegarde des bases de données
 
-**Azure SQL Database / Managed Instance** (sauvegardes automatiques : full hebdo, différentielle toutes les 12 ou 24 h, log toutes les 5–10 min)
-
-| Besoin | Fonction | RPO / RTO indicatifs |
+| Besoin (Azure SQL) | Fonction | RPO / RTO indicatifs |
 |---|---|---|
-| Revenir à un instant précis (erreur humaine) | **PITR** : rétention 1–35 jours (7 par défaut ; Basic : 7 max) | Restauration en **nouvelle** base ; RPO ≈ 5–10 min |
-| Rétention réglementaire de plusieurs années | **LTR** : full backups conservées jusqu'à **10 ans** (politique W/M/Y + WeekOfYear), immuables possibles | — |
-| Restaurer une base supprimée | PITR (si le serveur existe) ou LTR (même si le serveur est supprimé) | — |
-| Panne régionale, coût minimal | **Geo-restore** depuis backups géo-redondants (GRS/GZRS) | Minutes à heures |
-| Panne régionale, une base, plusieurs réplicas lisibles, même région possible | **Active geo-replication** (SQL Database uniquement) | RTO < 60 s, RPO ≥ 0 (asynchrone) |
-| Panne régionale, **plusieurs bases ensemble**, **connection string inchangée** | **Failover groups** (SQL Database **et** Managed Instance) | RTO < 60 s, RPO ≥ 0 |
+| Revenir à un instant précis | **PITR** : 1–35 jours (7 par défaut), dans une **nouvelle** base | RPO ≈ 5–10 min |
+| Rétention de plusieurs années | **LTR** : jusqu'à **10 ans**, immuable possible, survit au serveur | — |
+| Panne régionale, coût minimal | **Geo-restore** (stockage de backup GRS/GZRS obligatoire) | Minutes à heures |
+| Panne régionale, une base, secondaires lisibles | **Active geo-replication** (SQL Database seulement, 4 secondaires) | RTO < 60 s, RPO ≥ 0 |
+| Panne régionale, **plusieurs bases**, **connection string inchangée** | **Failover groups** (SQL Database **et** MI) | RTO < 60 s, RPO ≥ 0 |
 
-- Le nom « **auto-failover groups** » est devenu « **failover groups** » dans la doc.
-- Failover groups = **listeners** `<fog>.database.windows.net` (read-write) et `<fog>.secondary.database.windows.net` (read-only), TTL DNS 30 s → pas de modification de l'app.
-- Politique **customer-managed** (recommandée) : tu déclenches la bascule. **Microsoft-managed** : seulement pour une panne régionale massive, grace period ≥ **1 h**, tous les groupes de la région basculent → RTO ≥ 1 h.
-- **Failover** (planifié, sans perte, primaire accessible) vs **forced failover** (perte possible, primaire inaccessible).
-- Active geo-replication : jusqu'à 4 secondaires, même région possible ; **pas** de bascule groupée ni d'endpoint stable. Failover groups : secondaire dans une **autre** région (plusieurs secondaires = preview).
-- Secondaire réservé au DR → **license-free standby replica** (vCore) pour réduire le coût (non lisible).
-- Le secondaire créé par un failover group n'est **pas** zone-redundant par défaut (sauf Hyperscale) : l'activer après.
-- Configurer la **même politique LTR** sur le secondaire (pas de coût tant qu'il reste secondaire).
-- Redondance du **stockage des backups** : LRS, ZRS, GRS (défaut), GZRS. Résidence stricte → LRS/ZRS, mais alors **pas de geo-restore**.
-- **SQL MI** : PITR 1–35 j, LTR 10 ans, failover groups ; **pas** d'active geo-replication.
-- **SQL Server on VM** : Azure Backup (workload SQL) ou backup natif vers URL ; DR via **Always On AG** multi-région ou ASR.
-
-**Azure Database for PostgreSQL flexible server**
-- Backups auto (snapshots + WAL), PITR **7 à 35 jours**, RPO jusqu'à ~5 min ; stockage ZRS (ou LRS si pas de zones).
-- **Geo-redundant backup** (choix à la création seulement) → geo-restore vers la région appairée, RPO jusqu'à **1 h** ; sinon **geo-replicas** (n'importe quelle région) + virtual endpoints.
-- Au-delà de 35 jours : **LTR via Azure Backup** (Backup vault) jusqu'à **10 ans**.
-- HA : **zone-redundant** (standby dans une autre zone) ou same-zone.
-
-**Cosmos DB**
-
-| | Continuous backup | Periodic backup |
-|---|---|---|
-| Restauration | Self-service, à la seconde, portail/CLI/PS/ARM | **Ticket au support** |
-| Fenêtre | Tiers **7 jours** (stockage gratuit), **30 jours**, **35 jours** | Défaut : toutes les **4 h**, 2 copies gardées (intervalle et rétention configurables) |
-| Cible | Nouveau compte, ou compte existant (bases/conteneurs supprimés) | Nouveau compte |
-| Coût | Restauration toujours facturée ; stockage facturé en 30/35 j | 2 copies gratuites |
-| Limites | Pas d'API Cassandra ; ne restaure pas firewall/RBAC/régions | Backups en GRS vers la région appairée |
-
-- Passer de periodic à continuous est possible (migration à sens unique, à vérifier pour le retour).
+- Failover groups : listeners `<fog>.database.windows.net` et `<fog>.secondary.database.windows.net` ; politique **customer-managed** recommandée (Microsoft-managed = grace period ≥ 1 h). Secondaire de DR seul → **standby replica** sans licence.
+- **PostgreSQL flexible** : PITR 7–35 j ; **geo-redundant backup** à la création seulement (RPO jusqu'à 1 h) ; LTR 10 ans via Azure Backup.
+- **Cosmos DB** : **continuous** (à la seconde, self-service, tiers 7 j gratuit / 30 j / 35 j, pas Cassandra) ou **periodic** (toutes les 4 h, 2 copies, restauration par **ticket au support**). Le passage de periodic à continuous est **irréversible** : impossible de revenir en periodic ; seul le changement de tier continu reste libre. Détail : [Bases de données](03-continuite/04-bases-de-donnees.md).
 
 ### Sauvegarde des données non structurées
-
-| Besoin | Fonction |
-|---|---|
-| Récupérer un blob/conteneur supprimé | **Soft delete** blob / container |
-| Revenir à une version précédente après écrasement | **Versioning** |
-| Remettre des block blobs à un instant T | **Point-in-time restore** (s'appuie sur soft delete + versioning + change feed) |
-| Backup **local** au compte, géré, continu | Azure Backup **operational** (blobs) : PITR jusqu'à **360 jours** + **delete lock** sur le compte |
-| Backup **hors compte**, survit à la suppression du compte, rétention longue | Azure Backup **vaulted** (Backup vault) : quotidien/hebdo, jusqu'à **10 ans**, restauration vers **un autre** compte |
-| ADLS Gen2 (HNS) | **Vaulted backup ADLS** (Backup vault, 10 ans, régions limitées) ; failover planifié/non planifié supporté |
-| Copie asynchrone vers un autre compte/région | **Object replication** (block blobs ; ≠ backup) |
-| Conformité WORM (« ne pas modifier ni supprimer pendant N ans ») | **Immutability policies** (time-based / legal hold) |
-| Azure Files | **Share snapshots** + Azure Backup (**snapshot** tier ou **vaulted** tier hors compte, CRR) ; soft delete des partages |
-
-- Les nouvelles politiques de backup blob incluent toujours le **vaulted** (operational seul n'est plus créable).
-- La **redondance (GRS…) n'est pas une sauvegarde** : une suppression ou un chiffrement par ransomware est répliqué.
-
-**Redondance du stockage et failover**
-
-| Exigence | Choix |
-|---|---|
-| Coût minimal, données reconstructibles | **LRS** (3 copies, 1 datacenter) |
-| Survivre à une panne de zone, données dans la région | **ZRS** |
-| Survivre à une panne de région | **GRS** (LRS + copie async dans le pair) |
-| Région + zone | **GZRS** |
-| Lire pendant la panne régionale | **RA-GRS / RA-GZRS** (RA-GZRS = recommandation Microsoft pour la dispo max) |
-
-- **Customer-managed planned failover** : les deux régions disponibles (drill, ouragan annoncé) → **sans perte**, la géo-redondance est conservée.
-- **Customer-managed (unplanned) failover** : primaire indisponible → perte possible (voir **Last Sync Time**), compte converti en **LRS** dans la nouvelle région, géo à réactiver (coût de re-réplication) ; durée typique < 1 h.
-- **Microsoft-managed failover** : région entière, cas extrêmes uniquement → ne pas s'en servir comme plan.
-- Pas de failover client : comptes premium block blobs, comptes avec **object replication** (source/destination) pour le failover planifié, NFSv3, cloud endpoints **Azure File Sync**.
+- **Soft delete** (blob, conteneur) rattrape une suppression ; **versioning** un écrasement ; **PITR de blobs** remet des block blobs à un instant T.
+- Azure Backup **operational** (dans le compte, PITR jusqu'à 360 j) vs **vaulted** (Backup vault, 10 ans, restauration vers **un autre** compte, survit à la suppression du compte). Les nouvelles politiques incluent toujours le vaulted. **ADLS Gen2** → vaulted seulement.
+- **Azure Files** : share snapshots + Azure Backup (snapshot tier ou vault-standard tier). **Object replication** = copie asynchrone, pas une sauvegarde. **WORM** = immutability policies (time-based, legal hold).
+- **La redondance n'est pas une sauvegarde** : LRS < ZRS < GRS < GZRS ; **RA-** ajoute la lecture du secondaire.
+- Failover client **planifié** = sans perte, géo-redondance conservée ; **non planifié** = perte depuis le **Last Sync Time**, compte en **LRS**. Microsoft-managed = cas extrêmes, jamais un plan. Détail : [Non structuré](03-continuite/05-non-structure.md).
 
 ### Haute disponibilité du compute
 
-| Option | Protège contre | SLA VM (SLA for Online Services) |
-|---|---|---|
-| VM unique, tous disques Premium SSD / Premium SSD v2 / Ultra | Panne matérielle (redémarrage) | 99,9 % |
-| **Availability set** (fault/update domains) | Panne de rack, maintenance | 99,95 % |
-| **≥ 2 VMs sur ≥ 2 availability zones** | Perte d'un datacenter/zone | 99,99 % |
-| Multi-région + Front Door / Traffic Manager + ASR | Perte de région | Selon architecture |
+- SLA VM : VM unique tous disques Premium SSD / Premium SSD v2 / Ultra **99,9 %** (panne matérielle) ; **availability set** **99,95 %** (rack, maintenance) ; **≥ 2 VMs sur ≥ 2 zones** **99,99 %** (perte d'un datacenter) ; perte de région → multi-région + Front Door / Traffic Manager + ASR.
+- **VMSS Flexible** multi-zones + LB Standard / Application Gateway v2 zone-redundant = HA scalable recommandée. Une VM **zonale** seule n'est **pas** résiliente à la panne de sa zone.
+- PaaS : activer la **zone redundancy** (App Service, AKS, Container Apps, Functions…). **App Service** : Premium v2 à v4, **minimum 2 instances** (ASE v3 : Isolated v2 ou v4) ; service mono-région, donc multi-région = 2 plans + Front Door/Traffic Manager.
+- Multi-région **actif-passif** → Front Door / Traffic Manager en routage **priorité** ; **actif-actif** → **Front Door** (HTTP) ou **Load Balancer global** (L4). Détail : [HA](03-continuite/06-ha.md).
 
-- **VMSS Flexible** réparti sur les zones + Load Balancer Standard / Application Gateway v2 zone-redundant = HA scalable (recommandé plutôt qu'availability sets pour du neuf).
-- Une VM **zonale** seule n'est **pas** résiliente à la panne de sa zone (zone resilience for VMs = preview).
-- PaaS : activer la **zone redundancy** (App Service, AKS, Container Apps, Functions Premium/Flex…) plutôt que gérer des VMs.
-- **App Service** : zone redundancy sur **Premium v2 à v4** (ASE v3 / Isolated v2 : zone redundancy aussi, à vérifier sur la page de fiabilité ASE), **minimum 2 instances**, pas de surcoût par instance (mais 2 instances facturées au minimum), activable sur un plan existant si son *scale unit* le supporte, sinon redéployer sur un nouveau plan. App Service est **mono-région** : multi-région = plans dans 2 régions + Front Door/Traffic Manager + réplication des données. Backups App Service dès **Basic** ; les backups de bases liées ne seront plus supportés après le **31/03/2028**.
-- Multi-région **actif-passif** → **Traffic Manager / Front Door** en routage **priorité** ; **actif-actif** → **Front Door** (HTTP, global) ou **cross-region Load Balancer** (L4).
+- **Stratégies multi-région** : active-active (RTO ~0, €€€€) > warm standby (minutes, €€€) > pilot light (dizaines de minutes à 1 h, €€) > cold standby (heures, €). Tableau complet dans [Objectifs](03-continuite/01-objectifs.md#modèles-de-déploiement-multi-région-waf-re05-et-re09).
 
-**Stratégies multi-région (WAF : active-passive cold / warm standby)**
-
-| Stratégie | Région secondaire | RTO | RPO | Coût |
-|---|---|---|---|---|
-| **Active-active** | Pleine capacité, sert du trafic | ~0 (reroutage) | ~0 à minutes (selon réplication) | €€€€ |
-| **Active-passive warm standby** | Infra pré-déployée à capacité réduite, données répliquées | Minutes | Secondes–minutes | €€€ |
-| **Pilot light** (terme non WAF ≈ warm minimal) | Seules les données répliquées + cœur minimal ; compute éteint/ASR | Dizaines de min–1 h | Minutes | €€ |
-| **Active-passive cold standby** | Rien ou presque ; redéploiement IaC + restauration de backups | Heures | Heures (dernier backup) | € |
-
-### Haute disponibilité du relationnel
+### Haute disponibilité des données
 
 | Besoin | Solution |
 |---|---|
-| Survivre à une panne de zone, RPO 0 | **Zone-redundant** SQL Database : General Purpose, Business Critical, Hyperscale (vCore) et Premium (DTU) — **pas** Basic/Standard ; RTO typiquement < 30 s |
-| Zone redundancy sans surcoût | **Business Critical / Premium** (réplicas existants répartis sur les zones) |
-| Lectures à décharger | Business Critical : **read scale-out** gratuit (jusqu'à 3 secondaires, quorum) |
-| Survivre à une panne de région | **Failover groups** (ou active geo-replication) |
-| SQL MI | Zone redundancy (GP/BC) + **failover group** |
-| SQL on VM | **Always On availability groups** sur VMs en zones + réplica asynchrone dans une autre région |
+| SQL, panne de zone, RPO 0 | **Zone-redundant** (GP, BC, Hyperscale, Premium ; **pas** Basic/Standard), RTO < 30 s ; **sans surcoût en BC/Premium** |
+| SQL, panne de région | **Failover groups** (ou active geo-replication) ; SQL MI : zone redundancy + failover group |
+| SQL Server dans une VM | **Always On AG** sur VMs en zones + réplica asynchrone dans une autre région |
+| Cosmos DB, panne de zone | **Zones** dans chaque région du compte |
+| Cosmos DB, panne de région | **Multi-région** + service-managed failover (≥ 1 h possible) → **forced failover** ou **PPAF** plus rapides |
+| Cosmos DB, écritures partout, RTO quasi nul | **Multi-region writes** (conflits : last-writer-wins par défaut) ; **Strong impossible** |
+| Storage, panne de zone / de région + lecture | **ZRS** / **RA-GZRS** (failover client pour écrire) |
 
-### HA du semi-structuré et non structuré
-
-| Besoin | Solution |
-|---|---|
-| Cosmos DB, panne de zone | **Availability zones** (zone redundancy) sur chaque région du compte |
-| Cosmos DB, panne de région, lectures locales | **Multi-région** (1 région d'écriture) + **service-managed failover** (peut prendre ≥ 1 h → **forced failover / region offline** plus rapide) ou **per-partition automatic failover (PPAF)** |
-| Cosmos DB, écritures locales partout, RTO quasi nul | **Multi-region writes** (hub region, conflits : last-writer-wins par défaut ou custom) ; **Strong impossible** |
-| Storage, panne de zone | **ZRS** |
-| Storage, panne de région + lecture continue | **RA-GZRS** (failover client pour reprendre l'écriture) |
-
-**RPO Cosmos DB en cas de panne régionale (≥ 2 régions)** : **Strong = 0** ; **Bounded staleness = K/T** (minimum 100 000 opérations ou 300 s) ; **Session / Consistent prefix / Eventual < 15 min**.
-
-**SLA Cosmos DB** (SLA for Online Services, à revérifier) : 1 région 99,99 % ; 1 région + zones 99,995 % ; multi-région 99,999 % en lecture ; multi-region writes 99,999 % lecture et écriture.
+- **RPO Cosmos DB en panne régionale** : Strong = 0 ; Bounded staleness = K/T (min. 100 000 opérations ou 300 s) ; Session / Consistent prefix / Eventual < 15 min.
+- **SLA Cosmos DB** : 1 région 99,99 % ; + zones 99,995 % ; multi-région à 1 région d'écriture : 99,999 % en lecture, 99,99 % en écriture (99,995 % avec zones) ; multi-region writes : 99,999 % en lecture et en écriture.
 
 ### Tableau maître : exigence RPO/RTO → solution
 
@@ -219,8 +125,8 @@ Règle de décision :
 | Panne de zone, RPO 0, RTO secondes | Services **zone-redundant** (SQL ZR, ZRS, Cosmos AZ, VMSS zones) | RPO 0 / RTO < 30 s (SQL) | € à €€ (BC ZR sans surcoût) |
 | Panne de région, RTO ~0, écritures partout | **Active-active** : Front Door + Cosmos multi-region writes | RPO 0–15 min selon cohérence / RTO ~0 | €€€€ |
 | Base SQL, RTO < 1 min, RPO secondes | **Failover groups** / active geo-replication | RPO ≥ 0 / RTO < 60 s | €€€ (standby license-free pour réduire) |
-| VMs, RPO minutes, RTO < 1–2 h | **ASR** Azure-to-Azure ou on-prem → Azure | Crash-consistent / 5 min / RTO minutes–2 h | €€ (licence par instance + stockage, compute payé au failover) |
-| PaaS DB, RPO ~1 h, RTO heures | **Geo-restore** (SQL, PostgreSQL geo-redundant backup) | RPO minutes–1 h / RTO minutes–heures | € |
+| VMs, RPO minutes, RTO ≤ 1 h | **ASR** Azure-to-Azure ou on-prem → Azure | Crash-consistent 5 min / RTO minutes (SLA 1 h) | €€ (licence par instance + stockage, compute payé au failover) |
+| PaaS DB, RPO d'environ 1 h ou plus, RTO heures | **Geo-restore** (SQL, PostgreSQL geo-redundant backup) | RPO minutes–heures (PostgreSQL ≤ 1 h) / RTO minutes–heures | € |
 | VMs, RPO 4–24 h, RTO heures | **Azure Backup** (Enhanced 4 h / Standard 24 h) + **CRR** | RPO 4–24 h / RTO heures | € |
 | Stockage, panne de région | **GRS/GZRS** + failover client | RPO = Last Sync Time / RTO < 1 h typique | €–€€ |
 | Conformité 7–10 ans | **LTR** SQL, **vaulted** backup, immutable vault, immutability policies | n/a | € (archive) |
@@ -232,61 +138,33 @@ Règle de décision :
 | Cible | VMs, disques, fichiers, SQL/HANA VM, blobs | VMs (Azure, VMware, Hyper-V, physique) | 1 base SQL Database | Groupe de bases SQL DB ou MI |
 | Protège contre | Suppression, corruption, ransomware, rétention | Panne de région / site | Panne de région | Panne de région |
 | RPO | Heures (4–24 h VM, ~15 min SQL VM) | Minutes | Secondes (async) | Secondes (async) |
-| RTO | Heures | Minutes–2 h | < 60 s | < 60 s |
+| RTO | Heures | Minutes (SLA 1 h) | < 60 s | < 60 s |
 | Endpoint stable | n/a | Non (DNS/Front Door à prévoir) | Non | **Oui** (listeners) |
 | Rétention longue | **Oui** (jusqu'à 99 ans VM, 10 ans blobs) | Non (15 j max de points) | Non | Non |
 
-### Décision : options Cosmos DB multi-région
-
-| Option | Écritures | RPO région | RTO région | Coût / remarque |
-|---|---|---|---|---|
-| 1 région + AZ | 1 région | Perte possible si désastre irréversible | Attente du service | Le moins cher, 99,995 % |
-| Multi-région, 1 écriture, service-managed failover | 1 région | Selon cohérence | Peut dépasser 1 h (forced failover plus rapide) | RU × régions |
-| Multi-région + PPAF | 1 région | Selon cohérence | Automatique par partition | RU × régions |
-| Multi-region writes | Toutes | < 15 min (pas de Strong) | ~0, routage SDK | Le plus cher, gestion des conflits |
-
 ### Calculs de SLA composites (méthode d'examen)
-- **En série** (chaque composant est requis) : multiplier les SLA. Le composite est **inférieur** au plus faible.
-- **En redondance** (N instances indépendantes, une suffit) : `1 − (1 − SLA)^N`.
-- **Multi-région** : calculer la pile d'une région `R`, puis `1 − (1 − R)²`, puis multiplier par les composants **globaux** en série (Front Door, Traffic Manager, DNS).
-- Repère d'indisponibilité par mois : 99,9 % ≈ 43 min ; 99,95 % ≈ 22 min ; 99,99 % ≈ 4,3 min ; 99,999 % ≈ 26 s.
-
-**Calcul 1 — série** : Front Door 99,99 % → App Service 99,95 % → SQL Database 99,99 %
-`0,9999 × 0,9995 × 0,9999 = 0,99930` → **99,93 %** (≈ 30 min/mois). Plus faible que chaque maillon.
-
-**Calcul 2 — redondance dans un tier** : Load Balancer 99,99 % → VMs → SQL 99,99 %
-- 1 VM à 99,9 % : `0,9999 × 0,999 × 0,9999 = 0,99880` → **99,88 %**.
-- 2 VMs à 99,9 % (supposées indépendantes) : tier VM = `1 − 0,001² = 0,999999` ; composite `0,9999 × 0,999999 × 0,9999 = 0,99980` → **99,98 %**. Le maillon faible devient le LB et la base.
-
-**Calcul 3 — multi-région** : chaque région = App Service 99,95 % × SQL 99,99 % = `0,99940` ; deux régions : `1 − (0,00060)² = 0,99999964` ; × Front Door 99,99 % → `0,99990` → **≈ 99,99 %**. Le point d'entrée global plafonne le résultat.
+- **En série** (chaque composant est requis) : multiplier les SLA ; le composite est **inférieur** au plus faible.
+- **En redondance** (N instances indépendantes, une suffit) : `1 − (1 − SLA)^N`, puis multiplier par ce qui reste en série.
+- **Multi-région** : pile d'une région `R`, puis `1 − (1 − R)²`, puis × composants **globaux** (Front Door, Traffic Manager) : le point d'entrée global plafonne le résultat.
+- Exemple : Front Door 99,99 % × App Service 99,95 % × SQL 99,99 % = **99,93 %** (≈ 30 min/mois). Cinq calculs pas à pas dans [Objectifs](03-continuite/01-objectifs.md#sla-composite--calculer-pas-à-pas).
 
 ### Mots-clés → réponse (domaine continuité)
 
+Complète l'arbre de décision du début de fiche (les cas qui y figurent ne sont pas répétés).
+
 | Mot-clé dans l'énoncé | Réponse probable |
 |---|---|
-| « accidental deletion », « ransomware », « previous version » | Soft delete, versioning, Azure Backup, immutable vault — **pas** GRS |
-| « retain for 7 years », « compliance », « audit » | **LTR** (SQL), **vaulted** backup, **immutability policy** (blob WORM) |
-| « several databases fail over together », « no connection string change » | **Failover group** |
-| « readable secondary in the same region », « up to four secondaries » | **Active geo-replication** |
 | « SQL Managed Instance » + « another region » | **Failover group** (seule option) |
-| « minimize cost » + « RTO hours » | **Geo-restore**, Azure Backup + CRR, cold standby |
-| « on-premises VMware/Hyper-V/physical » + « fail over to Azure » | **ASR** (replication appliance modernisée) |
 | « startup order », « scripts during failover » | **Recovery plan** |
 | « test DR without affecting production » | **Test failover** (VNet isolé) / planned failover storage |
 | « files and folders on-premises », « no backup server » | **MARS agent** |
 | « Hyper-V/VMware/SQL/Exchange on-prem, centralized » | **MABS** |
 | « backup every 4 hours », « Trusted Launch », « Ultra Disk » | **Enhanced policy** |
 | « restore in the secondary region at any time » | **Cross Region Restore** (coffre GRS) |
-| « nobody can delete backups, irreversible » | **Immutable vault locked** |
 | « second approval for critical backup operations » | **MUA + Resource Guard** |
-| « datacenter failure », « zone failure » | **Availability zones**, ZRS, zone-redundant SQL |
 | « rack failure », « planned maintenance » (VM legacy) | **Availability set** |
-| « read during regional outage » | **RA-GRS / RA-GZRS** |
 | « data must stay in the region » + zone failure | **ZRS** (pas GRS) |
-| « write in multiple regions », « lowest write latency worldwide » | Cosmos **multi-region writes** |
 | « RPO 0 » + Cosmos multi-région | **Strong** (1 région d'écriture) |
-| « point in time restore » Cosmos, « self-service » | **Continuous backup** |
-| « RTO under 60 seconds » SQL | Failover group / geo-replication |
 | « zone failure » + SQL « no extra cost » | **Business Critical zone-redundant** |
 
 ## Mind map
@@ -296,17 +174,17 @@ mindmap
     Objectifs
       RPO perte de données
       RTO durée interruption
-      HA DR Backup
-      SLA composite multiplier
+      HA DR Backup distincts
+      SLA série multiplier
     Site Recovery
       Azure vers Azure
       Appliance modernisée VMware
-      Recovery plans
+      Recovery plans ordonnés
       Test failover isolé
     Azure Backup
       Recovery Services vault
       Backup vault
-      Enhanced toutes les 4h
+      Enhanced toutes les 4 h
       Immuable plus MUA
       Cross Region Restore
     Bases de données
@@ -314,14 +192,14 @@ mindmap
       LTR 10 ans
       Failover groups listener
       Geo-restore économique
-      Cosmos continu 7 30 35
+      Cosmos continu à la seconde
     Non structuré
       Soft delete versioning
       Blob operational vs vaulted
       Redondance pas backup
       Failover client GRS
     HA
-      VM zones 99.99
+      VM sur 2 zones SLA 99,99
       VMSS Flexible zones
       SQL zone-redundant
       Cosmos multi-région
@@ -329,19 +207,59 @@ mindmap
 ```
 
 ## Cheat codes
-- **« RPO = Perte, RTO = Temps »** → P comme Point (dans le passé), T comme Temps d'arrêt.
+- **« RPO = Perte, RTO = Temps »**
+  P comme Perte de données (le Point dans le passé où l'on revient), T comme Temps d'arrêt.
 - **« Backup remonte le temps, Site Recovery change de lieu. »**
-- **« Failover Group = Groupe + même adresse »** → plusieurs bases, listener inchangé, marche aussi pour MI.
-- **« Geo-replication = Solo, et SQL DB seulement »** → base par base, jusqu'à 4 réplicas, même région possible, pas pour MI.
-- **« 7 – 35 – 10 »** → PITR 7 j par défaut, 35 j max, LTR 10 ans (SQL **et** PostgreSQL via Azure Backup).
-- **« Cosmos 7-30-35 »** → continuous backup : 7 j gratuit, 30 ou 35 j payants ; periodic = 4 h, 2 copies, ticket support.
-- **« 9-95-99 »** → VM seule 99,9 %, availability set 99,95 %, zones 99,99 %.
-- **« Série = multiplier, redondance = 1 − produit des échecs »**.
-- **« Redondance ≠ Sauvegarde »** → une suppression est répliquée partout.
-- **« RS vault pour les Anciens, Backup vault pour les Nouveaux »** → VM/SQL/Files/MARS/ASR vs Disks/Blobs/ADLS/AKS/PostgreSQL.
-- **« Coût minimal + RTO en heures → restaurer ; RTO en minutes → répliquer. »**
-- **« 5 minutes ASR »** → crash-consistent toutes les 5 min, points gardés 15 j max.
-- **« Unplanned = LRS »** → après un failover client non planifié, le compte redevient LRS.
+  La sauvegarde ramène avant l'erreur ; ASR relance la même machine ailleurs.
+- **« Un miroir copie aussi tes erreurs. »**
+  Redondance ≠ sauvegarde : GRS, geo-replication et object replication répliquent la suppression.
+- **« Failover Group = Groupe + même adresse »**
+  Plusieurs bases basculent ensemble, le listener ne change pas, et cela marche aussi pour Managed Instance.
+- **« Geo-replication joue en solo »**
+  Base par base, jusqu'à 4 secondaires lisibles, même région possible, SQL Database seulement.
+- **« Série = multiplier, redondance = 1 − produit des échecs »**
+  En série on multiplie les disponibilités ; en parallèle on multiplie les probabilités de panne.
+- **« RTO en heures → restaurer ; RTO en minutes → répliquer. »**
+  Geo-restore, CRR et cold standby coûtent peu ; failover groups, ASR et multi-région coûtent plus mais basculent vite.
+- **« Non planifié = LRS »**
+  Après un failover client non planifié, le compte de stockage redevient LRS et perd ce qui suit le Last Sync Time.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 43 min / 22 min / 4,3 min / 26 s | Indisponibilité mensuelle à 99,9 / 99,95 / 99,99 / 99,999 % | `(1 − SLA) × 43 200 min` |
+| 99,9 / 99,95 / 99,99 % | VM seule Premium / availability set / ≥ 2 VMs sur ≥ 2 zones | Rack → set, datacenter → zones |
+| 5 min | Points crash-consistent ASR (non modifiable) | — |
+| 1 h | SLA de RTO d'ASR ; fréquence app-consistent minimale | — |
+| 1 j / 15 j | Rétention des points ASR par défaut / maximum | ASR n'est pas une archive |
+| 100 | Instances protégées par recovery plan | — |
+| Mars 2026 | Fin de l'expérience classic ASR (configuration server) | — |
+| Novembre 2026 | Azure Migrate renommé Azure Catalyst | — |
+| 4, 6, 8, 12, 24 h | Fréquences de la politique Enhanced (RPO minimal 4 h) | Standard = 1 par jour |
+| 1–5 j / 1–30 j | Instant restore Standard / Enhanced | — |
+| 14 j → 180 j | Soft delete Azure Backup : gratuit / maximum | — |
+| 99 ans | Rétention maximale d'une sauvegarde de VM | — |
+| 15 min | Logs SQL Server dans une VM (Azure Backup) | — |
+| 3 par jour | Sauvegardes MARS | — |
+| 5–10 min | Sauvegardes de log Azure SQL (RPO du PITR) | — |
+| 1–35 j, 7 par défaut | PITR Azure SQL (Basic : 7 max) | — |
+| 10 ans | LTR SQL, LTR PostgreSQL via Azure Backup, vaulted blob et ADLS | — |
+| < 30 s, RPO 0 | SQL zone-redundant en panne de zone | — |
+| < 60 s | Failover group / active geo-replication | — |
+| ≥ 1 h | Grace period de la politique Microsoft-managed | Toujours préférer customer-managed |
+| 4 | Secondaires d'active geo-replication | — |
+| 30 s | TTL DNS des listeners de failover group | — |
+| 7–35 j ; 1 h | PITR PostgreSQL flexible ; RPO du geo-redundant backup | — |
+| 7 / 30 / 35 j | Tiers Cosmos continuous (7 j sans coût de stockage) | — |
+| 4 h, 2 copies | Cosmos periodic par défaut | — |
+| 100 000 ops / 300 s | Bounded staleness minimal en multi-région (RPO borné) | — |
+| < 15 min | RPO Cosmos en Session, Consistent prefix, Eventual | — |
+| ~3 min | Bascule PPAF de Cosmos DB | — |
+| 99,99 / 99,995 / 99,999 % | Cosmos 1 région / + zones / multi-région (lecture) ; l'écriture n'atteint 99,999 % qu'en multi-region writes | Chaque étage ajoute un demi-neuf |
+| 360 j | Operational backup des blobs | — |
+| 2 instances | Minimum d'un App Service plan zone-redundant | — |
+| 31/03/2028 | Fin de la sauvegarde des bases liées App Service | — |
 
 ## Pièges d'examen
 - **GRS comme réponse à « suppression accidentelle »** : faux, il faut soft delete / versioning / Backup.
@@ -356,13 +274,14 @@ mindmap
 - **PostgreSQL geo-redundant backup activé après création** : impossible, choix à la création seulement.
 - **Cosmos Strong + multi-region writes** : combinaison impossible.
 - **Cosmos session consistency pour un RPO de 5 min** : non garanti (RPO < 15 min) → bounded staleness avec T = 300 s (minimum autorisé en multi-région) ou strong.
-- **Cosmos periodic backup pour une restauration self-service à la seconde** : faux, c'est **continuous**.
+- **Cosmos periodic backup pour une restauration self-service à la seconde** : faux, c'est **continuous**. Et le retour de continuous vers periodic est impossible.
 - **Zone redundancy en SQL Standard/Basic (DTU)** : non supportée → General Purpose vCore ou Premium/BC.
 - **Soft delete = immuabilité** : non ; soft delete expire (14–180 j), seul l'**immutable vault locked** empêche la suppression avant échéance.
 - **Failover client non planifié = sans perte** : faux, perte depuis le Last Sync Time et passage en LRS ; le **planned failover** est sans perte.
 - **SLA composite** : en série, le total est **plus bas** que le plus faible maillon ; ajouter de la redondance n'aide que le tier concerné.
 - **Region pair obligatoire pour le DR** : faux, ASR, failover groups et Cosmos DB fonctionnent entre régions non appariées.
 - **App Service zone-redundant en Standard** : non → Premium v2/v3/v4 (minimum 2 instances). **ASR pour une confidential VM** : non supporté.
+- **Recovery Services vault pour des disques ou des blobs** : faux, ils vont dans un **Backup vault** (Azure Files, lui, reste dans un Recovery Services vault).
 
 ## Exercice d'architecture
 
@@ -376,9 +295,14 @@ mindmap
 
 | Charge | Composants | Criticité |
 |---|---|---|
-| **Order Platform** (prise de commande, suivi client) | 6 VMs Windows (API web stateless) derrière un Load Balancer ; **Azure SQL Database** (3 bases sur un même serveur logique, vCore Business Critical) ; **Azure Cosmos DB for NoSQL** (événements de suivi des colis, 2 To, cohérence Session, 1 région) | **Tier 1** : RPO **5 min**, RTO **1 h** |
+| **Order Platform** (prise de commande, suivi client) | Tier web, SQL et Cosmos DB (détail ci-dessous) | **Tier 1** : RPO **5 min**, RTO **1 h** |
 | **Fleet Maintenance** (appli métier interne) | 4 VMs (dont 2 Trusted Launch) avec une appli maison et SQL Server 2022 installé dans une VM | **Tier 2** : RPO **24 h**, RTO **24 h** |
 | **Archive documentaire** | 400 To de bons de livraison scannés dans un compte **Blob Storage** (LRS), lus moins d'une fois par an | Archive |
+
+Composants de l'Order Platform :
+- **Tier web** : 6 VMs Windows (API web stateless) derrière un Load Balancer.
+- **Azure SQL Database** : 3 bases sur un même serveur logique, vCore Business Critical.
+- **Azure Cosmos DB for NoSQL** : événements de suivi des colis, 2 To, cohérence Session, 1 région.
 
 **Exigences**
 1. Order Platform doit survivre à la **perte d'un datacenter** de West Europe **sans intervention manuelle**.
@@ -399,7 +323,7 @@ mindmap
 - **D6.** Protection de Fleet Maintenance (VMs + SQL Server dans la VM).
 - **D7.** Protection de l'archive documentaire.
 - **D8.** Sécurisation des sauvegardes contre la suppression malveillante.
-- **Calcul.** SLA composite du chemin critique de l'Order Platform en région primaire, avec les valeurs fournies : Front Door 99,99 % ; Load Balancer Standard 99,99 % ; VMs sur ≥ 2 zones 99,99 % ; SQL Database Business Critical zone-redundant 99,995 % ; Cosmos DB multi-région 99,999 %. L'objectif métier est 99,95 %. Est-il atteint ?
+- **Calcul.** SLA composite du chemin critique de l'Order Platform en région primaire, avec les valeurs fournies : Front Door 99,99 % ; Load Balancer Standard 99,99 % ; VMs sur ≥ 2 zones 99,99 % ; SQL Database Business Critical zone-redundant 99,995 % ; Cosmos DB multi-région à une région d'écriture, avec zones : 99,999 % en lecture, 99,995 % en écriture. L'objectif métier est 99,95 %. Est-il atteint ?
 
 <details><summary>Solution détaillée</summary>
 
@@ -446,12 +370,12 @@ mindmap
 - Pourquoi pas un **resource lock** seul : un administrateur Owner peut le retirer et il ne protège pas les points de restauration.
 
 **Calcul SLA (chemin série en région primaire)**
-`0,9999 (Front Door) × 0,9999 (LB) × 0,9999 (VMs zones) × 0,99995 (SQL BC ZR) × 0,99999 (Cosmos)`
-= `0,99970 × 0,99995 × 0,99999` ≈ **0,99964 → 99,96 %**, soit environ **16 min** d'indisponibilité par mois.
+`0,9999 (Front Door) × 0,9999 (LB) × 0,9999 (VMs zones) × 0,99995 (SQL BC ZR) × 0,99995 (Cosmos, écriture)`
+= `0,99970 × 0,99995 × 0,99995` ≈ **0,99960 → 99,96 %**, soit environ **17 min** d'indisponibilité par mois.
+Le chemin critique **écrit** des événements : avec une seule région d'écriture, c'est le SLA d'écriture de Cosmos DB (99,995 % avec zones) qui compte, pas le 99,999 % de lecture.
 → L'objectif de 99,95 % est **atteint**. Le maillon limitant est le cumul des trois composants à 99,99 % ; ajouter la région North Europe (D2) améliore la disponibilité réelle mais le SLA contractuel d'ASR ne s'additionne pas comme une redondance active.
 
 </details>
-
 ## Questions d'entraînement
 
 **Q1.** *(Skill : Recommend a recovery solution for Azure and hybrid workloads that meets recovery objectives)*

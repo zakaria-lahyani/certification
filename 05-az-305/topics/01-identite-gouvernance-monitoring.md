@@ -3,6 +3,30 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences toujours « as of April 17, 2026 » (page mise à jour le 30/11/2026, seul changement : profil d'audience, mineur). Rien ne change pour ce domaine. Nouveau : le practice assessment officiel passe sur AI Skills Navigator (aka.ms/AZ305-PA) ; l'ancien sur Learn n'est plus mis à jour.
 
+## Le principe
+- **En une phrase :** prouver qui se connecte, limiter ce qu'il peut faire, tout tracer, avec le service le plus simple qui respecte la contrainte de l'énoncé.
+- **L'image à retenir :** un immeuble de bureaux. Entra ID est l'accueil qui contrôle les badges, RBAC distribue les clés des étages, Policy est le règlement de copropriété, un lock scelle une porte, Log Analytics est la vidéosurveillance qu'on rejoue et Storage les archives du sous-sol.
+- **La question à se poser à l'examen :** quel mot de l'énoncé (coût minimal, sans secret, juste-à-temps, résidence, « minimize administrative effort ») élimine les autres réponses, et quelle licence impose-t-il ?
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| « analyser », « alerter », requêtes KQL | **Log Analytics** (seul à requêter et alerter) |
+| « SIEM tiers », Splunk, QRadar, temps réel | **Event Hubs** dans la région de la ressource (seul flux streaming) |
+| Garder 7 ou 10 ans, coût minimal, inaltérable, jamais requêté | **Storage** archive + immutabilité (le moins cher au Go) |
+| MFA pour tous au coût zéro, sans exception | **Security defaults** (gratuits, non personnalisables) |
+| Exception selon le lieu, l'appareil, l'app | **Conditional Access**, P1 (conditions de contexte) |
+| Connexion à risque, identifiants fuités | **ID Protection** + CA de risque, P2 (signal de risque) |
+| Hybride, « minimize administrative effort » | **PHS** + Seamless SSO (aucun serveur en plus) |
+| Horaires de connexion AD, verrouillage immédiat | **PTA** + PHS en secours (validation par les DC) |
+| Forêt AD rachetée sans lien réseau, HA de la synchro | **Cloud Sync** (agents légers, actifs multiples) |
+| Clients qui s'inscrivent avec Google, marque propre | **External ID**, tenant externe (B2C n'est plus vendu) |
+| Rôle privilégié seulement pendant l'intervention, approbation | **PIM**, attribution éligible (juste-à-temps, approuvé, limité) |
+| Droits nécessaires avant le déploiement, partagés | **User-assigned managed identity** (existe avant la ressource) |
+| App web on-prem, sans VPN ni port entrant | **Application proxy** (connecteur sortant, pré-authentification Entra) |
+| Régions ou SKU autorisés sur tous les abonnements | **Policy Deny au management group** (héritée par les abonnements futurs) |
+
 ## Fiches détaillées par sujet
 - [Logs : collecte, routage et rétention](01-identite-gouvernance-monitoring/01-logs.md) — activity log, resource logs, diagnostic settings, destinations, plans Analytics/Basic/Auxiliary, topologie des workspaces, AMA et DCR
 - [Monitoring : Azure Monitor, Application Insights, Sentinel](01-identite-gouvernance-monitoring/02-monitoring.md) — types d'alertes, action groups, alert processing rules, insights, APM OpenTelemetry, SIEM/SOAR Sentinel
@@ -19,60 +43,30 @@ Le guide officiel découpe ce domaine en 11 compétences, toutes formulées « R
 **Authentication & authorization** : authentication · identity management · authorizing access to Azure resources · authorizing access to on-premises resources · secrets, certificates and keys.
 **Governance** : management groups / subscriptions / RG + tagging · compliance · identity governance.
 
+Chaque section donne la règle de décision ; les limites, tableaux complets et exemples sont dans la fiche détaillée liée.
+
 ### 1. Logs : quoi collecter, où l'envoyer
 
-Trois sources, trois mécanismes :
-- **Activity log** = plan de contrôle (qui a créé/supprimé quoi), niveau abonnement, collecté automatiquement, gardé 90 jours. Pour le garder plus longtemps ou le requêter → **diagnostic setting au niveau abonnement**.
-- **Resource logs** = plan de données (lectures de blob, requêtes SQL, accès Key Vault). **Rien n'est collecté sans diagnostic setting.**
-- **Logs invités des VM / serveurs Arc** = **Azure Monitor Agent (AMA)** + **Data Collection Rules (DCR)**. L'agent Log Analytics (MMA/OMS) est retiré depuis août 2024 : ne jamais le recommander.
-- **Logs Entra ID** (sign-in, audit) : diagnostic settings d'Entra ID ; l'export des sign-in logs demande **Entra ID P1/P2**.
-
-Règles des diagnostic settings (à connaître pour éliminer des réponses) :
-- Jusqu'à **5 diagnostic settings par ressource**, **une seule destination de chaque type** par setting.
-- Storage account et Event Hubs de destination **dans la même région** que la ressource (si elle est régionale). Log Analytics peut être ailleurs.
-- La destination peut être dans un autre abonnement (droits RBAC sur les deux) ; un autre tenant → **Azure Lighthouse**.
-- Pas de filtrage fin dans une catégorie : pour filtrer/réduire → **transformations** (DCR) côté workspace.
+- **Activity log** = plan de contrôle (qui a créé ou supprimé quoi), collecté d'office, gardé **90 jours** ; au-delà, **diagnostic setting au niveau abonnement**.
+- **Resource logs** = plan de données (lecture de blob, requête SQL, accès Key Vault) : **rien n'est collecté sans diagnostic setting**.
+- **Logs invités** des VM et serveurs Arc : **Azure Monitor Agent (AMA) + Data Collection Rules (DCR)** ; l'agent Log Analytics (MMA) est retiré depuis août 2024. Exporter les sign-in logs Entra ID exige **P1/P2**.
+- Diagnostic setting : **5 par ressource**, une destination de chaque type ; **Storage et Event Hubs dans la région** de la ressource ; autre tenant → **Azure Lighthouse** ; pas de filtrage fin → **transformations** (DCR).
 
 **Décision : destination selon le besoin**
 
 | Besoin | Destination | Pourquoi pas les autres |
 |---|---|---|
 | Requêter en KQL, corréler, alerter, workbooks | **Log Analytics workspace** | Storage ne se requête pas ; Event Hubs ne stocke pas |
-| Archiver des années au coût minimal, rarement relu | **Storage account** (tiers cool/cold/archive + **immutabilité WORM** si exigence d'inaltérabilité) | Log Analytics plus cher par Go stocké |
-| Garder dans le workspace des logs verbeux peu consultés (audit) | **Table Auxiliary** + rétention long terme (jusqu'à 12 ans) | Analytics trop cher à l'ingestion ; Storage = pas de KQL |
+| Archiver des années au coût minimal, rarement relu, inaltérable | **Storage account** (cool/cold/archive + **immutabilité WORM**) | Log Analytics plus cher par Go stocké |
+| Logs verbeux peu consultés (audit) à garder dans le workspace | **Table Auxiliary** + rétention long terme (jusqu'à 12 ans) | Analytics trop cher à l'ingestion ; Storage = pas de KQL |
 | SIEM tiers (Splunk, QRadar, ArcSight) ou traitement temps réel | **Event Hubs** | Seul flux streaming consommable par tout outil |
 | SIEM/SOAR Microsoft | **Microsoft Sentinel** (activé sur un workspace) | — |
 | Outil d'observabilité partenaire (Datadog, Elastic…) | **Azure Monitor partner solutions** | Intégration native, pas de pipeline à maintenir |
-| Logs déjà dans un workspace → copie continue ailleurs | **Data export rules** (vers Storage ou Event Hubs) | — |
+| Logs déjà dans un workspace, à copier en continu | **Data export rules** (vers Storage ou Event Hubs) | — |
 
-**Plans de table Log Analytics** (choisis par table)
-
-| | Analytics | Basic | Auxiliary |
-|---|---|---|---|
-| Pour | Monitoring continu, détection temps réel | Dépannage, réponse à incident | Logs verbeux, audit, conformité |
-| Coût d'ingestion | Standard | Réduit | Minimal |
-| Requêtes | KQL complet, incluses | KQL complet, **payées au Go scanné**, scope workspace seulement | KQL complet, **lentes**, payées, scope workspace |
-| Alertes | Oui | Oui (simple log alerts) | **Non** |
-| Insights | Oui | Non | Non |
-| Rétention | 30 j inclus (90 j avec Sentinel / App Insights), interactive jusqu'à 2 ans | — | — |
-| Rétention totale | jusqu'à **12 ans** (long-term retention, ex-« archive ») | 12 ans | 12 ans |
-
-- Lire la rétention long terme : **search jobs** ou **restore**.
-- **Summary rules** : agréger les données brutes dans une table résumée (dashboards rapides, coût réduit).
-- Les plans Basic/Auxiliary n'existent pas sur les workspaces en ancien tier de prix (legacy pricing tiers).
-
-**Décision : topologie des workspaces** (Microsoft : « commencer par un seul workspace, n'en ajouter que si un critère l'exige »)
-
-| Critère | Un seul workspace | Plusieurs workspaces |
-|---|---|---|
-| Résidence des données | Pas d'exigence | **Un workspace par géographie** imposée (UE, US…) |
-| Tenants Entra | Un tenant | **Un workspace par tenant** (la plupart des ressources n'envoient qu'au tenant local) ; MSP → Azure Lighthouse |
-| Accès | Séparer via **resource-context RBAC** ou **table-level RBAC** | Seulement si ségrégation stricte de propriété (filiales) |
-| Facturation | Cost Management / requête de volume suffit | Refacturation impossible autrement |
-| Rétention | Même rétention par table pour tous | Rétentions différentes **pour la même table** selon les ressources |
-| Coût | Consolider pour atteindre un **commitment tier** (≥ 100 Go/j → dedicated cluster possible) | — |
-| Sentinel | Combiner ops + sécurité (visibilité, commitment tier) | Séparer si l'équipe sécurité l'exige ou si c'est moins cher (toutes les données d'un workspace Sentinel sont facturées au tarif Sentinel) |
-| Résilience | — | Ingestion en double dans 2 régions (ou workspace replication) |
+- **Plans de table** : **Analytics** (alertes, insights, requêtes incluses ; 30 jours inclus, 90 avec Sentinel) · **Basic** (dépannage, requêtes payantes, simple log alerts) · **Auxiliary** (audit verbeux, ingestion minimale, requêtes lentes, **aucune alerte**). Rétention totale **12 ans** ; relire le long terme par **search job** ou **restore**.
+- **Topologie** : **commencer par un seul workspace**. En ajouter seulement pour la **résidence** (un par géographie), un **autre tenant**, une **rétention différente pour la même table**, une ségrégation de propriété ou une refacturation impossible autrement. Séparer les accès se fait par **resource-context** ou **table-level RBAC** ; un gros volume plaide pour consolider (commitment tier, dedicated cluster ≥ 100 Go/j).
+- Détail : [01 — Logs](01-identite-gouvernance-monitoring/01-logs.md).
 
 ### 2. Monitoring
 
@@ -81,15 +75,15 @@ Règles des diagnostic settings (à connaître pour éliminer des réponses) :
 | Métriques plateforme, alertes, tableaux de bord | **Azure Monitor** (Metrics, Alerts, Workbooks, dashboards, Managed Grafana) |
 | Performance applicative, traces distribuées, dépendances, carte d'application | **Application Insights** (basé sur un workspace, instrumentation **OpenTelemetry**) |
 | VM : perf, processus, dépendances | **VM insights** (AMA + DCR) |
-| AKS : nœuds, pods, conteneurs | **Container insights** + **Azure Monitor managed service for Prometheus** + **Azure Managed Grafana** |
+| AKS : nœuds, pods, conteneurs | **Container insights** + **managed Prometheus** + **Azure Managed Grafana** |
 | Réseau : latence, connectivité, flux | **Network Watcher** (Connection Monitor, VNet flow logs) |
 | Incidents/maintenances Azure dans ma région | **Service Health** (alertes = activity log alerts) |
 | Santé d'une ressource précise | **Resource Health** |
 | Recommandations coût, sécurité, fiabilité | **Azure Advisor** |
-| Détection/chasse aux menaces, SOAR | **Microsoft Sentinel** (sur Log Analytics ; dans le **portail Defender**, le portail Azure n'est plus supporté après le 31/03/2027) |
+| Détection et chasse aux menaces, SOAR | **Microsoft Sentinel** (sur Log Analytics ; portail **Defender**, portail Azure non supporté après le 31/03/2027) |
 | Inventaire et requêtes à grande échelle | **Azure Resource Graph** |
 
-Types d'alertes : **metric alert** (quasi temps réel, seuils, dimensions) · **log search alert** (requête KQL) · **activity log alert** (opération, Service Health, Resource Health) · **Prometheus alert**. Toutes déclenchent un **action group** (mail, SMS, push, webhook, Logic App, Function, Automation runbook, ITSM). Les **alert processing rules** suppriment/redirigent (fenêtre de maintenance).
+Types d'alertes : **metric alert** (quasi temps réel, seuils, dimensions) · **log search alert** (requête KQL) · **activity log alert** (opération, Service Health, Resource Health) · **Prometheus alert**. Toutes déclenchent un **action group** (mail, SMS, webhook, Logic App, Function, runbook, ITSM). Les **alert processing rules** suppriment ou redirigent les notifications (fenêtre de maintenance). Détail : [02 — Monitoring](01-identite-gouvernance-monitoring/02-monitoring.md).
 
 ### 3. Authentification
 
@@ -97,240 +91,131 @@ Types d'alertes : **metric alert** (quasi temps réel, seuils, dimensions) · **
 |---|---|---|
 | MFA pour tous, coût zéro, pas de personnalisation | **Security defaults** | Free |
 | Accès selon utilisateur, appareil conforme, lieu, app | **Conditional Access** | **P1** |
-| Accès selon le **risque** de connexion / d'utilisateur, identifiants fuités | **ID Protection** + Conditional Access basé sur le risque | **P2** |
-| Résister au phishing, supprimer le mot de passe | **Passwordless** : passkeys (FIDO2, y compris dans Microsoft Authenticator), Windows Hello for Business, certificate-based authentication (CBA) | Free (méthodes) ; P1 pour l'imposer via CA (authentication strengths) |
-| Une connexion pour toutes les apps (SaaS, internes) | **SSO** Entra ID (SAML, OIDC/OAuth 2.0) via Enterprise applications | Free (SSO illimité pour les apps de la galerie et les apps custom) |
+| Accès selon le **risque** de connexion ou d'utilisateur, identifiants fuités | **ID Protection** + Conditional Access basé sur le risque | **P2** |
+| Résister au phishing, supprimer le mot de passe | **Passkeys** (FIDO2, y compris dans Authenticator), **Windows Hello for Business**, **CBA** | Free (méthodes) ; P1 pour les imposer (authentication strengths) |
+| Une connexion pour toutes les apps (SaaS, internes) | **SSO** Entra ID (SAML, OIDC/OAuth 2.0) via Enterprise applications | Free |
 
-**Décision : authentification hybride** (indépendante de l'outil de synchro, Connect Sync ou Cloud Sync)
-
-| Exigence | Choix | Pourquoi pas les autres |
-|---|---|---|
-| Par défaut, le moins d'infrastructure, survivre à une panne on-prem, rapport d'identifiants fuités | **Password Hash Sync (PHS)** | PTA/AD FS dépendent des DC et serveurs on-prem |
-| Appliquer **immédiatement** l'état du compte AD (désactivé, verrouillé, expiré) et les **horaires de connexion** ; le mot de passe est validé on-prem | **Pass-through Authentication (PTA)**, 3 agents recommandés (sortant uniquement, pas en DMZ) | PHS : délai jusqu'à ~30 min pour un compte désactivé, pas d'horaires ; AD FS : bien plus lourd |
-| MFA tierce qui exige la fédération, solution d'authentification tierce, connexion en **sAMAccountName** (DOMAIN\user), investissement AD FS existant | **Fédération (AD FS)** : ≥ 2 serveurs AD FS + ≥ 2 WAP en DMZ, certificats | Le plus complexe ; à éviter si « minimize administrative effort » |
-| Postes non joints Entra qui doivent faire du SSO | **Seamless SSO** avec PHS ou PTA (préférer des postes Entra joined / hybrid joined) | — |
-
-- Microsoft recommande d'**activer PHS en plus** de PTA ou AD FS (secours manuel en cas de panne on-prem + leaked credentials d'ID Protection).
-- **Carte à puce / certificat** n'est plus une raison de fédérer : **Entra CBA** fonctionne nativement avec PHS et PTA.
-- Exception : « les hashs de mot de passe ne doivent jamais être dans le cloud » → PTA **sans** PHS (on perd le secours et les leaked credentials).
-- **Entra Domain Services exige PHS** (les hashs NTLM/Kerberos doivent être synchronisés).
-
-**Décision : authentifier une application ou une charge de travail**
+**Décision : authentification hybride** (quel que soit l'outil de synchro)
 
 | Exigence | Choix | Pourquoi pas les autres |
 |---|---|---|
-| Ajouter la connexion des utilisateurs à une app **App Service / Functions** sans écrire de code (Entra, Google, Facebook, X, GitHub, Apple, tout fournisseur OpenID Connect) | **App Service built-in authentication** (« Easy Auth ») : middleware de la plateforme, token store intégré ; **302** recommandé pour un site, **401** pour une API | MSAL dans le code : seulement si scénario complexe (consentement incrémental…) ; par défaut, Easy Auth authentifie mais **n'autorise pas** (rôles/claims à vérifier) |
-| App qui appelle une ressource Azure (Storage, SQL, Key Vault) depuis Azure | **Managed identity** + rôle RBAC | App registration + secret : secret à stocker et à faire tourner |
-| App ou script **hors Azure** (GitHub Actions, autre cloud, Kubernetes) | **Workload identity federation** | Secret client = fuite possible |
-| App multi-tenant / API exposée à d'autres apps | **App registration** (objet application, un **service principal** par tenant), scopes OAuth 2.0 | — |
-| Séparer prod et slots de test | **Une app registration par slot / environnement** (recommandation App Service) | Permissions partagées entre environnements |
+| Le moins d'infrastructure, survivre à une panne on-prem, rapport d'identifiants fuités | **Password Hash Sync (PHS)** | PTA et AD FS dépendent des serveurs on-prem |
+| Appliquer **immédiatement** l'état du compte AD (désactivé, verrouillé, expiré) et les **horaires de connexion** | **Pass-through Authentication (PTA)**, 3 agents sortants, pas en DMZ | PHS : jusqu'à ~30 min de délai, pas d'horaires ; AD FS : plus lourd |
+| MFA tierce qui exige la fédération, connexion en **sAMAccountName**, AD FS existant | **Fédération AD FS** : ≥ 2 serveurs AD FS + ≥ 2 WAP en DMZ | Le plus complexe ; à éviter si « minimize administrative effort » |
+| Postes non joints Entra qui doivent faire du SSO | **Seamless SSO** avec PHS ou PTA | — |
 
-**Concevoir le Conditional Access** (plan de déploiement Microsoft) :
-- **Exclure les comptes d'urgence (break-glass)** de toutes les policies ; remplacer les comptes de service par des managed identities (les service principals ne sont pas visés par les policies « utilisateurs » → **Conditional Access for workload identities**).
-- Tester en **report-only** (au moins une semaine conseillée) puis activer ; outil **What If** pour le dépannage ; **Insights and Reporting workbook** (sign-in logs dans Log Analytics).
-- **Une policy par groupe d'apps aux mêmes exigences**, pas une par app ; cibler **All resources** ; limite **240 policies par tenant** (tous états confondus).
-- Déploiement par phases : **bloquer la legacy authentication**, protéger l'enregistrement MFA, méthodes **phishing-resistant** (authentication strengths) pour les rôles privilégiés → MFA pour tous et les invités, app protection sur mobile → policies de **risque** (P2), **token protection**, bloquer le device code flow.
-- **Named locations** : bloquer les pays d'où personne ne se connecte (exclure les break-glass). **Protected actions** : MFA fraîche pour modifier une policy.
-- Security defaults et Conditional Access ne se combinent pas : créer des policies CA empêche d'activer les security defaults.
+- Activer **PHS en plus** de PTA ou AD FS (secours en cas de panne on-prem, leaked credentials). Exception : « les hashs ne quittent jamais l'on-prem » → PTA **sans** PHS.
+- **Carte à puce ≠ fédération** : **Entra CBA** fonctionne avec PHS et PTA. **Entra Domain Services exige PHS**.
+- **Applications** : connexion sans code sur App Service/Functions → **Easy Auth** (302 pour un site, 401 pour une API ; il authentifie mais n'autorise pas) ; app Azure vers une ressource → **managed identity** ; app hors Azure → **workload identity federation** ; une **app registration par slot**.
+- **Conditional Access** : exclure les **break-glass**, passer par **report-only**, une policy par groupe d'apps (limite **240** par tenant), déployer par phases (bloquer la legacy auth, MFA résistante au phishing pour les admins, MFA pour tous, risque en P2). Les service principals relèvent de **CA for workload identities**. Incompatible avec les security defaults.
+- Détail : [03 — Authentification](01-identite-gouvernance-monitoring/03-authentification.md).
 
 ### 4. Gestion des identités
 
 | Scénario | Service |
 |---|---|
-| Employés, apps internes | **Microsoft Entra ID** (tenant en configuration *workforce*) |
-| Partenaires qui gardent leur propre compte (Entra, Microsoft, Google, OTP mail) | **B2B collaboration** (invités dans le tenant workforce) + **cross-tenant access settings** |
+| Employés, apps internes | **Microsoft Entra ID** (tenant *workforce*) |
+| Partenaires qui gardent leur compte (Entra, Microsoft, Google, OTP mail) | **B2B collaboration** + **cross-tenant access settings** |
 | Canaux partagés Teams entre deux organisations, sans compte invité | **B2B direct connect** |
-| Clients d'une app grand public ou B2B (inscription libre-service, comptes sociaux, branding) | **Microsoft Entra External ID** dans un **tenant externe** (CIAM). **Azure AD B2C n'est plus vendu aux nouveaux clients depuis le 1er mai 2025** (legacy) |
-| Plusieurs tenants de la même entreprise, accès sans invitation | **Cross-tenant synchronization** / multitenant organization |
+| Clients d'une app (inscription libre-service, comptes sociaux, branding) | **External ID** dans un **tenant externe** ; **Azure AD B2C n'est plus vendu aux nouveaux clients depuis le 1er mai 2025** |
+| Plusieurs tenants de la même entreprise, sans invitation | **Cross-tenant synchronization** / multitenant organization |
 | Identité d'une app ou VM vers une ressource Azure | **Managed identity** |
-| Pipeline GitHub Actions, Kubernetes, autre cloud, sans secret | **Workload identity federation** (sur une app registration ou une user-assigned MI) |
+| GitHub Actions, Kubernetes, autre cloud, sans secret | **Workload identity federation** (app registration ou user-assigned MI) |
 
-**Décision : Entra Connect Sync vs Entra Cloud Sync** (Cloud Sync = « direction stratégique », les nouvelles fonctions arrivent là)
-
-| Exigence | Choix |
-|---|---|
-| Nouvelle installation simple, moins d'admin, config gérée dans le cloud | **Cloud Sync** |
-| **Forêts AD déconnectées** (fusion-acquisition, pas de connectivité entre forêts) | **Cloud Sync** (Connect ne sait pas) |
-| **HA de la synchro** (plusieurs agents actifs, bascule automatique) | **Cloud Sync** (Connect = un serveur actif + un staging manuel) |
-| Provisionner des groupes cloud vers AD | **Cloud Sync** |
-| > **150 000 objets par domaine** ou groupes > **50 000 membres** | **Connect Sync** (250 000 membres) |
-| **Règles de synchro avancées**, filtrage par attribut complexe, fusion d'attributs de plusieurs domaines | **Connect Sync** |
-| **Références inter-forêts** (ex. manager dans une autre forêt), réconciliation | **Connect Sync** |
-| Configurer PTA ou AD FS depuis l'outil de synchro, **device writeback** | **Connect Sync** (avec Cloud Sync, PTA/AD FS se gèrent à part) |
-
-À jour 2026 : Cloud Sync supporte **PHS**, **password writeback**, **attributs Exchange hybrid**, **Seamless SSO** et la **synchro des appareils pour le hybrid join**. Les vieux examens blancs disent le contraire : se fier à la doc. La doc évoque une « échéance de migration notifiée » de Connect Sync vers Cloud Sync (avec possibilité de demander un délai) : relire la page de comparaison avant l'examen.
+- **Cloud Sync** (« direction stratégique ») : nouvelle installation, **forêts déconnectées**, **HA** par plusieurs agents actifs, groupes cloud provisionnés vers l'AD. En 2026, il fait aussi PHS, password writeback, Exchange hybrid, Seamless SSO et hybrid join (les vieux examens blancs disent le contraire).
+- **Connect Sync** : plus de **150 000 objets par domaine**, groupes de plus de **50 000 membres** (jusqu'à 250 000), règles de synchro avancées, références inter-forêts, configuration PTA/AD FS, device writeback.
+- Détail : [04 — Identités](01-identite-gouvernance-monitoring/04-identites.md).
 
 ### 5. Autorisation sur les ressources Azure
 
-- **Azure RBAC** = principal (qui) + rôle (quoi) + **scope** (où : management group > abonnement > RG > ressource), hérité vers le bas, cumulatif. Les **deny assignments** (posés par Azure, ex. Deployment stacks, managed apps) passent avant.
-- Rôles clés : **Owner** · **Contributor** (tout sauf donner des accès) · **Reader** · **User Access Administrator** (gère les accès) · **Role Based Access Control Administrator** (attribue des rôles, peut être limité par **conditions** : quels rôles, à qui).
-- Rôles **data plane** (Storage Blob Data Reader, Key Vault Secrets User…) : Owner/Contributor ne lisent **pas** les données automatiquement via Entra.
-- **Custom role** seulement si aucun rôle intégré ne colle. AssignableScopes : abonnements, RG, **un seul** management group ; un custom role avec `DataActions` ne s'attribue pas au scope MG. Limite : 5 000 custom roles par tenant.
-- **ABAC** : conditions sur attributs (tags d'index blob, chemin) pour affiner une attribution Storage.
-- **Entra roles** (Global Administrator, User Administrator… administrer l'annuaire) ≠ **Azure roles** (administrer les ressources). Global Admin peut s'élever en User Access Administrator sur la racine.
-
-**Décision : PIM vs attribution permanente**
-
-| Situation | Choix |
-|---|---|
-| Accès privilégié rare (Owner prod, Global Admin), approbation, durée max, MFA, justification, audit | **PIM** : attribution **éligible**, activation **juste-à-temps** (P2 ou ID Governance) |
-| Accès temporaire connu d'avance (prestataire 3 mois) | Attribution **time-bound** dans PIM (active avec date de fin) |
-| Groupe entier à rendre JIT (rôles multiples) | **PIM for Groups** |
-| Identité de service, compte d'urgence (break-glass) | Permanent (break-glass exclus du CA, surveillés par alerte) |
-| Lecture quotidienne non sensible | Permanent, scope minimal |
-
-**Décision : system-assigned vs user-assigned managed identity**
-
-| Exigence | Choix |
-|---|---|
-| Permissions supprimées avec la ressource, audit « quelle ressource a fait l'action » | **System-assigned** |
-| Une identité unique par ressource, ressource isolée | **System-assigned** |
-| Plusieurs ressources (même de types différents) partagent les mêmes droits | **User-assigned** |
-| **Rôle attribué avant le déploiement** (la ressource en a besoin pendant sa création) | **User-assigned** |
-| Création rapide/éphémère de nombreuses ressources (limite de création d'objets Entra, erreurs 429) | **User-assigned** |
-| Processus d'approbation pour toute création d'identité | **User-assigned** (moins d'approbations) |
-
-Attention : changer le groupe d'une managed identity peut prendre **des heures** (jetons en cache ~24 h) → attribuer le rôle directement à une user-assigned MI.
+- **Azure RBAC** = principal + rôle + **scope** (MG > abonnement > RG > ressource), hérité et cumulatif ; les **deny assignments** (Deployment stacks, managed apps) passent avant. **Contributor** gère tout sauf les accès ; **RBAC Administrator** délègue l'attribution, limitée par **conditions**.
+- **Plan de données** : Owner et Contributor ne lisent pas les blobs ni les secrets sans rôle data plane. **Custom role** seulement si aucun rôle intégré ne colle (un seul MG en AssignableScopes, pas de DataActions au scope MG). **ABAC** affine un rôle Storage. Rôles Entra (annuaire) ≠ rôles Azure (ressources).
+- **PIM** (P2 ou ID Governance) : attribution **éligible** et activation juste-à-temps pour l'accès privilégié rare ; **time-bound** pour un prestataire ; **PIM for Groups** pour plusieurs rôles ; comptes break-glass permanents.
+- **Managed identity** : **system-assigned** si les droits doivent mourir avec la ressource ou pour auditer par ressource ; **user-assigned** si plusieurs ressources partagent les droits, si le rôle doit exister **avant** le déploiement, ou pour des créations en masse (erreurs 429). Un changement de groupe d'une MI peut prendre ~24 h.
+- Détail : [05 — Autorisation](01-identite-gouvernance-monitoring/05-autorisation.md).
 
 ### 6. Autorisation sur des ressources on-premises
 
 | Besoin | Service | Pourquoi pas les autres |
 |---|---|---|
-| Publier une **app web** on-prem (HTTP/HTTPS, IWA, en-têtes, RD Gateway) pour des utilisateurs distants, sans VPN, **sans port entrant**, avec Conditional Access | **Microsoft Entra application proxy** (connecteur **private network connector**, sortant 80/443) ; SSO **Kerberos Constrained Delegation (KCD)** pour les apps IWA. Licence P1 | Private Access = plus large, licence en plus ; VPN = accès réseau complet |
-| Remplacer le VPN pour **tout protocole TCP/UDP** (RDP, SSH, SMB, apps client lourd), Zero Trust par app | **Microsoft Entra Private Access** (Global Secure Access, client à installer ; Entra Suite ou standalone + P1/P2). Même connecteur qu'app proxy | App proxy = web seulement |
-| App legacy déplacée sur VM Azure qui exige **LDAP, Kerberos, NTLM, GPO, jonction de domaine**, sans gérer de DC | **Microsoft Entra Domain Services** (domaine managé, 2 DC gérés par Microsoft, **exige PHS**) | AD DS sur VM = DC à patcher/sauvegarder |
-| Contrôle total du domaine (Domain Admins, schéma, trusts complexes) | **AD DS sur VM Azure** (sous-abonnement Identity des landing zones) | Domain Services ne donne pas Domain/Enterprise Admin |
-| Gérer des serveurs on-prem avec RBAC, Policy, Defender, managed identity | **Azure Arc** | — |
+| Publier une **app web** on-prem (IWA, en-têtes, RD Gateway) pour des utilisateurs distants, sans VPN ni port entrant | **Entra application proxy** : private network connector sortant, SSO **KCD**, P1 | Private Access : plus large et licence en plus ; VPN : accès réseau complet |
+| Remplacer le VPN pour **tout TCP/UDP** (RDP, SSH, SMB, client lourd) | **Entra Private Access** (client Global Secure Access ; Entra Suite ou standalone) | App proxy = web seulement |
+| App legacy sur VM Azure qui exige **LDAP, Kerberos, NTLM, GPO**, sans DC à gérer | **Entra Domain Services** (2 DC managés, **exige PHS**) | AD DS sur VM = DC à patcher et sauvegarder |
+| Contrôle total du domaine (Domain Admins, schéma, trusts complexes) | **AD DS sur VM Azure** (abonnement Identity) | Domain Services ne donne pas Domain Admin |
+| Gérer des serveurs on-prem avec RBAC, Policy, Defender | **Azure Arc** | — |
 
-Domain Services et trusts : forêts trusts **sortants à sens unique** vers l'AD on-prem (jusqu'à 5), entrants et **bidirectionnels en préversion** ; SKU **Enterprise minimum** (Enterprise ou Premium ; pas Standard).
+Domain Services : jusqu'à **5 trusts sortants à sens unique** vers l'AD on-prem (bidirectionnels et entrants en préversion), SKU **Enterprise minimum**.
 
 ### 7. Secrets, certificats et clés
-
-**Décision : quel coffre**
 
 | Exigence | Choix | Objets | Conformité |
 |---|---|---|---|
 | Secrets, certificats, clés logicielles, petit budget | **Key Vault Standard** | Clés asym., secrets, certificats | FIPS 140-2 L1 |
-| Clés protégées par HSM (CMK : Storage, SQL TDE, disques), multi-tenant, minimum recommandé pour la CMK | **Key Vault Premium** | + clés HSM, symétriques | FIPS 140-3 L3 (clés HSM Platform 2) |
-| HSM **mono-tenant**, **souveraineté des clés** (security domain détenu par le client, local RBAC qu'un admin d'abonnement ne peut pas contourner), PCI | **Managed HSM** | **Clés uniquement** (ni secrets ni certificats) | FIPS 140-3 L3 |
-| Lift and shift d'apps **PKCS#11 / JCE / CNG** sur VM (Oracle TDE, ADCS, offload TLS) | **Azure Cloud HSM** (successeur de Dedicated HSM : plus de nouveaux clients, support jusqu'au 31/07/2028). Pas d'intégration PaaS | Clés, certificats | FIPS 140-3 L3 |
-| Traitement de PIN de paiement (PCI PIN) | **Azure Payment HSM** | Clés | PCI PIN |
-| KEK qui doit physiquement rester hors de Microsoft | Managed HSM **external key management** (dernier recours, wrap/unwrap seulement, hors SLA) | — | — |
+| Clés protégées par HSM (CMK : Storage, SQL TDE, disques), minimum recommandé pour la CMK | **Key Vault Premium** | + clés HSM | FIPS 140-3 L3 (Platform 2) |
+| HSM **mono-tenant**, **souveraineté** (security domain client, local RBAC hors de portée des admins Azure) | **Managed HSM** | **Clés uniquement** | FIPS 140-3 L3 |
+| Lift and shift d'apps **PKCS#11 / JCE / CNG** sur VM | **Azure Cloud HSM** (successeur de Dedicated HSM, pas d'intégration PaaS) | Clés, certificats | FIPS 140-3 L3 |
+| Traitement de PIN de paiement | **Azure Payment HSM** | Clés | PCI PIN |
+| KEK qui doit physiquement rester hors de Microsoft | Managed HSM **external key management** (dernier recours, hors SLA) | — | — |
 
-Règles de conception :
-- **Modèle d'accès : Azure RBAC** (recommandé, et **défaut des nouveaux coffres depuis l'API 2026-02-01**). Les **access policies** sont legacy : un Contributor peut s'auto-attribuer l'accès aux données, pas de PIM, pas de deny assignments.
-- **Soft delete** : activé par défaut, **impossible à désactiver**, rétention 7–90 j (90 par défaut, fixée à la création). **Purge protection** : désactivée par défaut, **irréversible une fois activée**, exigée par la plupart des intégrations **CMK** (Storage, etc.).
-- **Un coffre par application, par environnement, par région** (rayon d'impact réduit) ; un coffre par client dans un SaaS multitenant.
-- Accès des apps : **managed identity** + **Key Vault references** (App Service, Functions, App Configuration). Réseau : **private endpoint** + désactiver l'accès public.
-- **Rotation** : politique d'**autorotation** des clés, autorotation des certificats, **Event Grid** (événement *near expiry*) + Function pour les secrets.
-- Journaliser : diagnostic setting `AuditEvent` → Log Analytics ; **Defender for Key Vault** pour les accès suspects.
-- Pas de données clients ni de configuration dans Key Vault → Storage, Cosmos DB, **App Configuration**.
+- Accès : **Azure RBAC** (défaut des nouveaux coffres depuis l'API 2026-02-01) ; les **access policies** sont legacy (un Contributor peut s'auto-attribuer l'accès, pas de PIM).
+- **Soft delete** toujours actif (7–90 j) ; **purge protection** désactivée par défaut, **irréversible**, exigée par la plupart des CMK.
+- **Un coffre par application, environnement et région** ; managed identity + Key Vault references ; private endpoint ; autorotation des clés et certificats, Event Grid pour les secrets ; `AuditEvent` vers Log Analytics. Pas de configuration ni de données client dans Key Vault (App Configuration, Storage).
+- Détail : [06 — Secrets](01-identite-gouvernance-monitoring/06-secrets.md).
 
 ### 8. Management groups, abonnements, RG, tags
 
-- **Management groups** : appliquer Policy et RBAC à plusieurs abonnements ; **6 niveaux** max sous la racine (hors racine et abonnements), 10 000 MG par tenant, un seul parent.
-- CAF recommande : hiérarchie **plate (3–4 niveaux)**, **pas de MG par environnement** (dev/test/prod = abonnements distincts dans le même MG), pas de MG par région sauf exigence de souveraineté, **MG par défaut** pour les nouveaux abonnements (ex. Sandbox), RBAC des équipes au niveau abonnement/RG (pas MG), peu de policies à la racine.
-- Hiérarchie **Azure landing zones** (CAF, version actuelle) :
-  - *Intermediate root* (préfixe de l'entreprise, sous Tenant Root Group)
-  - **Platform** → **Security** (Sentinel, outils SIEM) · **Management** (workspace Log Analytics) · **Connectivity** (hub, Virtual WAN, Firewall, DNS privé) · **Identity** (DC AD DS / Domain Services)
-  - **Landing zones** → **Corp** (connecté au réseau d'entreprise) · **Online** (exposé Internet) · **Local** (Azure Local)
-  - **Sandboxes** · **Decommissioned**
-- **Abonnement** = frontière de facturation, de quotas, d'échelle et de RBAC. Séparer par charge / environnement / conformité ; **subscription vending** pour les créer en série.
-- **Resource group** = ressources au même cycle de vie ; une ressource ↔ un seul RG.
-- **Tags** : **non hérités par défaut**. Imposer : Policy `Deny` (« Require a tag ») ; hériter : Policy `Modify` (« Inherit a tag from the resource group (if missing) ») + tâche de remédiation pour l'existant. Pour la **seule refacturation**, Cost Management sait aussi appliquer l'héritage de tags aux coûts. Tags typiques : CostCenter, Environment, Owner, Application, DataClassification.
-
-**Décision : quel outil de gouvernance**
+- **Management groups** : **6 niveaux** sous la racine, 10 000 par tenant, un seul parent. Le CAF veut une hiérarchie **plate (3–4 niveaux)**, **pas de MG par environnement** (dev/test/prod = abonnements dans le même MG), un **MG par défaut** pour les nouveaux abonnements.
+- Hiérarchie **Azure landing zones** : *intermediate root* → **Platform** (Security, Management, Connectivity, Identity) · **Landing zones** (Corp, Online, Local) · **Sandboxes** · **Decommissioned**.
+- **Abonnement** = frontière de facturation, quotas et RBAC (**subscription vending** pour les créer en série) ; **RG** = même cycle de vie.
+- **Tags non hérités** : imposer par Policy `Deny` ; hériter par Policy `Modify` (« Inherit a tag from the resource group if missing ») + remediation task ; Cost Management suffit pour la seule refacturation.
 
 | Besoin | Outil | Pourquoi pas les autres |
 |---|---|---|
 | Qui peut faire quoi | **Azure RBAC** | Policy ne regarde pas l'identité |
-| Quelles **propriétés** une ressource peut avoir (région, SKU, tag, chiffrement) | **Azure Policy** | RBAC ne regarde pas les propriétés |
-| Empêcher la suppression/modification **même par un Owner** | **Resource lock** (CanNotDelete, ReadOnly), hérité | Policy `DenyAction` bloque aussi les suppressions mais par règle ; RBAC n'arrête pas un Owner |
-| Déployer un environnement standard reproductible (RG, rôles, policies, ressources) et le protéger | **Deployment stacks** (recommandé, deny settings) + **Template specs** | **Azure Blueprints est retiré le 31/01/2027** (retrait progressif depuis le 31/07/2026) |
-| Prouver la conformité à un standard (ISO 27001, PCI DSS, NIST…) | **Defender for Cloud – Regulatory compliance** | Policy montre la conformité règle par règle, pas le rapport par contrôle |
+| Quelles **propriétés** une ressource peut avoir (région, SKU, tag) | **Azure Policy** | RBAC ne regarde pas les propriétés |
+| Empêcher la suppression **même par un Owner** | **Resource lock** (CanNotDelete, ReadOnly) | Policy `DenyAction` bloque par règle ; RBAC n'arrête pas un Owner |
+| Déployer un environnement standard et le protéger | **Deployment stacks** + **Template specs** | **Azure Blueprints est retiré le 31/01/2027** |
+| Prouver la conformité à ISO 27001, PCI DSS, NIST… | **Defender for Cloud – Regulatory compliance** | Policy évalue règle par règle, sans rapport par contrôle |
+
+Détail : [07 — Gouvernance](01-identite-gouvernance-monitoring/07-gouvernance.md).
 
 ### 9. Conformité
 
-- **Azure Policy** — effets : `audit`, `deny`, `append`, `modify`, `auditIfNotExists`, `deployIfNotExists`, `denyAction`, `auditAction`, `manual`, `disabled`, `addToNetworkGroup`, `mutate`. Ordre : disabled → append/modify → deny → audit → manual → auditIfNotExists → denyAction ; DINE/AINE après succès du déploiement. Superposition = **le plus restrictif l'emporte**.
-- **Initiative** (policy set) = groupe de définitions (ex. ISO 27001, MCSB) assigné en une fois. **Exemptions** (waiver/mitigated) pour les exceptions ; **exclusions** de scope à l'assignation.
-- Remédiation automatique : `deployIfNotExists` / `modify` + **managed identity de l'assignation** + **remediation task** pour l'existant.
-- **Microsoft Defender for Cloud** : **CSPM** (secure score, recommandations, **regulatory compliance dashboard** : **Microsoft cloud security benchmark (MCSB)** par défaut, autres standards à ajouter) et **plans Defender** (Servers, SQL, Storage, Containers, Key Vault…).
-
-**Décision : Defender for Cloud, quel plan ?**
-
-| Besoin | Plan | Pourquoi pas les autres |
-|---|---|---|
-| Secure score, recommandations, **MCSB**, inventaire, workflow automation, gratuit | **Foundational CSPM** (gratuit, activé d'office) | — |
-| **Regulatory compliance assessments** au-delà de MCSB (ISO 27001, PCI DSS…), **attack path analysis**, cloud security explorer, agentless VM scanning, DSPM (données sensibles), governance rules | **Defender CSPM** (payant, facturé par VM / compte Storage / serveur SQL…) ; Defender for Servers P1/P2 inclut aussi la regulatory compliance assessment pour les machines | Foundational : MCSB seulement, pas d'attack path |
-| EDR serveurs (**Defender for Endpoint** inclus), scan de vulnérabilités avec agent, activable **par ressource** | **Defender for Servers Plan 1** | — |
-| + **JIT VM access**, **file integrity monitoring**, scan **agentless** (vulnérabilités, secrets, malware), network map, **500 MB d'ingestion Log Analytics gratuite** (par machine et par jour, mutualisés sur toutes les machines de l'abonnement), baseline OS (machine configuration) | **Defender for Servers Plan 2** (activable par abonnement seulement, désactivable par ressource) | P1 : ni JIT, ni FIM, ni agentless |
-| Serveurs on-prem / AWS / GCP | Defender for Servers + **Azure Arc** (connecteurs multicloud) | — |
-
-Defender for Servers n'utilise plus MMA/AMA pour la plupart des fonctions (agentless + MDE) ; AMA reste utilisé pour l'avantage d'ingestion de 500 MB. Essai de 30 jours non prolongeable.
-
-- **Microsoft Purview** : gouvernance des **données** (catalogue, lignage, classification, sensibilité) ; ≠ conformité des ressources.
-- **Azure Resource Graph** : inventaire et requêtes de conformité à l'échelle du tenant.
+- **Azure Policy** : `deny` bloque, `audit` observe, `modify` et `deployIfNotExists` corrigent (avec **managed identity** de l'assignation + **remediation task** pour l'existant), `denyAction` bloque une action. Superposition : **le plus restrictif l'emporte**. **Initiatives** pour grouper, **exemptions** et **exclusions** pour les exceptions.
+- **Defender for Cloud** : **Foundational CSPM** (gratuit : secure score, recommandations, MCSB) · **Defender CSPM** (payant : regulatory compliance au-delà du MCSB, attack path, scan agentless, DSPM).
+- **Defender for Servers** : **Plan 1** (Defender for Endpoint, activable par ressource) · **Plan 2** (+ JIT VM access, FIM, scan agentless, 500 Mo/jour d'ingestion gratuite par machine mutualisés, activé par abonnement). On-prem et autres clouds via **Azure Arc**.
+- **Microsoft Purview** gouverne les **données** (catalogue, lignage, classification) ; **Azure Resource Graph** inventorie les ressources.
 
 ### 10. Gouvernance des identités
 
 | Besoin | Fonction | Licence minimale |
 |---|---|---|
-| Recertifier périodiquement les accès (invités, groupes, apps, rôles) | **Access reviews** | P2 (de base) ; ID Governance pour inactifs seuls, suggestions ML, PIM for Groups |
-| Lot d'accès (groupes, apps, SharePoint) en **libre-service**, avec approbation et **expiration**, y compris pour des **externes** (connected organizations) | **Entitlement management** (access packages) | P2 (de base) ; ID Governance pour custom extensions, auto-assignment policies, demande par le manager |
+| Recertifier périodiquement les accès (invités, groupes, apps, rôles) | **Access reviews** | P2 ; ID Governance pour les seuls inactifs, les suggestions ML |
+| Lot d'accès en **libre-service**, avec approbation et **expiration**, y compris pour des **externes** | **Entitlement management** (access packages) | P2 ; ID Governance pour custom extensions, auto-assignment |
 | Accès admin juste-à-temps | **PIM** (rôles Entra, rôles Azure, PIM for Groups) | P2 ou ID Governance |
-| Automatiser arrivée / mobilité / départ (joiner-mover-leaver) | **Lifecycle workflows** | **ID Governance** (pas P2) |
+| Automatiser arrivée, mobilité, départ (joiner-mover-leaver) | **Lifecycle workflows** | **ID Governance** (pas P2) |
 | Faire accepter une charte avant l'accès | **Terms of use** (via CA) | P1 |
 
-**Décision : access reviews vs entitlement management vs PIM**
+Licences en une ligne : **Free** (security defaults, SSO, B2B) · **P1** (Conditional Access, app proxy, groupes dynamiques) · **P2** (ID Protection, PIM, reviews et packages de base) · **ID Governance** (add-on sur P1/P2 : lifecycle workflows et fonctions avancées ; plus aucune nouvelle fonction IGA dans P2) · **Entra Suite** (+ Private Access, Internet Access, Verified ID). Les invités sont facturés en **MAU**.
 
-| Question posée | Réponse |
-|---|---|
-| « S'assurer tous les trimestres que les invités ont encore besoin d'accès, retirer sinon » | Access reviews (auto-apply des résultats) |
-| « Les partenaires demandent eux-mêmes un ensemble d'accès, approuvé par un sponsor, expirant à 90 jours » | Entitlement management |
-| « Les admins ne doivent détenir le rôle que pendant l'intervention » | PIM |
-| « Supprimer automatiquement l'accès le dernier jour d'un employé » | Lifecycle workflows |
-
-**Licences Entra : récapitulatif**
-
-| Fonction | Free | P1 | P2 | ID Governance | Entra Suite |
-|---|---|---|---|---|---|
-| Security defaults, SSO, B2B de base | ✅ | ✅ | ✅ | (prérequis P1/P2) | (prérequis P1/P2) |
-| Conditional Access, terms of use, app proxy, groupes dynamiques, SSPR writeback | | ✅ | ✅ | | |
-| ID Protection (risque), PIM, access reviews et entitlement de base | | | ✅ | ✅ | ✅ |
-| Lifecycle workflows, entitlement avancé, access reviews avancées | | | | ✅ | ✅ |
-| Private Access, Internet Access, Verified ID | | | | | ✅ (ou standalone) |
-
-ID Governance est un **add-on** (exige P1 ou P2 dans le tenant) ; plus aucune nouvelle fonction IGA n'arrive dans P2. Les **invités** sont facturés à l'usage (**MAU**) via un abonnement Azure lié.
-
-### 11. Mot-clé de contrainte → réponse
+### 11. Autres mots-clés de l'énoncé
 
 | Mot-clé dans la question | Réponse attendue |
 |---|---|
-| « SIEM tiers », « Splunk », « QRadar », « stream » | Event Hubs |
-| « analyze », « query », « alert on logs » | Log Analytics |
-| « retain for 7 years », « lowest cost », pas de requête | Storage (archive) + immutabilité |
 | « verbose logs », « rarely queried », « audit » dans le workspace | Table Auxiliary + long-term retention |
 | « data must stay in the EU » (logs) | Un workspace par géographie |
-| « minimize administrative effort » (auth hybride) | PHS (+ Seamless SSO) |
-| « sign-in hours », « account lockout enforced immediately » | PTA |
 | « third-party MFA », « existing AD FS », « sAMAccountName » | Fédération AD FS |
-| « disconnected forests », « acquisition », « sync high availability » | Cloud Sync |
 | « 200,000 objects », « custom sync rules », « cross-forest references » | Connect Sync |
-| « customers sign up with Google/Facebook » | External ID (tenant externe) |
 | « partners use their own credentials » | B2B collaboration |
-| « just-in-time », « approval », « time-limited » | PIM |
-| « permissions before deployment », « shared by many resources » | User-assigned MI |
 | « removed when the resource is deleted » | System-assigned MI |
 | « GitHub Actions without secrets » | Workload identity federation |
-| « on-premises web app », « no VPN », « no inbound ports » | Application proxy |
 | « RDP/SSH/any TCP », « replace VPN » | Private Access |
 | « LDAP », « Kerberos », « NTLM », « no domain controllers to manage » | Entra Domain Services |
 | « single-tenant HSM », « key sovereignty », « security domain » | Managed HSM |
 | « PKCS#11 », « lift and shift HSM » | Azure Cloud HSM |
 | « prevent accidental deletion even by owners » | Resource lock CanNotDelete |
-| « only allowed regions/SKUs » | Policy Deny (allowed locations / SKUs) à un MG |
 | « automatically deploy agent / diagnostic setting » | Policy DeployIfNotExists |
-| « ISO 27001 compliance report » | Defender for Cloud regulatory compliance |
+| « ISO 27001 compliance report » | Defender for Cloud regulatory compliance (Defender CSPM) |
 | « recertify », « quarterly review » | Access reviews |
 | « self-service request + expiration » | Entitlement management |
 | « automate leaver tasks » | Lifecycle workflows (ID Governance) |
@@ -380,22 +265,59 @@ mindmap
 ```
 
 ## Cheat codes
-- **« LSE » = Log Analytics / Storage / Event Hubs** → Lire (KQL), Stocker (archive), Expédier (SIEM tiers).
-- **« A-B-A » des plans de table** : **A**nalytics = alertes, **B**asic = dépannage, **A**uxiliary = archives d'audit (pas d'alertes).
-- **« Un workspace, sauf RTRS »** : Résidence, Tenant, Rétention différente pour la même table, Ségrégation de propriété.
-- **« PHS d'abord, PTA si l'AD doit dire non à l'instant, AD FS si une MFA tierce l'impose. »** Et PHS activé en secours dans tous les cas.
+- **« Log Analytics Lit, Storage Stocke, Event Hubs Expédie. »**
+  Lire = requêter en KQL et alerter ; Stocker = archiver au coût minimal ; Expédier = streamer vers un SIEM tiers.
+- **« Analytics Alerte, Auxiliary Archive. »**
+  Auxiliary est le seul plan qui n'alerte jamais ; entre les deux, Basic sert au dépannage.
+- **« PHS d'abord, PTA si l'AD doit dire non à l'instant, AD FS si une MFA tierce l'impose. »**
+  Et PHS reste activé en secours dans tous les cas.
 - **« Cloud Sync pour les forêts Coupées, Connect pour les Comptes en masse et les règles Complexes. »**
-- **« B2B = Business partner, External ID = clients Extérieurs, B2C = vieux. »**
-- **« System meurt avec sa ressource, User vit sa vie (et existe avant elle). »**
-- **« PIM = Permission Intermittente Maîtrisée »** → éligible, juste-à-temps, limitée, approuvée.
-- **« Proxy = Web, Private Access = Tout protocole, Domain Services = LDAP/Kerberos sans DC. »**
-- **« Standard = logiciel, Premium = HSM partagé, Managed HSM = HSM à moi (clés seulement), Cloud HSM = HSM pour VM. »**
+  Coupées = sans lien réseau ; en masse = plus de 150 000 objets par domaine.
+- **« System meurt avec sa ressource, User vit sa vie et naît avant elle. »**
+  La user-assigned MI existe avant le déploiement et se partage entre ressources.
+- **« Le proxy ouvre une page, Private Access ouvre un tuyau. »**
+  Application proxy publie du web ; Private Access transporte tout TCP/UDP (RDP, SSH, SMB).
 - **« RBAC = Qui, Policy = Quoi, Lock = Jamais. »**
+  L'identité, les propriétés de la ressource, la suppression interdite même à un Owner.
 - **« Deny bloque, Modify corrige, DINE déploie, Audit observe. »**
-- **« Tags ne descendent pas tout seuls → Policy Modify. »**
-- **« Revue = Reviews, Demande = access Packages, Départ = Lifecycle (Governance). »**
-- **« Easy Auth = login sans code ; break-glass toujours exclu ; report-only avant On. »**
-- **« Foundational = MCSB gratuit ; Defender CSPM = attack path + standards ; Servers P2 = JIT + FIM + agentless. »**
+  Seuls Modify et DINE remédient, avec une managed identity et une remediation task.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 90 jours | Rétention gratuite de l'activity log | Un trimestre de traces, puis exporter |
+| 7 j / 30 j | Rétention des logs Entra ID dans le portail : Free / P1-P2 | Une semaine gratuite, un mois payant |
+| 93 jours | Rétention des métriques plateforme | Un peu plus qu'un trimestre |
+| 5 | Diagnostic settings par ressource (une destination de chaque type par setting) | Les doigts d'une main |
+| 30 j / 90 j | Rétention interactive incluse d'une table Analytics : sans / avec Sentinel ou App Insights | Sentinel triple la mise |
+| 2 ans / 12 ans | Rétention interactive maximale / rétention totale d'une table | — |
+| 100 Go/j | Seuil des commitment tiers et du dedicated cluster | Consolider plutôt que multiplier |
+| 100 | Workspaces au plus par requête inter-workspaces | — |
+| 5 | Action groups au plus par règle d'alerte | — |
+| 31/03/2027 | Fin du support de Sentinel dans le portail Azure (portail Defender) | — |
+| 30/09/2027 | Retrait des NSG flow logs (VNet flow logs) | — |
+| 240 | Policies Conditional Access par tenant, tous états confondus | — |
+| 3 | Agents PTA recommandés (sortants, hors DMZ) | — |
+| ~30 min | Délai de PHS pour appliquer un compte désactivé dans AD | D'où PTA pour « immédiatement » |
+| ≥ 2 + ≥ 2 | Serveurs AD FS + Web Application Proxy minimum | Le prix de la fédération |
+| 150 000 | Objets par domaine AD au-delà desquels Cloud Sync ne suffit plus | — |
+| 50 000 / 250 000 | Membres par groupe : Cloud Sync / Connect Sync | — |
+| 1er mai 2025 | Fin de vente d'Azure AD B2C aux nouveaux clients | — |
+| 5 000 / 500 | Attributions de rôle par abonnement / par management group | — |
+| 5 000 | Custom roles par tenant | — |
+| 3 | Owners au plus recommandés par abonnement | — |
+| 1 à 24 h | Durée maximale d'activation d'un rôle PIM | — |
+| ~24 h | Cache des jetons d'une managed identity (changement de groupe lent) | — |
+| 5 | Trusts sortants à sens unique de Domain Services (SKU Enterprise minimum) | — |
+| 7 à 90 j | Rétention soft delete de Key Vault (90 par défaut, fixée à la création) | — |
+| 2026-02-01 | Version d'API à partir de laquelle RBAC est le modèle par défaut des coffres | — |
+| 31/07/2028 | Fin du support de Dedicated HSM (successeur : Cloud HSM) | — |
+| 6 / 10 000 | Niveaux de management groups sous la racine / MG par tenant | — |
+| 3–4 | Niveaux de MG recommandés par le CAF | Plat |
+| 31/01/2027 | Retrait d'Azure Blueprints | — |
+| 500 Mo | Ingestion gratuite par machine et par jour avec Defender for Servers P2, mutualisée | — |
+| 30 jours | Essai de Defender for Servers, non prolongeable | — |
 
 ## Pièges d'examen
 - **Log Analytics vs Storage** : « analyser » ou « alerter » → Storage est faux ; « coût minimal » pour de la rétention sans requête → Log Analytics est trop cher.
@@ -417,9 +339,11 @@ mindmap
 - **Purge protection est irréversible** et **exigée pour la CMK** ; soft delete seul ne suffit pas.
 - **Blueprints** : retiré le 31/01/2027, donc avant ton examen → Deployment stacks + Template specs + Policy.
 - **Management group par environnement** : contraire au CAF (environnements = abonnements).
+- **Tags hérités du RG par défaut** : faux ; Policy `Modify` (« Inherit a tag from the resource group if missing ») + remediation task pour l'existant.
+- **Un workspace par équipe ou « pour la volumétrie »** : faux ; un seul workspace sauf résidence, autre tenant ou rétention différente pour la même table.
 - **Resource lock ReadOnly** peut casser des opérations qui sont des POST (lister les clés d'un Storage) ; pour « empêcher la suppression » → CanNotDelete.
 - **Defender for Cloud vs Policy** : Policy impose/évalue ; le **rapport de conformité réglementaire** (ISO, PCI) est dans Defender for Cloud.
-- **JIT VM access ou FIM avec Defender for Servers Plan 1** : non, ces fonctions exigent le **Plan 2**. **Attack path analysis** sans Defender CSPM : non.
+- **JIT VM access ou FIM avec Defender for Servers Plan 1** : non, ces fonctions exigent le **Plan 2**. **Rapport ISO 27001 ou attack path avec Foundational CSPM** : non, il se limite au MCSB ; il faut **Defender CSPM**.
 - **Policy Conditional Access « Block all » sans exclure les comptes d'urgence** : risque de verrouillage du tenant → toujours exclure les break-glass et passer par report-only.
 - **Easy Auth = autorisation complète** : faux, par défaut il authentifie seulement ; les rôles se vérifient dans l'app ou via l'app registration (assignation requise).
 

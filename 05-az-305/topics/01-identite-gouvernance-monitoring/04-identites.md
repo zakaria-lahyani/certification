@@ -2,11 +2,12 @@
 > Fiche détaillée du sujet « Identités » de la mind map de [01 — Identité, gouvernance et monitoring](../01-identite-gouvernance-monitoring.md). Domaine officiel : **Design identity, governance, and monitoring solutions (25–30 %)** — *Design authentication and authorization solutions* : Recommend an identity management solution.
 
 ## L'essentiel en 5 lignes
-- Deux configurations de tenant : **workforce** (employés, partenaires invités en **B2B**) et **externe** (clients d'une app : **Microsoft Entra External ID**, CIAM) ; **Azure AD B2C n'est plus vendu aux nouveaux clients depuis le 1er mai 2025**.
-- Partenaires : **B2B collaboration** (compte invité dans votre tenant, ils gardent leurs identifiants) ou **B2B direct connect** (canaux partagés Teams, **sans** objet invité, confiance mutuelle via **cross-tenant access settings**).
-- Synchroniser l'AD vers Entra ID : **Cloud Sync** = « direction stratégique » (agents légers, **plusieurs agents actifs**, **forêts déconnectées**) ; **Connect Sync** pour ce que Cloud Sync ne sait pas faire (> **150 000 objets par domaine**, règles avancées, références inter-forêts, device writeback, configuration PTA/AD FS).
-- Plusieurs tenants de la même entreprise : **cross-tenant synchronization** (sens unique) / multitenant organization, plutôt que des invitations manuelles.
-- Identités non humaines : **managed identity** dans Azure, **workload identity federation** hors Azure (GitHub Actions, Kubernetes, autres clouds) : jamais de secret à stocker.
+
+- **Principe : chaque population a son annuaire.** Employés et partenaires dans le tenant **workforce**, clients d'une app dans un tenant **externe** (**External ID**).
+- Partenaires : **B2B collaboration** (objet invité, ils gardent leurs identifiants) ou **B2B direct connect** (canaux partagés Teams, sans invité).
+- **Azure AD B2C** n'est plus vendu aux nouveaux clients depuis le **1er mai 2025** : un nouveau projet client part sur External ID.
+- **Cloud Sync** par défaut (forêts déconnectées, agents actifs multiples) ; **Connect Sync** au-delà de **150 000 objets par domaine** ou pour des règles avancées.
+- Sans secret : **managed identity** dans Azure, **workload identity federation** hors Azure (GitHub Actions, Kubernetes, autres clouds).
 
 > Prérequis AZ-104 : [Microsoft Entra ID](../../../04-az-104/topics/01-identites-gouvernance/01-entra-id.md). L'authentification (PHS, PTA, CA) est dans [03 — Authentification](03-authentification.md) ; les managed identities et PIM dans [05 — Autorisation](05-autorisation.md) ; access reviews et access packages pour les invités dans [07 — Gouvernance](07-gouvernance.md).
 
@@ -23,7 +24,7 @@
 | App ou VM Azure vers une ressource Azure | Service principal géré par Azure | **Managed identity** |
 | GitHub Actions, Kubernetes, AWS, GCP | IdP externe de confiance | **Workload identity federation** |
 
-## B2B partenaires
+## Partenaires : B2B collaboration et B2B direct connect
 
 ### B2B collaboration
 - Les partenaires sont invités et deviennent des **utilisateurs invités** (objet *guest*) dans le tenant workforce ; ils se connectent avec **leurs propres identifiants** : Entra ID d'une autre organisation, compte Microsoft, Google, Facebook, **one-time passcode par e-mail**, fournisseur SAML/WS-Fed.
@@ -32,16 +33,6 @@
 - **External collaboration settings** : qui peut inviter, restrictions de domaines (allow/deny list).
 - Gouverner le cycle de vie : **entitlement management** (access packages avec **connected organizations**, sponsors, expiration) et **access reviews** des invités, voir [07 — Gouvernance](07-gouvernance.md).
 - Facturation des invités : modèle **MAU** via un abonnement Azure lié au tenant.
-
-```powershell
-# Inviter un partenaire (Microsoft Graph PowerShell)
-Connect-MgGraph -Scopes "User.Invite.All"
-New-MgInvitation -InvitedUserEmailAddress "alice@fabrikam.com" `
-  -InviteRedirectUrl "https://myapps.microsoft.com" -SendInvitationMessage:$true
-
-# Ajouter une organisation partenaire dans les cross-tenant access settings
-New-MgPolicyCrossTenantAccessPolicyPartner -TenantId "<tenant-id-fabrikam>"
-```
 
 ### B2B direct connect
 - Relation de **confiance mutuelle** entre deux tenants Entra, configurée des **deux côtés** dans les cross-tenant access settings.
@@ -53,7 +44,7 @@ New-MgPolicyCrossTenantAccessPolicyPartner -TenantId "<tenant-id-fabrikam>"
 - Pour une **multitenant organization** (fusion-acquisition, filiales) : collaboration Teams et accès aux apps entre tenants de la même entreprise.
 - La synchro inter-tenants **de groupes** relève d'ID Governance (voir [07 — Gouvernance](07-gouvernance.md)).
 
-## External ID clients
+## Clients d'une application : External ID
 
 ### Tenant externe (CIAM)
 - Tenant dédié aux **consommateurs et clients professionnels** d'une application, séparé du tenant workforce.
@@ -68,6 +59,7 @@ New-MgPolicyCrossTenantAccessPolicyPartner -TenantId "<tenant-id-fabrikam>"
 - Pour une nouvelle conception « clients avec comptes sociaux » : **External ID dans un tenant externe**, jamais B2C.
 
 ### Workforce ou externe ?
+
 | Question | Workforce (B2B) | Externe (External ID) |
 |---|---|---|
 | Qui ? | Partenaires, fournisseurs qui travaillent avec vos employés | Clients, consommateurs, utilisateurs d'une app |
@@ -76,7 +68,7 @@ New-MgPolicyCrossTenantAccessPolicyPartner -TenantId "<tenant-id-fabrikam>"
 | Expérience | Celle de votre organisation | **Marque personnalisée** |
 | Comptes sociaux | Google, Facebook, OTP | Google, Facebook, OIDC, e-mail |
 
-## Cloud Sync stratégique
+## Cloud Sync : l'outil de synchronisation recommandé
 
 ### Architecture
 - **Agents de provisionnement légers** installés sur des serveurs joints au domaine ; la **configuration est stockée et gérée dans le cloud**.
@@ -90,14 +82,15 @@ New-MgPolicyCrossTenantAccessPolicyPartner -TenantId "<tenant-id-fabrikam>"
 - **Exclusif à Cloud Sync** : forêts déconnectées, agents actifs multiples, **provisionnement de groupes cloud vers l'AD**, provisionnement à la demande.
 - Limites : **150 000 objets par domaine AD**, groupes jusqu'à **50 000 membres**, filtrage par attribut limité.
 
-## Connect Sync grands volumes
+## Connect Sync : grands volumes et règles avancées
 
 ### Architecture
 - Serveur **Windows** avec moteur de synchronisation et base SQL ; **un seul serveur actif**, un second en **staging mode** (bascule **manuelle**).
-- Base **SQL Server Express LocalDB** limitée à 10 Go, soit environ 100 000 objets ; au-delà, **SQL Server complet** (à vérifier).
+- Base **SQL Server Express LocalDB** limitée à 10 Go, soit environ 100 000 objets ; au-delà, **SQL Server complet**.
 - Supervision : **Connect Health**.
 
 ### Ce qui impose encore Connect Sync
+
 | Besoin | Pourquoi |
 |---|---|
 | **Plus de 150 000 objets par domaine** | Cloud Sync plafonne à 150 000 ; Connect Sync sans limite pratique documentée |
@@ -117,16 +110,8 @@ Ni l'un ni l'autre ne **provisionne des utilisateurs cloud vers l'AD**.
 - Scénarios : **GitHub Actions**, **Kubernetes** (AKS, EKS, GKE, on-prem), **Google Cloud**, **AWS**, SPIFFE/SPIRE, **service connections Azure Pipelines**.
 - `issuer`, `subject` et `audience` doivent correspondre **exactement** (sensibles à la casse) ; un jeton émis par Entra ID ne peut pas servir de jeton externe.
 
-```bash
-# GitHub Actions (branche main) -> user-assigned managed identity, sans secret
-az identity federated-credential create --name gh-main \
-  --identity-name id-deploy -g rg-cicd \
-  --issuer https://token.actions.githubusercontent.com \
-  --subject repo:contoso/app:ref:refs/heads/main \
-  --audiences api://AzureADTokenExchange
-```
-
 ### Managed identity vs app registration vs WIF
+
 | Charge | Identité recommandée |
 |---|---|
 | Ressource Azure (App Service, VM, Functions, AKS) vers Storage, SQL, Key Vault | **Managed identity** (détail system vs user-assigned dans [05 — Autorisation](05-autorisation.md)) |
@@ -138,6 +123,7 @@ az identity federated-credential create --name gh-main \
 ## Tableaux de comparaison / de décision
 
 ### Cloud Sync vs Connect Sync
+
 | Critère | Cloud Sync | Connect Sync |
 |---|---|---|
 | Positionnement | **Stratégique** | Historique, fonctions avancées |
@@ -154,6 +140,7 @@ az identity federated-credential create --name gh-main \
 | Provisionnement à la demande | **Oui** | Non |
 
 ### Exigence → solution d'identité
+
 | Exigence | Réponse | Pourquoi pas les autres |
 |---|---|---|
 | Partenaires accèdent à SharePoint avec leur compte Google | **B2B collaboration** | External ID = clients d'une app |
@@ -250,12 +237,38 @@ Une **user-assigned managed identity** ou une **app registration** (federated id
 **Cross-tenant synchronization** (dans une multitenant organization), configurée dans chaque sens nécessaire.
 </details>
 
+## Exemples CLI, PowerShell et Bicep (approfondissement)
+
+Syntaxe de mise en œuvre : utile en lab, rarement demandée telle quelle à l'AZ-305 (examen de conception).
+
+### Partenaires : B2B collaboration et B2B direct connect — B2B collaboration
+
+```powershell
+# Inviter un partenaire (Microsoft Graph PowerShell)
+Connect-MgGraph -Scopes "User.Invite.All"
+New-MgInvitation -InvitedUserEmailAddress "alice@fabrikam.com" `
+  -InviteRedirectUrl "https://myapps.microsoft.com" -SendInvitationMessage:$true
+
+# Ajouter une organisation partenaire dans les cross-tenant access settings
+New-MgPolicyCrossTenantAccessPolicyPartner -TenantId "<tenant-id-fabrikam>"
+```
+
+### Identités de charge de travail — Workload identity federation
+
+```bash
+# GitHub Actions (branche main) -> user-assigned managed identity, sans secret
+az identity federated-credential create --name gh-main \
+  --identity-name id-deploy -g rg-cicd \
+  --issuer https://token.actions.githubusercontent.com \
+  --subject repo:contoso/app:ref:refs/heads/main \
+  --audiences api://AzureADTokenExchange
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — compétence « Recommend an identity management solution » (as of April 17, 2026)
 - https://learn.microsoft.com/en-us/entra/external-id/external-identities-overview — workforce vs externe, B2B collaboration, B2B direct connect, cross-tenant access settings, cross-tenant sync, External ID, fin de vente de B2C au 1er mai 2025
 - https://learn.microsoft.com/en-us/entra/identity/hybrid/cloud-sync/what-is-cloud-sync — agents légers, plusieurs agents, forêts déconnectées, configuration cloud
 - https://learn.microsoft.com/en-us/entra/identity/hybrid/cloud-sync/connect-to-cloud-sync-decision-guide — direction stratégique, tableau de comparaison (150 000 objets, 50 000 / 250 000 membres, fonctions exclusives), migration guidée et échéance notifiée
+- https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-install-prerequisites — LocalDB SQL Server Express limitée à 10 Go (environ 100 000 objets), SQL Server complet au-delà
 - https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation — scénarios WIF, user-assigned MI ou app registration, correspondance exacte issuer/subject/audience
 - https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/managed-identity-best-practice-recommendations — choix de l'identité pour les ressources Azure
-</content>
-</invoke>

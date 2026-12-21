@@ -2,14 +2,21 @@
 > Fiche détaillée du sujet « Azure Migrate » de la mind map de [05 — Infrastructure : migrations et réseau](../05-infra-migration-reseau.md). Domaine officiel : **Design infrastructure solutions (30–35 %)** → *Design migrations* → « Evaluate on-premises servers, data, and applications for migration » et « Recommend a solution for migrating workloads to infrastructure as a service (IaaS) and platform as a service (PaaS) ».
 
 ## L'essentiel en 5 lignes
-- **Azure Migrate a été renommé Azure Catalyst en novembre 2026** : mêmes fonctions, projets existants inchangés. Service **gratuit** (les outils partenaires peuvent être payants) qui couvre serveurs, bases, web apps, postes virtuels et transfert hors ligne via Data Box. L'examen (compétences d'avril 2026) dit « Azure Migrate ».
-- **Découverte** : l'**appliance** légère sans agent (recommandée) envoie en continu configuration et performances ; alternatives : **Collector** (instantané, réseaux isolés), **import CSV / RVTools**, **découverte via Azure Arc** (preview) pour les serveurs déjà Arc-enabled.
-- **Business case** = TCO on-prem vs Azure, flux de trésorerie année par année, passage CapEx → OpEx. **Assessments** = préparation (*readiness*), **dimensionnement** (*performance-based* ou *as-is on-premises*) et coût pour Azure VM, Azure SQL, App Service / AKS, Azure VMware Solution.
-- **Dependency analysis agentless** (recommandée, GA pour VMware, Hyper-V, physiques et autres clouds) : l'appliance interroge les connexions TCP **toutes les 5 min** → regrouper les serveurs à migrer **dans la même vague**. L'agent-based n'existe plus que dans la vue classique (dépréciée fin 2026).
-- **Migration and modernization** : VMware en **agentless** (même appliance) ou agent-based ; **Hyper-V** via des *provider agents* sur l'hôte ; **physiques et autres clouds** via une **replication appliance** ; ASP.NET en masse vers **App Service**.
+- Azure Migrate, renommé Azure Catalyst en novembre 2026, est le service gratuit qui découvre, évalue puis migre serveurs, bases et applications web.
+- Découverte : l'appliance sans agent (recommandée) collecte en continu configuration et performances ; sinon Collector (réseau isolé), import CSV/RVTools ou Azure Arc.
+- Business case = TCO et économies pour décider ; assessments = préparation, dimensionnement (performance-based ou as-is) et coût par cible Azure.
+- Dependency analysis agentless (appliance, connexions TCP relevées toutes les 5 min) regroupe les serveurs interdépendants dans la même vague.
+- Réplication : VMware sans agent, Hyper-V par provider agents sur l'hôte, physiques et autres clouds par replication appliance ; ASP.NET en masse vers App Service.
 
-## Appliance sans agent
+## Le service : nom, périmètre et coût
+- **Renommage** : la page produit s'intitule désormais « **Azure Catalyst (formerly Azure Migrate)** » (renommage de **novembre 2026**) ; mêmes fonctions, projets existants inchangés. Le guide d'étude (compétences au 17 avril 2026) dit « **Azure Migrate** » : reconnaître les deux noms.
+- **Gratuit** pour la découverte, l'évaluation, le plan et la migration avec les outils intégrés ; les **outils partenaires** intégrés peuvent être payants.
+- **Périmètre** : serveurs, bases de données, applications web, postes de travail virtuels, et transfert **hors ligne** de gros volumes via **Data Box**.
+- **Vue classique** (*Azure Migrate Classic*) : sans vues par application ; l'analyse de dépendances agent-based n'y survit que jusqu'à sa dépréciation fin 2026.
+
+## Découverte : l'appliance sans agent et ses alternatives
 ### Quatre façons de découvrir
+
 | Méthode | Fonctionnement | Quand la choisir |
 |---|---|---|
 | **Appliance Azure Migrate** (recommandée) | VM légère dans le datacenter, collecte **continue** de configuration et de performances | Cas général ; seule méthode qui fournit performances fines et dépendances agentless |
@@ -20,6 +27,7 @@
 - Nouveautés 2026 (preview) : import d'exports d'inventaire existants (CMDB) analysés par IA, découverte réseau VMware/NSX et **network assessments** (recommandation de VNets, NSG, Azure Firewall, load balancers, Virtual Network Manager).
 
 ### L'appliance en chiffres
+
 | Environnement | Déploiement | Limite de découverte | Fréquence de collecte |
 |---|---|---|---|
 | **VMware** | Modèle **OVA** ou script PowerShell | **10 000 serveurs**, jusqu'à **10 vCenter** par appliance | Config toutes les 15 min ; performance : 1 point envoyé toutes les 50 min (échantillon toutes les 20 s) |
@@ -33,6 +41,7 @@
 - Rôles RBAC intégrés (novembre 2025) : **Azure Migrate Owner** (bout en bout, requis pour créer un projet), **Azure Migrate Decide & Plan Expert**, **Azure Migrate Execute Expert** : plus besoin de Contributor/Owner sur l'abonnement → *least privilege*.
 
 ### Les assessments
+
 | Type d'assessment | Cible | Remarques |
 |---|---|---|
 | **Azure VM** | VMs Azure | VMware, Hyper-V, physiques |
@@ -42,6 +51,7 @@
 | Autres (preview) | MongoDB → Azure DocumentDB, MySQL, Spring Apps | Peu probable à l'examen |
 
 **Critères de dimensionnement (Azure VM)**
+
 | Critère | Base de la recommandation | Quand |
 |---|---|---|
 | **Performance-based** | Utilisation réelle CPU, RAM, IOPS, débit disque et réseau | Serveurs surdimensionnés on-prem : économies |
@@ -53,7 +63,8 @@
 - **Readiness** : *Ready for Azure*, *Conditionally ready* (ex. OS hors support), *Not ready* (ex. disque > 64 To, > 128 cœurs, > 32 NIC), *Readiness unknown*.
 - Le coût intègre les options **reservations** ou **savings plan** (une à la fois), **Azure Hybrid Benefit**, et Defender for Servers.
 
-## Dépendances agentless
+## Analyse des dépendances sans agent
+
 | | **Agentless** | **Agent-based** |
 |---|---|---|
 | Statut | **GA**, approche **recommandée** | Vue **classique** seulement, dépréciée fin 2026 ; plus d'onboarding de nouveaux serveurs |
@@ -66,7 +77,7 @@
 - **Wave planning** (preview, puis exécution par vagues en nov. 2026) : Azure Catalyst propose des vagues à partir de l'inventaire, des assessments et des dépendances ; la migration directe sans vague reste possible pour les serveurs.
 - Ce n'est **pas** Network Watcher / Connection Monitor : ces outils surveillent des connexions précises dans Azure, ils ne cartographient pas un parc on-prem.
 
-## Business case TCO
+## Business case : TCO et décision de migrer
 Le **business case** aide à **décider** de migrer (phase *Decide*) :
 - **TCO** on-prem vs Azure ;
 - comparaison des **flux de trésorerie** année après année ;
@@ -78,6 +89,7 @@ Le **business case** aide à **décider** de migrer (phase *Decide*) :
 **Decision Insights** (nov. 2026) génère en un clic business case + assessments orientés application + vagues proposées. L'**agent Azure Catalyst** (ex-Azure Copilot Migration Agent, preview) offre une interface conversationnelle de planification.
 
 ### Les phases du parcours
+
 | Phase (portail Azure Catalyst) | Contenu |
 |---|---|
 | **Discover** | Appliance, Collector, import, Arc |
@@ -87,6 +99,7 @@ Le **business case** aide à **décider** de migrer (phase *Decide*) :
 
 ## Migrer vers IaaS ou PaaS
 ### Serveurs (Rehost)
+
 | Source | Outil | Mécanisme |
 |---|---|---|
 | VMs **VMware** | Migration and modernization | **Agentless** (même appliance que la découverte, VDDK requis) ou agent-based (replication appliance) |
@@ -99,6 +112,7 @@ Le **business case** aide à **décider** de migrer (phase *Decide*) :
 - Azure Site Recovery n'est **pas** l'outil de migration recommandé : c'est l'outil de reprise après sinistre (voir [02 — Site Recovery](../03-continuite/02-site-recovery.md)).
 
 ### Applications web (Replatform)
+
 | Besoin | Outil / cible |
 |---|---|
 | Des **centaines d'apps ASP.NET sur IIS** (VMware) | Azure Migrate : découverte agentless, assessment, **migration en masse** vers App Service (jusqu'à 5 App Service plans par flux) |
@@ -112,6 +126,7 @@ Le **business case** aide à **décider** de migrer (phase *Decide*) :
 - Fichiers et gros volumes : **Data Box** est intégré au hub ; voir [04 — Fichiers](04-fichiers.md).
 
 ### Azure Migrate vers VMs Azure ou Azure VMware Solution ?
+
 | Critère | Rehost vers **Azure VMs** (Azure Migrate) | **Azure VMware Solution** |
 |---|---|---|
 | Sources couvertes | VMware, Hyper-V, physiques, autres clouds | VMware vSphere uniquement |
@@ -133,7 +148,7 @@ Le **business case** aide à **décider** de migrer (phase *Decide*) :
 
 Les incohérences classiques à éviter dans un énoncé : performance-based demandé alors que seul un import CSV sans performances existe ; dépendances demandées sans appliance ; assessment AVS pour des serveurs Hyper-V.
 
-## Bascule et après-migration
+## Bascule et après-migration (approfondissement)
 ### Préparer la bascule d'une vague
 - Regrouper les serveurs **interdépendants** (résultat de la dependency analysis) dans la même vague pour éviter les appels inter-sites lents ou cassés.
 - Valider la **connectivité** cible avant la vague : VPN ou ExpressRoute, DNS hybride, règles de pare-feu (voir [Connectivité](05-connectivite.md)).
@@ -142,6 +157,7 @@ Les incohérences classiques à éviter dans un énoncé : performance-based dem
 - Garder la source éteinte (et non supprimée) pendant une période de retour arrière décidée avec le métier.
 
 ### Après la migration (phase « optimiser » du CAF)
+
 | Action | Service |
 |---|---|
 | Sauvegarde des VMs migrées | **Azure Backup** (voir [Azure Backup](../03-continuite/03-azure-backup.md)) |
@@ -154,6 +170,7 @@ Les incohérences classiques à éviter dans un énoncé : performance-based dem
 - Le business case suppose souvent AHB et des engagements (réservations, savings plan) : ne pas les appliquer après la migration revient à payer plus que prévu.
 
 ## Tableaux de comparaison / de décision
+
 | Exigence de l'énoncé | Réponse |
 |---|---|
 | « identifier les serveurs qui communiquent », « sans installer de logiciel » | **Dependency analysis agentless** (appliance) |

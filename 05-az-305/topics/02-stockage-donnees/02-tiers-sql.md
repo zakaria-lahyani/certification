@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Tiers SQL » de la mind map de [02 — Stockage des données](../02-stockage-donnees.md). Domaine officiel : **Design data storage solutions (20–25 %)** — *Recommend a database service tier and compute tier*.
 
 ## L'essentiel en 5 lignes
-- Deux modèles d'achat pour SQL Database : **DTU** (Basic / Standard / Premium, ressources groupées, « simple, preconfigured ») et **vCore** (General Purpose / Business Critical / Hyperscale, « recommended »), seul à offrir **Azure Hybrid Benefit**, **réservations**, **serverless** et **Hyperscale**.
-- **General Purpose** : budget, stockage distant, latence **5–10 ms**, 2–128 vCores, 4 TB. **Business Critical** : SSD local, **1–2 ms**, 4 nœuds (1 réplica lisible gratuit), In-Memory OLTP, ≈ **2,7×** le prix de GP.
-- **Hyperscale** : « the recommended and default service tier for all new and modernizing OLTP and HTAP workloads » ; 2–192 vCores, **10 GB–128 TB**, **0 à 4** réplicas HA, **30 named replicas**, sauvegardes par snapshots, **pas de licence SQL** (donc pas d'AHB pour les nouvelles bases).
-- **Serverless** : base single, vCore **GP ou Hyperscale**, matériel standard-series (Gen5), facturé **à la seconde**, auto-pause (GP : **15 min** à 7 jours, défaut 60 ; Hyperscale : min **60 min**, **preview**). Jamais BC, jamais DTU, jamais pool.
-- Retour arrière : Hyperscale → General Purpose seulement **dans les 45 jours** suivant la migration ; impossible de restaurer une sauvegarde non-Hyperscale en Hyperscale (et inversement).
+- Principe : le service tier fixe la performance (GP, BC, Hyperscale), le compute tier la facturation (provisionné ou serverless) ; vCore ouvre tout.
+- DTU groupe CPU, mémoire et IO, sans AHB, réservation ni serverless ; vCore sépare compute et stockage et reste le modèle recommandé.
+- General Purpose : stockage distant, 5–10 ms ; Business Critical : SSD local, 1–2 ms, 4 nœuds dont un lisible gratuit, environ 2,7× le prix.
+- Hyperscale, tier par défaut du neuf : jusqu'à 128 TB, 0 à 4 réplicas HA, 30 named replicas, pas de licence SQL donc pas d'AHB.
+- Serverless : base single en GP ou Hyperscale, facturée à la seconde, auto-pause dès 15 min en GP ; jamais en BC, DTU ou pool.
 
-## vCore Hybrid Benefit
+## Modèles d'achat : DTU ou vCore, Hybrid Benefit et réservations
 ### DTU ou vCore ?
+
 | Critère | DTU | vCore |
 |---|---|---|
 | Unité | DTU (mélange CPU, mémoire, lectures, écritures) ; eDTU en pool | vCore + mémoire + stockage séparés |
@@ -23,6 +24,7 @@
 | Conversion | DTU ↔ vCore en ligne, sans arrêt de l'application | |
 
 ### Les tiers DTU
+
 | | Basic | Standard | Premium |
 |---|---|---|---|
 | DTU max (single) | 5 | 3 000 | 4 000 |
@@ -44,11 +46,7 @@
 - **Réservations** (1 ou 3 ans) : sur le compute vCore (SQL DB, MI), cumulables avec AHB.
 - Paramètre CLI : `--license-type BasePrice` (AHB) ou `LicenseIncluded`.
 
-```bash
-az sql db update -g rg-data -s sql-app01 -n db-orders --license-type BasePrice
-```
-
-## Business Critical latence
+## Business Critical : la latence la plus faible
 ### Architecture
 - Cluster de **4 nœuds** (1 primaire + 3 secondaires), compute et **SSD local** sur chaque nœud, réplication de type Always On AG.
 - **Read scale-out gratuit** : un réplica secondaire lisible (`ApplicationIntent=ReadOnly`), activé par défaut.
@@ -56,6 +54,7 @@ az sql db update -g rg-data -s sql-app01 -n db-orders --license-type BasePrice
 - **In-Memory OLTP** supporté (BC et Premium uniquement).
 
 ### Quand le recommander
+
 | Exigence de l'énoncé | Pourquoi BC |
 |---|---|
 | « Low I/O latency », 1–2 ms en moyenne | SSD local |
@@ -69,13 +68,13 @@ az sql db update -g rg-data -s sql-app01 -n db-orders --license-type BasePrice
 - Taille max **4 TB** (comme GP) : au-delà → Hyperscale.
 - Prix ≈ **2,7×** GP ; stockage plus cher par GB.
 
-## General Purpose : le tier par défaut
+## General Purpose : le tier économique
 - Compute **stateless** + fichiers de base sur stockage distant (Blob premium) ; nœuds de secours en attente ; failover avec cache froid.
 - 2–128 vCores, 1 GB–4 TB, **320 IOPS par vCore** (16 000 max), latence **5–10 ms**.
 - **Zone-redundant HA** disponible ; pas de réplica lisible (→ geo-replica si besoin de lecture).
 - Provisionné ou **serverless**.
 
-## Hyperscale 128 TB
+## Hyperscale : jusqu'à 128 TB
 ### Architecture
 - Compute découplé du stockage : **page servers** (avec cache SSD local), service de log, stockage durable ; le compute ne garde que les pages chaudes (**buffer pool** + **RBPEX**, resilient buffer pool extension).
 - Stockage alloué automatiquement de **10 GB à 128 TB**, facturé à l'**alloué** (pas de max à configurer, pas de facturation du log).
@@ -83,6 +82,7 @@ az sql db update -g rg-data -s sql-app01 -n db-orders --license-type BasePrice
 - Sauvegardes **par snapshots de fichiers**, quasi instantanées, sans impact IO ; restauration et copie « in minutes rather than hours or days ».
 
 ### Réplicas Hyperscale
+
 | Type | Nombre | Rôle |
 |---|---|---|
 | **HA replicas** | 0 à 4 | Basculement et lecture (même compute que le primaire) |
@@ -99,14 +99,9 @@ az sql db update -g rg-data -s sql-app01 -n db-orders --license-type BasePrice
 - Matériel premium-series / memory optimized : pas de serverless, régions limitées.
 - Geo-restore seulement si la redondance de sauvegarde est géo (RA-GRS).
 
-```bash
-# Convertir en Hyperscale avec 2 réplicas HA
-az sql db update -g rg-data -s sql-app01 -n db-orders \
-  --edition Hyperscale --family Gen5 --capacity 8 --ha-replicas 2
-```
-
-## Serverless auto pause
+## Serverless : auto-scaling et auto-pause
 ### Paramètres
+
 | Paramètre | Valeurs | Défaut |
 |---|---|---|
 | Min vCores | Dépend du max | **0,5** |
@@ -121,6 +116,7 @@ az sql db update -g rg-data -s sql-app01 -n db-orders \
 - Le prix unitaire du vCore est **plus élevé** en serverless qu'en provisionné : rentable seulement si l'usage moyen est faible.
 
 ### Serverless ou provisionné ?
+
 | Serverless | Provisionné |
 |---|---|
 | Base **single**, usage **intermittent et imprévisible**, moyenne basse | Usage régulier, moyenne élevée |
@@ -130,15 +126,17 @@ az sql db update -g rg-data -s sql-app01 -n db-orders \
 | — | **Plusieurs** bases intermittentes → **elastic pool** |
 
 ### Ce qui empêche ou complique l'auto-pause
-Certaines fonctions maintiennent la base active (par exemple la géo-réplication ou la rétention longue terme ; liste exacte sur la page auto-pause, à vérifier) : dans ce cas, désactiver l'auto-pause et garder seulement l'autoscaling.
+Ces fonctions empêchent l'auto-pause (la base reste en ligne, l'auto-scaling continue) : dans ce cas, désactiver l'auto-pause.
+- **Géo-réplication** : active geo-replication et failover groups.
+- **Rétention longue terme** (LTR).
+- **Alias DNS** créé sur le logical server.
+- Base de synchronisation de **SQL Data Sync** (les bases hub et membres, elles, peuvent se mettre en pause).
+- **Job database** des elastic jobs (une base ciblée par les jobs peut, elle, se mettre en pause).
 
-```bash
-az sql db create -g rg-dev -s sql-dev01 -n db-proto \
-  --edition GeneralPurpose --compute-model Serverless --family Gen5 \
-  --capacity 4 --min-capacity 0.5 --auto-pause-delay 60
-```
+La reprise prend en général moins d'une minute ; la première connexion reçoit l'erreur **40613** → retry logic.
 
 ## Matériel (hardware configuration)
+
 | Configuration | Usage | Particularités |
 |---|---|---|
 | **Standard-series (Gen5)** | Défaut, équilibré | Seul matériel du serverless |
@@ -150,8 +148,35 @@ az sql db create -g rg-dev -s sql-dev01 -n db-proto \
 ## Synthèse Managed Instance
 MI n'a que le modèle vCore : **General Purpose**, **Next-gen General Purpose** (Elastic SAN, 32 TB, 500 bases, IOPS au-delà du quota gratuit facturées) et **Business Critical** (1 réplica lisible). Ni serverless, ni Hyperscale, mais **stop/start** en GP. Détails dans [Relationnel](01-relationnel.md).
 
+## Exemples CLI et Bicep (approfondissement)
+
+Syntaxe utile pour un lab, hors du périmètre d'AZ-305 (l'examen ne teste pas la syntaxe).
+
+**Activer Azure Hybrid Benefit sur une base**
+
+```bash
+az sql db update -g rg-data -s sql-app01 -n db-orders --license-type BasePrice
+```
+
+**Convertir une base en Hyperscale avec 2 réplicas HA**
+
+```bash
+# Convertir en Hyperscale avec 2 réplicas HA
+az sql db update -g rg-data -s sql-app01 -n db-orders \
+  --edition Hyperscale --family Gen5 --capacity 8 --ha-replicas 2
+```
+
+**Créer une base serverless avec auto-pause**
+
+```bash
+az sql db create -g rg-dev -s sql-dev01 -n db-proto \
+  --edition GeneralPurpose --compute-model Serverless --family Gen5 \
+  --capacity 4 --min-capacity 0.5 --auto-pause-delay 60
+```
+
 ## Tableaux de comparaison / de décision
 ### Les trois tiers vCore de SQL Database
+
 | | General Purpose | Business Critical | Hyperscale |
 |---|---|---|---|
 | Best for | Budget, charges courantes | OLTP, faible latence IO, résilience | Défaut recommandé pour le neuf (OLTP et HTAP) |
@@ -167,6 +192,7 @@ MI n'a que le modèle vCore : **General Purpose**, **Next-gen General Purpose** 
 | PITR / LTR | 1–35 j (7 par défaut) / 10 ans | Idem | Idem |
 
 ### Exigence → tier
+
 | Exigence | Choix |
 |---|---|
 | Petite base simple, budget mensuel fixe | DTU Basic/Standard |
@@ -257,6 +283,7 @@ Premium **oui** ; Basic et Standard **non**.
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/service-tiers-sql-database-vcore — tableau GP/BC/Hyperscale, AHB Hyperscale (déc. 2023, déc. 2026), RPO 5 s / RTO 30 s, matériel, DC-series SGX 31/10/2027, Fsv2 retiré le 01/10/2026
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/service-tier-hyperscale — 128 TB, 30 named replicas, 0–4 HA, snapshots, 45 jours, limitations (In-Memory, CHECKDB, restore)
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/serverless-tier-overview — tiers supportés, auto-pause GP/Hyperscale, facturation à la seconde, scénarios
+- https://learn.microsoft.com/en-us/azure/azure-sql/database/serverless-tier-auto-pause-resume — fonctions qui empêchent l'auto-pause, reprise en moins d'une minute, erreur 40613
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/high-availability-sla-local-zone-redundancy — zone redundancy par tier (Basic/Standard non)
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/read-scale-out — read scale-out par tier
 - https://learn.microsoft.com/en-us/azure/azure-sql/managed-instance/service-tiers-managed-instance-vcore — tiers MI

@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Bases » de la mind map de [05 — Infrastructure : migrations et réseau](../05-infra-migration-reseau.md). Domaine officiel : **Design infrastructure solutions (30–35 %)** → *Design migrations* → « Recommend a solution for migrating databases ».
 
 ## L'essentiel en 5 lignes
-- **Offline** = écritures arrêtées pendant toute la copie (downtime = durée de la migration) ; **online** = copie initiale + **synchronisation continue**, puis **cutover** court.
-- Vers **SQL Managed Instance** : **Managed Instance link** (distributed availability group, réplication quasi temps réel, cutover < 1 min, **seule vraie migration online vers Business Critical**), **Log Replay Service** (log shipping via Blob, job ≤ 30 jours), **DMS** online/offline, **RESTORE FROM URL** (offline), **SQL Server migration in Azure Arc** (portail, MI link ou LRS).
-- Vers **Azure SQL Database** : **DMS = offline uniquement** (schéma + données) ; pour un minimum d'arrêt : **réplication transactionnelle** (SQL Database abonné *push*) ou le partenaire **Striim**.
-- Outils retirés : **DMA** (16/07/2025), **Azure Data Studio** et son extension Azure SQL Migration (**28/02/2026**), **DMS (classic)** pour SQL Server (**15/03/2026**). Remplaçants : DMS portail / PowerShell / CLI, Azure Arc, Azure Migrate, composant de migration de **SSMS**.
-- **Logins, SQL Agent jobs, opérateurs, alertes, triggers serveur** ne voyagent **pas** avec la base : les scripter et les recréer. SQL Agent existe sur **MI** et **SQL VM**, pas sur **SQL Database** (→ elastic jobs).
+- Choisir la cible d'abord (Managed Instance, SQL Server sur VM ou SQL Database), puis le mode selon l'arrêt toléré, puis l'outil.
+- Offline : écritures arrêtées pendant toute la copie ; online : copie initiale, synchronisation continue, puis cutover court.
+- Vers Managed Instance : MI link offre le plus faible downtime (cutover < 1 min) ; sinon LRS, DMS online ou offline, RESTORE FROM URL.
+- Vers Azure SQL Database : DMS seulement hors ligne ; pour rester disponible en écriture, réplication transactionnelle ou partenaire Striim.
+- Logins, jobs SQL Agent, opérateurs et triggers serveur ne suivent pas la base : les scripter ; DMA, Azure Data Studio et DMS classic sont retirés.
 
 ## Choisir la cible avant la méthode
+
 | Indice dans l'énoncé | Cible | Pourquoi |
 |---|---|---|
 | SQL Agent, requêtes **cross-database**, CLR, Service Broker, linked servers, Database Mail + « minimiser l'administration » | **Azure SQL Managed Instance** | Compatibilité d'instance quasi totale, PaaS (patching, sauvegardes, HA intégrés) |
@@ -21,6 +22,7 @@
 - Évaluation : assessment **Azure SQL** dans [Azure Migrate](02-azure-migrate.md) ou **migration assessment** de SQL Server enabled by Azure Arc (même technologie sous-jacente que DMS).
 
 ## Online ou offline
+
 | | **Offline** | **Online** (minimal downtime) |
 |---|---|---|
 | Source pendant la migration | Plus d'écritures | Lecture et écriture |
@@ -30,7 +32,7 @@
 
 Ordre de grandeur pour justifier l'online : 2 To à 1 Gbit/s ≈ 4,4 h de seule copie (2 × 8×10¹² bits ÷ 10⁹ bit/s = 16 000 s), sans compter sauvegarde et restauration ; une exigence « ≤ 15 min d'arrêt » impose donc une méthode online.
 
-## MI link quasi zéro arrêt
+## Managed Instance link : migration quasi sans arrêt
 ### Principe
 - Le **Managed Instance link** crée un **distributed availability group** entre SQL Server (n'importe où) et SQL MI, et réplique les journaux en **quasi temps réel**.
 - Migration : créer la MI → préparer l'environnement → configurer le link (assistant **SSMS** ou scripts) → **arrêter la charge** → valider les données → **failover du link** (bascule en quelques secondes).
@@ -38,6 +40,7 @@ Ordre de grandeur pour justifier l'online : 2 To à 1 Gbit/s ≈ 4,4 h de seule 
 - Le link peut tourner **des mois ou des années** : aussi un usage DR, déport analytique, lecture seule.
 
 ### Versions et sens de réplication
+
 | SQL Server source | Sens | Prérequis minimal |
 |---|---|---|
 | **2016** (Windows uniquement) | SQL Server → MI seulement | SP3 + **Azure Connect pack** |
@@ -60,8 +63,9 @@ Ordre de grandeur pour justifier l'online : 2 To à 1 Gbit/s ≈ 4,4 h de seule 
 - TDE : exporter la clé vers **Key Vault** et configurer **BYOK TDE** sur la MI avant le link.
 - Mode **multiple-database** (2022 CU28+ / 2025 CU11+, Enterprise ou Developer) : étend un availability group existant entier vers MI par un seul link.
 
-## DMS online vers MI
+## DMS, LRS et autres méthodes vers Managed Instance
 ### Azure Database Migration Service (version actuelle)
+
 | Scénario | Online | Offline |
 |---|---|---|
 | SQL Server → **SQL Managed Instance** | Oui | Oui |
@@ -75,6 +79,7 @@ Ordre de grandeur pour justifier l'online : 2 To à 1 Gbit/s ≈ 4,4 h de seule 
 - DMS crée une ressource de suivi « SQL Server enabled by Azure Arc » gratuite (fournisseur `Microsoft.AzureArcData`).
 
 ### Log Replay Service (LRS)
+
 | Critère | **MI link** | **LRS** |
 |---|---|---|
 | Technologie | Distributed AG | Log shipping (sauvegardes sur Blob) |
@@ -108,7 +113,8 @@ FROM URL = 'https://compte.blob.core.windows.net/sauvegardes/ERP.bak';
 - Downtime = sauvegarde + upload + restauration. Les bases **système** ne se restaurent pas : scripter les objets de `master` et `msdb`.
 - Base **TDE** : migrer le **certificat** TDE avant la restauration.
 
-## SQL DB offline seulement
+## Vers Azure SQL Database : DMS hors ligne, réplication en ligne
+
 | Méthode vers Azure SQL Database | Mode | À retenir |
 |---|---|---|
 | **DMS** (portail, PowerShell, CLI) | **Offline** | Déployer le **schéma** d'abord (DMS sait le migrer) |
@@ -120,7 +126,8 @@ FROM URL = 'https://compte.blob.core.windows.net/sauvegardes/ERP.bak';
 - Réseau nécessaire pour suivre 96 Mo/s ≈ **768 Mbit/s** → souvent ExpressRoute.
 - Bonnes pratiques : désactiver la mise à jour auto des statistiques pendant la migration, partitionner, supprimer puis recréer les vues indexées, puis **UPDATE STATISTICS** en full scan après.
 
-## Agent jobs à scripter
+## Objets d'instance à scripter : logins et jobs SQL Agent
+
 | Objet | Migré par DMS ? | Migré par MI link ? | Que faire |
 |---|---|---|---|
 | Bases utilisateur | Oui | Oui | — |
@@ -134,12 +141,22 @@ FROM URL = 'https://compte.blob.core.windows.net/sauvegardes/ERP.bak';
 - Haute disponibilité après migration : [04 — Continuité des bases](../03-continuite/04-bases-de-donnees.md).
 
 ## Autres moteurs
+
 | Source → cible | Outil | Modes |
 |---|---|---|
 | PostgreSQL (on-prem, VM, AWS RDS, Aurora, Cloud SQL) → **Azure Database for PostgreSQL flexible server** | **Migration service** intégré (portail, CLI, basé sur pgcopydb) | Online et offline (online : clés primaires requises) |
-| MySQL, Oracle, MongoDB… | Outils natifs ou partenaires, assessments Azure Migrate (MongoDB, MySQL en preview) | Selon l'outil (à vérifier par couple source/cible) |
+| MySQL, Oracle, MongoDB… | Outils natifs ou partenaires, assessments Azure Migrate (MongoDB, MySQL en preview) | Selon l'outil : consulter le guide de migration du couple source/cible |
+
+## Outils retirés et remplaçants
+
+| Outil retiré | Date | Remplaçant |
+|---|---|---|
+| **Data Migration Assistant (DMA)** | 16/07/2025 | Assessment **Azure SQL** d'Azure Migrate (Azure Catalyst) ou de **SQL Server enabled by Azure Arc** |
+| **Azure Data Studio** + extension **Azure SQL Migration** | 28/02/2026 | **SQL Server migration in Azure Arc** (vers MI), **DMS** (portail, PowerShell, CLI), **composant de migration de SSMS** (vers SQL VM) |
+| **DMS (classic)** pour SQL Server | 15/03/2026 | **DMS** actuel (portail, PowerShell, CLI) |
 
 ## Lire la contrainte de l'énoncé
+
 | Phrase de l'énoncé | Direction de réponse |
 |---|---|
 | « temps d'arrêt minimal », « quasi nul », cible **Managed Instance** | **MI link** (SQL 2016 SP3+ avec Azure Connect pack ; 2019+) |
@@ -155,6 +172,7 @@ FROM URL = 'https://compte.blob.core.windows.net/sauvegardes/ERP.bak';
 - Réflexe : **cible d'abord** (compatibilité, OS, fonctions d'instance), **mode ensuite** (online/offline selon l'arrêt toléré), **outil en dernier** (selon le couple source/cible et la version).
 
 ## Tableaux de comparaison / de décision
+
 | Exigence | Réponse |
 |---|---|
 | SQL Server → MI, downtime minimal, ExpressRoute en place | **MI link** |

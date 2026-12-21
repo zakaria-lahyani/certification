@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Messagerie » de la mind map de [04 — Infrastructure : compute et architecture applicative](../04-infra-compute-applicatif.md). Domaine officiel : **Design infrastructure solutions (30–35 %)**, objectifs *Recommend a messaging architecture* et *Recommend an event-driven architecture*.
 
 ## L'essentiel en 5 lignes
-- **Event** = notification légère d'un changement d'état, le producteur n'attend rien ; **message** = données brutes avec un **contrat** entre producteur et consommateur. Event Grid = événements **discrets** ; Event Hubs = **série** ordonnée dans le temps ; Service Bus = **messages** à forte valeur.
-- **Service Bus** : FIFO via **sessions**, **duplicate detection** (sur MessageId), **transactions**, **dead-letter queue** automatique, topics/subscriptions ; Basic = files seulement ; Standard = 256 Ko ; Premium = messaging units dédiées, jusqu'à **100 Mo** (AMQP), VNet/Private Link, geo-replication, JMS 2.0.
-- **Storage Queue** : file simple REST, messages de **64 Ko** (48 Ko en Base64), capacité du compte (**5 PiB**), journal serveur des transactions ; choisie pour une file **> 80 Go**, le suivi de progression dans le message ou le coût minimal.
-- **Event Hubs** : streaming de **millions d'événements/s**, ordre **par partition**, **Kafka**, rétention 1 / 7 / 90 jours (Basic / Standard / Premium-Dedicated), **Capture** vers Blob/ADLS ; Standard plafonne à **40 TU** (1 TU = 1 Mo/s ou 1 000 événements/s en entrée).
-- **Event Grid** : routage réactif serverless ; **Basic** = push, **événements système Azure**, partenaires, domaines, ≤ 5 Mo/s, rétention 1 jour ; **Standard** (namespaces) = **MQTT** v3.1.1/v5, **pull** HTTP, jusqu'à 40 Mo/s en entrée, rétention **7 jours**.
+- **Événement = notification légère, message = commande avec contrat** : Event Grid réagit, Event Hubs ingère des flux, Service Bus transporte des messages métier.
+- **Service Bus** : FIFO par sessions, duplicate detection, transactions, dead-letter ; **Standard** minimum pour ces fonctions, **Premium** pour VNet et messages jusqu'à **100 Mo**.
+- **Storage Queue** : file simple et peu chère, **64 Ko** par message, capacité du compte ; choisie au-delà de **80 Go** ou pour un journal serveur.
+- **Event Hubs** : millions d'événements/s, ordre par partition, Kafka, rétention **1 / 7 / 90** jours ; Standard plafonne à **40 TU**, soit 40 000 événements/s.
+- **Event Grid Basic** pour les événements système Azure en push ; **Standard** (namespaces) pour MQTT, pull HTTP et rétention de **7 jours**.
 
 ## Événements ou messages : le cadre
+
 | Critère | **Event Grid** | **Event Hubs** | **Service Bus** |
 |---|---|---|---|
 | Rôle | Routage **réactif** d'événements | **Streaming** et ingestion big data | Messagerie **transactionnelle** d'entreprise |
@@ -26,10 +27,11 @@
 
 Les trois se **combinent** : un site e-commerce utilise Service Bus pour les commandes, Event Hubs pour la télémétrie du site et Event Grid pour réagir à « colis expédié ». Event Grid peut aussi réagir aux événements des deux autres (pipeline d'événements).
 
-## Service Bus FIFO doublons
+## Service Bus : le broker d'entreprise
 Broker de messages **d'entreprise** entièrement managé : files (point à point) et **topics** (publish/subscribe), protocole **AMQP 1.0** (standard ISO/IEC), HTTP/REST.
 
 ### Fonctionnalités avancées
+
 | Fonctionnalité | Rôle |
 |---|---|
 | **Sessions** | FIFO garanti par groupe logique (SessionId = ID client) ; pattern request-response ; état de session |
@@ -43,9 +45,12 @@ Broker de messages **d'entreprise** entièrement managé : files (point à point
 | **Auto-delete on idle** | Suppression d'une file inactive (minimum **5 minutes**) |
 | **Geo-Replication** | Réplication métadonnées **et données** vers une ou plusieurs régions secondaires, promotion quasi instantanée (Premium) |
 
+TTL par défaut d'un message : `TimeSpan.MaxValue` (pas d'expiration), configurable par file ou par message.
+
 Modes de réception : **PeekLock** (défaut, at-least-once, verrou de **30 s** renouvelable) ou **ReceiveAndDelete** (at-most-once, moins d'opérations). Réception en **long polling** (pull qui attend un message), API push dans les SDK .NET, Java, JavaScript, Go.
 
 ### Tiers
+
 | Tier | Capacités |
 |---|---|
 | **Basic** | **Files uniquement** : pas de topics, sessions, transactions ni duplicate detection |
@@ -56,16 +61,7 @@ Modes de réception : **PeekLock** (défaut, at-least-once, verrou de **30 s** r
 - Migration Basic → Premium : en passant par Standard.
 - Quotas : **10 000** files par namespace Standard, **1 000 par MU** en Premium ; **5 000** clients concurrents ; 100 connexions TCP concurrentes par file.
 
-```bash
-# Namespace Standard + file avec sessions, détection de doublons (10 min) et dead-letter sur expiration
-az servicebus namespace create --resource-group rg-msg --name sb-commandes --sku Standard
-az servicebus queue create --resource-group rg-msg --namespace-name sb-commandes \
-  --name commandes --enable-session true \
-  --enable-duplicate-detection true --duplicate-detection-history-time-window PT10M \
-  --enable-dead-lettering-on-message-expiration true
-```
-
-## Storage Queue simple
+## Storage Queue : la file simple et bon marché
 File de messages incluse dans **Azure Storage**, accessible en HTTP/HTTPS, conçue pour stocker un **grand nombre** de messages et créer un backlog de travail asynchrone (découplage, **load leveling**).
 
 | Caractéristique | Valeur |
@@ -91,10 +87,11 @@ Microsoft recommande **Storage Queue** quand :
 
 Et **Service Bus** quand : réception sans polling, **FIFO**, **duplicate detection**, traitement en flux parallèles par **session ID**, **transactions**, messages **> 64 Ko**, RBAC distinct émetteurs/récepteurs, file **≤ 80 Go**, **AMQP 1.0**, évolution vers le **pub/sub**, garanties at-most-once et at-least-once sans infrastructure en plus, envoi et réception **par lots**.
 
-## Event Grid réactif
+## Event Grid : réagir à des événements discrets
 Service de routage d'événements **serverless** : un éditeur (ressource Azure, application, partenaire) publie, Event Grid filtre et pousse vers les abonnés (*event handlers*), avec retries et **dead-lettering** vers un blob.
 
 ### Choisir le tier
+
 | Fonctionnalité | **Standard** (namespaces) | **Basic** (custom, system, partner topics, domains) |
 |---|---|---|
 | Débit | Jusqu'à **40 Mo/s** en entrée, **80 Mo/s** en sortie | Jusqu'à **5 Mo/s** |
@@ -114,22 +111,11 @@ Service de routage d'événements **serverless** : un éditeur (ressource Azure,
 - IoT bidirectionnel **MQTT**, consommation en **pull**, débit **> 5 Mo/s**, rétention > 1 jour → **namespace** (Standard).
 - Gestion d'appareils, commandes cloud-to-device, jumeaux → **IoT Hub** (point de terminaison compatible Event Hubs).
 
-```bash
-# System topic sur un compte Storage + abonnement BlobCreated filtré vers une Function
-az eventgrid system-topic create --resource-group rg-scan --name st-scans-topic \
-  --location westeurope --topic-type Microsoft.Storage.StorageAccounts \
-  --source /subscriptions/<sub>/resourceGroups/rg-scan/providers/Microsoft.Storage/storageAccounts/stscans
-az eventgrid system-topic event-subscription create --resource-group rg-scan \
-  --system-topic-name st-scans-topic --name to-function \
-  --endpoint-type azurefunction \
-  --endpoint /subscriptions/<sub>/resourceGroups/rg-scan/providers/Microsoft.Web/sites/fn-scans/functions/ProcessScan \
-  --included-event-types Microsoft.Storage.BlobCreated --subject-ends-with .pdf
-```
-
-## Event Hubs streaming
+## Event Hubs : ingérer et rejouer des flux
 Plateforme d'ingestion de **flux** : producteurs → event hub partitionné → **consumer groups** (chaque application de lecture a sa vue et son offset) ; l'ordre est garanti **par partition** ; les événements sont **conservés** pendant la rétention et peuvent être **relus**.
 
 ### Tiers (quotas officiels)
+
 | Limite | Basic | Standard | Premium | Dedicated |
 |---|---|---|---|---|
 | Taille de publication | 256 Ko | 1 Mo | 1 Mo | **20 Mo** |
@@ -149,20 +135,14 @@ Plateforme d'ingestion de **flux** : producteurs → event hub partitionné → 
 
 > Calcul réflexe : Standard = 40 TU × 1 000 évts/s = **40 000 événements/s** en entrée au maximum. « Millions d'événements par seconde » → **Premium** ou **Dedicated**. Rétention **> 7 jours** → Premium ou Dedicated. **Kafka** → tout sauf Basic.
 
-- **Capture** : archive automatique du flux au format **Avro** (Parquet via l'éditeur sans code, à vérifier) dans Blob Storage ou **ADLS Gen2**, sans code.
+- **Capture** : archive automatique du flux au format **Avro** dans Blob Storage ou **ADLS Gen2**, sans code (Standard, Premium, Dedicated ; pas Basic). Le format **Parquet** vers ADLS passe par l'**éditeur sans code** du portail (Stream Analytics).
 - **Auto-inflate** (Standard) : augmente automatiquement le nombre de TU jusqu'à un plafond.
 - **Schema Registry** : 25 Mo (Standard), 100 Mo (Premium), 1 024 Mo (Dedicated) par namespace.
 - Lecteurs typiques : **Databricks Structured Streaming**, **Stream Analytics**, Fabric Eventstream, Functions (trigger Event Hubs).
 - IoT avec gestion des appareils → **IoT Hub** (expose un endpoint compatible Event Hubs).
 
-```bash
-# Namespace Premium (2 PU) et event hub à 30 jours de rétention
-az eventhubs namespace create --resource-group rg-tele --name eh-telemetrie --sku Premium --capacity 2
-az eventhubs eventhub create --resource-group rg-tele --namespace-name eh-telemetrie \
-  --name positions --partition-count 32 --retention-time-in-hours 720 --cleanup-policy Delete
-```
+## Tableaux de décision
 
-## Tableaux de comparaison / de décision
 | Mot-clé de l'énoncé | Réponse |
 |---|---|
 | « FIFO », « in order per customer » | Service Bus **sessions** (Standard+) |
@@ -259,6 +239,43 @@ Basic **1 jour**, Standard **7 jours**, Premium et Dedicated **90 jours**.
 Oui, **par partition** seulement ; aucune déduplication ni transaction.
 </details>
 
+## Syntaxe de référence (approfondissement)
+Commandes et modèles pour se représenter la mise en œuvre. L'examen AZ-305 teste la décision d'architecture, pas la syntaxe.
+
+### Service Bus : file avec sessions et détection de doublons
+
+```bash
+# Namespace Standard + file avec sessions, détection de doublons (10 min) et dead-letter sur expiration
+az servicebus namespace create --resource-group rg-msg --name sb-commandes --sku Standard
+az servicebus queue create --resource-group rg-msg --namespace-name sb-commandes \
+  --name commandes --enable-session true \
+  --enable-duplicate-detection true --duplicate-detection-history-time-window PT10M \
+  --enable-dead-lettering-on-message-expiration true
+```
+
+### Event Grid : system topic et abonnement BlobCreated
+
+```bash
+# System topic sur un compte Storage + abonnement BlobCreated filtré vers une Function
+az eventgrid system-topic create --resource-group rg-scan --name st-scans-topic \
+  --location westeurope --topic-type Microsoft.Storage.StorageAccounts \
+  --source /subscriptions/<sub>/resourceGroups/rg-scan/providers/Microsoft.Storage/storageAccounts/stscans
+az eventgrid system-topic event-subscription create --resource-group rg-scan \
+  --system-topic-name st-scans-topic --name to-function \
+  --endpoint-type azurefunction \
+  --endpoint /subscriptions/<sub>/resourceGroups/rg-scan/providers/Microsoft.Web/sites/fn-scans/functions/ProcessScan \
+  --included-event-types Microsoft.Storage.BlobCreated --subject-ends-with .pdf
+```
+
+### Event Hubs : namespace Premium et rétention de 30 jours
+
+```bash
+# Namespace Premium (2 PU) et event hub à 30 jours de rétention
+az eventhubs namespace create --resource-group rg-tele --name eh-telemetrie --sku Premium --capacity 2
+az eventhubs eventhub create --resource-group rg-tele --namespace-name eh-telemetrie \
+  --name positions --partition-count 32 --retention-time-in-hours 720 --cleanup-policy Delete
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — objectifs « Recommend a messaging architecture » et « Recommend an event-driven architecture »
 - https://learn.microsoft.com/en-us/azure/service-bus-messaging/compare-messaging-services — events vs messages, tableau Event Grid / Event Hubs / Service Bus, usage combiné
@@ -266,4 +283,5 @@ Oui, **par partition** seulement ; aucune déduplication ni transaction.
 - https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-messaging-overview — fonctionnalités avancées Service Bus, AMQP, JMS
 - https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-premium-messaging — tiers Basic/Standard/Premium, messaging units, 100 Mo, geo-replication
 - https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-quotas — quotas et fonctionnalités par tier Event Hubs
+- https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-capture-overview — Capture : Avro, Parquet via l'éditeur sans code, tiers, facturation
 - https://learn.microsoft.com/en-us/azure/event-grid/choose-right-tier — Event Grid Basic vs Standard

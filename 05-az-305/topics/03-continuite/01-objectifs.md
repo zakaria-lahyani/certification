@@ -4,11 +4,11 @@
 
 ## L'essentiel en 5 lignes
 
-- **RPO** (Recovery Point Objective) = perte de données maximale acceptable, exprimée en durée ; **RTO** (Recovery Time Objective) = durée maximale d'indisponibilité acceptable. Les deux se fixent **par flux métier**, pas pour toute l'application, et ils décident de la solution.
-- **HA, DR et sauvegarde sont trois choses différentes** : la HA absorbe une panne locale (zone, rack) sans intervention ; le DR remonte le service dans une autre région ; la sauvegarde protège contre la corruption, la suppression et le ransomware. Une conception complète combine les trois.
-- **SLA ≠ SLO** : le SLA est un contrat Microsoft avec des crédits financiers ; le SLO est votre objectif interne. Un SLA ne couvre souvent qu'une partie de l'offre et ne donne ni RPO ni RTO, sauf exceptions (Azure SQL, ASR).
-- **SLA composite** : en série, on **multiplie** (le résultat est plus bas que le maillon le plus faible) ; pour N copies redondantes et indépendantes, on calcule `1 − (1 − SLA)^N` ; puis on remultiplie par les composants qui restent en série.
-- **La région appairée n'apporte aucune résilience automatique** : il faut déployer et répliquer soi-même. L'analyse des modes de défaillance (FMA), les tiers de criticité et les exercices de DR transforment des objectifs en architecture vérifiée.
+- **Principe** : on fixe d'abord, par flux métier, le **RPO** (données perdues tolérées) et le **RTO** (arrêt toléré) ; ces deux durées choisissent la solution.
+- **HA ≠ DR ≠ sauvegarde** : la HA absorbe une panne de zone, le DR relance dans une autre région, la sauvegarde ramène avant une erreur.
+- **SLA ≠ SLO** : le SLA est le contrat Microsoft, avec crédits ; le SLO est votre cible interne. Un SLA promet rarement un RPO ou un RTO.
+- **SLA composite** : en série, on multiplie les SLA ; pour N copies indépendantes, `1 − (1 − SLA)^N`, puis on remultiplie par la série.
+- **La région appairée ne protège pas seule** : il faut répliquer soi-même ; FMA, tiers de criticité et exercices de DR valident la conception.
 
 ## RPO : la perte de données acceptable
 
@@ -69,7 +69,7 @@ Microsoft publie des valeurs RTO/RPO pour **certains** services seulement, ce qu
 | Azure SQL Database zone-redundant (panne de zone) | Généralement < 30 s | 0 |
 | Azure SQL failover group / active geo-replication | Généralement < 60 s (bascule) | ≥ 0 (asynchrone) |
 | Azure SQL geo-restore | Minutes à heures | Selon la copie géo des sauvegardes |
-| ASR Azure-to-Azure (SLA) | 2 h par instance protégée (à vérifier) | Non garanti par le SLA |
+| ASR Azure-to-Azure (SLA) | 1 h (SLA de RTO ; en pratique, quelques minutes le plus souvent) | Non garanti par le SLA |
 | Cosmos DB, per-partition automatic failover (PPAF) | Environ 3 min | Selon cohérence |
 | Cosmos DB, service-managed failover | Peut dépasser 1 h | Selon cohérence |
 
@@ -98,13 +98,14 @@ Une réplication, synchrone ou asynchrone, recopie fidèlement une **suppression
 
 ### Modèles de déploiement multi-région (WAF RE:05 et RE:09)
 
-| Modèle | Région secondaire | RTO | Coût | Quand le recommander |
-|---|---|---|---|---|
-| **Active-active** à pleine capacité | Sert du trafic, dimensionnée pour la charge totale | Le plus faible (quasi nul) | Le plus élevé | Mission-critical, latence globale |
-| **Active-active** surdimensionné | Chaque région absorbe une part, surcapacité prévue | Très faible | Élevé | Trafic réparti, tolérance d'une région |
-| **Active-passive warm standby** | Infrastructure déployée à capacité réduite, puis montée en charge | Le plus court des modèles actif-passif | Plus cher que cold | Business-critical |
-| **Active-passive cold standby** | Infrastructure absente ou arrêtée, déployée ou démarrée à la bascule | Long | Faible | Business operational |
-| **Redéploiement + restauration** | Rien ; IaC + sauvegardes géo-répliquées | Le plus long | Le plus faible | Charges peu critiques |
+| Modèle | Région secondaire | RTO | RPO | Coût | Quand le recommander |
+|---|---|---|---|---|---|
+| **Active-active** à pleine capacité | Sert du trafic, dimensionnée pour la charge totale | Le plus faible (quasi nul, reroutage) | ~0 à minutes (selon la réplication) | Le plus élevé (€€€€) | Mission-critical, latence globale |
+| **Active-active** surdimensionné | Chaque région absorbe une part, surcapacité prévue | Très faible | ~0 à minutes | Élevé | Trafic réparti, tolérance d'une région |
+| **Active-passive warm standby** | Infrastructure déployée à capacité réduite, puis montée en charge | Minutes, le plus court des modèles actif-passif | Secondes à minutes | Plus cher que cold (€€€) | Business-critical |
+| **Pilot light** (terme hors WAF, ≈ warm minimal) | Données répliquées + cœur minimal ; compute éteint ou répliqué par ASR | Dizaines de minutes à 1 h | Minutes | €€ | Business-critical à budget serré |
+| **Active-passive cold standby** | Infrastructure absente ou arrêtée, déployée ou démarrée à la bascule | Heures | Heures (dernier backup) | Faible (€) | Business operational |
+| **Redéploiement + restauration** | Rien ; IaC + sauvegardes géo-répliquées | Le plus long | Dernière sauvegarde | Le plus faible | Charges peu critiques |
 
 Le WAF distingue aussi le « cold spare » (ressources dimensionnées pour la charge complète mais **arrêtées**) du « warm spare » (ressources démarrées à taille minimale).
 
@@ -171,20 +172,29 @@ App Service 99,95 % dans deux régions actives, Front Door 99,99 %, Cosmos DB en
 1. Tier web redondant : `1 − (1 − 0,9995)² = 1 − 0,00000025 = 0,99999975`.
 2. Série : `0,9999 × 0,99999975 × 0,99999`.
 3. `0,9999 × 0,99999975 ≈ 0,99989998` ; `× 0,99999 ≈ 0,99989`.
-4. Résultat : **99,989 %**. Ce résultat suppose Cosmos DB multi-région à 99,999 %. Avec une seule région (99,99 %), on tomberait à ≈ 99,98 %.
+4. Résultat : **99,989 %**. Ce résultat suppose Cosmos DB en **multi-region writes** (99,999 % en lecture et en écriture). Avec une seule région d'écriture (99,99 % en écriture) ou une seule région (99,99 %), on tomberait à ≈ 99,98 %.
 
-### Calcul 5 — Fabrikam Freight (étude de cas de la fiche parente)
+### Calcul 5 — étude de cas Fabrikam Freight
 
-Front Door 99,99 % × Load Balancer Standard 99,99 % × VMs sur ≥ 2 zones 99,99 % × SQL Business Critical zone-redundant 99,995 % × Cosmos DB multi-région 99,999 %.
+Étude de cas complète dans [l'exercice d'architecture](../03-continuite.md#exercice-darchitecture).
+
+Front Door 99,99 % × Load Balancer Standard 99,99 % × VMs sur ≥ 2 zones 99,99 % × SQL Business Critical zone-redundant 99,995 % × Cosmos DB en **écriture** 99,995 % (multi-région à une seule région d'écriture, avec zones ; le 99,999 % ne vaut que pour la lecture).
 
 1. `0,9999³ ≈ 0,99970003`.
 2. `× 0,99995 ≈ 0,99965004`.
-3. `× 0,99999 ≈ 0,99964004` → **99,96 %**, soit `0,00036 × 43 200 ≈ 16 min` par mois.
+3. `× 0,99995 ≈ 0,99960006` → **99,96 %**, soit `0,0004 × 43 200 ≈ 17 min` par mois.
 4. Objectif métier 99,95 % : **atteint**.
+
+Rappel des SLA Cosmos DB : 1 région 99,99 % (lecture et écriture) ; 1 région + zones 99,995 % ; multi-région à une région d'écriture 99,999 % en lecture et 99,99 % en écriture (99,995 % avec zones) ; multi-region writes 99,999 % en lecture et en écriture.
 
 ### Le SLA composite selon le WAF
 
-L'exemple Contoso du WAF va plus loin : il **ajuste à la baisse** les SLA publiés pour refléter ce qui est réellement couvert (Front Door 99,99 % ramené à 99,98 %, SQL Managed Instance 99,99 % ramené à 99,80 %). Il ajoute la mise en réseau (Private Link), puis fixe un SLO global de 99,45 % (environ 4 h par mois) et un SLA client de 99,90 %. Leçon de conception : le SLO interne se dérive du composite, avec une marge, et un SLA publié ne couvre souvent qu'un sous-ensemble de l'offre. Par exemple, le 99,99 % de Front Door ne vaut que pour certaines requêtes GET répondant à des critères précis.
+L'exemple Contoso du WAF va plus loin :
+- il **ajuste à la baisse** les SLA publiés pour refléter ce qui est réellement couvert (Front Door 99,99 % ramené à 99,98 %, SQL Managed Instance 99,99 % ramené à 99,80 %) ;
+- il ajoute la mise en réseau (Private Link) ;
+- il fixe un SLO global de 99,45 % (environ 4 h par mois) et un SLA client de 99,90 %.
+
+Leçon de conception : le SLO interne se dérive du composite, avec une marge, et un SLA publié ne couvre souvent qu'un sous-ensemble de l'offre. Par exemple, le 99,99 % de Front Door ne vaut que pour certaines requêtes GET répondant à des critères précis.
 
 ## Régions, appairage et analyse de défaillance
 
@@ -192,6 +202,7 @@ L'exemple Contoso du WAF va plus loin : il **ajuste à la baisse** les SLA publi
 
 - **Avantages** réels : séquence de reprise priorisée en cas de panne étendue, mises à jour de plateforme **séquentielles** (jamais les deux régions en même temps), résidence des données dans la même géographie.
 - **Limite** : « déployer dans une région appairée ne rend pas automatiquement les ressources plus résilientes ». Il faut configurer la réplication soi-même.
+- **Services qui dépendent de la paire** : GRS/GZRS du stockage, geo-restore SQL et PostgreSQL (geo-redundant backup), Cross Region Restore d'Azure Backup, backups périodiques Cosmos DB.
 - **Paires asymétriques** : Brazil South → South Central US, West US 3 → East US, West India → South India, India South Central → Central India.
 - **Régions non appairées** (exemples) : Italy North, Poland Central, Spain Central, Mexico Central, Israel Central, Qatar Central, Austria East, Belgium Central, Denmark East, Chile Central, Indonesia Central, Malaysia West, New Zealand North. On y choisit librement une région de secours, et les mécanismes liés à l'appairage (GRS, geo-restore vers la région appairée) ne s'appliquent pas.
 - **Régions à accès restreint** (Germany North, Norway West, Switzerland West, France South…) : elles servent de cibles de DR pour des clients locaux et nécessitent une demande d'accès.
@@ -325,4 +336,5 @@ Pas de région appairée : les mécanismes liés à la paire (GRS, geo-restore v
 - https://learn.microsoft.com/en-us/azure/reliability/regions-paired — avantages et limites des paires, paires asymétriques, régions non appairées et restreintes
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/business-continuity-high-availability-disaster-recover-hadr-overview — RTO/RPO publiés pour Azure SQL Database
 - https://learn.microsoft.com/en-us/azure/reliability/reliability-cosmos-db-nosql — RPO selon la cohérence, PPAF, service-managed failover
-- https://learn.microsoft.com/en-us/azure/reliability/reliability-site-recovery — SLA ASR (RTO de la bascule, exclusions)
+- https://learn.microsoft.com/en-us/azure/reliability/reliability-site-recovery — SLA ASR (périmètre de la bascule, exclusions)
+- https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-common-questions — « Site Recovery has an RTO SLA of one hour »

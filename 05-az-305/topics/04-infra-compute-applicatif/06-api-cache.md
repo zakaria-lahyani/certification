@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « API et cache » de la mind map de [04 — Infrastructure : compute et architecture applicative](../04-infra-compute-applicatif.md). Domaine officiel : **Design infrastructure solutions (30–35 %)**, objectifs *Recommend an API integration solution* et *Recommend a caching solution for applications*.
 
 ## L'essentiel en 5 lignes
-- **API Management** (APIM) = façade unique de gestion d'API : **policies** (rate-limit, quota, validate-jwt, transformation, cache), **products** + **subscriptions** (clés), **developer portal**, **versions** et **revisions**, devant Functions, App Service, AKS, Logic Apps.
-- **Multi-région** (gateways dans plusieurs régions, une seule instance) et **self-hosted gateway** en production → **Premium classique** uniquement ; **injection VNet** → Premium ou Premium v2 ; **intégration VNet sortante** vers des backends privés → **Standard v2** (ou Premium/Premium v2).
-- **Developer** n'a **pas de SLA** ; **Consumption** n'a ni developer portal, ni VNet, ni cache intégré (cache **externe** Redis à la place) ; cache intégré de 10 Mo (Developer) à 5 Go (Premium/Premium v2).
-- **Azure Managed Redis** (base Redis Enterprise) est le cache recommandé : tiers **Memory Optimized** (8:1), **Balanced** (4:1), **Compute Optimized** (2:1), **Flash Optimized** (RAM + NVMe) ; HA par défaut sur des zones ; **active geo-replication** (sauf Flash et B0/B1). Azure Cache for Redis est en **retrait** (Enterprise le 31/03/2027, Basic/Standard/Premium le 30/09/2028).
-- **Front Door Standard/Premium** = point d'entrée global L7 avec **CDN intégré** (cache en périphérie) ; Premium ajoute WAF managé, protection bots et **Private Link** vers l'origine ; Front Door classic (31/03/2027) et CDN Standard from Microsoft classic (30/09/2027) sont retirés.
+- **APIM gère les API** (clés, quotas, versions, portail) ; **Front Door** accélère et met en cache à l'échelle mondiale ; **Redis** garde l'état applicatif en mémoire.
+- Multi-région ou self-hosted gateway en production → APIM **Premium classique** ; injection VNet → **Premium** ou **Premium v2** ; backends privés → **Standard v2**.
+- **Developer** n'a pas de SLA ; **Consumption** n'a ni portail, ni VNet, ni cache intégré (cache Redis externe à la place).
+- **Azure Managed Redis** remplace Azure Cache for Redis (Enterprise retiré le 31/03/2027, Basic/Standard/Premium le 30/09/2028) ; active geo-replication sauf Flash Optimized.
+- **Front Door Standard/Premium** = entrée mondiale avec CDN intégré ; Premium ajoute WAF managé et **Private Link** vers l'origine ; les offres classic disparaissent en 2027.
 
 ## API Management : rôle et concepts
+
 | Concept | Rôle | Exemple d'examen |
 |---|---|---|
 | **Gateway** | Reçoit les appels, applique les policies, route vers le backend | Point d'entrée unique devant 30 microservices |
@@ -22,7 +23,7 @@
 | **Workspaces** | Isoler les API de plusieurs équipes dans une instance (fédération) | Basic v2, Standard v2, Premium, Premium v2 |
 | **Self-hosted gateway** | Conteneur gateway déployé on-premises ou dans un autre cloud, géré depuis Azure | Developer (1 nœud) et Premium uniquement |
 
-## APIM Premium multi-région
+## APIM Premium : le seul tier multi-région
 Le tier **Premium classique** est le seul qui déploie des **unités de gateway dans plusieurs régions** pour une même instance (plan de gestion dans la région primaire) : latence réduite pour des consommateurs dispersés et continuité si une région tombe.
 
 - Ajouter une région = ajouter des unités (jusqu'à **12 unités par région**) ; facturation par unité.
@@ -32,24 +33,7 @@ Le tier **Premium classique** est le seul qui déploie des **unités de gateway 
 - **Self-hosted gateway** (hybride, autre cloud, on-premises) : Premium en production.
 - **Premium v2** : injection VNet, zones, jusqu'à **30 unités**, mais **pas de multi-région** ni de self-hosted gateway.
 
-```bicep
-// Instance Premium dans West Europe + région additionnelle North Europe, zones activées
-resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
-  name: 'apim-contoso'
-  location: 'westeurope'
-  sku: { name: 'Premium', capacity: 2 }
-  zones: [ '1', '2' ]
-  properties: {
-    publisherName: 'Contoso'
-    publisherEmail: 'api@contoso.com'
-    additionalLocations: [
-      { location: 'northeurope', sku: { name: 'Premium', capacity: 1 } }
-    ]
-  }
-}
-```
-
-## APIM Standard v2 VNet
+## APIM et réseau : intégration ou injection VNet
 Les tiers **v2** (Basic v2, Standard v2, Premium v2) se provisionnent rapidement et intègrent l'**autoscaling**. Côté réseau, deux notions à ne pas confondre :
 
 | Capacité | Sens | Tiers |
@@ -61,6 +45,7 @@ Les tiers **v2** (Basic v2, Standard v2, Premium v2) se provisionnent rapidement
 Raisonnement : « API publique, backends dans un VNet » → **Standard v2** suffit. « Gateway accessible uniquement depuis le réseau interne » → injection **Premium / Premium v2** (ou private endpoint entrant). Developer offre tout mais **sans SLA**.
 
 ### Tiers APIM en bref
+
 | Tier | Unités max | Cache intégré | Points clés |
 |---|---|---|---|
 | **Consumption** | Automatique | **Aucun** (Redis externe) | Serverless, paiement à l'appel ; pas de developer portal ni de VNet |
@@ -76,23 +61,10 @@ Raisonnement : « API publique, backends dans un VNet » → **Standard v2** suf
 - **Backup/restore** et **IP statique** : tiers classiques seulement (pas v2, pas Consumption).
 - **Cache externe** (Redis compatible) : tous les tiers ; seul choix en Consumption.
 
-### Policy de cache et de limitation
-```xml
-<policies>
-  <inbound>
-    <base />
-    <cache-lookup vary-by-developer="false" vary-by-developer-groups="false" downstream-caching-type="none" />
-    <rate-limit-by-key calls="100" renewal-period="60" counter-key="@(context.Subscription.Id)" />
-  </inbound>
-  <outbound>
-    <cache-store duration="3600" />
-    <base />
-  </outbound>
-</policies>
-```
+### Ordre des policies de cache et de limitation
 Placer la limitation **après** `cache-lookup` : un appel servi depuis le cache ne consomme pas le quota du backend.
 
-## Azure Managed Redis
+## Azure Managed Redis : le cache applicatif recommandé
 Service Redis managé basé sur la pile **Redis Enterprise** : remplaçant recommandé d'Azure Cache for Redis.
 
 | Tier | Ratio mémoire/vCPU | Tailles | Usage |
@@ -110,12 +82,14 @@ Service Redis managé basé sur la pile **Redis Enterprise** : remplaçant recom
 - Redis 7.4 par défaut, 8.2 en préversion ; tailles > 350 Go en mémoire en préversion.
 
 ### Retrait d'Azure Cache for Redis
+
 | Offre | Création bloquée | Retrait |
 |---|---|---|
 | **Enterprise / Enterprise Flash** | Depuis le **01/04/2026** | **31/03/2027** (désactivé le 01/04/2027) |
 | **Basic / Standard / Premium** | **Nouveaux clients** depuis le 01/04/2026 ; le blocage prévu en octobre 2026 pour les clients existants a été **annulé** (juillet 2026) | **30/09/2028** (désactivé le 01/10/2028) |
 
 ### Patterns de cache
+
 | Pattern | Principe | Cas |
 |---|---|---|
 | **Cache-aside** | L'application lit le cache ; en cas d'absence, lit la base puis remplit le cache avec un TTL | Catalogue produits, données de référence |
@@ -125,13 +99,7 @@ Service Redis managé basé sur la pile **Redis Enterprise** : remplaçant recom
 | **Write-through / write-behind** | Écriture dans le cache propagée vers la base (synchrone / asynchrone) | Données très lues et écrites |
 | **Déduplication, leaderboards, files, transactions** | Structures Redis (sets, sorted sets, listes) | Classement de jeu, file de jobs |
 
-```bash
-# Azure Managed Redis Balanced, zones par défaut, accès Entra ID
-az redisenterprise create --resource-group rg-cache --name amr-contoso \
-  --location westeurope --sku Balanced_B5
-```
-
-## Front Door cache
+## Front Door : le cache en périphérie
 **Azure Front Door Standard/Premium** = point d'entrée **global** HTTP(S) (anycast, réseau périphérique Microsoft) combinant load balancing L7 entre régions, **CDN** (cache des contenus statiques et dynamiques en périphérie), terminaison TLS et **WAF**.
 
 | | **Standard** | **Premium** |
@@ -146,13 +114,10 @@ az redisenterprise create --resource-group rg-cache --name amr-contoso \
 - **Front Door (classic)** : retrait le **31/03/2027** ; **Azure CDN Standard from Microsoft (classic)** : retrait le **30/09/2027** → migrer vers Front Door Standard/Premium.
 - Architecture type : **Front Door** (WAF, cache) → **APIM** (gestion d'API) → backends ; ou Front Door → **Application Gateway** régional → AKS.
 
-```bash
-az afd profile create --resource-group rg-edge --profile-name afd-contoso --sku Premium_AzureFrontDoor
-```
-
 Pour le choix détaillé Front Door / Traffic Manager / Application Gateway / Load Balancer, voir [Load balancing](../05-infra-migration-reseau/07-load-balancing.md).
 
-## Tableaux de comparaison / de décision
+## Tableaux de décision
+
 | Besoin | Service | Pourquoi pas … |
 |---|---|---|
 | Throttling, clés, versions, portail développeur | **API Management** | Front Door / App Gateway : pas de gestion d'API |
@@ -245,6 +210,58 @@ Avec un **cache externe** compatible Redis (Azure Managed Redis), Consumption n'
 
 **Premium**.
 </details>
+
+## Syntaxe de référence (approfondissement)
+Commandes et modèles pour se représenter la mise en œuvre. L'examen AZ-305 teste la décision d'architecture, pas la syntaxe.
+
+### APIM Premium multi-région en Bicep
+
+```bicep
+// Instance Premium dans West Europe + région additionnelle North Europe, zones activées
+resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
+  name: 'apim-contoso'
+  location: 'westeurope'
+  sku: { name: 'Premium', capacity: 2 }
+  zones: [ '1', '2' ]
+  properties: {
+    publisherName: 'Contoso'
+    publisherEmail: 'api@contoso.com'
+    additionalLocations: [
+      { location: 'northeurope', sku: { name: 'Premium', capacity: 1 } }
+    ]
+  }
+}
+```
+
+### Policy APIM de cache et de limitation
+
+```xml
+<policies>
+  <inbound>
+    <base />
+    <cache-lookup vary-by-developer="false" vary-by-developer-groups="false" downstream-caching-type="none" />
+    <rate-limit-by-key calls="100" renewal-period="60" counter-key="@(context.Subscription.Id)" />
+  </inbound>
+  <outbound>
+    <cache-store duration="3600" />
+    <base />
+  </outbound>
+</policies>
+```
+
+### Créer un Azure Managed Redis
+
+```bash
+# Azure Managed Redis Balanced, zones par défaut, accès Entra ID
+az redisenterprise create --resource-group rg-cache --name amr-contoso \
+  --location westeurope --sku Balanced_B5
+```
+
+### Créer un profil Front Door Premium
+
+```bash
+az afd profile create --resource-group rg-edge --profile-name afd-contoso --sku Premium_AzureFrontDoor
+```
 
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — objectifs « Recommend an API integration solution » et « Recommend a caching solution »

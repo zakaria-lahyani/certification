@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Non structuré » de la mind map de [02 — Stockage des données](../02-stockage-donnees.md). Domaine officiel : **Design data storage solutions (20–25 %)** — *Recommend a solution for storing unstructured data* et *Recommend a data storage solution to balance features, performance, and costs*.
 
 ## L'essentiel en 5 lignes
-- **Blob Storage** (block blobs sur compte **GPv2**) pour les objets accessibles en HTTP/SDK ; **ADLS Gen2** = GPv2 + **hierarchical namespace** (renommage atomique de dossiers, **ACL POSIX**), activation **à sens unique** ; **premium block blobs** pour latence faible et beaucoup de transactions (LRS/ZRS, sans tiers).
-- **Azure Files** : partages **SMB** (SSD ou HDD, AD DS / Entra Kerberos / Entra Domain Services) et **NFS 4.1** (SSD ; HDD en preview) ; **provisioned v2** recommandé, jusqu'à **256 TiB** par partage ; **Azure File Sync** ajoute cache local et **cloud tiering** sur Windows Server.
-- **Azure NetApp Files** : NAS d'entreprise « submillisecond latency », niveaux **Standard 16**, **Premium 64**, **Ultra 128** MiB/s par TiB et **Flexible** ; SMB, NFSv3/4.1, dual-protocol ; SAP HANA, Oracle, HPC.
-- Tiers d'accès (block blobs) : **Hot**, **Cool** (30 j min), **Cold** (90 j min), **Archive** (180 j min, hors ligne, réhydratation jusqu'à **15 h**, haute priorité < 1 h sous 10 GB) ; **Archive impossible en ZRS/GZRS/RA-GZRS** ; **Smart tier** (GA) déplace seul entre Hot, Cool et Cold.
-- Disques de VM : **Ultra Disk** (400 000 IOPS, LRS seulement) et **Premium SSD v2** (80 000 IOPS), non utilisables en disque OS ; **Azure Elastic SAN** pour un SAN iSCSI partagé (LRS ou ZRS).
+- Principe : le mode d'accès décide : HTTP → Blob, analytique → ADLS Gen2, partage de fichiers → Azure Files, NAS critique → NetApp Files.
+- ADLS Gen2 = GPv2 + hierarchical namespace : renommages atomiques et ACL POSIX ; activation irréversible ; ni versioning, ni PITR, ni object replication.
+- Azure Files : SMB ou NFS 4.1, provisioned v2 recommandé ; File Sync ajoute cache local et cloud tiering ; NetApp Files vise le sub-ms.
+- Tiers : Hot, Cool 30 j, Cold 90 j, Archive 180 j hors ligne (réhydratation jusqu'à 15 h) ; Archive interdit en ZRS et GZRS.
+- Disques de VM : Premium SSD v2 pour les bases, Ultra Disk pour l'extrême (LRS, jamais OS) ; Elastic SAN pour un SAN iSCSI partagé.
 
 ## Vue d'ensemble : quel service pour quelle charge
+
 | Charge | Service | Pourquoi pas les autres |
 |---|---|---|
 | Objets (images, vidéos, sauvegardes, logs) via HTTP/SDK | **Blob Storage** (block blobs, GPv2) | Files : protocole fichier inutile et plus cher |
@@ -24,6 +25,7 @@
 Bases d'administration (création de comptes, conteneurs, partages) : [AZ-104 comptes](../../../04-az-104/topics/02-stockage/02-compte.md) et [AZ-104 données](../../../04-az-104/topics/02-stockage/03-donnees.md).
 
 ## Types de comptes de stockage
+
 | Type | Services | Redondance |
 |---|---|---|
 | **Standard general-purpose v2** | Blob (dont ADLS Gen2), Files, Queue, Table | LRS, GRS, RA-GRS, ZRS, GZRS, RA-GZRS |
@@ -34,7 +36,7 @@ Bases d'administration (création de comptes, conteneurs, partages) : [AZ-104 co
 - On **ne peut pas changer** le type d'un compte après création.
 - GPv1 et Blob Storage (legacy) : « retired or scheduled for retirement » ; comptes classiques retirés le 31/08/2024.
 
-## ADLS Gen2 HNS
+## ADLS Gen2 : le hierarchical namespace
 ### Ce qu'apporte le hierarchical namespace
 - Vrais **répertoires** : renommer ou supprimer un dossier devient « single atomic metadata operations on the directory » (crucial pour les commits Spark/Delta).
 - **ACL POSIX** (accès et défaut) en plus d'Azure RBAC → sécurité fine par dossier/fichier.
@@ -43,14 +45,10 @@ Bases d'administration (création de comptes, conteneurs, partages) : [AZ-104 co
 
 ### Points de conception
 - Activable sur un compte existant (upgrade), mais **irréversible** : « you can't revert it back to a flat namespace ».
-- Certaines fonctions de protection ne sont pas disponibles avec HNS : **versioning**, **point-in-time restore**, **WORM au niveau version** ; l'**object replication** est contradictoire selon les pages (à vérifier) (voir [Protection des blobs](06-protection-blobs.md)).
+- Copie vers une autre région pour un lac : redondance **GZRS/RA-GZRS**, ou copie par **AzCopy** / **Azure Data Factory** (l'object replication n'est pas une option).
+- Fonctions **indisponibles** avec HNS : **versioning**, **change feed**, **point-in-time restore**, **WORM au niveau version**, **object replication** (« isn't supported in accounts that have a hierarchical namespace enabled »). Restent disponibles : soft delete, WORM au niveau conteneur, Azure Backup vaulted (voir [Protection des blobs](06-protection-blobs.md)).
 - Redondance : **ZRS** recommandé pour un lac (HA zonale) ; GZRS si exigence régionale.
 - Organisation type : zones *bronze / silver / gold* (ou raw / curated), formats **Parquet / Delta**, lifecycle Hot → Cool → Cold sur l'historique.
-
-```bash
-az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
-  --sku Standard_ZRS --hns true --min-tls-version TLS1_2 --allow-blob-public-access false
-```
 
 ## Premium block blobs
 - « Ideal for workloads that require fast and consistent response times and/or have a high number of input output operations per second ».
@@ -58,8 +56,9 @@ az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
 - **Pas de tiers** Hot/Cool/Cold/Archive (ni Set Blob Tier ni lifecycle).
 - Pas de conversion depuis GPv2 : créer un nouveau compte et migrer.
 
-## Azure Files SMB NFS
+## Azure Files : partages SMB et NFS
 ### Médias, protocoles, facturation
+
 | | SSD (premium) | HDD (standard) |
 |---|---|---|
 | SMB 3.x | Oui | Oui |
@@ -78,7 +77,8 @@ az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
 - Cas d'examen : « cache local en agence », « libérer de l'espace sur le serveur », « reprise rapide d'un serveur de fichiers ».
 - Migration de partages : [Migration des fichiers](../05-infra-migration-reseau/04-fichiers.md).
 
-## NetApp Files sub ms
+## Azure NetApp Files : NAS sous la milliseconde
+
 | Niveau de service | Débit par TiB provisionné |
 |---|---|
 | Standard | Jusqu'à 16 MiB/s |
@@ -93,6 +93,7 @@ az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
 - Incompatible avec Azure File Sync (qui ne fonctionne qu'avec Azure Files).
 
 ## Disques managés et Elastic SAN
+
 | Disque | Taille max | IOPS max | Débit max | Disque OS |
 |---|---|---|---|---|
 | **Ultra Disk** | 64 TiB | 400 000 | 10 000 MB/s | Non |
@@ -106,7 +107,8 @@ az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
 - Les disques managés sont **LRS ou ZRS** (selon le type) : pas de redondance géographique native (→ Azure Site Recovery, voir [Site Recovery](../03-continuite/02-site-recovery.md)).
 - **Azure Elastic SAN** : SAN managé, volumes **iSCSI**, « millions of IOPS », jusqu'à 80 000 IOPS par volume, **LRS ou ZRS** ; pour consolider le stockage bloc de VM, AKS, Azure VMware Solution. Le tier MI **Next-gen General Purpose** repose sur Elastic SAN.
 
-## Tiers Hot Cool Cold Archive
+## Tiers d'accès : Hot, Cool, Cold, Archive
+
 | Tier | Durée min. facturée | Disponibilité | Usage |
 |---|---|---|---|
 | **Hot** | — | En ligne, ms | Accès fréquent ; stockage le plus cher, accès le moins cher |
@@ -119,6 +121,7 @@ az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
 - **Archive** : disponible en **LRS, GRS, RA-GRS** seulement.
 
 ### Réhydratation depuis Archive
+
 | Priorité | Délai (objets < 10 GB) | Remarque |
 |---|---|---|
 | **Standard** | Jusqu'à **15 heures** | Moins cher |
@@ -137,8 +140,20 @@ az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
 - **Smart tier** : **GA** ; nouvelles données en Hot, objet non lu depuis **30 jours** → Cool, **90 jours** → Cold, un accès le ramène en Hot ; GPv2 en **ZRS, GZRS ou RA-GZRS** seulement ; pas d'Archive ; transitions internes, frais d'early deletion et de récupération **non facturés** (frais de monitoring pour les objets > 128 KiB).
 - **Turbo tier** : **preview**, performance SSD dans un compte GPv2.
 
+## Exemples CLI et Bicep (approfondissement)
+
+Syntaxe utile pour un lab, hors du périmètre d'AZ-305 (l'examen ne teste pas la syntaxe).
+
+**Créer un compte ADLS Gen2 en ZRS**
+
+```bash
+az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
+  --sku Standard_ZRS --hns true --min-tls-version TLS1_2 --allow-blob-public-access false
+```
+
 ## Tableaux de comparaison / de décision
 ### Équilibrer fonctionnalités, performance et coût
+
 | Contrainte | Choix | Piège |
 |---|---|---|
 | Archivage rarement lu, coût minimal | **Archive** + LRS ou GRS | Pas d'Archive en ZRS/GZRS |
@@ -152,6 +167,7 @@ az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
 | Disque de base de données sur VM | **Premium SSD v2** (Ultra si besoin extrême) | Ultra : LRS seulement, pas OS |
 
 ### Azure Files ou NetApp Files ou Blob NFS ?
+
 | Besoin | Choix |
 |---|---|
 | SMB Windows, ACL NTFS, cache en agence | **Azure Files + File Sync** |
@@ -165,6 +181,7 @@ az storage account create -g rg-lake -n stlakeprod01 --kind StorageV2 \
 - **Lifecycle pour réhydrater** : non, Copy Blob ou Set Blob Tier.
 - **Supprimer un blob Cool après 10 jours** : 20 jours d'early deletion facturés.
 - **HNS désactivable** : non, l'activation est définitive.
+- **Object replication sur ADLS Gen2** : non supporté ; copier avec GZRS, AzCopy ou Data Factory.
 - **Premium block blobs + tier Cool** : pas de tiers sur ce type de compte.
 - **Azure Files RA-GRS** : pas de lecture sur le secondaire.
 - **File Sync avec NetApp Files** : File Sync ne fonctionne qu'avec Azure Files.
@@ -240,6 +257,7 @@ Au-delà de **35 à 40 transactions par seconde par TB**.
 - https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview — conditions, versions, 24 h, 10 préfixes
 - https://learn.microsoft.com/en-us/azure/storage/blobs/data-lake-storage-introduction — HNS, ACL POSIX
 - https://learn.microsoft.com/en-us/azure/storage/blobs/data-lake-storage-namespace — opérations atomiques, irréversibilité
+- https://learn.microsoft.com/en-us/azure/storage/blobs/storage-feature-support-in-storage-accounts — matrice des fonctions avec HNS (versioning, change feed, PITR, object replication non supportés)
 - https://learn.microsoft.com/en-us/azure/storage/blobs/storage-blob-block-blob-premium — cas d'usage, 35–40 TPS/TB
 - https://learn.microsoft.com/en-us/azure/storage/blobs/network-file-system-protocol-support — NFS 3.0 exige HNS
 - https://learn.microsoft.com/en-us/azure/storage/files/storage-files-planning — SSD/HDD, SMB/NFS, identités, redondance

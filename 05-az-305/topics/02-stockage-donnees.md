@@ -1,301 +1,127 @@
 # Stockage des données — 20–25 %
 > AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** Choisir le stockage selon la forme des données et la façon d'y accéder, puis ajouter seulement la protection et la redondance exigées.
+- **L'image à retenir :** Un déménagement : on choisit d'abord le contenant (armoire SQL, cartons JSON Cosmos DB, entrepôt Blob), puis l'assurance (chiffrement, WORM) et le nombre de garde-meubles (LRS → GZRS).
+- **La question à se poser à l'examen :** « Quelle contrainte de l'énoncé élimine les autres options ? » Une fonction d'instance, « intermittent », « même les admins », « Archive » ou « Kafka » tranche presque toujours.
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Accès à l'OS, agent tiers sur le serveur, SSRS local | **SQL Server sur VM** (seul l'IaaS donne l'OS) |
+| SQL Agent, cross-database, CLR, administration minimale | **SQL Managed Instance** (fonctions d'instance en PaaS) |
+| Des centaines de bases aux pics décalés | **Elastic pool** (ressources mutualisées, pas de serverless) |
+| Base intermittente, facturation à la seconde | **Serverless** GP ou Hyperscale (jamais Business Critical) |
+| Plus de 4 TB, restauration rapide, named replicas | **Hyperscale** (jusqu'à 128 TB) |
+| « Même les DBA ne doivent pas voir la colonne » | **Always Encrypted** ; LIKE → enclaves VBS sur **SQL Database** (pas sur MI) |
+| Documents JSON mondiaux, voir ses propres écritures | **Cosmos DB for NoSQL**, cohérence **Session** |
+| Écrire dans plusieurs régions, 99,999 % en écriture | **Multi-region writes** (jamais Strong) |
+| Spark, ACL POSIX, data lake | **ADLS Gen2** (HNS : ni versioning, ni PITR, ni object replication) |
+| Partage SMB Windows, cache en agence | **Azure Files + Azure File Sync** |
+| WORM réglementaire au coût minimal | **Immutable storage verrouillé** + Archive en **LRS/GRS** |
+| Lire le secondaire pendant une panne, sans failover | **RA-GRS / RA-GZRS** |
+| Millions d'événements/s (Kafka) ; moyenne glissante en SQL | **Event Hubs** ; **Stream Analytics** |
+| Plateforme SaaS unique ; Spark, Delta, MLflow | **Microsoft Fabric** ; **Azure Databricks** |
+
 ## Fiches détaillées par sujet
 - [Relationnel](02-stockage-donnees/01-relationnel.md) — SQL Database vs Managed Instance vs SQL sur VM, elastic pools, scalabilité et sharding, PostgreSQL/MySQL
 - [Tiers SQL](02-stockage-donnees/02-tiers-sql.md) — DTU vs vCore, AHB et réservations, General Purpose / Business Critical / Hyperscale, serverless
-- [Protection SQL](02-stockage-donnees/03-protection-sql.md) — TDE et CMK, Always Encrypted et enclaves, DDM, RLS, ledger, audit, Defender
-- [Cosmos DB](02-stockage-donnees/04-cosmos-db.md) — API, cinq niveaux de cohérence, provisioned/autoscale/serverless, partitionnement, multi-tenant
+- [Protection SQL](02-stockage-donnees/03-protection-sql.md) — TDE et CMK, Always Encrypted et enclaves (pas sur MI), DDM, RLS, ledger, audit, Defender
+- [Cosmos DB](02-stockage-donnees/04-cosmos-db.md) — API, cinq niveaux de cohérence, SLA par configuration, provisioned/autoscale/serverless, partitionnement, multi-tenant
 - [Non structuré](02-stockage-donnees/05-non-structure.md) — Blob, ADLS Gen2, Azure Files et File Sync, NetApp Files, disques, tiers d'accès et réhydratation
-- [Protection blobs](02-stockage-donnees/06-protection-blobs.md) — soft delete, versioning, PITR, WORM locked et legal hold, object replication, Azure Backup
+- [Protection blobs](02-stockage-donnees/06-protection-blobs.md) — soft delete, versioning, PITR, WORM locked et legal hold, object replication (pas sur HNS), Azure Backup
 - [Redondance](02-stockage-donnees/07-redondance.md) — LRS/ZRS/GRS/GZRS et RA, Archive et Smart tier, failover, conversion, redondance par service
 - [Intégration analyse](02-stockage-donnees/08-integration-analyse.md) — Data Factory et IR, Event Hubs/IoT Hub, Stream Analytics, Fabric, Databricks, Data Explorer
 
 ## Ce qu'il faut maîtriser
 
-> Guide d'étude vérifié le 20/12/2026 : « Skills measured as of April 17, 2026 » (page mise à jour le 30/11/2026, pas de nouvelle version des compétences). Domaine 2 = 3 blocs : **relationnel** (4 puces), **semi-structuré / non structuré** (4 puces), **intégration de données** (2 puces).
+> Guide d'étude consulté le 20/12/2026 : « Skills measured as of April 17, 2026 » (page mise à jour le 30/11/2026, pas de nouvelle version des compétences). Domaine 2 = 3 blocs : **relationnel** (4 puces), **semi-structuré / non structuré** (4 puces), **intégration de données** (2 puces).
 
 ### 1. Relationnel : quel service ? *(Recommend a solution for storing relational data)*
-
-| Exigence dans l'énoncé | Service | Pourquoi pas les autres |
-|---|---|---|
-| Nouvelle app cloud, une base, administration minimale, fonctions les plus récentes | **Azure SQL Database** (single) | MI = plus cher, inutile sans fonction d'instance ; VM = patchs/HA à ta charge |
-| Des dizaines/centaines de bases aux pics **non simultanés** (SaaS multi-tenant) | **SQL Database elastic pool** | Bases single = sur-provisionnement de chaque base ; serverless = non disponible en pool |
-| Lift-and-shift d'une instance avec **SQL Agent, cross-database queries / transactions, CLR, Service Broker, Database Mail, linked servers, DTC, restore .bak natif** | **Azure SQL Managed Instance** | SQL DB : aucune de ces fonctions (Agent → elastic jobs, cross-DB → elastic query en preview) ; VM : plus d'administration |
-| Accès à l'**OS**, version de SQL non supportée en PaaS, **SSRS/SSAS/MDS** sur le serveur, agent tiers sur la machine, FILESTREAM/FileTable | **SQL Server on Azure VM** (+ extension SQL IaaS Agent) | MI : pas d'accès OS, pas de FILESTREAM, pas de SSRS/SSAS (MI peut seulement héberger les bases catalogue SSRS) |
-| Packages **SSIS** existants à exécuter sans serveur | **Azure-SSIS IR** dans Azure Data Factory (SSISDB sur SQL DB ou MI) | Pas besoin d'une VM juste pour SSIS |
-| PostgreSQL / MySQL open source managé | **Azure Database for PostgreSQL / MySQL – Flexible Server** | — |
-| PostgreSQL distribué (sharding Citus) | **PostgreSQL Flexible Server – elastic clusters** | **Azure Cosmos DB for PostgreSQL** est en voie de retrait, « no longer recommended for new projects » |
-
-**Arbre rapide** : besoin de l'OS ? → **VM**. Sinon, fonctions d'instance (Agent, cross-DB, CLR, Service Broker) ? → **Managed Instance**. Sinon → **SQL Database** (single, pool, ou Hyperscale si très grosse).
-
-**Matrice SQL Database vs Managed Instance (à connaître par cœur)**
-
-| Fonction | SQL Database | Managed Instance |
-|---|---|---|
-| SQL Server Agent | Non (→ **elastic jobs**) | Oui |
-| Requêtes / transactions cross-database | Non (elastic query, preview) | Oui (dans l'instance) |
-| CLR, Service Broker, Database Mail, DTC | Non | Oui |
-| Linked servers | Non | Oui (vers SQL Server / SQL DB) |
-| BACKUP / RESTORE natif (.bak depuis Blob) | Non (BACPAC) | Oui (copy-only + restore FROM URL) |
-| Authentification Windows (Kerberos) | Non | Oui (via Microsoft Entra Kerberos) |
-| VNet | Private endpoint / service endpoint | **Injectée dans un subnet** |
-| Active geo-replication | Oui (jusqu'à 4 géo-secondaires) | Non → **failover group** (1 secondaire) |
-| Serverless / Hyperscale | Oui | Non (mais **stop/start** en General Purpose) |
-| Taille max | 4 TB (GP/BC), **128 TB** (Hyperscale) | 16 TB (GP/BC), **32 TB** (Next-gen General Purpose) |
-| Commun aux deux | TDE, Always Encrypted, DDM, RLS, Ledger, Auditing, Defender for SQL, LTR 10 ans, PITR 1–35 j | |
-
-À noter : **SQL Data Sync** (SQL DB) prend sa retraite en 2027 → transactional replication / alternatives.
+- Trois questions dans l'ordre : besoin de l'**OS** → **SQL Server sur VM** ; fonctions d'**instance** (SQL Agent, cross-database, CLR, Service Broker, Database Mail, linked servers, DTC, restore .bak) → **Managed Instance** ; sinon → **SQL Database** (single, elastic pool ou Hyperscale).
+- SQL Database a des substituts : **elastic jobs** pour l'Agent, elastic query (preview) pour le cross-database, **BACPAC** au lieu des .bak. Elle a l'**active geo-replication** (4 secondaires) ; MI n'a que le **failover group**.
+- Tailles max : SQL Database 4 TB (GP/BC) et **128 TB** (Hyperscale) ; MI 16 TB, **32 TB** en Next-gen GP ; VM 256 TB.
+- Autour : packages SSIS → **Azure-SSIS IR** ; PostgreSQL/MySQL → **Flexible Server** ; PostgreSQL distribué → **elastic clusters** (Cosmos DB for PostgreSQL en voie de retrait) ; **SQL Data Sync** retiré le 30/09/2027.
+- Matrice complète SQL Database / MI / VM : [Relationnel](02-stockage-donnees/01-relationnel.md).
 
 ### 2. Modèle d'achat et tiers *(Recommend a database service tier and compute tier)*
 
-**DTU vs vCore**
-
-| Critère | DTU (Basic / Standard / Premium) | vCore (General Purpose / Business Critical / Hyperscale) |
-|---|---|---|
-| Ressources | CPU + mémoire + IO **groupés** | Compute et stockage **séparés**, choix du matériel |
-| Azure Hybrid Benefit (licences SQL) | **Non** | Oui (sauf **nouvelles** bases Hyperscale : pas de licence SQL facturée) |
-| Réservations | **Non** | Oui |
-| Serverless | Non | Oui (GP, Hyperscale) |
-| Zone redundancy | Premium seulement | GP, BC, Hyperscale |
-| Quand | Petite base simple, budget fixe | Migration, gros volumes, besoin de transparence/optimisation |
-
-**Tiers vCore (Azure SQL Database)**
-
 | | General Purpose | Business Critical | Hyperscale |
 |---|---|---|---|
-| Positionnement Microsoft | Budget, charges courantes | OLTP à forte transaction, IO très faible | « **Recommended and default** tier for all new and modernizing OLTP and HTAP workloads » |
-| vCores | 2–128 | 2–128 | 2–192 |
-| Stockage | Distant (premium), 1 GB–4 TB | **SSD local**, 1 GB–4 TB | Découplé (page servers + cache SSD), 10 GB–**128 TB** (pool : 100 TB) |
-| Latence IO | 5–10 ms | 1–2 ms | 1–2 ms sur la partie « chaude » |
-| HA | 1 réplica + nœuds de secours | **4 nœuds** (1 primaire + 3 secondaires, type Always On) | **0 à 4** réplicas HA (au choix) |
-| Lecture | Pas de read scale-out | **1 réplica lisible gratuit** | Réplicas HA lisibles + jusqu'à **30 named replicas** (compute indépendant) + géo-réplicas |
-| In-Memory OLTP | Non | Oui | Partiel (types de tables et variables mémoire ; pas de tables mémoire, durables ou non) |
-| Coût | Référence | ≈ **2,7×** GP (3 réplicas en plus) | Pas de licence SQL ; stockage facturé à l'alloué |
-| Serverless | Oui | **Non** | Oui (auto-pause en **preview**) |
-| Sauvegardes | PITR 1–35 j (7 par défaut), LTR 10 ans | Idem | Snapshots quasi instantanés, restore en minutes |
+| Pour qui | Budget, charges courantes | Latence 1–2 ms, In-Memory OLTP | Défaut recommandé du neuf (OLTP, HTAP) |
+| Stockage | Distant, 5–10 ms, 4 TB | SSD local, 4 TB | Découplé, 10 GB–128 TB |
+| Lecture | Aucun réplica lisible | 1 réplica lisible gratuit | 0–4 réplicas HA + 30 named replicas |
+| Serverless | Oui | **Non** | Oui (auto-pause en preview) |
+| Azure Hybrid Benefit | Oui | Oui | Non (nouvelles bases) |
 
-- **Business Critical + active geo-replication** : RPO garanti **5 s**, RTO **30 s**.
-- Hyperscale : retour vers General Purpose possible seulement **dans les 45 jours** suivant la migration ; impossible de restaurer une base non-Hyperscale en Hyperscale (et inversement).
-- **Managed Instance** : General Purpose (80 vCores, 16 TB, 100 bases), **Next-gen General Purpose** (128 vCores, 32 TB, 500 bases, IOPS réglables), Business Critical (128 vCores, 16 TB, 1 réplica lisible). Pas de Hyperscale, pas de serverless.
-
-**Compute tier : provisioned vs serverless**
-
-| | Provisioned | Serverless |
-|---|---|---|
-| Profil | Usage régulier, moyenne élevée, ou plusieurs bases → **elastic pool** | **Intermittent, imprévisible**, moyenne faible, base neuve sans historique |
-| Scaling | Manuel | Automatique entre min et max vCores |
-| Facturation | À l'heure | **À la seconde** ; en pause = stockage seul |
-| Réactivité | Immédiate | Délai de reprise après auto-pause → **retry logic** |
-| Auto-pause | — | GP : délai min **15 min** (GA) ; Hyperscale : min **60 min** (preview) |
-| Limites | — | vCore uniquement, matériel standard-series (Gen5), **pas** en Business Critical, **pas** en pool |
+- **DTU** = ni AHB, ni réservation, ni serverless. **vCore** ouvre tout.
+- **Serverless** = une base single intermittente (à la seconde, auto-pause dès 15 min en GP). Plusieurs bases intermittentes → **elastic pool** provisionné.
+- BC + active geo-replication : **RPO 5 s, RTO 30 s**. Hyperscale → GP seulement **sous 45 jours**. MI : GP, Next-gen GP, BC ; ni serverless ni Hyperscale.
+- Détail des tiers, matériel et paramètres : [Tiers SQL](02-stockage-donnees/02-tiers-sql.md).
 
 ### 3. Scalabilité *(Recommend a solution for database scalability)*
-
-| Besoin | Solution | Remarque |
-|---|---|---|
-| Plus de puissance pour une base | **Scale up** (vCores / tier), en ligne | Hyperscale : scale en minutes sans copie de données |
-| Décharger les rapports sans payer plus | **Read scale-out** (`ApplicationIntent=ReadOnly`) | BC, Premium, Hyperscale ; **pas** GP |
-| Rapports lourds isolés avec leur propre taille de compute | **Hyperscale named replicas** (jusqu'à 30) | Peuvent être dans un autre serveur logique / avoir d'autres droits |
-| Lecture proche des utilisateurs dans d'autres régions | **Active geo-replication** (géo-secondaires lisibles) | SQL DB seulement ; MI → failover group |
-| Beaucoup de bases aux pics décalés | **Elastic pool** (DTU, vCore GP/BC, Hyperscale pools) | Pas de serverless dans un pool |
-| Une base au-delà de 128 TB, ou modèle « une base par tenant » à très grande échelle | **Sharding** : Elastic Database client library (**shard map manager**, data-dependent routing), **split-merge**, elastic query, **elastic jobs** | Complexité applicative → dernier recours |
-| Croissance rapide au-delà de 4 TB | **Hyperscale** | Évite le sharding |
-| PostgreSQL scale-out | Flexible Server **read replicas** / **elastic clusters** | — |
+- **Scale up** en ligne ; **read scale-out** (`ApplicationIntent=ReadOnly`) en Premium, BC et Hyperscale, jamais en GP ; **named replicas** Hyperscale pour isoler des rapports lourds ; géo-secondaires pour lire dans d'autres régions.
+- Une base qui grossit vite → **Hyperscale** avant tout **sharding** (Elastic Database tools : shard map manager, split-merge, elastic jobs), qui reste le dernier recours.
+- PostgreSQL : read replicas ou elastic clusters. Détail : [Relationnel](02-stockage-donnees/01-relationnel.md).
 
 ### 4. Protection des données relationnelles *(Recommend a solution for data protection)*
 
-| Exigence | Fonction | Pourquoi pas une autre |
-|---|---|---|
-| Chiffrement au repos transparent (bases, logs, **sauvegardes**) | **TDE** (activé par défaut) | — |
-| « Nous devons contrôler / révoquer **nos propres clés** » | **TDE with customer-managed key** (BYOK) dans **Key Vault** ou **Managed HSM** (soft delete + purge protection) | Service-managed key = Microsoft gère la clé |
-| « Même les **DBA / admins cloud** ne doivent pas voir la colonne » | **Always Encrypted** (chiffrement côté client, clés hors du moteur) | TDE : données en clair pour quiconque interroge ; DDM : contournable par un privilégié |
-| Idem + requêtes riches (LIKE, plages, tri) et chiffrement en place | **Always Encrypted with secure enclaves** → enclaves **VBS** | Enclaves **Intel SGX** (DC-series) : fin de support **31/10/2027**, bascule auto vers VBS |
-| Masquer à l'affichage (xxxx-1234) pour les non-privilégiés, sans changer l'app | **Dynamic Data Masking** | Pas du chiffrement |
-| Un utilisateur/tenant ne voit que **ses lignes** | **Row-Level Security** (predicate function) | DDM masque des colonnes, pas des lignes |
-| Tracer qui a lu/modifié quoi | **Auditing** → Storage / Log Analytics / Event Hubs | — |
-| Détection d'injection SQL, accès anormaux, évaluation des vulnérabilités | **Microsoft Defender for SQL** | Auditing = trace, pas de détection |
-| Preuve cryptographique de non-altération (même par un admin) | **Ledger** (tables updatable / append-only, digests stockés en immuable) | Auditing peut être désactivé par un admin |
-| Découverte et étiquetage des données sensibles | **Data Discovery & Classification** / **Microsoft Purview** | — |
-| Pas d'authentification SQL | **Microsoft Entra-only authentication** + identités managées | — |
-| Pas d'exposition Internet | **Private endpoint** + accès public désactivé (MI : VNet natif) | Service endpoint = IP publique conservée |
+| Exigence | Fonction |
+|---|---|
+| Chiffrer au repos bases, logs et sauvegardes | **TDE** (par défaut) ; « nos clés » → **CMK** dans Key Vault / Managed HSM (soft delete + purge protection) |
+| Même les DBA et l'opérateur cloud ne voient pas la colonne | **Always Encrypted** (chiffrement côté client) |
+| Idem + LIKE, plages, tri | **Enclaves VBS** sur **SQL Database** ; sur **MI**, pas d'enclave → égalité seulement (deterministic) |
+| Masquer à l'affichage sans changer l'app | **Dynamic Data Masking** (pas du chiffrement) |
+| Un tenant ne voit que ses lignes | **Row-Level Security** |
+| Preuve de non-altération, même par un admin | **Ledger** |
+| Tracer ; détecter injection et accès anormaux | **Auditing** ; **Defender for SQL** |
+| Ni Internet ni login SQL | **Private endpoint** + **Microsoft Entra-only authentication** |
+
+Enclaves **SGX** (DC-series) : fin de support le 31/10/2027 → VBS. Détail : [Protection SQL](02-stockage-donnees/03-protection-sql.md).
 
 ### 5. Semi-structuré : Cosmos DB *(Recommend a solution for storing semi-structured data)*
-
-**API par charge de travail** (choisie à la création, non modifiable)
-
-| Charge | Choix | Pourquoi pas les autres |
-|---|---|---|
-| Nouvelle app, documents JSON, vector search, fonctions les plus récentes | **Cosmos DB for NoSQL** | API native : tout arrive ici en premier |
-| App MongoDB existante, besoin de distribution globale, RU, serverless | **Cosmos DB for MongoDB (RU)** | — |
-| App MongoDB, modèle cluster/vCore, compatibilité maximale, requêtes longues | **Azure DocumentDB** (ex-« Cosmos DB for MongoDB vCore », désormais service séparé ; date exacte du renommage à vérifier) | RU = facturation par requête, moins adaptée aux agrégations lourdes |
-| App Cassandra existante (CQL) | **Cassandra** (ou **Azure Managed Instance for Apache Cassandra** si besoin de contrôle du cluster) | — |
-| Graphe : relations, recommandations, fraude | **Gremlin** | SQL graph possible mais moins scalable globalement |
-| App Azure Table Storage voulant latence garantie, distribution globale, index secondaires automatiques | **Table** | Table Storage = moins cher si ces garanties sont inutiles |
-| PostgreSQL distribué | **PostgreSQL Flexible Server elastic clusters** | Cosmos DB for PostgreSQL : en voie de retrait |
-
-**Les 5 niveaux de cohérence** (du plus fort au plus faible ; défaut du compte = **Session**, surchargeable par requête vers plus faible)
-
-| Niveau | Garantie | RPO région (multi-région) | Coût / latence | Cas typique |
-|---|---|---|---|---|
-| **Strong** | Linéarisable : toujours la dernière écriture validée | **0** (mono-écriture) | Écriture = 2× RTT entre régions les plus éloignées ; lecture **2× RU** (quorum minoritaire local) ; **interdit avec multi-region writes** ; bloqué par défaut au-delà de 8 000 km | Solde, stock, aucune lecture périmée tolérée |
-| **Bounded staleness** | Retard borné : **K versions** ou **T secondes** (1er atteint) | K & T (min multi-région : 100 000 écritures / 300 s ; mono-région : 10 / 5 s) | Lecture **2× RU** | Mono-écriture multi-région, « quasi-fort » ; **anti-pattern en multi-write** |
-| **Session** (défaut) | *Read-your-writes*, *write-follows-reads* dans la session (session token) | < 15 min | Latence et débit ≈ Eventual | Panier, profil — la majorité des apps |
-| **Consistent prefix** | Jamais d'ordre inversé ; les écritures d'une transaction batch sont vues ensemble | < 15 min | Lecture 1 réplica | Fil d'actualité, statuts de commande |
-| **Eventual** | Aucune garantie d'ordre, convergence à terme | < 15 min | Le moins cher | Likes, compteurs, commentaires non threadés |
-
-Compte **mono-région** : RPO < 240 min quel que soit le niveau. Latence < 10 ms au P99 en lecture et écriture (hors Strong multi-région).
-
-**Capacité et partitionnement**
-
-| Mode | Quand | Limites |
-|---|---|---|
-| **Provisioned manual** | Trafic stable et prévisible | Payé même inutilisé |
-| **Autoscale** | Pics prévisibles, variable | Scale de 10 % à 100 % du max ; facturé au plus haut RU/s atteint par heure |
-| **Serverless** | Intermittent, ratio moyenne/pic < 10 %, dev/test, couplage avec Functions | **Une seule région** (pas d'ajout de région), 5 000 RU/s par partition physique, coût moins prévisible |
-
-- **Partition key** : forte cardinalité, répartition homogène des lectures/écritures, présente dans les filtres des requêtes fréquentes. Partition logique limitée à **20 GB** et **10 000 RU/s** (limite par partition logique et physique) ; item max **2 MB** → **hierarchical partition keys** (jusqu'à 3 niveaux) si un tenant grossit ; une hausse temporaire par ticket existe mais **sans SLA**.
-- Multi-tenant recommandé : **partition key par tenant** (B2C) ou **compte par tenant** (B2B, CMK/PITR par client) ; éviter conteneur/base par tenant.
-- Analytique sur Cosmos sans ETL : **Cosmos DB Mirroring for Microsoft Fabric** (GA). **Synapse Link for Cosmos DB** : « no longer supported for new projects ».
+- **API** choisie à la création : **NoSQL** pour le neuf ; **Gremlin** pour un graphe ; MongoDB (RU), Cassandra, Table pour une application existante ; MongoDB en modèle vCore = **Azure DocumentDB** (ex-« Cosmos DB for MongoDB vCore », service distinct).
+- **Cohérence**, de la plus forte à la plus faible : Strong (jamais de lecture périmée, interdit en multi-write), Bounded staleness (retard borné K/T), **Session** (défaut, read-your-writes), Consistent prefix (ordre respecté), Eventual (le moins cher). Strong et Bounded lisent à **2× RU**.
+- **Capacité** : provisionné pour le stable, **autoscale** (10 % à 100 % du max) pour le variable, **serverless** pour l'intermittent mais **une seule région**.
+- **Partition key** à forte cardinalité, présente dans les filtres ; partition logique limitée à 20 GB et 10 000 RU/s → **hierarchical partition keys** pour un gros tenant. Multi-tenant : clé par tenant (B2C) ou compte par tenant (B2B).
+- **SLA** : 99,99 % en une région, 99,995 % avec zones ; en multi-région, 99,999 % en lecture, mais **99,999 % en écriture seulement avec multi-region writes**.
+- Analytique sans ETL : **mirroring Fabric** (Synapse Link fermé aux nouveaux projets). Détail : [Cosmos DB](02-stockage-donnees/04-cosmos-db.md).
 
 ### 6. Non structuré : quel service ? *(Recommend a solution for storing unstructured data)*
-
-| Charge | Service | Pourquoi pas les autres |
-|---|---|---|
-| Objets (images, vidéos, sauvegardes, logs), accès HTTP/SDK | **Blob Storage** (block blobs, GPv2) | Files = protocole fichier inutile et plus cher |
-| Data lake analytique (Spark, Databricks, Fabric), **ACL POSIX**, renommage de dossier atomique | **ADLS Gen2** = GPv2 + **hierarchical namespace** (ZRS recommandé) | Blob plat : renommage de « dossier » = copie de tous les objets |
-| Petites transactions, latence faible constante (IoT, IA, interactif) | **Premium block blobs** (`BlockBlobStorage`, LRS/ZRS) | Pas de tiers Hot/Cool/Archive sur ce type de compte |
-| Partage **SMB** pour Windows (ACL NTFS, AD DS / Entra Kerberos), lift-and-shift de serveur de fichiers | **Azure Files** SMB (HDD ou SSD) | Blob : pas de sémantique fichier |
-| Partage **NFS 4.1** Linux | **Azure Files NFS** (SSD ; HDD en preview) | — |
-| Cache local d'un partage + **cloud tiering**, plusieurs sites | **Azure File Sync** (+ Azure Files) | Ne fonctionne qu'avec Azure Files |
-| NAS entreprise très haute performance, latence **sub-ms** (SAP HANA, HPC, Oracle), SMB/NFS/dual-protocol | **Azure NetApp Files** | Azure Files : latence/débit inférieurs pour ces charges |
-| Disques de VM (bases sur IaaS) | **Managed disks** : **Ultra Disk** / **Premium SSD v2** (IOPS/débit réglables, SQL/Oracle), Premium SSD, Standard SSD, Standard HDD | Managed disks : LRS ou **ZRS** uniquement |
-| SAN en bloc partagé consolidé (iSCSI) pour plusieurs workloads | **Azure Elastic SAN** | — |
-
-**Tiers d'accès Blob** (block blobs uniquement)
-
-| Tier | Durée min. facturée | Latence | Usage |
-|---|---|---|---|
-| **Hot** | — | ms | Accès fréquent (stockage cher, accès bon marché) |
-| **Cool** | **30 j** | ms | Peu consulté, sauvegardes courtes |
-| **Cold** | **90 j** | ms | Rarement lu mais doit rester **en ligne** |
-| **Archive** | **180 j** | **heures**, hors ligne | Conformité, archives ; réhydratation standard **jusqu'à 15 h**, haute priorité souvent **< 1 h** (< 10 GB) ; 10 GiB/h max par compte en haute priorité |
-
-- **Lifecycle management** : Hot → Cool → Cold → Archive → suppression ; ne **réhydrate pas** depuis Archive.
-- **Smart tier** : déplace automatiquement entre Hot/Cool/Cold selon l'usage (GA ; comptes ZRS/GZRS/RA-GZRS seulement). **Turbo tier** : SSD, en preview.
-- **Archive non supporté en ZRS / GZRS / RA-GZRS** ; Archive impossible comme tier par défaut du compte.
-- Supprimer avant la durée minimale → **early deletion fee** au prorata.
-
-**Redondance**
-
-| Option | Réplication | Durabilité/an | Survit à | Remarques |
-|---|---|---|---|---|
-| **LRS** | 3 copies, 1 datacenter | ≥ 11 neuf | Disque, serveur, rack | Le moins cher ; données reconstituables |
-| **ZRS** | 3+ zones, synchrone | ≥ 12 neuf | Perte d'une zone (lecture/écriture continuent) | Recommandé pour HA, ADLS, Azure Files ; **pas d'Archive** |
-| **GRS / RA-GRS** | LRS + copie **asynchrone** vers la région appairée | ≥ 16 neuf | Perte de région (**failover** requis pour écrire) | Archive OK |
-| **GZRS / RA-GZRS** | ZRS + copie asynchrone | ≥ 16 neuf | Zone **et** région | Pas d'Archive |
-
-- **RA-** = lecture sur l'endpoint `-secondary` à tout moment. Sans RA : lecture seulement après failover (customer-managed).
-- **Geo priority replication** : RPO ≤ 15 min garanti pour les block blobs.
-- Azure Files : **pas de RA-GRS/RA-GZRS** ; SSD = LRS/ZRS ; NFS HDD = LRS.
-- Résidence stricte (aucune copie hors région) → **ZRS** (ou LRS).
+- Objets en HTTP → **Blob** (GPv2) ; data lake, ACL POSIX → **ADLS Gen2** (HNS, irréversible) ; latence faible constante → **premium block blobs** (sans tiers).
+- Partage SMB (ACL NTFS) ou NFS 4.1 → **Azure Files** ; cache en agence et cloud tiering → **Azure File Sync** ; NAS sub-ms (SAP HANA, HPC) → **Azure NetApp Files**.
+- Disques de VM : **Premium SSD v2** ou **Ultra Disk** (LRS, pas OS) ; SAN iSCSI partagé → **Elastic SAN**.
+- Tiers : Hot, **Cool 30 j**, **Cold 90 j**, **Archive 180 j** hors ligne (réhydratation jusqu'à 15 h ; le lifecycle ne réhydrate pas) ; **Smart tier** (GA) en ZRS/GZRS/RA-GZRS seulement.
+- Redondance : LRS (rack), **ZRS** (zone), **GRS** (région, asynchrone), **GZRS** (zone et région) ; **RA-** = lecture du secondaire sans failover ; **Archive interdit en ZRS/GZRS/RA-GZRS** ; Azure Files sans RA ; données interdites hors de la région → **ZRS** ou LRS.
+- Détail : [Non structuré](02-stockage-donnees/05-non-structure.md) et [Redondance](02-stockage-donnees/07-redondance.md).
 
 ### 7. Équilibrer fonctionnalités, performance et coût *(balance features, performance, and costs)*
-
-| Contrainte | Choix | Piège |
-|---|---|---|
-| Archivage rarement lu, coût minimal | Blob **Archive** + **LRS/GRS** | Pas d'Archive en ZRS/GZRS |
-| Rarement lu mais doit être lisible **immédiatement** | **Cold** | Archive = heures de réhydratation |
-| Analytique | **ADLS Gen2** + Parquet / **Delta** ; Hot pour les zones actives, Cool/Cold pour l'historique | — |
-| Clé-valeur simple, budget serré | **Table Storage** | Cosmos DB Table si latence garantie / global |
-| Cosmos à trafic faible et irrégulier | **Serverless** (mono-région) | Multi-région → autoscale |
-| Cosmos à pics prévisibles | **Autoscale** | — |
-| Base SQL intermittente | **Serverless GP** | Business Critical = pas de serverless |
-| Réutiliser des licences SQL Server | **vCore + Azure Hybrid Benefit** (+ réservations) | DTU et nouvelles bases Hyperscale : pas d'AHB |
-| Partage de fichiers peu sensible à la latence | Azure Files **HDD provisioned v2** + File Sync | SSD = coût inutile |
+- Rarement lu, coût minimal → **Archive** en LRS/GRS ; rarement lu mais lisible immédiatement → **Cold**.
+- Clé-valeur simple au budget serré → **Table Storage** ; latence garantie ou distribution mondiale → Cosmos DB for Table.
+- Cosmos DB : trafic irrégulier mono-région → **serverless** ; pics prévisibles ou multi-région → **autoscale**.
+- SQL : base intermittente → **serverless GP** ; licences SQL Server existantes → **vCore + AHB** (+ réservations).
+- Partage de fichiers peu sensible à la latence → Azure Files **HDD provisioned v2** ; base sur VM → Premium SSD v2.
 
 ### 8. Protection et durabilité des données non structurées *(protection and durability)*
-
-| Exigence | Fonction | Limites à connaître |
-|---|---|---|
-| Récupérer un blob supprimé | **Blob soft delete** (1–365 j) | Ne protège pas d'un écrasement sans versioning |
-| Récupérer un conteneur supprimé | **Container soft delete** | — |
-| Récupérer une version écrasée | **Blob versioning** | Coût de chaque version → lifecycle sur les versions |
-| Ramener un ensemble de block blobs à un instant T | **Point-in-time restore** | Prérequis : **versioning + change feed + soft delete** ; GPv2 standard, Hot/Cool seulement ; **pas sur HNS (ADLS Gen2)** ; **incompatible** avec la version-level immutability ; ne restaure pas un conteneur supprimé |
-| **WORM** réglementaire (SEC 17a-4(f), FINRA, CFTC) | **Immutable storage – time-based retention**, politique **verrouillée** (locked) | Unlocked = test seulement ; locked : on peut allonger, jamais raccourcir ni supprimer ; 1 j à 146 000 j |
-| Conservation de durée **inconnue** (enquête, litige) | **Legal hold** (tags) | Jusqu'à levée explicite |
-| Rétentions différentes blob par blob | **Version-level WORM** (nécessite versioning) | **Pas encore sur HNS** → ADLS Gen2 = **container-level WORM** |
-| Copie asynchrone vers un autre compte/région | **Object replication** | Nécessite versioning + change feed |
-| Empêcher la suppression du compte | **Resource lock CanNotDelete** | Ne protège pas les données elles-mêmes |
-| Sauvegarde hors du compte, rétention longue, anti-ransomware | **Azure Backup for blobs** (operational + **vaulted**) | — |
-| Chiffrement avec **nos clés** | **Customer-managed keys** (Key Vault / Managed HSM) ; double chiffrement : **infrastructure encryption** | Clé révoquée = données inaccessibles |
-| Détection de malware / accès suspects | **Defender for Storage** | — |
-
-Combinaisons utiles : immuabilité compatible avec **tous les tiers** et **toutes les redondances** ; activer le **soft delete avant** l'immuabilité.
+- Socle : **resource lock**, **container soft delete**, **blob soft delete** (1–365 j) ; **versioning** contre les écrasements.
+- Revenir à un instant T → **point-in-time restore** (versioning + change feed + soft delete ; Hot/Cool ; **pas sur HNS**).
+- WORM réglementaire (SEC 17a-4(f)) → **time-based retention verrouillée** ; durée inconnue (litige) → **legal hold**. Compatible avec tous les tiers et toutes les redondances.
+- Copie hors du compte → **Azure Backup vaulted** (10 ans) ; copie asynchrone vers un autre compte → **object replication** (versioning + change feed, **pas sur HNS**).
+- « Nos clés » → **CMK** ; détection de malware → **Defender for Storage**. Détail : [Protection blobs](02-stockage-donnees/06-protection-blobs.md).
 
 ### 9. Intégration de données *(Recommend a solution for data integration)*
-
-| Besoin | Service | Pourquoi pas les autres |
-|---|---|---|
-| Orchestrer copies/ETL, 90+ connecteurs, sources **on-prem** via **Self-hosted IR**, paiement à l'usage, Azure-SSIS IR | **Azure Data Factory** | Fabric Data Factory exige une capacité Fabric |
-| Pipelines dans une plateforme SaaS unifiée (OneLake, **Copy job**, **Dataflow Gen2**, **mirroring**) | **Fabric Data Factory** | — |
-| Workspace Synapse existant avec pipelines | **Synapse pipelines** (même moteur qu'ADF) | Pour du neuf : ADF ou Fabric ; un outil de migration Synapse → Fabric existe |
-| Réplication quasi temps réel **sans ETL** de SQL DB / MI / Cosmos DB vers l'analytique | **Mirroring in Microsoft Fabric** | Synapse Link for Cosmos DB : plus pour les nouveaux projets |
-| Ingestion de millions d'événements/s, **compatible Kafka** | **Event Hubs** | Service Bus = messages transactionnels, pas du streaming |
-| Archiver le flux brut dans le lac sans code | **Event Hubs Capture** → Blob/ADLS en **Avro** (Parquet via l'éditeur no-code de Stream Analytics) | Pas en tier **Basic** ; pas vers un compte premium |
-| Télémétrie d'appareils avec identité par appareil, messages cloud-vers-appareil | **IoT Hub** | Event Hubs = ingestion seule, pas de gestion d'appareils |
-| Réagir à des événements discrets (blob créé…) | **Event Grid** | — |
-| Catalogue, lignage, classification | **Microsoft Purview** | — |
+- Orchestration à l'usage, sources on-prem → **Azure Data Factory** + **Self-hosted IR** ; packages SSIS → **Azure-SSIS IR**. Fabric Data Factory exige une capacité Fabric.
+- Réplication sans ETL de SQL DB, MI ou Cosmos DB vers l'analytique → **mirroring Fabric**.
+- Millions d'événements/s, Kafka → **Event Hubs** (+ **Capture** en Avro, pas en Basic) ; identité et commandes par appareil → **IoT Hub** ; événements discrets → **Event Grid** ; catalogue et lignage → **Microsoft Purview**.
 
 ### 10. Analyse de données *(Recommend a solution for data analysis)* — ton terrain
-
-| Besoin | Service | Pourquoi pas les autres |
-|---|---|---|
-| Spark à grande échelle, **Delta Lake**, ML/**MLflow**, gouvernance **Unity Catalog**, multi-cloud, équipe data engineering | **Azure Databricks** | Fabric moins fin sur le contrôle des clusters/ML ; Synapse Spark : plus d'investissement nouveau |
-| Plateforme analytique **SaaS unifiée** (OneLake, Lakehouse, **Warehouse**, Eventhouse, Power BI/Direct Lake), administration minimale, capacité unique | **Microsoft Fabric** | « Microsoft's **strategic platform** for new analytics innovation » |
-| Entrepôt **existant** en Synapse dedicated SQL pool, requêtes serverless SQL sur le lac | **Azure Synapse Analytics** (supporté, **aucune retraite annoncée**) | Pour du neuf → Fabric ; migration assistants pour dedicated pools, Spark et pipelines |
-| Requêtes SQL **temps réel** sur un flux (fenêtres tumbling/hopping/sliding, jointures), low-code, géré | **Azure Stream Analytics** (unités de streaming) | Databricks Structured Streaming si transformations complexes / ML ; **Fabric Eventstreams** si on est dans Fabric |
-| Analyse interactive de **logs / séries temporelles / télémétrie** en **KQL**, ingestion massive | **Azure Data Explorer** ou **Eventhouse** (Fabric Real-Time Intelligence) | SQL DB : pas fait pour des milliards de lignes append-only |
-| BI sémantique | **Power BI** (semantic models) | Azure Analysis Services = historique |
-
-**Statut Synapse (déc. 2026)** : service supporté ; **Synapse Data Explorer** (preview) retiré le **7 octobre 2025** → Eventhouse ; Spark 3.4 en fin de support depuis le 31/03/2026, **Spark 3.5** sans date de retraite ; Synapse Link for Cosmos DB fermé aux nouveaux projets. Le guide Architecture Center « Choose an analytical data store » ne cite plus Synapse : Fabric, Databricks, SQL DB, SQL VM, Analysis Services, Cosmos DB.
-
-**Hors domaine mais lié (cache)** : Azure Cache for Redis Basic/Standard/Premium retiré le **30/09/2028**, Enterprise/Enterprise Flash le **31/03/2027** → **Azure Managed Redis**.
-
-### 11. Mot-clé de contrainte → réponse
-
-| Mot-clé dans l'énoncé | Réponse probable |
-|---|---|
-| « SQL Agent », « cross-database », « CLR », « Service Broker », « linked server » | **SQL Managed Instance** |
-| « access to the operating system », « SSRS on the same server », « third-party agent » | **SQL Server on Azure VM** |
-| « hundreds of databases », « unpredictable, non-overlapping peaks » | **Elastic pool** |
-| « intermittent », « auto-pause », « billed per second » | **Serverless** (GP / Hyperscale) |
-| « lowest I/O latency », « In-Memory OLTP », « free readable secondary » | **Business Critical** |
-| « 100 TB », « fast restore regardless of size », « named replicas » | **Hyperscale** |
-| « reuse SQL Server licenses » | **vCore + Azure Hybrid Benefit** |
-| « DBAs must not see », « client-side encryption » | **Always Encrypted** (+ enclaves si requêtes riches) |
-| « manage/rotate our own keys » | **CMK** dans Key Vault / Managed HSM (TDE, Storage, Cosmos) |
-| « mask », « partial display » | **Dynamic Data Masking** |
-| « tamper-evident », « prove data wasn't altered » | **Ledger** |
-| « users see only their rows / tenant » | **Row-Level Security** |
-| « read your own writes » | Cosmos **Session** |
-| « never stale reads », « RPO 0 » (Cosmos) | **Strong** (mono-région d'écriture) |
-| « writes in multiple regions » | Multi-region writes + **Session/Consistent prefix/Eventual** (pas Strong) |
-| « graph », « relationships traversal » | Cosmos **Gremlin** |
-| « POSIX ACLs », « hierarchical namespace », « big data analytics » | **ADLS Gen2** |
-| « SMB », « NTFS ACLs », « lift-and-shift file server » | **Azure Files** (+ **File Sync** si cache on-prem) |
-| « sub-millisecond », « SAP HANA », « HPC NAS » | **Azure NetApp Files** |
-| « WORM », « SEC 17a-4 », « cannot be deleted even by admins » | **Immutable storage, locked time-based retention** |
-| « unknown retention duration », « litigation » | **Legal hold** |
-| « restore container to a point in time » | **Point-in-time restore** (pas sur HNS) |
-| « read from secondary during outage without failover » | **RA-GRS / RA-GZRS** |
-| « data must not leave the region » | **ZRS / LRS** |
-| « millions of events per second », « Kafka » | **Event Hubs** (+ Capture) |
-| « SQL-like real-time windows » | **Stream Analytics** |
-| « KQL », « time series », « log analytics at scale » | **Azure Data Explorer / Eventhouse** |
-| « on-premises sources », « hybrid ETL » | **Data Factory + Self-hosted IR** |
-| « single SaaS analytics platform », « OneLake » | **Microsoft Fabric** |
-| « Spark, Delta, MLflow, Unity Catalog » | **Azure Databricks** |
+- **Microsoft Fabric** : plateforme SaaS unifiée (OneLake, Lakehouse, Warehouse, Eventhouse, Power BI), « strategic platform » de Microsoft pour le neuf.
+- **Azure Databricks** : Spark, Delta Lake, MLflow, Unity Catalog, équipe data engineering.
+- **Stream Analytics** : SQL sur flux (fenêtres tumbling, hopping, sliding) ; **Azure Data Explorer / Eventhouse** : KQL interactif sur logs et séries temporelles.
+- **Synapse** : supporté pour l'existant ; Synapse Data Explorer retiré le 7/10/2025, Synapse Link for Cosmos DB fermé au neuf. Hors domaine : Azure Cache for Redis → **Azure Managed Redis**.
+- Détail : [Intégration analyse](02-stockage-donnees/08-integration-analyse.md).
 
 ## Mind map
 ```mermaid
@@ -329,7 +155,7 @@ mindmap
     Protection blobs
       WORM verrouillé
       Versioning soft delete
-      PITR sans HNS
+      PITR et réplication sans HNS
     Redondance
       ZRS sans Archive
       RA lecture secondaire
@@ -342,41 +168,91 @@ mindmap
 ```
 
 ## Cheat codes
-- **« OS → VM, Agent → MI, sinon SQL DB. »** → arbre relationnel en 3 questions.
-- **« GP = Général, BC = Bolide Critique, HS = Huge Size. »** → General Purpose / Business Critical / Hyperscale (128 TB, 30 named replicas, 0–4 HA).
-- **« BC = 4 nœuds, 1 lecture gratuite, 2,7× le prix. »**
-- **« Serverless = Sieste »** → auto-pause ; vCore GP (GA) / Hyperscale (preview), jamais BC, jamais pool, jamais DTU.
-- **« DTU = Dépanne Très Unique »** → ni AHB, ni réservation, ni serverless.
-- **« Tous les Pools Partagent leurs Pics »** → elastic pool quand les pics ne se chevauchent pas.
-- **« Sophie Boit Souvent des Cafés Expresso »** → Strong, Bounded staleness, Session, Consistent prefix, Eventual (du plus cher/lent au plus rapide/économique).
-- **« Strong et Bounded lisent à deux »** → 2× RU en lecture.
-- **« Session = moi je vois mes écritures »** → défaut, panier/profil.
-- **« Always Encrypted = le DBA est aveugle ; Masking = le DBA voit tout. »**
-- **« 30 – 90 – 180 »** → durées minimales Cool, Cold, Archive ; Archive = « jusqu'à 15 h ».
-- **« Z comme Zéro Archive »** → pas d'Archive en ZRS/GZRS/RA-GZRS.
-- **« Z = Zones, G = Géo, RA = Read Anytime. »**
-- **« Lac = HNS, HNS = pas de PITR ni de WORM par version. »**
-- **« Locked = loi »** → seule une politique WORM verrouillée est conforme SEC 17a-4(f).
-- **« Fabric = futur, Synapse = existant, Databricks = Spark pro. »**
+- **« Qui touche l'OS prend la VM, qui veut l'Agent prend la MI, les autres prennent SQL Database. »**
+  L'arbre relationnel en trois questions, dans l'ordre où il faut les poser.
+- **« Le pool, c'est du covoiturage. »**
+  Des bases qui ne roulent pas aux mêmes heures partagent la même voiture ; si toutes roulent en même temps, le pool ne rapporte rien.
+- **« Serverless = sieste. »**
+  La base s'endort quand personne ne vient (auto-pause) et se réveille à la première connexion : il faut une retry logic.
+- **« Always Encrypted : le DBA est aveugle ; Masking : le DBA voit tout. »**
+  Le contraste qui départage les deux réponses « confidentialité » ; TDE, lui, ne cache rien à un utilisateur autorisé.
+- **« Sophie Boit Souvent des Cafés Expresso. »**
+  Strong, Bounded staleness, Session, Consistent prefix, Eventual : du plus cohérent (et plus cher) au plus rapide (et moins cher).
+- **« Le lac a des dossiers mais pas de mémoire. »**
+  ADLS Gen2 (HNS) gagne de vrais répertoires mais perd versioning, PITR, WORM par version et object replication.
+- **« Z comme Zéro Archive. »**
+  Dès qu'il y a un Z (ZRS, GZRS, RA-GZRS), le tier Archive est interdit ; archiver → LRS ou GRS.
+- **« Locked = loi. »**
+  Seule une politique WORM verrouillée est conforme SEC 17a-4(f) ; unlocked = test.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 4 TB / 128 TB | Taille max SQL Database GP-BC / Hyperscale | Au-delà de 4 TB, Hyperscale |
+| 16 TB / 32 TB | Taille max MI GP-BC / Next-gen GP | |
+| 256 TB | Stockage max d'une instance SQL sur VM | |
+| 100 / 500 | Bases max par MI GP-BC / Next-gen GP | |
+| 2–128 / 2–192 | vCores GP-BC / Hyperscale | |
+| 5–10 ms / 1–2 ms | Latence IO General Purpose / Business Critical | |
+| 4 nœuds, ≈ 2,7× | Business Critical : 1 primaire + 3 secondaires, prix vs GP | Trois réplicas de plus |
+| 0–4 / 30 | Réplicas HA / named replicas Hyperscale | |
+| 4 | Géo-secondaires lisibles (active geo-replication, SQL DB) | |
+| 5 s / 30 s | RPO / RTO garantis BC + active geo-replication | |
+| 45 jours | Délai pour revenir d'Hyperscale vers GP | |
+| 15 min / 60 min | Auto-pause min GP / Hyperscale (défaut 60, max 7 jours) | |
+| 1–35 j, 7 par défaut | PITR Azure SQL Database (Basic : 1–7 j) ; LTR jusqu'à 10 ans | |
+| 1,5× | Prix d'un eDTU de pool vs DTU single (vCore : même prix) | |
+| 10 min | Délai max avant qu'une base devienne inaccessible après révocation de la CMK TDE | |
+| 31/10/2027 | Fin de support des enclaves Intel SGX (DC-series) | |
+| 30/09/2027 | Retraite de SQL Data Sync | |
+| 2× RU | Lecture en Strong et Bounded staleness | « Ils lisent à deux » |
+| 8 000 km | Distance au-delà de laquelle Strong est bloqué par défaut | |
+| 100 000 écritures / 300 s | Bornes min de Bounded staleness en multi-région (10 / 5 s en mono-région) | |
+| < 15 min / < 240 min | RPO Cosmos multi-région (hors Strong) / mono-région | |
+| 20 GB, 10 000 RU/s, 2 MB | Partition logique (stockage, débit), taille d'item | |
+| 3 niveaux | Hierarchical partition keys (API NoSQL) | |
+| 10 %–100 % | Plage de l'autoscale Cosmos DB | |
+| < 10 % | Ratio moyenne/pic qui justifie le serverless Cosmos DB | |
+| 99,99 / 99,995 / 99,999 % | SLA Cosmos : une région / une région avec zones / multi-région (écriture 99,999 % seulement en multi-region writes) | |
+| < 10 ms | Latence P99 Cosmos DB en lecture et en écriture | |
+| 30 / 90 / 180 j | Durée min facturée Cool / Cold / Archive | |
+| 15 h / < 1 h | Réhydratation Archive standard / haute priorité (< 10 GB) | |
+| 10 GiB/h | Débit max de réhydratation haute priorité par compte | |
+| 11 / 12 / 16 neuf | Durabilité LRS / ZRS / géo | |
+| ≤ 15 min | RPO garanti par Geo priority replication (block blobs) | |
+| 99 % en 15 min | Priority replication de l'object replication (même continent) | |
+| 1–365 j | Rétention du blob soft delete (7 j min recommandés) | |
+| 1–146 000 j | Time-based retention WORM ; 7 ans = 2 557 j | |
+| 5 | Prolongations max d'une politique locked au niveau conteneur | |
+| < 1 000 | Versions par blob recommandées au plus | |
+| 360 j / 10 ans | Azure Backup for blobs operational / vaulted | |
+| 256 TiB | Partage Azure Files en provisioned v2 | |
+| 16 / 64 / 128 MiB/s par TiB | Azure NetApp Files Standard / Premium / Ultra | |
+| 1 / 7 / 90 j | Rétention Event Hubs Basic / Standard / Premium-Dedicated | |
+| 7/10/2025 | Retrait de Synapse Data Explorer | |
 
 ## Pièges d'examen
 - **Managed Instance vs SQL on VM** : « minimize administrative effort » + fonctions d'instance → MI. VM seulement si OS, SSRS/SSAS local, FILESTREAM, version non supportée.
 - **SQL Database + SQL Agent** : impossible → elastic jobs (SQL DB) ou MI. Une réponse « SQL Database single » avec un job Agent est fausse.
 - **Serverless en Business Critical** : n'existe pas. « Latence minimale » + « intermittent » → choisir la contrainte prioritaire.
 - **Serverless dans un elastic pool** : n'existe pas ; plusieurs bases intermittentes → **pool provisioned**.
-- **DTU + Azure Hybrid Benefit** : impossible. Et **nouvelle base Hyperscale + AHB** : non plus (pas de licence SQL facturée en Hyperscale).
+- **DTU + Azure Hybrid Benefit, réservation ou serverless** : impossible. Et **nouvelle base Hyperscale + AHB** : non plus (pas de licence SQL facturée en Hyperscale).
 - **Read scale-out en General Purpose** : n'existe pas → BC, Premium ou Hyperscale.
 - **Hyperscale aller-retour** : retour vers GP seulement sous 45 jours ; pas de restauration d'un backup non-Hyperscale vers Hyperscale.
 - **Active geo-replication sur MI** : non → failover group.
 - **Dynamic Data Masking** n'empêche pas un admin de lire la donnée : « même les admins » → Always Encrypted.
 - **TDE CMK ≠ Always Encrypted** : la CMK permet de révoquer l'accès au service, mais un utilisateur autorisé lit toujours en clair.
+- **Enclaves sur Managed Instance** : non supportées. Sur MI, une colonne Always Encrypted n'accepte que l'égalité (deterministic) ; LIKE → SQL Database avec enclaves.
 - **Enclaves SGX / DC-series** pour du neuf en 2027 : fin de support 31/10/2027 → **VBS**.
 - **Strong + multi-region writes** : incompatibles. **Bounded staleness en multi-write** : anti-pattern.
+- **« Cosmos DB multi-région = 99,999 % en écriture »** : faux ; avec une seule région d'écriture, l'écriture reste à 99,99 % (99,995 % avec zones). Il faut les multi-region writes.
 - **Cosmos serverless + multi-région** : impossible (une seule région).
 - **Archive + ZRS/GZRS** : non supporté ; « HA zonale » et « Archive » dans le même compte → GRS ou comptes séparés.
-- **GRS ≠ lecture secondaire** : lire pendant une panne sans failover → RA-GRS / RA-GZRS.
+- **GRS ≠ lecture secondaire** : lire pendant une panne sans failover → RA-GRS / RA-GZRS (RA = Read Access).
 - **Azure Files + RA-GRS** : non supporté ; SSD → LRS/ZRS seulement.
 - **Point-in-time restore sur ADLS Gen2** : non supporté ; PITR + version-level WORM : incompatibles ; PITR ne ramène pas un conteneur supprimé (→ container soft delete).
+- **Object replication sur ADLS Gen2** : non supporté → GZRS, AzCopy ou Data Factory.
 - **WORM unlocked** : protège mais n'est **pas** conforme SEC 17a-4(f) → verrouiller.
 - **Soft delete ≠ WORM** : un admin peut désactiver le soft delete ; seule l'immuabilité verrouillée résiste.
 - **Event Hubs Basic + Capture** : Capture exige Standard, Premium ou Dedicated.
@@ -463,11 +339,12 @@ mindmap
 - *Pourquoi pas PITR / versioning seuls* : supprimables par un admin, pas du WORM ; PITR est d'ailleurs incompatible avec la version-level immutability.
 - *Pourquoi pas le lac ADLS Gen2* : la version-level WORM n'y est pas supportée, et on sépare les exigences de redondance/coût.
 
-**D8 — Chiffrement → TDE avec CMK (Key Vault, purge protection) sur MI/SQL DB/VM, CMK sur les comptes de stockage et Cosmos DB ; Always Encrypted with secure enclaves (VBS) pour les numéros de carte.**
+**D8 — Chiffrement → TDE avec CMK (Key Vault, purge protection) sur MI, SQL DB et VM, CMK sur les comptes de stockage et Cosmos DB ; Always Encrypted pour les numéros de carte, avec un arbitrage sur la recherche partielle.**
 - **CMK** = clés gérées par Northwind, rotation et **révocation** possibles ; Key Vault avec soft delete + **purge protection** (obligatoire pour TDE CMK).
 - **Always Encrypted** : chiffrement côté client, clés hors du moteur → ni les DBA ni l'opérateur ne voient la donnée.
-- Filtres en égalité + recherche partielle (LIKE) → **secure enclaves**. Choisir **VBS** : SGX/DC-series en fin de support au 31/10/2027.
-- *Disponibilité sur MI à vérifier* : la page de référence des enclaves vise Azure SQL Database. Si non supporté sur MI, Always Encrypted **déterministe** permet l'égalité seulement, ou on isole la table cartes en SQL Database.
+- Le piège du cas : la base Finance est sur **Managed Instance** (D1), et MI **ne supporte pas les secure enclaves**. Sur MI, aucun **LIKE** n'est possible sur une colonne chiffrée.
+- Sur MI, le chiffrement **deterministic** permet seulement l'**égalité** : la recherche exacte d'un numéro de carte fonctionne, la recherche partielle non.
+- Si la recherche partielle est obligatoire : placer la table des cartes dans **Azure SQL Database** avec **enclaves VBS** (colonne randomized, LIKE dans l'enclave). Choisir VBS : SGX/DC-series en fin de support au 31/10/2027.
 - *Pourquoi pas DDM* : simple masquage, un privilégié lit tout. *TDE seul* : données en clair pour qui interroge.
 
 </details>
@@ -529,7 +406,7 @@ A database stores national ID numbers. Database administrators and Azure operato
 
 <details><summary>Réponse</summary>
 
-**C.** Always Encrypted chiffre côté client : le moteur et les DBA ne voient jamais le clair. Les **enclaves** (préférer **VBS**, SGX en fin de support le 31/10/2027) permettent LIKE, comparaisons de plages et tri.
+**C.** Always Encrypted chiffre côté client : le moteur et les DBA ne voient jamais le clair. Les **enclaves** (préférer **VBS**, SGX en fin de support le 31/10/2027) permettent LIKE, comparaisons de plages et tri. Elles existent sur SQL Database et SQL Server, **pas sur Managed Instance**.
 - A : simple masquage à l'affichage, contournable par un privilégié.
 - B : chiffrement au repos ; une requête autorisée retourne le clair.
 - D : filtre des **lignes**, ne protège pas une colonne.
@@ -657,6 +534,12 @@ A company runs an Azure Synapse Analytics dedicated SQL pool and Power BI. Leade
 5. Des fichiers de logs doivent être conservés 7 ans, non modifiables, et ne sont presque jamais relus.
 <details><summary>Réponse</summary>Blob avec <b>immutable storage</b> (rétention temporelle <b>verrouillée</b>) + <b>lifecycle policy</b> vers <b>Archive</b>, sur un compte <b>LRS/GRS/RA-GRS</b> (pas ZRS/GZRS).</details>
 
+6. Une base sur SQL Managed Instance chiffre une colonne avec Always Encrypted ; l'application veut un LIKE sur cette colonne.
+<details><summary>Réponse</summary>Impossible sur MI : <b>pas de secure enclaves</b>. Le chiffrement <b>deterministic</b> ne permet que l'égalité. Pour le LIKE, il faut <b>Azure SQL Database avec enclaves VBS</b>.</details>
+
+7. Un compte Cosmos DB a trois régions mais une seule région d'écriture. Quel SLA prendre pour l'écriture dans un calcul composite ?
+<details><summary>Réponse</summary><b>99,99 %</b> (99,995 % avec zones). Le 99,999 % en écriture exige les <b>multi-region writes</b> ; en lecture, le compte multi-région est déjà à 99,999 %.</details>
+
 ## Sources
 - Guide d'étude AZ-305 (skills measured as of April 17, 2026) : https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305
 - vCore purchasing model – Azure SQL Database : https://learn.microsoft.com/en-us/azure/azure-sql/database/service-tiers-sql-database-vcore
@@ -666,7 +549,9 @@ A company runs an Azure Synapse Analytics dedicated SQL pool and Power BI. Leade
 - vCore purchasing model – SQL Managed Instance : https://learn.microsoft.com/en-us/azure/azure-sql/managed-instance/service-tiers-managed-instance-vcore
 - Availability through local and zone redundancy – SQL Database : https://learn.microsoft.com/en-us/azure/azure-sql/database/high-availability-sla-local-zone-redundancy
 - Always Encrypted with secure enclaves – getting started : https://learn.microsoft.com/en-us/azure/azure-sql/database/always-encrypted-enclaves-getting-started
+- Always Encrypted with secure enclaves (produits supportés : SQL Server 2019+ et SQL Database) : https://learn.microsoft.com/en-us/sql/relational-databases/security/encryption/always-encrypted-enclaves
 - Cosmos DB consistency levels : https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels
+- Cosmos DB high availability (SLA par configuration) : https://learn.microsoft.com/en-us/azure/cosmos-db/high-availability
 - Cosmos DB documentation hub (APIs, Azure DocumentDB) : https://learn.microsoft.com/en-us/azure/cosmos-db/
 - Cosmos DB serverless : https://learn.microsoft.com/en-us/azure/cosmos-db/serverless
 - Cosmos DB service quotas (20 GB par partition logique, 10 000 RU/s, item 2 MB) : https://learn.microsoft.com/en-us/azure/cosmos-db/concepts-limits
@@ -677,6 +562,8 @@ A company runs an Azure Synapse Analytics dedicated SQL pool and Power BI. Leade
 - Azure Storage redundancy : https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy
 - Immutable storage for blobs : https://learn.microsoft.com/en-us/azure/storage/blobs/immutable-storage-overview
 - Point-in-time restore for block blobs : https://learn.microsoft.com/en-us/azure/storage/blobs/point-in-time-restore-overview
+- Object replication (non supportée avec HNS) : https://learn.microsoft.com/en-us/azure/storage/blobs/object-replication-overview
+- Blob Storage feature support (matrice HNS) : https://learn.microsoft.com/en-us/azure/storage/blobs/storage-feature-support-in-storage-accounts
 - Plan an Azure Files deployment : https://learn.microsoft.com/en-us/azure/storage/files/storage-files-planning
 - Choose an analytical data store : https://learn.microsoft.com/en-us/azure/architecture/data-guide/technology-choices/analytical-data-stores
 - Choose a data pipeline orchestration technology : https://learn.microsoft.com/en-us/azure/architecture/data-guide/technology-choices/pipeline-orchestration-data-movement

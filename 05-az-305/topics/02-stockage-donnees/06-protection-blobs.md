@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Protection blobs » de la mind map de [02 — Stockage des données](../02-stockage-donnees.md). Domaine officiel : **Design data storage solutions (20–25 %)** — *Recommend a data solution for protection and durability* (bloc semi-structuré / non structuré).
 
 ## L'essentiel en 5 lignes
-- Socle recommandé par Microsoft : **resource lock** sur le compte, **container soft delete**, **blob soft delete** (1 à 365 jours, au moins 7 recommandés) ; ajouter **versioning** contre les écrasements (moins de **1 000 versions** par blob).
-- **Point-in-time restore** ramène des block blobs à un instant T : prérequis **versioning + change feed + soft delete**, GPv2 **standard**, tiers **Hot et Cool** seulement, **pas sur HNS**, incompatible avec le WORM au niveau version, ne restaure pas un conteneur supprimé ; rétention PITR < rétention soft delete d'au moins un jour.
-- **Immutable storage (WORM)** : **time-based retention** (1 à **146 000** jours) ou **legal hold** (tags), au niveau **conteneur** ou **version** ; seule une politique **locked** est conforme **SEC 17a-4(f), CFTC 1.31(d), FINRA** ; un verrou peut être prolongé (5 fois au niveau conteneur), jamais raccourci ni supprimé.
-- Immuabilité compatible avec **tous les tiers** et **toutes les redondances** ; sur **ADLS Gen2**, seulement le **WORM au niveau conteneur** (pas de version-level, pas de versioning, pas de PITR).
-- Hors du compte : **Azure Backup for blobs** (operational jusqu'à 360 jours, **vaulted** jusqu'à **10 ans**) ; **object replication** (versioning des deux côtés + change feed source) ; **CMK** (Key Vault / Managed HSM) et **infrastructure encryption** (à la création) ; **Defender for Storage** (malware, activité suspecte).
+- Principe : une parade par menace (erreur, corruption, admin malveillant, sinistre) : soft delete, PITR, WORM verrouillé, copie hors du compte.
+- Socle Microsoft : resource lock, container soft delete et blob soft delete (1 à 365 jours) ; versioning en plus contre les écrasements.
+- Point-in-time restore : versioning, change feed et soft delete requis ; block blobs Hot ou Cool, GPv2 standard ; jamais sur HNS.
+- WORM : time-based retention (jusqu'à 146 000 jours) ou legal hold ; seule une politique verrouillée satisfait SEC 17a-4(f), prolongeable mais jamais raccourcie.
+- Hors du compte : Azure Backup vaulted (10 ans) ; object replication, impossible sur HNS ; CMK et Defender for Storage complètent.
 
 ## Carte des menaces et des parades
+
 | Menace | Parade | Disponible avec HNS (ADLS Gen2) |
 |---|---|---|
 | Suppression du compte ou changement de configuration | **Resource lock** (CanNotDelete / ReadOnly) | Oui |
@@ -18,11 +19,11 @@
 | Corruption d'un ensemble de blobs (bug applicatif, ransomware) | **Point-in-time restore** | **Non** |
 | Suppression ou modification par un admin malveillant, conformité | **Immutable storage locked** | Conteneur oui, version non |
 | Perte du compte ou de la région, sauvegarde hors du compte | **Azure Backup vaulted** | Oui |
-| Copie asynchrone vers un autre compte / une autre région | **Object replication** | Contradictoire (à vérifier) |
+| Copie asynchrone vers un autre compte / une autre région | **Object replication** | **Non** (AzCopy, Data Factory ou GZRS à la place) |
 | Clé compromise, exigence « nos clés » | **CMK** + infrastructure encryption | Oui |
 | Malware déposé dans un conteneur | **Defender for Storage** (malware scanning) | — |
 
-## Versioning soft delete
+## Soft delete et versioning
 ### Blob soft delete
 - Conserve les blobs (et versions/snapshots) supprimés pendant **1 à 365 jours** ; Microsoft recommande au moins **7 jours**.
 - Sur un compte **sans versioning**, protège aussi l'écrasement (snapshot soft-deleted) ; **avec versioning**, l'écrasement crée une version et soft delete protège les suppressions de versions.
@@ -42,14 +43,7 @@
 - **Non supporté sur HNS**.
 - Prérequis du PITR, de l'object replication et du WORM au niveau version.
 
-```bash
-az storage account blob-service-properties update -g rg-docs -n stdocsprod \
-  --enable-versioning true --enable-change-feed true \
-  --enable-delete-retention true --delete-retention-days 14 \
-  --enable-container-delete-retention true --container-delete-retention-days 14
-```
-
-## PITR sans HNS
+## Point-in-time restore (pas sur HNS)
 - **Point-in-time restore** : restaure l'état des **block blobs** d'un compte ou de plages de préfixes (jusqu'à **10 plages lexicographiques** par restauration) à une date donnée.
 - Prérequis, dans cet ordre : **soft delete**, **change feed**, **versioning**.
 - Comptes **general-purpose v2 standard** uniquement ; données en **Hot et Cool** seulement (Archive non restauré).
@@ -58,15 +52,9 @@ az storage account blob-service-properties update -g rg-docs -n stdocsprod \
 - Une seule restauration à la fois par compte ; restaurer au-delà de 90 jours est déconseillé si le taux de modification est élevé.
 - Cas d'examen : « une application a corrompu des milliers de blobs hier à 14 h, revenir à 13 h 55 ».
 
-```bash
-az storage account blob-service-properties update -g rg-docs -n stdocsprod \
-  --enable-restore-policy true --restore-days 6
-az storage blob restore -g rg-docs --account-name stdocsprod \
-  --time-to-restore 2026-12-20T13:55:00Z --blob-range container1/ container1/zzz
-```
-
-## WORM verrouillé
+## Immuabilité WORM : politiques verrouillées
 ### Deux politiques, deux portées
+
 | Politique | Durée | Usage |
 |---|---|---|
 | **Time-based retention** | **1 à 146 000 jours** (400 ans) | Rétention réglementaire connue (7 ans = 2 557 jours) |
@@ -78,6 +66,7 @@ az storage blob restore -g rg-docs --account-name stdocsprod \
 | **Version-level WORM** | **Versioning** | **Non supporté** |
 
 ### Locked ou unlocked
+
 | | Unlocked | Locked |
 |---|---|---|
 | Modifier / supprimer la politique | Oui | **Non** |
@@ -89,22 +78,11 @@ az storage blob restore -g rg-docs --account-name stdocsprod \
 - Le WORM protège contre **tout le monde**, y compris le propriétaire de l'abonnement : on peut créer et lire, pas modifier ni supprimer avant la fin de la rétention.
 - Compatible avec **tous les tiers** (Hot à Archive) et **toutes les redondances**.
 - Incompatible avec le **point-in-time restore** (au niveau version) et le **last access time tracking**.
-- Append blobs : l'option *allow protected append writes* permet d'ajouter des blocs à un blob protégé (journaux d'audit) ; détail du paramétrage à vérifier.
+- Journaux sous WORM : **allowProtectedAppendWrites** autorise l'ajout de nouveaux blocs à un **append blob** d'un conteneur protégé (rien n'est modifié ni supprimé) ; **allowProtectedAppendWritesAll** étend ce droit aux block blobs (API Data Lake, Data Factory). Réglable tant que la politique n'est pas verrouillée, figé ensuite.
 - Bon ordre : activer le **soft delete avant** l'immuabilité, poser un **resource lock**, puis verrouiller la politique après validation.
 
-```bash
-# Politique de 7 ans au niveau conteneur, puis verrouillage
-az storage container immutability-policy create -g rg-arch --account-name starchlegal \
-  -c invoices --period 2557
-etag=$(az storage container immutability-policy show -g rg-arch --account-name starchlegal \
-  -c invoices --query etag -o tsv)
-az storage container immutability-policy lock -g rg-arch --account-name starchlegal \
-  -c invoices --if-match $etag
-# Legal hold pour une enquête
-az storage container legal-hold set -g rg-arch --account-name starchlegal -c invoices --tags case2027
-```
-
 ### Ce qui n'est pas du WORM
+
 | Fonction | Pourquoi ce n'est pas suffisant |
 |---|---|
 | Soft delete | Un admin peut le désactiver ; 365 jours max |
@@ -119,10 +97,13 @@ az storage container legal-hold set -g rg-arch --account-name starchlegal -c inv
 - Prérequis : **change feed** sur la source, **versioning** sur source et destination ; comptes GPv2 ou premium block blob, **même type** des deux côtés.
 - Jusqu'à **1 000 règles** par politique ; une source vers **deux destinations** au plus.
 - **Priority replication** : « 99.0% of objects within 15 minutes » quand source et destination sont sur le même continent, avec SLA.
-- Non compatible avec le **customer-managed failover** des comptes concernés ; HNS : la page object replication indique « isn't supported », le tableau de protection indique le contraire (à vérifier).
+- Non compatible avec le **customer-managed failover** des comptes source et destination.
+- **Non supporté sur les comptes HNS** (ADLS Gen2) ni pour les blobs écrits par les API Data Lake ; un lac se copie avec AzCopy, Data Factory ou une redondance géo.
+- Pas de snapshots répliqués ; un blob passé en **Archive** (source ou destination) n'est plus répliqué.
 - Usages : copie de lecture proche des utilisateurs, séparation dev/prod, minimiser la latence, copie vers un compte en autre région sans GRS.
 
 ### Azure Backup for blobs
+
 | | Operational backup | Vaulted backup |
 |---|---|---|
 | Où sont les données | Dans le compte source (basé sur PITR) | **Backup vault** (hors du compte) |
@@ -140,12 +121,51 @@ Coffres, immutabilité et MUA : [AZ-104 coffres](../../../04-az-104/topics/05-mo
 - Détails de configuration : [AZ-104 comptes](../../../04-az-104/topics/02-stockage/02-compte.md).
 
 ## Configurations de référence
+
 | Profil de compte | Réglages recommandés |
 |---|---|
 | Documents applicatifs (GPv2, sans HNS) | Resource lock, container soft delete 14 j, blob soft delete 14 j, versioning + lifecycle sur les versions, PITR 13 j, Azure Backup vaulted pour la copie hors compte |
 | Data lake ADLS Gen2 | Resource lock, container et blob soft delete, ZRS, Azure Backup vaulted ; pas de versioning ni de PITR ; WORM seulement au niveau conteneur si exigé |
 | Archives réglementaires | Compte dédié sans HNS, GRS, soft delete puis **time-based retention locked** au niveau conteneur, lifecycle vers Archive, resource lock |
 | Données multi-tenant sensibles | CMK par encryption scope, Defender for Storage, private endpoint, accès par Entra ID (pas de clé partagée) |
+
+## Exemples CLI et Bicep (approfondissement)
+
+Syntaxe utile pour un lab, hors du périmètre d'AZ-305 (l'examen ne teste pas la syntaxe).
+
+**Activer versioning, change feed et soft delete**
+
+```bash
+az storage account blob-service-properties update -g rg-docs -n stdocsprod \
+  --enable-versioning true --enable-change-feed true \
+  --enable-delete-retention true --delete-retention-days 14 \
+  --enable-container-delete-retention true --container-delete-retention-days 14
+```
+
+**Activer puis lancer un point-in-time restore**
+
+```bash
+az storage account blob-service-properties update -g rg-docs -n stdocsprod \
+  --enable-restore-policy true --restore-days 6
+az storage blob restore -g rg-docs --account-name stdocsprod \
+  --time-to-restore 2026-12-20T13:55:00Z --blob-range container1/ container1/zzz
+```
+
+**Créer et verrouiller une politique WORM de 7 ans, poser un legal hold**
+
+```bash
+# Politique de 7 ans au niveau conteneur, puis verrouillage
+az storage container immutability-policy create -g rg-arch --account-name starchlegal \
+  -c invoices --period 2557
+etag=$(az storage container immutability-policy show -g rg-arch --account-name starchlegal \
+  -c invoices --query etag -o tsv)
+az storage container immutability-policy lock -g rg-arch --account-name starchlegal \
+  -c invoices --if-match $etag
+# Legal hold pour une enquête
+az storage container legal-hold set -g rg-arch --account-name starchlegal -c invoices --tags case2027
+```
+
+**Protection d'un compte de documents (Bicep)**
 
 ```bicep
 // stDocs : compte de stockage GPv2 déclaré dans le même fichier
@@ -162,6 +182,7 @@ resource blobSvc 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Exigence | Solution |
 |---|---|
 | Récupérer un blob supprimé par erreur | Blob soft delete |
@@ -173,7 +194,7 @@ resource blobSvc 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
 | Rétentions différentes par document | **Version-level WORM** (pas sur HNS) |
 | Lac ADLS Gen2 avec exigence WORM | **Container-level WORM** |
 | Sauvegarde hors du compte, 10 ans | **Azure Backup vaulted** |
-| Copie asynchrone vers un autre compte | **Object replication** |
+| Copie asynchrone vers un autre compte (sans HNS) | **Object replication** |
 | Empêcher la suppression du compte | **Resource lock CanNotDelete** (+ WORM locked) |
 | Révoquer l'accès aux données | **CMK** désactivée |
 | Détecter un malware déposé | **Defender for Storage** |
@@ -185,6 +206,7 @@ resource blobSvc 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
 - **PITR + version-level immutability** : incompatibles.
 - **PITR pour un conteneur supprimé** : non, container soft delete.
 - **Version-level WORM sur HNS** : pas supporté, utiliser le niveau conteneur.
+- **Object replication sur HNS** : non supporté.
 - **Raccourcir une politique locked** : impossible (seulement prolonger, 5 fois au niveau conteneur).
 - **Archive + WORM** : compatible ; le blocage vient de la redondance (Archive interdit en ZRS/GZRS), pas de l'immuabilité.
 - **Resource lock = protection des données** : non, seulement de la ressource.
@@ -258,7 +280,9 @@ Jusqu'à **10 ans** (operational backup : 360 jours).
 - https://learn.microsoft.com/en-us/azure/storage/blobs/versioning-overview — protection, < 1 000 versions, HNS non supporté
 - https://learn.microsoft.com/en-us/azure/storage/blobs/point-in-time-restore-overview — prérequis, GPv2 standard, Hot/Cool, HNS, immutabilité, conteneurs supprimés, 10 plages
 - https://learn.microsoft.com/en-us/azure/storage/blobs/immutable-storage-overview — portées, politiques, 146 000 jours, 5 prolongations, conformité, tiers et redondances, HNS, suppression de compte
-- https://learn.microsoft.com/en-us/azure/storage/blobs/object-replication-overview — prérequis, 1 000 règles, 2 destinations, priority replication, HNS
+- https://learn.microsoft.com/en-us/azure/storage/blobs/object-replication-overview — prérequis, 1 000 règles, 2 destinations, priority replication, HNS non supporté, Archive
+- https://learn.microsoft.com/en-us/azure/storage/blobs/storage-feature-support-in-storage-accounts — matrice HNS : object replication, versioning, PITR, version-level WORM non supportés
+- https://learn.microsoft.com/en-us/azure/storage/blobs/immutable-container-level-worm-policies — allowProtectedAppendWrites et allowProtectedAppendWritesAll
 - https://learn.microsoft.com/en-us/azure/backup/blob-backup-overview — operational vs vaulted, 360 jours, 10 ans
 - https://learn.microsoft.com/en-us/azure/storage/common/customer-managed-keys-overview — CMK, prérequis du coffre, 403
 - https://learn.microsoft.com/en-us/azure/storage/common/infrastructure-encryption-enable — double chiffrement à la création

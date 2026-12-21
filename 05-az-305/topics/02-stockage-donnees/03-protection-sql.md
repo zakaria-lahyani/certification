@@ -2,19 +2,20 @@
 > Fiche détaillée du sujet « Protection SQL » de la mind map de [02 — Stockage des données](../02-stockage-donnees.md). Domaine officiel : **Design data storage solutions (20–25 %)** — *Recommend a solution for data protection* (bloc relationnel).
 
 ## L'essentiel en 5 lignes
-- **TDE** chiffre au repos la base, le journal et les **sauvegardes** ; activé par défaut sur les nouvelles bases ; clé gérée par le service (AES 256, rotation annuelle) ou **customer-managed key** (BYOK) dans **Key Vault** ou **Managed HSM**, avec **soft delete + purge protection obligatoires**.
-- **Always Encrypted** chiffre **côté client** : le moteur, les DBA et l'opérateur cloud ne voient jamais le clair ; **deterministic** = égalité, jointures, GROUP BY ; **randomized** = rien sans enclave ; les **secure enclaves** (VBS ou SGX) ajoutent LIKE, plages, tri et chiffrement en place.
-- **Dynamic Data Masking** masque à l'affichage (admins et `db_owner` voient tout, permission **UNMASK** granulaire) ; **Row-Level Security** filtre les **lignes** ; aucun des deux n'est du chiffrement.
-- **Ledger** donne une preuve cryptographique d'intégrité (tables **updatable** ou **append-only**, digests en **Blob immuable** ou **Azure Confidential Ledger**) ; une ledger database ne redevient jamais une base normale.
-- Autour : **Auditing** (Storage, Log Analytics, Event Hubs), **Defender for SQL** (vulnerability assessment + threat protection), **Microsoft Entra-only authentication**, **private endpoint**, **Data Discovery & Classification**.
+- Principe : chaque mécanisme bloque un regard : TDE celui du voleur de disques, Always Encrypted celui des admins, DDM celui de l'écran.
+- TDE chiffre base, journal et sauvegardes au repos ; la clé client (CMK) en Key Vault ou Managed HSM exige soft delete et purge protection.
+- Always Encrypted chiffre côté client : deterministic permet l'égalité ; les enclaves VBS ajoutent LIKE, plages et tri, sur SQL Database, pas sur Managed Instance.
+- DDM masque l'affichage (admins et db_owner voient tout) ; RLS filtre les lignes ; aucun des deux n'est du chiffrement.
+- Ledger prouve la non-altération ; Auditing trace ; Defender for SQL détecte ; Entra-only et private endpoint ferment les accès.
 
-## TDE clé client
+## TDE et clé gérée par le client
 ### Ce que fait TDE
 - Chiffrement/déchiffrement en temps réel des fichiers de données, du journal et des sauvegardes, transparent pour l'application.
 - Activé par défaut pour toutes les nouvelles bases SQL Database (les bases créées avant mai 2017 peuvent ne pas l'être).
 - Protège contre le vol de supports ou de sauvegardes, **pas** contre un utilisateur autorisé qui interroge la base : les données sortent en clair.
 
 ### Service-managed key ou customer-managed key
+
 | | Service-managed | Customer-managed (BYOK) |
 |---|---|---|
 | Clé (TDE protector) | Certificat de serveur intégré, AES 256, rotation **annuelle** par Microsoft | Clé **RSA / RSA-HSM** (2048 ou 3072 bits) ou **AES** (128/192/256, SQL Database seulement, Key Vault Premium ou Managed HSM) |
@@ -35,21 +36,15 @@
 - Accès rétabli **dans les 30 minutes** → la base revient **en une heure** environ.
 - Conséquence de conception : redondance du coffre, surveillance des accès, procédures de rotation testées. Lien avec la gestion des secrets : [Secrets](../01-identite-gouvernance-monitoring/06-secrets.md).
 
-```bash
-# Utiliser une clé du coffre comme TDE protector du serveur
-az sql server key create -g rg-data -s sql-fin01 --kid "https://kv-fin.vault.azure.net/keys/tde/<version>"
-az sql server tde-key set -g rg-data -s sql-fin01 --server-key-type AzureKeyVault \
-  --kid "https://kv-fin.vault.azure.net/keys/tde/<version>"
-```
-
-## Always Encrypted enclaves
+## Always Encrypted et secure enclaves
 ### Principe
 - Les données sensibles sont chiffrées **dans le pilote client** ; le moteur ne manipule que du chiffré.
 - Deux clés : **column encryption key (CEK)** chiffre les données ; **column master key (CMK)** chiffre les CEK et reste **hors du moteur** (Azure Key Vault, magasin de certificats Windows, HSM).
 - Séparation des rôles : ceux qui gèrent les données (DBA) ne détiennent pas les clés.
-- Disponible sur SQL Database et Managed Instance (et SQL Server).
+- Always Encrypted (sans enclave) est disponible sur SQL Database, Managed Instance et SQL Server.
 
 ### Deterministic ou randomized
+
 | | Deterministic | Randomized |
 |---|---|---|
 | Sortie | Même clair → même chiffré | Même clair → chiffré différent |
@@ -68,17 +63,22 @@ az sql server tde-key set -g rg-data -s sql-fin01 --server-key-type AzureKeyVaul
 | Attestation dans Azure SQL Database | **Non supportée** | **Microsoft Azure Attestation** obligatoire |
 | Statut | Recommandé | **Fin de support le 31 octobre 2027** ; ensuite bascule automatique vers standard-series + VBS |
 
-- La page de référence des enclaves s'applique à SQL Server 2019+ et Azure SQL Database ; le support des enclaves sur Managed Instance n'y figure pas (à vérifier).
+- Produits : les enclaves existent sur **SQL Server 2019+** (VBS) et **Azure SQL Database** (VBS ou SGX) ; **pas sur SQL Managed Instance**.
+- Conséquence sur MI : **aucun LIKE ni aucune plage** sur une colonne chiffrée ; le chiffrement **deterministic** permet seulement l'**égalité**. Si la recherche partielle est indispensable, placer la table sensible dans **SQL Database avec enclaves VBS**.
+- Une opération dans l'enclave exige une colonne **randomized** ; sur une colonne deterministic, seule l'égalité reste possible.
+- HA et DR : chaque réplica (géo-secondaire compris) doit aussi supporter les enclaves, sinon les requêtes échouent après bascule.
 
 ### Quand choisir quoi
+
 | Exigence | Choix |
 |---|---|
 | « Ni les DBA ni l'opérateur cloud ne doivent voir la donnée » | **Always Encrypted** |
 | Recherche par égalité seulement | Always Encrypted **deterministic** |
-| Recherche partielle, plages, tri | Always Encrypted **randomized + enclaves VBS** |
+| Recherche partielle, plages, tri | Always Encrypted **randomized + enclaves VBS** (SQL Database ou SQL Server, pas MI) |
+| Même besoin sur Managed Instance | Impossible : égalité seulement (deterministic), ou déplacer la table vers SQL Database |
 | Chiffrer une colonne existante sans sortir les données | Enclaves (**in-place encryption**) |
 
-## Masquage et RLS
+## Masquage dynamique et Row-Level Security
 ### Dynamic Data Masking (DDM)
 - Masque le résultat des requêtes pour les utilisateurs non privilégiés, **sans modifier les données** ni l'application.
 - Fonctions : **Default**, **Credit card** (`XXXX-XXXX-XXXX-1234`), **Email** (`aXX@XXXX.com`), **Random number**, **Custom text** (préfixe/suffixe exposés), **Datetime**.
@@ -107,7 +107,7 @@ CREATE SECURITY POLICY sec.TenantPolicy
   WITH (STATE = ON);
 ```
 
-## Ledger preuve
+## Ledger : la preuve de non-altération
 - But : prouver qu'aucune donnée n'a été **altérée**, y compris par un administrateur, via des hachages chaînés.
 - **Updatable ledger tables** : mises à jour et suppressions permises, historique conservé dans une table d'historique.
 - **Append-only ledger tables** : insertions seulement ; UPDATE/DELETE bloqués au niveau API (journaux, événements de sécurité).
@@ -148,6 +148,21 @@ CREATE SECURITY POLICY sec.TenantPolicy
 | Traçabilité | **Auditing** vers Log Analytics + Defender for SQL | Trace et détection |
 | Inventaire | Data Discovery & Classification, Purview | Savoir où sont les données sensibles |
 
+## Exemples CLI et Bicep (approfondissement)
+
+Syntaxe utile pour un lab, hors du périmètre d'AZ-305 (l'examen ne teste pas la syntaxe).
+
+**Définir une clé Key Vault comme TDE protector**
+
+```bash
+# Utiliser une clé du coffre comme TDE protector du serveur
+az sql server key create -g rg-data -s sql-fin01 --kid "https://kv-fin.vault.azure.net/keys/tde/<version>"
+az sql server tde-key set -g rg-data -s sql-fin01 --server-key-type AzureKeyVault \
+  --kid "https://kv-fin.vault.azure.net/keys/tde/<version>"
+```
+
+**Serveur SQL sans accès public, authentification Entra-only (Bicep)**
+
 ```bicep
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
   name: 'sql-fin01'
@@ -169,12 +184,13 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
 
 ## Tableaux de comparaison / de décision
 ### Exigence → fonction
+
 | Exigence | Fonction | Pourquoi pas une autre |
 |---|---|---|
 | Chiffrer au repos bases, logs, sauvegardes | **TDE** | — |
 | Contrôler / révoquer nos clés | **TDE avec CMK** (Key Vault / Managed HSM) | Service-managed = clé Microsoft |
 | Même les admins ne voient pas la colonne | **Always Encrypted** | TDE et DDM laissent lire le clair |
-| Idem + LIKE / plages / tri | **Always Encrypted + enclaves VBS** | Deterministic = égalité seulement |
+| Idem + LIKE / plages / tri | **Always Encrypted + enclaves VBS** (SQL Database) | Deterministic = égalité seulement ; MI = pas d'enclaves |
 | Affichage partiel (xxxx-1234) sans changer l'app | **DDM** | Pas du chiffrement |
 | Un tenant ne voit que ses lignes | **RLS** | DDM masque des colonnes |
 | Preuve de non-altération | **Ledger** | Audit désactivable |
@@ -185,6 +201,7 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
 | Inventaire des données sensibles | **Data Discovery & Classification** / **Purview** | — |
 
 ### Qui voit le clair ?
+
 | Mécanisme | Utilisateur applicatif autorisé | DBA / db_owner | Opérateur Azure | Voleur de sauvegarde |
 |---|---|---|---|---|
 | TDE seul | Oui | Oui | Non (au repos) | **Non** |
@@ -195,6 +212,7 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
 - **TDE avec CMK = « les DBA ne voient pas les données »** : faux, un DBA lit en clair ; c'est Always Encrypted.
 - **DDM pour protéger contre un admin** : faux, admins et db_owner voient tout.
 - **Deterministic pour un LIKE** : non, il faut des enclaves.
+- **Enclaves sur Managed Instance** : non supportées ; sur MI, une colonne chiffrée n'accepte que l'égalité (deterministic).
 - **Enclaves SGX / DC-series pour un nouveau design** : fin de support 31/10/2027, choisir VBS.
 - **CMK sans purge protection** : la configuration échoue.
 - **Révoquer la clé TDE « pour tester »** : la base devient inaccessible en quelques minutes.
@@ -264,11 +282,17 @@ Dans **Azure Blob Storage immuable** ou **Azure Confidential Ledger** (générat
 L'Auditing **enregistre** les événements ; Defender for SQL **évalue les vulnérabilités et détecte** les menaces (injection SQL, accès anormaux).
 </details>
 
+11. Une base sur SQL Managed Instance doit chiffrer une colonne avec Always Encrypted et permettre un LIKE. Est-ce possible ?
+<details><summary>Réponse</summary>
+
+**Non** : les secure enclaves ne sont pas supportées sur Managed Instance. Le chiffrement **deterministic** n'autorise que l'égalité. Pour le LIKE, il faut **Azure SQL Database avec enclaves VBS** (ou SQL Server 2019+).
+</details>
+
 ## Sources
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/transparent-data-encryption-tde-overview — périmètre TDE, défaut, AES 256, protector serveur/instance, CMK au niveau base
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/transparent-data-encryption-byok-overview — prérequis Key Vault/Managed HSM, types de clés, révocation (10 min, 30 min, 24 h), rôles, auto-rotation
 - https://learn.microsoft.com/en-us/sql/relational-databases/security/encryption/always-encrypted-database-engine — deterministic vs randomized, CEK/CMK, magasins de clés
-- https://learn.microsoft.com/en-us/sql/relational-databases/security/encryption/always-encrypted-enclaves — opérations permises, VBS vs SGX, attestation, fin de support SGX
+- https://learn.microsoft.com/en-us/sql/relational-databases/security/encryption/always-encrypted-enclaves — produits supportés (SQL Server 2019+ et SQL Database seulement), opérations permises (randomized requis), VBS vs SGX, attestation, fin de support SGX, réplicas HA/DR
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/service-tiers-sql-database-vcore — DC-series et bascule VBS après le 31/10/2027
 - https://learn.microsoft.com/en-us/azure/azure-sql/database/dynamic-data-masking-overview — fonctions de masquage, UNMASK, utilisateurs non masqués
 - https://learn.microsoft.com/en-us/sql/relational-databases/security/row-level-security — prédicats filter/block, security policy

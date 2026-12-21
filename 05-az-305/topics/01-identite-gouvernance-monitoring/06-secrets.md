@@ -2,11 +2,12 @@
 > Fiche détaillée du sujet « Secrets » de la mind map de [01 — Identité, gouvernance et monitoring](../01-identite-gouvernance-monitoring.md). Domaine officiel : **Design identity, governance, and monitoring solutions (25–30 %)** — *Design authentication and authorization solutions* : Recommend a solution to manage secrets, certificates, and keys.
 
 ## L'essentiel en 5 lignes
-- Choisir le coffre selon l'exigence : **Key Vault Standard** (secrets, certificats, clés logicielles) · **Premium** (clés protégées par HSM, **minimum recommandé pour la CMK**) · **Managed HSM** (mono-tenant, **souveraineté des clés**, clés uniquement) · **Cloud HSM** (lift and shift PKCS#11) · **Payment HSM** (PCI PIN).
-- Modèle d'accès : **Azure RBAC** (recommandé, **défaut des nouveaux coffres depuis l'API 2026-02-01**) ; les **access policies** sont legacy et laissent un Contributor s'auto-attribuer l'accès aux données.
-- **Soft delete** toujours actif (7 à 90 jours, 90 par défaut, fixé à la création) ; **purge protection** désactivée par défaut mais **exigée par la plupart des intégrations CMK** et recommandée.
-- Isolation : **un coffre par application, par environnement et par région** ; accès par **managed identity**, réseau par **private endpoint** + accès public désactivé.
-- Exploitation : **autorotation** des clés et certificats, **Event Grid** pour les secrets, journal **AuditEvent** vers Log Analytics, **Defender for Key Vault**, Azure Policy.
+
+- **Principe : plus on veut garder seul le contrôle des clés, plus on monte en gamme** : Key Vault Standard, puis Premium, puis Managed HSM.
+- **Premium** = minimum recommandé pour la CMK ; **Managed HSM** = mono-tenant, souveraineté, **clés uniquement** ; **Cloud HSM** = PKCS#11 sur VM.
+- Accès : **Azure RBAC** (défaut des nouveaux coffres depuis l'API 2026-02-01) ; **access policies** legacy, un Contributor peut s'y donner accès.
+- **Soft delete** toujours actif (7 à 90 jours) ; **purge protection** à activer, **irréversible**, exigée par la plupart des intégrations CMK.
+- **Un coffre par app, environnement et région**, accès par managed identity et private endpoint, **autorotation**, journal **AuditEvent**.
 
 > Prérequis : l'attribution des rôles est dans [05 — Autorisation](05-autorisation.md), la journalisation dans [01 — Logs](01-logs.md). Le chiffrement des bases (TDE avec CMK) est repris dans [02 — Protection SQL](../02-stockage-donnees/03-protection-sql.md), celui des blobs dans [02 — Protection des blobs](../02-stockage-donnees/06-protection-blobs.md).
 
@@ -28,9 +29,10 @@ Règles officielles de choix :
 - **EKM** = dernier recours : wrap/unwrap uniquement, **hors SLA**, la disponibilité dépend de votre HSM externe.
 - Reprise après sinistre : **automatique** pour Key Vault (réplication régionale gérée), **manuelle** pour Managed HSM (sauvegarde et restauration du HSM, ou multi-région).
 
-## Key Vault RBAC
+## Contrôler l'accès à Key Vault : RBAC plutôt qu'access policies
 
 ### RBAC ou access policies ?
+
 | Critère | **Azure RBAC** (recommandé) | Access policies (legacy) |
 |---|---|---|
 | Granularité | Par coffre **ou par objet** (un secret) | Par coffre |
@@ -40,6 +42,7 @@ Règles officielles de choix :
 | Défaut | **Nouveaux coffres à partir de l'API 2026-02-01** | Anciens coffres |
 
 ### Rôles data plane à connaître
+
 | Rôle | Usage |
 |---|---|
 | **Key Vault Secrets User** | L'app lit les secrets (managed identity) |
@@ -58,15 +61,16 @@ Règles officielles de choix :
 - **App Configuration** pour la configuration non secrète, avec références Key Vault pour les valeurs secrètes.
 - Accès humains sensibles : **PIM** avec approbation et MFA sur les rôles Key Vault.
 
-## Purge protection CMK
+## Soft delete, purge protection et clés gérées par le client (CMK)
 
 ### Soft delete et purge protection
+
 | Paramètre | Soft delete | Purge protection |
 |---|---|---|
 | Défaut | **Activé**, ne peut pas être désactivé | **Désactivée** |
 | Effet | Coffre ou objet supprimé récupérable pendant la rétention | **Aucune purge** possible avant la fin de la rétention, même par un admin |
 | Rétention | **7 à 90 jours** (90 par défaut), fixée **à la création**, non modifiable | Même rétention |
-| Réversibilité | — | Ne peut plus être désactivée une fois activée (à vérifier : non explicite sur la page soft delete) |
+| Réversibilité | — | **Irréversible** : une fois activée, personne ne peut la désactiver, pas même Microsoft |
 | Exigée par | — | La plupart des intégrations **CMK** (Azure Storage, etc.) |
 
 Conséquences de conception :
@@ -81,32 +85,7 @@ Conséquences de conception :
 4. Réseau : private endpoint, accès public désactivé, **trusted Microsoft services** si nécessaire.
 5. Surveiller : expiration de clé (Event Grid), AuditEvent, alertes sur la disponibilité du coffre (clé inaccessible = données inaccessibles).
 
-```bash
-az keyvault create -g rg-sec -n kv-orders-prod-weu --location westeurope \
-  --sku premium --enable-rbac-authorization true \
-  --enable-purge-protection true --retention-days 90 \
-  --public-network-access Disabled
-
-az keyvault key create --vault-name kv-orders-prod-weu -n cmk-storage --kty RSA-HSM --size 3072
-az keyvault key rotation-policy update --vault-name kv-orders-prod-weu -n cmk-storage --value rotation.json
-```
-
-```bicep
-resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: 'kv-orders-prod-weu'
-  location: location
-  properties: {
-    tenantId: tenant().tenantId
-    sku: { family: 'A', name: 'premium' }
-    enableRbacAuthorization: true
-    enablePurgeProtection: true
-    softDeleteRetentionInDays: 90
-    publicNetworkAccess: 'Disabled'
-  }
-}
-```
-
-## Managed HSM mono-tenant
+## Managed HSM : un HSM mono-tenant dont le client garde le contrôle
 
 ### Ce qui le distingue
 - Pool HSM **mono-tenant**, **FIPS 140-3 niveau 3** (matériel Marvell LiquidSecurity), haute disponibilité intégrée.
@@ -116,14 +95,6 @@ resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
 - **Clés uniquement** : pas de secrets ni de certificats → garder un Key Vault pour ceux-ci.
 - Private endpoints, **résidence des données** dans la région, **Secure Key Release** (libérer une clé uniquement vers un environnement attesté, confidential computing).
 - Intégrations CMK : Storage, SQL, disques, etc.
-
-```bash
-az keyvault create --hsm-name mhsm-contoso -g rg-sec -l westeurope \
-  --administrators <object-id-admin> --retention-days 90
-az keyvault security-domain download --hsm-name mhsm-contoso \
-  --sd-wrapping-keys cert0.cer cert1.cer cert2.cer --sd-quorum 2 \
-  --security-domain-file mhsm-contoso-sd.json
-```
 
 ## Concevoir et sécuriser Key Vault (bonnes pratiques Microsoft)
 
@@ -140,6 +111,7 @@ az keyvault security-domain download --hsm-name mhsm-contoso \
 | Récupération | Soft delete + purge protection ; **sauvegarde** des objets critiques |
 
 ### Rotation : quel mécanisme pour quel objet ?
+
 | Objet | Mécanisme | Remarque |
 |---|---|---|
 | Clé (CMK) | **Politique de rotation** du coffre (`rotation-policy`) : nouvelle version à intervalle ou avant expiration | Les services qui suivent la version la plus récente n'ont rien à changer |
@@ -163,6 +135,7 @@ Exigences : SaaS multitenant, 40 clients, chaque client exige que ses données s
 ## Tableaux de comparaison / de décision
 
 ### Exigence → service
+
 | Exigence de l'énoncé | Réponse | Pourquoi pas les autres |
 |---|---|---|
 | Stocker la chaîne de connexion d'une app, budget minimal | **Key Vault Standard** + managed identity + Key Vault reference | HSM inutile |
@@ -248,15 +221,55 @@ Le Managed HSM a son **local RBAC** que les admins de MG, abonnement ou RG ne pe
 Les **attributions RBAC** et les **abonnements Event Grid** : à recréer.
 </details>
 
+## Exemples CLI, PowerShell et Bicep (approfondissement)
+
+Syntaxe de mise en œuvre : utile en lab, rarement demandée telle quelle à l'AZ-305 (examen de conception).
+
+### Soft delete, purge protection et clés gérées par le client (CMK) — Concevoir une CMK
+
+```bash
+az keyvault create -g rg-sec -n kv-orders-prod-weu --location westeurope \
+  --sku premium --enable-rbac-authorization true \
+  --enable-purge-protection true --retention-days 90 \
+  --public-network-access Disabled
+
+az keyvault key create --vault-name kv-orders-prod-weu -n cmk-storage --kty RSA-HSM --size 3072
+az keyvault key rotation-policy update --vault-name kv-orders-prod-weu -n cmk-storage --value rotation.json
+```
+
+```bicep
+resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: 'kv-orders-prod-weu'
+  location: location
+  properties: {
+    tenantId: tenant().tenantId
+    sku: { family: 'A', name: 'premium' }
+    enableRbacAuthorization: true
+    enablePurgeProtection: true
+    softDeleteRetentionInDays: 90
+    publicNetworkAccess: 'Disabled'
+  }
+}
+```
+
+### Managed HSM : un HSM mono-tenant dont le client garde le contrôle — Ce qui le distingue
+
+```bash
+az keyvault create --hsm-name mhsm-contoso -g rg-sec -l westeurope \
+  --administrators <object-id-admin> --retention-days 90
+az keyvault security-domain download --hsm-name mhsm-contoso \
+  --sd-wrapping-keys cert0.cer cert1.cer cert2.cer --sd-quorum 2 \
+  --security-domain-file mhsm-contoso-sd.json
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — compétence « Recommend a solution to manage secrets, certificates, and keys » (as of April 17, 2026)
 - https://learn.microsoft.com/en-us/azure/security/fundamentals/key-management-choose — Standard, Premium, Managed HSM, Cloud HSM, Payment HSM, EKM, niveaux FIPS, recommandations, reprise après sinistre
 - https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-access-policy — RBAC recommandé, défaut API 2026-02-01, risque des access policies
 - https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview — soft delete obligatoire, 7–90 jours, purge protection, Purge Operator, nom non réutilisable, RBAC et Event Grid supprimés
+- https://learn.microsoft.com/en-us/azure/key-vault/general/key-vault-recovery — purge protection impossible à désactiver une fois activée, y compris par Microsoft
 - https://learn.microsoft.com/en-us/azure/key-vault/general/secure-key-vault — un coffre par app/région/environnement, réseau, NSP, rotation, journalisation, Defender, Policy
 - https://learn.microsoft.com/en-us/azure/key-vault/managed-hsm/overview — mono-tenant, local RBAC, security domain, FIPS 140-3 L3, Secure Key Release
 - https://learn.microsoft.com/en-us/azure/key-vault/managed-hsm/security-domain — au moins 3 paires RSA, quorum (max 10), perte du security domain = clés perdues, stockage hors ligne
 - https://learn.microsoft.com/en-us/azure/dedicated-hsm/overview — fin d'onboarding de Dedicated HSM, support jusqu'au 31 juillet 2028, Cloud HSM successeur
 - https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-overview — Key Vault Data Access Administrator et sa condition intégrée
-</content>
-</invoke>

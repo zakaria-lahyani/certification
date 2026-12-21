@@ -1,6 +1,6 @@
 # Glossaire — AZ-305 Designing Microsoft Azure Infrastructure Solutions
 
-Complète le [glossaire AZ-104](../04-az-104/glossaire.md), qui définit déjà RBAC, Policy, redondance du stockage, NSG, peering, coffres de sauvegarde, ASR, etc. Ici, seulement les termes propres à l'AZ-305. Le numéro renvoie à la [fiche topic](README.md#fiches-par-topic).
+Complète le [glossaire AZ-104](../04-az-104/glossaire.md), qui définit déjà RBAC, Policy, redondance du stockage, NSG, peering, coffres de sauvegarde, ASR, etc. Ici, seulement les termes propres à l'AZ-305. Le numéro renvoie à la [fiche topic](README.md#fiches-par-topic). Les dates de retrait et les renommages sont regroupés dans la [fiche de synthèse](fiche-synthese.md#retraits-et-renommages).
 
 ## Cadres et méthode
 
@@ -14,7 +14,7 @@ Complète le [glossaire AZ-104](../04-az-104/glossaire.md), qui définit déjà 
 | **SLA composite** | Produit des SLA des composants en série ; 1 − produit des taux d'échec pour un tier redondant | 03 |
 | **Active-active / warm standby / pilot light / cold** | Niveaux de stratégie DR, du plus cher et rapide au moins cher et lent | 03 |
 | **Region pair** | Couple de régions d'une même zone géographique, utilisé par GRS et les mises à jour séquentielles | 03 |
-| **Rehost / Replatform / Refactor / Rearchitect / Rebuild** | Les 5 stratégies de migration ; Retire, Retain, Replace = ne pas migrer | 05 |
+| **Rehost / Replatform / Refactor / Rearchitect / Rebuild** | Les 5 stratégies de migration, de la moins à la plus transformante ; Retire, Retain, Replace = ne pas migrer | 05 |
 
 ## Identité, gouvernance et monitoring
 
@@ -41,7 +41,8 @@ Complète le [glossaire AZ-104](../04-az-104/glossaire.md), qui définit déjà 
 | **Defender for Cloud** | Posture de sécurité, conformité réglementaire (MCSB) et protection des charges | 01 |
 | **Foundational CSPM / Defender CSPM** | Posture gratuite (MCSB, secure score) / payante (standards réglementaires, attack path, agentless) | 01 |
 | **Easy Auth** | Authentification intégrée d'App Service et Functions, sans code | 01 |
-| **Deployment stacks / Template specs** | Groupe de ressources protégé et géré ensemble / template versionné et partagé (remplacent Blueprints) | 01, 04 |
+| **Deployment stacks / Template specs** | Ensemble de ressources géré comme une unité, protégé par des deny settings / template versionné et partagé par RBAC (remplacent Blueprints, en retrait) | 01, 04 |
+| **Application Insights (connection string)** | APM d'Azure Monitor ; configuration par connection string (l'ingestion par instrumentation key seule n'est plus supportée depuis le 31/03/2025) | 01 |
 
 ## Données
 
@@ -54,11 +55,14 @@ Complète le [glossaire AZ-104](../04-az-104/glossaire.md), qui définit déjà 
 | **Named replica** | Réplica de lecture Hyperscale indépendant (jusqu'à 30) | 02 |
 | **TDE** | Chiffrement transparent au repos ; clé gérée par le service ou par le client | 02 |
 | **Always Encrypted** | Chiffrement côté client : le serveur et le DBA ne voient jamais les données en clair | 02 |
+| **Enclaves sécurisées (Always Encrypted)** | Calculs sur données chiffrées (LIKE, plages, tri) : enclaves VBS sur SQL Database ; **non supportées sur Managed Instance** (égalité seulement, chiffrement déterministe) | 02 |
 | **Dynamic data masking / RLS** | Masquage à l'affichage / filtrage des lignes par utilisateur | 02 |
 | **Ledger** | Tables avec preuve cryptographique d'inaltérabilité | 02 |
 | **Consistency levels** | Strong, Bounded staleness, Session (défaut), Consistent prefix, Eventual | 02 |
 | **RU (Request Unit)** | Unité de débit Cosmos DB ; provisionné, autoscale ou serverless | 02 |
 | **Partition key** | Clé qui répartit les données Cosmos DB ; 20 Go max par partition logique | 02 |
+| **ADLS Gen2 (HNS)** | Blob Storage avec espace de noms hiérarchique et ACL POSIX ; ni versioning, ni PITR, ni WORM par version, ni object replication | 02 |
+| **Object replication** | Copie asynchrone de block blobs vers un autre compte (versioning + change feed) ; **non supportée avec HNS** | 02 |
 | **Immutable storage (WORM)** | Rétention time-based ou legal hold ; seule une politique verrouillée vaut conformité | 02 |
 | **Azure NetApp Files** | Stockage de fichiers NFS/SMB haute performance de niveau entreprise | 02 |
 | **Microsoft Fabric** | Plateforme analytique SaaS unifiée (OneLake, Data Factory, Spark, entrepôt, temps réel) | 02 |
@@ -71,20 +75,21 @@ Complète le [glossaire AZ-104](../04-az-104/glossaire.md), qui définit déjà 
 |---|---|---|
 | **Failover group** | Bascule groupée de bases SQL DB ou MI vers une autre région, avec un listener stable | 03 |
 | **Active geo-replication** | Réplicas lisibles d'une base SQL DB (4 max), bascule base par base | 03 |
-| **PITR / LTR** | Restauration à un instant (7 à 35 j) / rétention longue (jusqu'à 10 ans) | 03 |
+| **PITR / LTR** | Restauration à un instant (1 à 35 j, 7 par défaut) / rétention longue (jusqu'à 10 ans) | 03 |
 | **Geo-restore** | Restauration d'une base depuis une sauvegarde géo-répliquée | 03 |
-| **Continuous / periodic backup (Cosmos)** | Restauration à la seconde sur 7, 30 ou 35 j / copies toutes les 4 h, restauration par ticket | 03 |
-| **Multi-region writes** | Écritures acceptées dans toutes les régions Cosmos DB (99,999 %) | 03 |
+| **Continuous / periodic backup (Cosmos)** | Restauration à la seconde sur 7, 30 ou 35 j / copies toutes les 4 h, restauration par ticket ; passer de periodic à continuous est **irréversible** | 03 |
+| **Multi-region writes** | Écritures acceptées dans toutes les régions Cosmos DB : 99,999 % en lecture **et** en écriture (avec une seule région d'écriture, l'écriture reste à 99,99 %) | 03 |
 | **Vaulted backup** | Sauvegarde copiée hors du compte source, dans un Backup vault | 03 |
 | **Immutable vault / MUA** | Coffre dont les points de récupération ne peuvent pas être modifiés / autorisation multi-utilisateur des opérations critiques | 03 |
-| **Recovery plan** | Ordre de bascule ASR de plusieurs VM, avec scripts et étapes manuelles | 03 |
+| **Recovery plan** | Ordre de bascule ASR de plusieurs VM, avec scripts et étapes manuelles (SLA de RTO d'ASR : 1 h) | 03 |
 
 ## Infrastructure
 
 | Terme | Définition courte | Fiche |
 |---|---|---|
 | **AKS / Container Apps / ACI** | Kubernetes managé / conteneurs serverless avec KEDA / conteneur à la demande | 04 |
-| **Flex Consumption** | Plan Functions serverless par défaut (VNet, scale rapide) | 04 |
+| **Flex Consumption** | Plan Functions serverless par défaut (VNet, scale rapide, 1 000 instances) ; cible de migration du Linux Consumption, qui prend fin le 30/09/2028 | 04 |
+| **VMSS Flexible / Uniform** | Scale set recommandé, jusqu'à 1 000 instances, Spot et on-demand mélangés / VMs identiques : 100 par placement group, 1 000 avec `singlePlacementGroup=false` | 04 |
 | **Durable Functions** | Orchestration avec état dans Azure Functions | 04 |
 | **Logic Apps Consumption / Standard** | Workflow multi-locataire à l'exécution / hébergement dédié avec VNet | 04 |
 | **Azure Batch** | Planification de calcul parallèle à grande échelle | 04 |
@@ -93,8 +98,8 @@ Complète le [glossaire AZ-104](../04-az-104/glossaire.md), qui définit déjà 
 | **Event Hubs** | Ingestion de flux massifs (partitions, Kafka, capture) | 04 |
 | **API Management** | Passerelle d'API : politiques, quotas, versions, portail développeur | 04 |
 | **Azure Managed Redis** | Cache Redis managé qui remplace Azure Cache for Redis | 04 |
-| **App Configuration** | Paramètres et feature flags centralisés | 04 |
-| **Azure Catalyst** (ex-Azure Migrate) | Découverte, évaluation et migration vers Azure | 05 |
+| **App Configuration** | Paramètres et feature flags centralisés : labels par environnement, snapshots immuables, Key Vault references pour les secrets | 04 |
+| **Azure Catalyst** (ex-Azure Migrate) | Découverte, évaluation et migration vers Azure ; nouveau nom depuis novembre 2026 (l'examen peut dire « Azure Migrate ») | 05 |
 | **Azure Database Migration Service** | Migration de bases, en ligne ou hors ligne selon la cible | 05 |
 | **MI link** | Réplication Always On entre SQL Server et Managed Instance | 05 |
 | **Log Replay Service** | Migration vers MI par restauration continue des journaux | 05 |
@@ -105,10 +110,12 @@ Complète le [glossaire AZ-104](../04-az-104/glossaire.md), qui définit déjà 
 | **Front Door** | Point d'entrée HTTP(S) global avec CDN et WAF (Standard ou Premium) | 05 |
 | **Application Gateway** | Répartiteur L7 régional avec WAF | 05 |
 | **Traffic Manager** | Répartition globale par DNS | 05 |
+| **Global load balancer** (ex-cross-region) | Global tier du Load Balancer Standard : IP anycast statique, L4, devant des Load Balancers régionaux publics | 05 |
 | **Gateway Load Balancer** | Insertion transparente d'appliances réseau dans le trafic | 05 |
 | **Azure Firewall (Basic / Standard / Premium)** | Pare-feu managé ; Premium : inspection TLS, IDPS | 05 |
 | **DDoS Network / IP Protection** | Protection DDoS d'un VNet entier / d'IP publiques isolées | 05 |
 | **Private Link service** | Exposer son propre service en privé à d'autres VNets ou clients | 05 |
+| **DNS Private Resolver** | Résolution DNS hybride sans VM : inbound endpoint (cible du forwarder conditionnel on-prem pour la zone publique) et outbound endpoint | 05 |
 | **App Service Environment v3 (Isolated v2)** | App Service mono-locataire déployé dans un VNet, jusqu'à 100 instances | 04 |
 | **Trusted Launch / Confidential VM** | Démarrage sécurisé (Secure Boot, vTPM) / mémoire protégée contre l'hôte (SEV-SNP, TDX) | 04 |
 | **Network Security Perimeter** | Périmètre logique autour de services PaaS, anti-exfiltration | 05 |

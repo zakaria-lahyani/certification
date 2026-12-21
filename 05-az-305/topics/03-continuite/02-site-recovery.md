@@ -4,13 +4,13 @@
 
 ## L'essentiel en 5 lignes
 
-- **Azure Site Recovery (ASR)** réplique **en continu** des machines (VMs Azure, VMware, Hyper-V, serveurs physiques) vers une autre région ou vers Azure, et orchestre la bascule. C'est l'outil de **DR** du compute IaaS : RPO de l'ordre de la minute, RTO de l'ordre de l'heure.
-- **Azure vers Azure (A2A)** : réplication sans agent à installer manuellement (l'extension Mobility service est poussée), compte de stockage **cache** dans la région source, points crash-consistent toutes les **5 minutes**, rétention par défaut de 1 jour. Coffre placé dans la **région cible**.
-- **VMware et physique vers Azure** : architecture **modernisée** obligatoire (appliance de réplication + Mobility service sur chaque VM). L'appliance classique (configuration server) n'est **plus prise en charge depuis mars 2026**.
-- **Recovery plans** : jusqu'à 100 instances protégées, groupes basculés **dans l'ordre** (machines d'un groupe en parallèle), scripts, runbooks Azure Automation et pauses manuelles. On les utilise pour la bascule comme pour le retour (failback).
-- **Test failover** : bascule dans un **VNet isolé**, sans arrêter la réplication ni toucher la production, puis nettoyage. Le SLA ASR porte sur le RTO de la bascule (2 h par instance protégée, à vérifier), hors actions manuelles et scripts.
+- **Principe** : ASR **réplique en continu** des machines vers une autre région (ou vers Azure) et orchestre la bascule. C'est le DR du compute IaaS.
+- **Azure vers Azure** : points crash-consistent toutes les **5 minutes**, cache dans la région source, coffre dans la **région cible**.
+- **VMware et serveurs physiques** : appliance de réplication **modernisée** + Mobility service ; le configuration server classique n'est plus pris en charge depuis mars 2026.
+- **Recovery plans** : groupes basculés **dans l'ordre**, avec scripts, runbooks et pauses manuelles ; le même plan sert au test, à la bascule et au retour.
+- **Test failover** dans un VNet isolé, sans toucher la production. **SLA de RTO : 1 heure**, hors scripts et actions manuelles ; aucun RPO garanti.
 
-## Azure vers Azure
+## Réplication Azure vers Azure (A2A)
 
 ### Architecture de réplication
 
@@ -27,8 +27,10 @@ Flux réseau : **sortant uniquement** (HTTPS 443) depuis les VMs sources vers le
 ### Points de récupération
 
 - **Crash-consistent** : générés toutes les **5 minutes**, fréquence **non modifiable**. Équivalent d'une coupure de courant : les données disque sont là, la mémoire non.
-- **App-consistent** : snapshots VSS (copy-only, n'interfère pas avec les sauvegardes SQL) à une fréquence configurable en heures. Ils sont nécessaires pour SQL Server ou Exchange sans procédure de récupération applicative.
-- **Cohérence multi-VM** : une **replication group** fournit des points communs à plusieurs VMs (application distribuée), via le port **20004** entre les VMs. Impact de performance : à réserver aux applications qui l'exigent.
+- **App-consistent** : snapshots VSS (copy-only, n'interfère pas avec les sauvegardes SQL) à une fréquence configurable en heures, **1 heure au minimum**, désactivés par défaut. Ils sont nécessaires pour SQL Server ou Exchange sans procédure de récupération applicative.
+- **Rétention** : 1 jour par défaut, **15 jours au maximum** avec des disques managés (3 jours avec des disques non managés). Au-delà de 2 heures, ASR élague les points (1 par heure, puis 1 toutes les 2 ou 4 heures selon la rétention).
+- **Cohérence multi-VM** : une **replication group** (jusqu'à **16 VMs**) fournit des points communs à plusieurs VMs (application distribuée), via le port **20004** entre les VMs. Impact de performance : à réserver aux applications qui l'exigent ; une VM d'un groupe ne peut pas basculer seule.
+- **Coût** : aucun compute n'est payé dans la région cible avant la bascule (stockage des réplicas et licence par instance seulement), d'où un profil warm ou pilot light économique.
 
 ### Choix du point au moment de la bascule
 
@@ -60,9 +62,9 @@ Flux réseau : **sortant uniquement** (HTTPS 443) depuis les VMs sources vers le
 
 ASR peut répliquer d'une availability zone à une autre **dans la même région** (Ultra Disk inclus, disques ZRS exclus). Usage : contraintes de résidence qui interdisent une autre région, ou VM non conçue pour la HA multi-zone. Cette option **ne protège pas** d'une panne régionale. Si l'application peut s'exécuter en plusieurs instances, préférer une vraie HA multi-zones (voir [06 — HA](06-ha.md)).
 
-## Appliance modernisée VMware
+## Protéger VMware, Hyper-V et serveurs physiques
 
-### Composants
+### Composants de l'architecture modernisée (VMware et physique)
 
 | Composant | Rôle |
 |---|---|
@@ -76,7 +78,7 @@ ASR peut répliquer d'une availability zone à une autre **dans la même région
 - Rétention maximale des points de récupération : **15 jours**.
 - Snapshots app-consistent : toutes les **1 à 12 heures**.
 - Transport : internet ou ExpressRoute (peering Microsoft). Un VPN site à site n'est utilisable qu'avec des **private endpoints**.
-- **Classique déprécié** : l'architecture classique (configuration server) n'est plus prise en charge depuis le 15 mars 2026 (la page mentionne aussi le 30 mars 2026), et l'activation de nouvelles réplications y est bloquée depuis le 31 janvier 2026. À l'examen, toute réponse fondée sur le configuration server est obsolète.
+- **Classique retiré** : l'architecture classique (configuration server) n'est plus prise en charge depuis **mars 2026**, et l'activation de nouvelles réplications y est bloquée depuis le 31 janvier 2026. À l'examen, toute réponse fondée sur le configuration server est obsolète.
 
 ### Hyper-V et serveurs physiques
 
@@ -92,12 +94,12 @@ ASR peut répliquer d'une availability zone à une autre **dans la même région
 4. **Planned failover** vers on-premises : **aucune perte de données** (synchronisation avant bascule).
 5. **Re-enable replication** vers Azure.
 
-## Recovery plans
+## Orchestrer la bascule avec les recovery plans
 
 ### Contenu d'un plan
 
 - Jusqu'à **100 instances protégées** par plan.
-- **Groupes** ordonnés : le groupe 1 bascule avant le groupe 2 ; à l'intérieur d'un groupe, les machines basculent **en parallèle**.
+- **Groupes** ordonnés (jusqu'à 7) : le groupe 1 bascule avant le groupe 2 ; à l'intérieur d'un groupe, les machines basculent **en parallèle**.
 - **Actions** avant ou après chaque groupe : scripts, **runbooks Azure Automation** (modifier le DNS, attacher une IP publique, reconfigurer un load balancer) et **pauses manuelles** (validation humaine).
 - Un même plan sert au **test failover**, au **failover** et au **failback**.
 
@@ -112,33 +114,6 @@ ASR peut répliquer d'une availability zone à une autre **dans la même région
 
 Cet ordre suit la règle du WAF : **bases avant applications**, dépendances avant consommateurs.
 
-### Orchestration en PowerShell
-
-```powershell
-# Contexte du coffre (A2A : PowerShell ou portail, pas Azure CLI)
-$vault = Get-AzRecoveryServicesVault -Name "rsv-dr-northeurope" -ResourceGroupName "rg-dr"
-Set-AzRecoveryServicesAsrVaultContext -Vault $vault
-
-$rp = Get-AzRecoveryServicesAsrRecoveryPlan -Name "rp-orderplatform"
-
-# Bascule réelle (panne de la région primaire)
-$job = Start-AzRecoveryServicesAsrUnplannedFailoverJob -RecoveryPlan $rp -Direction PrimaryToRecovery
-
-# Après validation : valider la bascule puis re-protéger dans l'autre sens
-Start-AzRecoveryServicesAsrCommitFailoverJob -RecoveryPlan $rp
-Update-AzRecoveryServicesAsrProtectionDirection -RecoveryPlan $rp -Direction RecoveryToPrimary
-```
-
-### Création du coffre (région cible)
-
-```bash
-# Un Recovery Services vault se crée avec le groupe de commandes az backup
-az backup vault create \
-  --resource-group rg-dr \
-  --name rsv-dr-northeurope \
-  --location northeurope
-```
-
 ### Rôles RBAC
 
 | Rôle | Peut |
@@ -149,21 +124,14 @@ az backup vault create \
 
 Pour activer la réplication A2A, il faut aussi des droits sur les ressources cibles (par exemple Virtual Machine Contributor sur le groupe de ressources cible et des droits réseau sur le VNet cible).
 
-## Test failover isolé
+## Tester le DR sans impact : le test failover
 
 ### Principe
 
 - Crée les VMs dans un **VNet de test isolé** (sans connectivité vers la production), à partir d'un point de récupération choisi.
 - La **réplication continue** pendant le test : RPO et protection inchangés.
 - Ensuite, **cleanup** (nettoyage) : les VMs de test sont supprimées et une note de test est enregistrée.
-
-```powershell
-$testVnetId = "/subscriptions/<sub>/resourceGroups/rg-dr/providers/Microsoft.Network/virtualNetworks/vnet-dr-test"
-Start-AzRecoveryServicesAsrTestFailoverJob -RecoveryPlan $rp -Direction PrimaryToRecovery -AzureVMNetworkId $testVnetId
-
-# Après vérification
-Start-AzRecoveryServicesAsrTestFailoverCleanupJob -RecoveryPlan $rp -Comment "Exercice DR T1 validé"
-```
+- La durée du job de test failover donne le RTO réel d'un recovery plan.
 
 ### Ce qu'un test valide
 
@@ -185,21 +153,53 @@ La documentation recommande un test **au moins chaque trimestre** (exercices tri
 ### SLA d'ASR
 
 - **Disponibilité du service** ASR (capacité à lancer la bascule ; nouvelle tentative possible toutes les 30 minutes).
-- **RTO** : 2 heures par instance protégée, pour A2A comme pour on-premises vers Azure (à vérifier), mesuré du déclenchement à la VM démarrée. Les actions manuelles et scripts sont **exclus**, et un crédit n'est dû que si la capacité de la région cible était disponible.
+- **RTO** : **1 heure** (« Site Recovery has an RTO SLA of one hour », FAQ Azure-to-Azure), mesuré du déclenchement à la VM démarrée ; la plupart des bascules prennent quelques minutes. Les actions manuelles et scripts sont **exclus**, et un crédit n'est dû que si la capacité de la région cible était disponible.
+- La capacité de bascule est fournie au mieux (*best effort*, adossée à ce SLA d'1 h) : pour la **garantir**, réserver la capacité (capacity reservation).
 - Aucun **RPO** garanti par le SLA.
 
 ### ASR, Azure Backup ou migration ?
 
-| Critère | Azure Site Recovery | Azure Backup | Azure Migrate (Azure Catalyst) |
+| Critère | Azure Site Recovery | Azure Backup | Azure Catalyst (ex-Azure Migrate) |
 |---|---|---|---|
 | Objectif | DR : reprendre ailleurs rapidement | Restaurer dans le temps | Déplacer définitivement |
 | RPO | Secondes à minutes | 4 h (Enhanced) à 24 h (Standard) | Non applicable |
-| RTO | Minutes à ~2 h | Heures | Non applicable |
-| Rétention | Jours (1 jour par défaut, 15 jours max pour VMware) | Jusqu'à 99 ans | Non applicable |
+| RTO | Minutes (SLA : 1 h) | Heures | Non applicable |
+| Rétention | Jours (1 jour par défaut, 15 jours max) | Jusqu'à 99 ans | Non applicable |
 | Protège contre ransomware / suppression | Partiellement (points anciens courts) | Oui (soft delete, immuable, MUA) | Non |
 | Région cible | Autre région ou autre zone | Même région (CRR vers la région appairée en lecture) | Azure |
 
-Les deux sont **complémentaires** : ASR pour la reprise régionale, Azure Backup pour la rétention et la cyber-résilience. Pour une migration ponctuelle, voir [02 — Azure Migrate](../05-infra-migration-reseau/02-azure-migrate.md). Le changement de nom Azure Migrate → Azure Catalyst est confirmé par la page produit, mais sa date est à vérifier.
+Les deux sont **complémentaires** : ASR pour la reprise régionale, Azure Backup pour la rétention et la cyber-résilience. Pour une migration ponctuelle, voir [02 — Azure Migrate](../05-infra-migration-reseau/02-azure-migrate.md). Azure Migrate s'appelle **Azure Catalyst** depuis **novembre 2026** ; les projets existants continuent de fonctionner.
+
+## Commandes de mise en œuvre (approfondissement)
+
+A2A s'automatise en PowerShell, REST ou portail (pas en Azure CLI). Le coffre, lui, se crée avec `az backup vault create`.
+
+```bash
+# Un Recovery Services vault se crée avec le groupe de commandes az backup (région cible)
+az backup vault create \
+  --resource-group rg-dr \
+  --name rsv-dr-northeurope \
+  --location northeurope
+```
+
+```powershell
+# Contexte du coffre (A2A : PowerShell ou portail, pas Azure CLI)
+$vault = Get-AzRecoveryServicesVault -Name "rsv-dr-northeurope" -ResourceGroupName "rg-dr"
+Set-AzRecoveryServicesAsrVaultContext -Vault $vault
+$rp = Get-AzRecoveryServicesAsrRecoveryPlan -Name "rp-orderplatform"
+
+# Exercice : test failover dans un VNet isolé, puis nettoyage
+$testVnetId = "/subscriptions/<sub>/resourceGroups/rg-dr/providers/Microsoft.Network/virtualNetworks/vnet-dr-test"
+Start-AzRecoveryServicesAsrTestFailoverJob -RecoveryPlan $rp -Direction PrimaryToRecovery -AzureVMNetworkId $testVnetId
+Start-AzRecoveryServicesAsrTestFailoverCleanupJob -RecoveryPlan $rp -Comment "Exercice DR T1 validé"
+
+# Bascule réelle (panne de la région primaire)
+$job = Start-AzRecoveryServicesAsrUnplannedFailoverJob -RecoveryPlan $rp -Direction PrimaryToRecovery
+
+# Après validation : valider la bascule puis re-protéger dans l'autre sens
+Start-AzRecoveryServicesAsrCommitFailoverJob -RecoveryPlan $rp
+Update-AzRecoveryServicesAsrProtectionDirection -RecoveryPlan $rp -Direction RecoveryToPrimary
+```
 
 ## Tableaux de comparaison / de décision
 
@@ -288,7 +288,7 @@ L'appliance de réplication modernisée avec le Mobility service sur chaque VM, 
 9. Que garantit le SLA ASR et qu'exclut-il ?
 <details><summary>Réponse</summary>
 
-Un RTO (2 h par instance protégée, à vérifier) mesuré du déclenchement de la bascule à la VM démarrée. Il exclut les actions manuelles et les scripts, et ne verse rien si la capacité cible n'était pas disponible. Aucun RPO n'est garanti.
+Un RTO d'1 heure, mesuré du déclenchement de la bascule à la VM démarrée. Il exclut les actions manuelles et les scripts, et ne verse rien si la capacité cible n'était pas disponible. Aucun RPO n'est garanti.
 </details>
 
 10. Une entreprise doit rester dans une seule région pour des raisons réglementaires, avec une VM héritée non clusterisable. Quelle option ASR ?
@@ -297,8 +297,15 @@ Un RTO (2 h par instance protégée, à vérifier) mesuré du déclenchement de 
 La réplication zone-to-zone, qui protège contre la perte d'une zone mais pas d'une région.
 </details>
 
+## Points non confirmés
+
+- Le SLA de RTO d'1 heure est cité par la FAQ Azure-to-Azure. Le document SLA lui-même n'a pas pu être consulté pour confirmer que la même valeur s'applique au scénario on-premises → Azure.
+- Le jour exact de fin de l'architecture classique varie selon les passages de la page de migration (15 ou 30 mars 2026) ; le mois, lui, est constant.
+
 ## Sources
 
+- https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-common-questions — SLA de RTO d'1 heure, rétention 15 jours, app-consistent toutes les heures au minimum, replication group de 16 VMs, 7 groupes par recovery plan, capacity reservation
+- https://learn.microsoft.com/en-us/azure/migrate/whats-new — « Azure Migrate is now Azure Catalyst » (mise à jour de novembre 2026)
 - https://learn.microsoft.com/en-us/azure/site-recovery/site-recovery-overview — scénarios pris en charge, High Churn, Hyper-V 30 s, planned failover sans perte, recovery plans, intégrations
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-architecture — cache storage, ressources cibles suffixées, politique par défaut, points crash-consistent 5 min, cohérence multi-VM port 20004
 - https://learn.microsoft.com/en-us/azure/site-recovery/azure-to-azure-support-matrix — régions, tenant, CLI non pris en charge, disques, churn, Confidential VMs

@@ -2,13 +2,15 @@
 > Fiche détaillée du sujet « Compute » de la mind map de [04 — Infrastructure : compute et architecture applicative](../04-infra-compute-applicatif.md). Domaine officiel : **Design infrastructure solutions (30–35 %)**, objectifs *Specify components of a compute solution based on workload requirements* et *Recommend a container-based solution*.
 
 ## L'essentiel en 5 lignes
-- L'Azure Architecture Center (« Choose an Azure compute service », mis à jour le 13/11/2026) propose un arbre à deux entrées, **Migrate** et **Build new** ; le résultat est un **point de départ** (*starting point*), et une solution peut combiner plusieurs services.
-- **Virtual Machines** = IaaS, contrôle total, lift and shift ; **App Service** = PaaS web ; **Functions** = FaaS événementiel ; **AKS** = API Kubernetes complète ; **Container Apps** = Kubernetes caché, scale à zéro ; **ACI** = conteneur isolé sans orchestration ni autoscale.
-- **Aucune** plateforme de compute n'est multi-région seule : toutes sont **régionales** et exigent un routeur externe (**Front Door**, **Traffic Manager**) devant plusieurs déploiements.
-- Nœuds minimum (guide) : VM **1**, App Service **1**, AKS en production **6** (3 système + 3 par pool utilisateur), Azure Red Hat OpenShift **6** (3 maîtres + 3 workers), Azure VMware Solution **3** hôtes.
-- Les **network policies** Kubernetes (deny-by-default entre composants colocalisés) sont une fonctionnalité **réservée à AKS** : c'est l'argument qui fait choisir AKS quand une équipe préférerait Container Apps.
+- **Choisir le compute, c'est arbitrer contrôle contre effort d'exploitation** ; l'arbre **Migrate / Build new** de Microsoft donne un point de départ, pas une réponse.
+- **VM** = contrôle total, lift and shift ; **App Service** = web managé ; **Functions** = code événementiel ; **AKS** = API Kubernetes ; **Container Apps** = Kubernetes caché.
+- **ACI** = un conteneur isolé, sans orchestration ni autoscale : tâche ponctuelle ou burst, jamais des microservices de production.
+- **Aucune plateforme n'est multi-région seule** : plusieurs déploiements régionaux, avec **Front Door** ou **Traffic Manager** devant.
+- **Network policies deny-by-default** ou plusieurs workloads isolés sur un hôte → **AKS** ; sinon, « minimiser l'exploitation » → **Container Apps** ou **App Service**.
 
 ## L'arbre de décision Azure
+Source : Azure Architecture Center, « Choose an Azure compute service » (mis à jour le 13/11/2026). Le résultat de l'arbre est un **point de départ** (*starting point*) : une solution peut combiner plusieurs services.
+
 Le guide distingue deux stratégies de migration :
 - **Lift and shift** (*rehosting*) : migrer sans redesign ni changement de code. Microsoft recommande une approche *like-for-like* et de reporter l'optimisation, sauf si le planning et le budget permettent la refonte cloud-native.
 - **Cloud optimized** : refactoriser l'application pour utiliser les capacités cloud-native ; le terme couvre aussi les nouvelles charges (*greenfield*).
@@ -28,9 +30,12 @@ Le guide distingue deux stratégies de migration :
 | Build new | Orchestration + API Kubernetes | **AKS** | Contrôle complet, exploitation élevée |
 | Build new | Orchestration sans API Kubernetes | **Azure Container Apps** | Kubernetes caché, KEDA, Dapr |
 
+Nœuds minimum cités par le guide : VM **1**, App Service **1**, AKS en production **6** (3 dans le pool système + 3 par pool utilisateur), Azure Red Hat OpenShift **6** (3 maîtres + 3 workers), Azure VMware Solution **3** hôtes.
+
 L'organigramme distingue aussi les services **container-exclusive** (ACI, ARO, Kubernetes ou OpenShift sur VM) et **container-compatible** (Batch, Functions, App Service).
 
 ### Modèles d'hébergement
+
 | Modèle | Qui gère quoi | Exemples |
 |---|---|---|
 | **IaaS** | Microsoft gère l'infrastructure, toi les VM (OS, patchs, réseau) | Virtual Machines, Azure VMware Solution |
@@ -40,6 +45,7 @@ L'organigramme distingue aussi les services **container-exclusive** (ACI, ARO, K
 Le guide insiste : l'autoscale n'est pas réservé au PaaS (les VM scalent avec les **scale sets**) ; les capacités varient par service, pas par catégorie. Le compromis reste **contrôle contre facilité de gestion**.
 
 ### Effort d'exploitation et compétences (tableau officiel « Team skills and operational overhead »)
+
 | Service | Effort | Compétences | Équipe type |
 |---|---|---|---|
 | Virtual Machines | **Élevé** | Administration OS, réseau, patchs | IT traditionnelle |
@@ -53,6 +59,7 @@ Le guide insiste : l'autoscale n'est pas réservé au PaaS (les VM scalent avec 
 | Azure VMware Solution | Moyen | Administration VMware | Exigences plateforme VMware |
 
 ### Limites d'échelle (tableau officiel « Scalability »)
+
 | Service | Autoscale | Limite |
 |---|---|---|
 | Virtual Machines | Scale sets | **1 000** nœuds par scale set (image plateforme), **600** (image custom) |
@@ -66,6 +73,7 @@ Le guide insiste : l'autoscale n'est pas réservé au PaaS (les VM scalent avec 
 | Azure VMware Solution | Intégré | **3 à 16** hôtes ESXi par vCenter (cluster) |
 
 ### Charges spécialisées (« Specialty workloads »)
+
 | Scénario | Option citée |
 |---|---|
 | Ordonnancement HPC (Slurm, PBS) | **Azure CycleCloud** |
@@ -92,6 +100,7 @@ Le guide est explicite : toutes les plateformes couvertes sont **régionales**. 
 Routeurs : **Front Door** (HTTP global, CDN, WAF) ou **Traffic Manager** (DNS, tout protocole). Le détail est dans [Load balancing](../05-infra-migration-reseau/07-load-balancing.md) ; la haute disponibilité du compute dans [HA](../03-continuite/06-ha.md).
 
 ### Réseau et DevOps
+
 | Service | Intégration VNet | Connectivité hybride | Mise à jour applicative |
 |---|---|---|---|
 | VM | Oui | Oui | Aucun mécanisme intégré |
@@ -104,14 +113,14 @@ Routeurs : **Front Door** (HTTP global, CDN, WAF) ou **Traffic Manager** (DNS, t
 
 Support GPU (tableau « Other criteria ») : VM, AKS, Container Apps (GPU serverless), ARO et Batch **oui** ; App Service, Functions, ACI et Azure VMware Solution **non**.
 
-## VM lift and shift
+## Machines virtuelles : le lift and shift
 - Cas d'école : application à rehoster **sans changer le code**, dépendances OS, agents tiers, licences, logiciel non supporté en PaaS.
 - Seule offre **IaaS** du tableau : contrôle total, mais patching, sauvegarde, durcissement et HA restent à ta charge.
 - SLA plus élevé dès **deux instances** ou plus (note 1 du guide) : availability set, zones, scale sets.
 - VMware à garder tel quel (vSphere, vSAN, NSX, HCX) → **Azure VMware Solution**, pas des VM natives.
 - Les options de conception VM (Spot, VMSS Flexible, Dedicated Host, Trusted Launch, confidential VMs) sont dans [VM](02-vm.md). Les bases d'administration (tailles, disques, disponibilité) : [AZ-104 — VM](../../../04-az-104/topics/03-compute/02-vm.md).
 
-## AKS API Kubernetes
+## AKS : quand il faut l'API Kubernetes
 AKS est un mélange **IaaS/PaaS** orienté contrôle : accès direct à l'**API server Kubernetes**, écosystème CNCF (Helm, operators, service mesh), mais la plateforme à base de VM est exposée à tes applications et exige garde-fous et processus (patching, upgrades).
 
 ### Quand AKS
@@ -121,26 +130,33 @@ AKS est un mélange **IaaS/PaaS** orienté contrôle : accès direct à l'**API 
 - Matériel spécifique (GPU, tailles de nœuds variées) et besoin de **flexibilité SKU** : AKS offre le plus de choix.
 
 ### Tiers et variantes
+
 | Variante | Points clés |
 |---|---|
 | AKS Standard, tier **Free** | Cluster gratuit, recommandé jusqu'à 10 nœuds, jusqu'à 1 000 nœuds possibles, sans SLA de disponibilité |
 | AKS tier **Standard** | Jusqu'à **5 000** nœuds, **uptime SLA** |
 | AKS tier **Premium** | Comme Standard + **long term support** (LTS) |
-| **AKS Automatic** | Nœuds provisionnés automatiquement (*node autoprovisioning*), HPA, KEDA et VPA activés, upgrades automatiques, deployment safeguards (Azure Policy), Azure CNI Overlay powered by Cilium, workload identity ; **pod readiness SLA** (99,9 % des opérations en moins de 5 min) et uptime SLA de **99,95 %** de l'API server |
+| **AKS Automatic** | Cluster préconfiguré et géré par Azure (détail sous le tableau) ; **pod readiness SLA** (99,9 % des opérations en moins de 5 min) et uptime SLA de **99,95 %** de l'API server |
+
+Ce qu'AKS Automatic gère pour toi :
+- nœuds provisionnés automatiquement (*node autoprovisioning*) ;
+- HPA, KEDA et VPA activés, upgrades automatiques ;
+- deployment safeguards (Azure Policy), Azure CNI Overlay powered by Cilium, workload identity.
 
 > « Je veux l'API Kubernetes mais **moins d'exploitation** » → **AKS Automatic**. « Je ne veux pas de Kubernetes du tout » → Container Apps.
 
 - Le SLA AKS se **compose** : plan de contrôle et node pools ont chacun leur SLA (le guide note que c'est plus compliqué à calculer que Container Apps ou App Service).
-- AKS peut déborder vers ACI via les **virtual nodes** (à vérifier : statut actuel de Virtual Nodes v2).
+- AKS peut déborder vers ACI via les **virtual nodes** : pods Linux exécutés dans ACI, facturés à la seconde, sans attendre le cluster autoscaler. L'add-on d'origine (Virtual Kubelet, Azure CNI requis) est documenté ; **Virtual Nodes v2**, livré comme extension de cluster, est encore en **préversion** (donc hors production).
 - Azure Spring Apps est en retrait (plus de nouveaux clients depuis le 17/03/2025, fin le **31/03/2028**) : cibles recommandées **Container Apps** et **AKS** (AKS si Tanzu ou support Spring commercial).
 - **Azure Red Hat OpenShift** : OpenShift entièrement managé, 3 nœuds maîtres + 3 workers minimum, 250 nœuds par défaut ; choisi quand le client a déjà investi dans OpenShift.
 
 Bases d'administration AKS, ACR, ACI, Container Apps : [AZ-104 — conteneurs](../../../04-az-104/topics/03-compute/03-conteneurs.md).
 
-## Container Apps sans K8s
+## Container Apps : Kubernetes sans l'exploiter
 Container Apps est une **couche d'abstraction sur Kubernetes** : pas d'accès direct aux API Kubernetes, mais ingress L7, **traffic splitting**, A/B testing, révisions, scale basé sur **KEDA**, **Dapr** intégré.
 
 ### Plans
+
 | Plan | Caractéristiques |
 |---|---|
 | **Consumption** | Serverless, **scale à zéro**, paiement des ressources consommées ; **GPU serverless** à la demande |
@@ -156,18 +172,9 @@ Container Apps est une **couche d'abstraction sur Kubernetes** : pas d'accès di
 - **Revisions** + traffic splitting pour canary et blue-green (voir [Déploiement](08-deploiement.md)).
 - **Functions conteneurisées** (plan Container Apps de Functions, voir [Serverless](03-serverless.md)).
 - Cible de migration recommandée pour Azure Spring Apps.
+- Registre d'images : **Azure Container Registry** ; géo-réplication et private link en tier **Premium**.
 
-```bash
-# Container App avec ingress externe et scale à zéro (1 à 10 réplicas => min 0)
-az containerapp create \
-  --name api-commandes --resource-group rg-app \
-  --environment env-prod \
-  --image myacr.azurecr.io/commandes:1.4 \
-  --ingress external --target-port 8080 \
-  --min-replicas 0 --max-replicas 10
-```
-
-## ACI conteneur simple
+## ACI : un conteneur isolé, sans orchestration
 - **Container group** : un ou plusieurs conteneurs démarrés ensemble, sans VM à provisionner, facturés à la seconde.
 - **Pas d'orchestration complète, pas d'autoscale** (« Not supported » dans le tableau officiel), pas de load balancer intégré, état sans persistance (*stateless*).
 - Limite par défaut : **100 container groups par abonnement**.
@@ -175,13 +182,14 @@ az containerapp create \
 - Styles adaptés : tâche ponctuelle, automatisation, petit batch, burst, agent CI.
 - Microservices de production avec scale, découverte de services, révisions → **Container Apps**, pas ACI.
 
-## App Service web
+## App Service : l'hébergement web managé
 App Service héberge apps web, back-ends mobiles, API REST, avec maintenance, patching, scaling et diagnostics intégrés. **Web App for Containers** est la variante conteneur, pensée pour les clients App Service existants (simplicité plutôt que contrôle).
 
 ### Quel tier de plan ?
+
 | Exigence | Tier | Limites (App Service limits) | Pourquoi pas les autres |
 |---|---|---|---|
-| Dev/test, coût nul | **Free / Shared** | VM **partagée** avec d'autres clients, quota CPU, **1** instance, pas de scale-out | — |
+| Dev/test, coût nul | **Free / Shared** | VM **partagée** avec d'autres clients, quota CPU, **1** instance, pas de scale-out, pas de SLA | — |
 | Petite prod stable | **Basic** | **3** instances dedicated, SLA 99,95 %, pas d'autoscale ni de slots | — |
 | Prod avec **autoscale** et **slots** | **Standard** | **10** instances, **5** slots de staging | Basic : ni autoscale ni slots |
 | Prod exigeante, **zones**, plus d'échelle | **Premium v3 / v4** (v2 encore listé) | **30** instances (v2 à v4 ; 20 en v1), **20** slots | Standard : pas de zones |
@@ -194,15 +202,10 @@ App Service héberge apps web, back-ends mobiles, API REST, avec maintenance, pa
 - Le compute est dédié **au plan**, pas à l'app : « isoler une app du voisin bruyant » = plan séparé.
 - Bases d'administration (slots, autoscale, sauvegarde) : [AZ-104 — App Service](../../../04-az-104/topics/03-compute/04-app-service.md).
 
-```bash
-# Plan Premium v3 zone-redondant (3 instances minimum conseillées pour les zones)
-az appservice plan create --name plan-web --resource-group rg-app \
-  --sku P1V3 --is-linux --zone-redundant --number-of-workers 3
-```
-
-## Tableaux de comparaison / de décision
+## Tableaux de décision
 
 ### Conteneurs : quel service ?
+
 | Critère | AKS | Container Apps | ACI | Web App for Containers | ARO |
 |---|---|---|---|---|---|
 | API Kubernetes | **Oui** | Non | Non | Non | **Oui** (OpenShift) |
@@ -214,6 +217,7 @@ az appservice plan create --name plan-web --resource-group rg-app \
 | Exploitation | Élevée (Automatic : réduite) | Faible | Très faible | Faible | Élevée |
 
 ### Mot-clé → service
+
 | Mot-clé | Réponse |
 |---|---|
 | « lift and shift », « no code changes » | Virtual Machines (VMware → AVS) |

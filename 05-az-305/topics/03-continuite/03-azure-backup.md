@@ -4,13 +4,13 @@
 
 ## L'essentiel en 5 lignes
 
-- Deux coffres : le **Recovery Services vault** (VMs Azure, SQL ou SAP HANA dans une VM, Azure Files, MARS, MABS/DPM, et ASR) et le **Backup vault** (Disks, Blobs, ADLS, PostgreSQL, AKS, Cosmos DB). Le type de coffre se déduit de la charge à protéger.
-- Politique de VM **Standard** : 1 sauvegarde par jour. **Enhanced** : sauvegardes **toutes les 4, 6, 8, 12 ou 24 h**, instant restore de 1 à 30 jours, snapshots ZRS. Enhanced est obligatoire pour Trusted Launch (hors CLI ou API récentes), Premium SSD v2 et Ultra, et on ne peut pas revenir de Enhanced à Standard.
-- **Cyber-résilience** : soft delete **toujours actif** (14 jours gratuits, jusqu'à 180), **immutable vault** (Enabled puis *locked*, irréversible) et **multi-user authorization** via un **Resource Guard** détenu par une autre équipe, idéalement dans un autre abonnement ou tenant.
-- **Cross Region Restore (CRR)** : restaurer dans la **région appairée** à tout moment depuis un coffre GRS, sans attendre une déclaration de panne. Pris en charge pour les VMs (disques managés), SQL et SAP HANA dans une VM, Azure Files et PostgreSQL, pas pour MABS/DPM.
-- Hybride : **MARS** (fichiers, dossiers, état système Windows, 3 sauvegardes par jour) ; **MABS / DPM** pour les applications on-premises (SQL toutes les 15 min). Azure Backup sert à la **restauration dans le temps** ; pour une reprise régionale rapide, il faut ASR.
+- **Principe** : Azure Backup ramène **dans le temps** (suppression, corruption, ransomware) ; pour reprendre vite dans une autre région, il faut ASR.
+- **Deux coffres** : Recovery Services vault pour VMs, SQL en VM, Files, on-premises et ASR ; Backup vault pour Disks, Blobs, ADLS, PostgreSQL, AKS.
+- **Politique de VM** : Standard une fois par jour ; Enhanced toutes les **4 h** au mieux, exigée pour Premium SSD v2 et Ultra, sans retour possible.
+- **Cyber-résilience** : soft delete toujours actif (14 à 180 jours), **immutable vault locked** irréversible, **MUA** via un Resource Guard tenu par une autre équipe.
+- **CRR** restaure dans la région appairée à tout moment ; **MARS** sauvegarde les fichiers on-premises, **MABS/DPM** les applications.
 
-## Recovery Services vault
+## Recovery Services vault : charges, limites et redondance
 
 ### Charges protégées et limites
 
@@ -55,7 +55,7 @@ Limites utiles : **500 coffres** (Recovery Services ou Backup) par abonnement, *
 | Exclusion des disques partagés | Non | Oui |
 | Changement de type | Migration vers Enhanced possible | Impossible de revenir en Standard |
 
-## Backup vault
+## Backup vault : disques, blobs et bases PaaS
 
 ### Charges protégées
 
@@ -78,7 +78,7 @@ Le Backup vault accède aux ressources via son **identité managée**. Il faut l
 - Pour de l'app-consistent, une restauration de VM complète, de fichiers individuels ou dans une autre région, il faut la **sauvegarde de VM** (Recovery Services vault).
 - Cas d'usage : RPO horaire sur un disque de données critique à faible coût.
 
-## Politique Enhanced : sauvegardes toutes les 4 h
+## Politique Enhanced : plusieurs sauvegardes de VM par jour
 
 ### Paramètres
 
@@ -87,23 +87,6 @@ Le Backup vault accède aux ressources via son **identité managée**. Il faut l
 - Seule la **dernière sauvegarde de la journée** est transférée dans le coffre : la rétention longue reste quotidienne.
 - Rétention par défaut : **180 jours** (quotidienne), **12 semaines**, **60 mois**, **10 ans**.
 
-### Création en PowerShell
-
-```powershell
-$vault = Get-AzRecoveryServicesVault -ResourceGroupName "rg-backup" -Name "rsv-prod-weu"
-
-$schPol = Get-AzRecoveryServicesBackupSchedulePolicyObject -WorkloadType AzureVM `
-  -BackupManagementType AzureVM -PolicySubType Enhanced -ScheduleRunFrequency Hourly
-$schPol.HourlySchedule.Interval = 4          # toutes les 4 h
-$schPol.HourlySchedule.WindowDuration = 24   # fenêtre de 24 h
-
-$retPol = Get-AzRecoveryServicesBackupRetentionPolicyObject -WorkloadType AzureVM `
-  -BackupManagementType AzureVM -ScheduleRunFrequency Hourly
-
-New-AzRecoveryServicesBackupProtectionPolicy -Name "pol-enhanced-4h" -WorkloadType AzureVM `
-  -RetentionPolicy $retPol -SchedulePolicy $schPol -VaultId $vault.ID
-```
-
 ### Quand la recommander
 
 - RPO inférieur à 24 h sur des VMs sans réplication applicative.
@@ -111,7 +94,7 @@ New-AzRecoveryServicesBackupProtectionPolicy -Name "pol-enhanced-4h" -WorkloadTy
 - Restaurations rapides fréquentes (instant restore jusqu'à 30 jours, résilient aux pannes de zone).
 - Attention : les snapshots plus fréquents et plus longs augmentent le coût de stockage des snapshots.
 
-## Immuable et MUA
+## Protéger les sauvegardes contre la suppression et le ransomware
 
 ### Soft delete
 
@@ -139,7 +122,73 @@ New-AzRecoveryServicesBackupProtectionPolicy -Name "pol-enhanced-4h" -WorkloadTy
 - Rôles dédiés : **Backup MUA Admin** et **Backup MUA Operator**.
 - Opérations protégées **obligatoirement** : désactiver le soft delete, retirer la protection MUA. Opérations **optionnelles** : suppression de la protection, modification de politique (réduction de rétention), désactivation de l'immutabilité, restauration (désactivée par défaut), etc.
 
-### Configuration d'un coffre durci
+### Chaîne de défense contre le ransomware
+
+1. **Soft delete** : rattrape une suppression (14 à 180 jours).
+2. **Immutable vault locked** : empêche de réduire la rétention ou de supprimer des points.
+3. **MUA** : une seule identité compromise ne suffit plus pour affaiblir la protection.
+4. **Private endpoints** et accès réseau désactivé sur le coffre ; chiffrement avec clés gérées par le client (CMK) si exigé.
+5. **RBAC** au plus juste : rôles **Backup Operator** (sauvegarder, restaurer, sans supprimer la protection) et **Backup Contributor** (gérer les sauvegardes, sans gérer l'accès).
+6. **CRR** ou copie dans une autre région pour survivre à une panne régionale.
+
+## Restaurer dans la région appairée : Cross Region Restore
+
+### Fonctionnement
+
+- Disponible sur un coffre **GRS** (option à activer). Permet de restaurer dans la **région appairée** **à tout moment**, pour un exercice ou une panne, sans attendre que Microsoft déclare une panne.
+- Charges : VMs Azure (disques managés), SQL et SAP HANA dans une VM, Azure Files, PostgreSQL (Backup vault), MARS (préversion). **Pas** MABS/DPM.
+- Le RPO côté secondaire est supérieur à celui du primaire : la réplication GRS est asynchrone.
+- Confidential VMs (préversion, série v6) : CRR seulement vers la région appairée.
+
+### CRR ou ASR ?
+
+| Critère | CRR (Azure Backup) | ASR |
+|---|---|---|
+| Région cible | Région **appairée** uniquement | N'importe quelle région |
+| RPO | Dernier point répliqué (au moins 24 h en Standard, 4 h en Enhanced, plus le décalage GRS) | Minutes |
+| RTO | Heures (restauration complète) | Minutes (SLA : 1 h) |
+| Coût | Faible (supplément de stockage GRS) | Réplication continue + stockage cible |
+| Usage | DR économique, exercices de restauration | DR à RTO court |
+
+## Sauvegarder l'on-premises : MARS, MABS et DPM
+
+| Outil | Protège | Cohérence | Destination |
+|---|---|---|---|
+| Agent MARS | Fichiers, dossiers, état système (Windows uniquement) | Pas app-aware | Recovery Services vault directement |
+| MABS (Azure Backup Server) | Applications (SQL, Exchange, SharePoint), VMs Hyper-V et VMware, Linux invités | App-aware | Disque local puis coffre |
+| System Center DPM | Mêmes charges que MABS, avec licence System Center | App-aware | Disque local puis coffre |
+
+- MABS sur une VM Azure sert aussi à sauvegarder des charges Azure avec une logique applicative.
+- MABS/DPM : sauvegarde locale fréquente (SQL toutes les 15 min) et copie vers Azure 2 fois par jour, sans CRR.
+- Pilotage global : alertes Azure Monitor pour tous les coffres, vue multi-coffres dans **Resiliency** (hub de gestion de la résilience, ex-Backup center puis Business Continuity Center), rapports. Voir [Rapports et alertes Backup (AZ-104)](../../../04-az-104/topics/05-monitoring-sauvegarde/07-rapports-alertes-backup.md).
+
+### SQL Server dans une VM : deux modes
+
+| Mode | Principe | RPO | Limites |
+|---|---|---|---|
+| Streaming (extension AzureBackupWindowsWorkload) | Full, différentiel, log | 15 min, restauration à la seconde | Une politique par base |
+| Snapshot | Snapshots de VM (≥ 6 h) + logs (≥ 15 min) | 15 min | Jusqu'à 12 bases, snapshots conservés 7 jours au plus |
+
+## Commandes de mise en œuvre (approfondissement)
+
+Politique Enhanced toutes les 4 h (PowerShell) :
+
+```powershell
+$vault = Get-AzRecoveryServicesVault -ResourceGroupName "rg-backup" -Name "rsv-prod-weu"
+
+$schPol = Get-AzRecoveryServicesBackupSchedulePolicyObject -WorkloadType AzureVM `
+  -BackupManagementType AzureVM -PolicySubType Enhanced -ScheduleRunFrequency Hourly
+$schPol.HourlySchedule.Interval = 4          # toutes les 4 h
+$schPol.HourlySchedule.WindowDuration = 24   # fenêtre de 24 h
+
+$retPol = Get-AzRecoveryServicesBackupRetentionPolicyObject -WorkloadType AzureVM `
+  -BackupManagementType AzureVM -ScheduleRunFrequency Hourly
+
+New-AzRecoveryServicesBackupProtectionPolicy -Name "pol-enhanced-4h" -WorkloadType AzureVM `
+  -RetentionPolicy $retPol -SchedulePolicy $schPol -VaultId $vault.ID
+```
+
+Coffre durci (immutabilité, soft delete, MUA) et CRR (Azure CLI) :
 
 ```bash
 # Immutabilité (Unlocked = Enabled réversible ; Locked = irréversible)
@@ -153,7 +202,13 @@ az backup vault update --resource-group rg-backup --name rsv-prod-weu \
 # Associer un Resource Guard (MUA) détenu par l'équipe sécurité
 az backup vault resource-guard-mapping update --resource-group rg-backup \
   --name rsv-prod-weu --resource-guard-id "/subscriptions/<sub-secu>/resourceGroups/rg-guard/providers/Microsoft.DataProtection/resourceGuards/rg-backup-guard"
+
+# Coffre GRS avec Cross Region Restore
+az backup vault backup-properties set --resource-group rg-backup --name rsv-prod-weu \
+  --backup-storage-redundancy GeoRedundant --cross-region-restore-flag true
 ```
+
+Même coffre durci en Bicep :
 
 ```bicep
 resource rsv 'Microsoft.RecoveryServices/vaults@2024-04-01' = {
@@ -172,57 +227,6 @@ resource rsv 'Microsoft.RecoveryServices/vaults@2024-04-01' = {
   }
 }
 ```
-
-### Chaîne de défense contre le ransomware
-
-1. **Soft delete** : rattrape une suppression (14 à 180 jours).
-2. **Immutable vault locked** : empêche de réduire la rétention ou de supprimer des points.
-3. **MUA** : une seule identité compromise ne suffit plus pour affaiblir la protection.
-4. **Private endpoints** et accès réseau désactivé sur le coffre ; chiffrement avec clés gérées par le client si exigé.
-5. **CRR** ou copie dans une autre région pour survivre à une panne régionale.
-
-## Cross Region Restore
-
-### Fonctionnement
-
-- Disponible sur un coffre **GRS** (option à activer). Permet de restaurer dans la **région appairée** **à tout moment**, pour un exercice ou une panne, sans attendre que Microsoft déclare une panne.
-- Charges : VMs Azure (disques managés), SQL et SAP HANA dans une VM, Azure Files, PostgreSQL (Backup vault), MARS (préversion). **Pas** MABS/DPM.
-- Le RPO côté secondaire est supérieur à celui du primaire : la réplication GRS est asynchrone.
-- Confidential VMs (préversion, série v6) : CRR seulement vers la région appairée.
-
-```bash
-az backup vault backup-properties set --resource-group rg-backup --name rsv-prod-weu \
-  --backup-storage-redundancy GeoRedundant --cross-region-restore-flag true
-```
-
-### CRR ou ASR ?
-
-| Critère | CRR (Azure Backup) | ASR |
-|---|---|---|
-| Région cible | Région **appairée** uniquement | N'importe quelle région |
-| RPO | Dernier point répliqué (au moins 24 h en Standard, 4 h en Enhanced, plus le décalage GRS) | Minutes |
-| RTO | Heures (restauration complète) | Minutes à ~2 h |
-| Coût | Faible (supplément de stockage GRS) | Réplication continue + stockage cible |
-| Usage | DR économique, exercices de restauration | DR à RTO court |
-
-## Hybride : MARS, MABS et DPM
-
-| Outil | Protège | Cohérence | Destination |
-|---|---|---|---|
-| Agent MARS | Fichiers, dossiers, état système (Windows uniquement) | Pas app-aware | Recovery Services vault directement |
-| MABS (Azure Backup Server) | Applications (SQL, Exchange, SharePoint), VMs Hyper-V et VMware, Linux invités | App-aware | Disque local puis coffre |
-| System Center DPM | Mêmes charges que MABS, avec licence System Center | App-aware | Disque local puis coffre |
-
-- MABS sur une VM Azure sert aussi à sauvegarder des charges Azure avec une logique applicative.
-- MABS/DPM : sauvegarde locale fréquente (SQL toutes les 15 min) et copie vers Azure 2 fois par jour, sans CRR.
-- Pilotage global : alertes Azure Monitor pour tous les coffres, vue multi-coffres dans **Resiliency** (hub de gestion de la résilience), rapports. Voir [Rapports et alertes Backup (AZ-104)](../../../04-az-104/topics/05-monitoring-sauvegarde/07-rapports-alertes-backup.md).
-
-### SQL Server dans une VM : deux modes
-
-| Mode | Principe | RPO | Limites |
-|---|---|---|---|
-| Streaming (extension AzureBackupWindowsWorkload) | Full, différentiel, log | 15 min, restauration à la seconde | Une politique par base |
-| Snapshot | Snapshots de VM (≥ 6 h) + logs (≥ 15 min) | 15 min | Jusqu'à 12 bases, snapshots conservés 7 jours au plus |
 
 ## Tableaux de comparaison / de décision
 

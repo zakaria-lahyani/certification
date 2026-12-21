@@ -4,13 +4,13 @@
 
 ## L'essentiel en 5 lignes
 
-- **Soft delete** (blobs et conteneurs) rattrape une suppression ; le **versioning** conserve chaque état précédent d'un blob et rattrape un écrasement. Avec le **change feed**, ils permettent le **PITR de blobs**, qui remet un ensemble de block blobs à un instant donné.
-- **Azure Backup pour blobs** : la sauvegarde **operational** reste dans le compte (PITR géré, jusqu'à 360 jours, restauration dans le même compte) ; la sauvegarde **vaulted** copie les données dans un **Backup vault** isolé (jusqu'à 10 ans, restauration dans un **autre** compte). Seule la vaulted protège contre la perte ou la compromission du compte.
-- **La redondance n'est pas une sauvegarde** : LRS, ZRS, GRS et GZRS répliquent aussi les suppressions et les corruptions. Ils protègent contre les pannes matérielles, de zone ou de région, pas contre l'erreur humaine ni le ransomware.
-- **Failover géré par le client** (GRS, GZRS, RA-*) : le **planned failover** est sans perte et conserve la géo-redondance ; l'**unplanned failover** perd les écritures postérieures au **Last Sync Time** et laisse le compte en **LRS**. La bascule gérée par Microsoft ne doit pas entrer dans un plan de DR.
-- Compléments : **immutabilité WORM** (time-based ou legal hold) pour la conformité et le ransomware ; **object replication** pour une copie asynchrone vers un autre compte (pas une sauvegarde) ; Azure Files protégé par snapshots et vault-standard tier.
+- **Principe** : la **redondance** protège contre les pannes ; seule une **copie dans le temps** protège contre la suppression, l'écrasement et le ransomware.
+- **Dans le compte** : soft delete rattrape une suppression, versioning un écrasement, PITR de blobs remet des block blobs à un instant donné.
+- **Azure Backup** : operational reste dans le compte (360 jours) ; **vaulted** copie dans un Backup vault (10 ans) et survit à la perte du compte.
+- **Failover client** : planned sans perte ; unplanned perd l'après-**Last Sync Time** et laisse le compte en **LRS**.
+- **Compléments** : immutabilité WORM pour la conformité ; object replication = copie asynchrone, pas une sauvegarde ; Azure Files protégé par snapshots et vault-standard.
 
-## Soft delete et versioning
+## Revenir en arrière dans le compte : soft delete, versioning et PITR
 
 ### Mécanismes de protection natifs
 
@@ -32,16 +32,7 @@
 - Ne restaure **pas les conteneurs supprimés** (utiliser le soft delete de conteneur).
 - Incompatible avec l'immutabilité au niveau **version**, et pas pris en charge avec le planned failover géré par le client.
 
-```bash
-az storage account blob-service-properties update \
-  --account-name stdocsweu --resource-group rg-data \
-  --enable-delete-retention true --delete-retention-days 14 \
-  --enable-container-delete-retention true --container-delete-retention-days 14 \
-  --enable-versioning true --enable-change-feed true \
-  --enable-restore-policy true --restore-days 13
-```
-
-## Sauvegarde operational ou vaulted des blobs
+## Sauvegarder les blobs avec Azure Backup : operational ou vaulted
 
 ### Comparatif
 
@@ -114,17 +105,6 @@ Le choix détaillé de la redondance est traité dans [07 — Redondance](../02-
 - Conforme SEC 17a-4(f), FINRA, CFTC. Sans coût supplémentaire.
 - **Incompatible avec le PITR de blobs**.
 
-```bash
-# Rétention WORM de 7 ans sur le conteneur d'archives, puis verrouillage
-az storage container immutability-policy create --resource-group rg-data \
-  --account-name starchweu --container-name invoices --period 2557
-
-etag=$(az storage container immutability-policy show --resource-group rg-data \
-  --account-name starchweu --container-name invoices --query etag -o tsv)
-az storage container immutability-policy lock --resource-group rg-data \
-  --account-name starchweu --container-name invoices --if-match "$etag"
-```
-
 ### Object replication
 
 - Copie **asynchrone** de block blobs d'un compte source vers un ou deux comptes de destination (n'importe quelle région).
@@ -134,7 +114,7 @@ az storage container immutability-policy lock --resource-group rg-data \
 - Réplication entre tenants désactivée par défaut pour les nouveaux comptes (depuis décembre 2023).
 - **Pas une sauvegarde** : une suppression ou un écrasement est répliqué. Incompatible avec le failover géré par le client.
 
-## Failover géré par le client (GRS)
+## Basculer un compte géo-redondant : le failover géré par le client
 
 ### Types de bascule
 
@@ -153,6 +133,33 @@ az storage container immutability-policy lock --resource-group rg-data \
 
 - Le **Last Sync Time** indique jusqu'à quand les écritures sont garanties sur le secondaire. Le décalage est généralement **inférieur à 1 heure**, sans garantie.
 - Pour une **lecture continue** pendant une panne, utiliser **RA-GRS ou RA-GZRS** (RA-GZRS recommandé pour la disponibilité maximale) et coder l'application pour lire sur l'endpoint secondaire en cas d'échec.
+
+## Commandes de mise en œuvre (approfondissement)
+
+Soft delete, versioning, change feed et PITR de blobs sur un compte :
+
+```bash
+az storage account blob-service-properties update \
+  --account-name stdocsweu --resource-group rg-data \
+  --enable-delete-retention true --delete-retention-days 14 \
+  --enable-container-delete-retention true --container-delete-retention-days 14 \
+  --enable-versioning true --enable-change-feed true \
+  --enable-restore-policy true --restore-days 13
+```
+
+Immutabilité WORM de 7 ans sur un conteneur, puis verrouillage :
+
+```bash
+az storage container immutability-policy create --resource-group rg-data \
+  --account-name starchweu --container-name invoices --period 2557
+
+etag=$(az storage container immutability-policy show --resource-group rg-data \
+  --account-name starchweu --container-name invoices --query etag -o tsv)
+az storage container immutability-policy lock --resource-group rg-data \
+  --account-name starchweu --container-name invoices --if-match "$etag"
+```
+
+Last Sync Time et failover du compte :
 
 ```bash
 # Dernier instant synchronisé vers le secondaire

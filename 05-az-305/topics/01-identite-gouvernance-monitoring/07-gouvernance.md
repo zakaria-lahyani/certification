@@ -2,17 +2,19 @@
 > Fiche détaillée du sujet « Gouvernance » de la mind map de [01 — Identité, gouvernance et monitoring](../01-identite-gouvernance-monitoring.md). Domaine officiel : **Design identity, governance, and monitoring solutions (25–30 %)** — *Design governance* : Recommend a structure for management groups, subscriptions, and resource groups, and a strategy for resource tagging · Recommend a solution for managing compliance · Recommend a solution for identity governance.
 
 ## L'essentiel en 5 lignes
-- Hiérarchie : **management groups** (**6 niveaux** max sous la racine, **10 000** par tenant) → abonnements (frontière de facturation, quotas, RBAC) → RG (même cycle de vie) ; CAF recommande une hiérarchie **plate (3–4 niveaux)**, **pas de MG par environnement**, et la hiérarchie **Azure landing zones** (Platform, Landing zones Corp/Online, Sandboxes, Decommissioned).
-- **RBAC** dit *qui* peut agir ; **Azure Policy** dit *quelles propriétés* une ressource peut avoir ; **resource lock** protège même contre un Owner ; **Deployment stacks** + **Template specs** remplacent **Azure Blueprints** (retiré le **31 janvier 2027**).
-- Policy : effets `deny`, `audit`, `modify`, `append`, `deployIfNotExists`, `auditIfNotExists`, `denyAction`… ; **initiatives** pour grouper ; remédiation par **managed identity + remediation task** ; tags **non hérités** par défaut → Policy `modify`.
-- Conformité réglementaire : **Defender for Cloud** (Foundational CSPM gratuit : MCSB, secure score ; **Defender CSPM** payant : **regulatory compliance assessments**, attack paths) ; **Defender for Servers P2** : JIT, FIM, scan agentless, **500 Mo/jour/machine** d'ingestion gratuite mutualisés.
-- Gouvernance des identités : **access reviews** (recertifier), **entitlement management / access packages** (demande en libre-service, approbation, expiration, externes), **PIM**, **lifecycle workflows** (ID Governance seulement).
+
+- **Principe : RBAC dit qui agit, Policy quelles propriétés sont permises, un lock ce que personne ne supprime** ; posés sur les management groups.
+- Hiérarchie : MG (**6 niveaux**, **10 000**) → abonnements → RG ; CAF : hiérarchie plate, **sans MG par environnement**, modèle Azure landing zones.
+- Policy : `deny` bloque, `modify` et `deployIfNotExists` corrigent avec **managed identity + remediation task** ; les tags ne sont **pas hérités** par défaut.
+- Conformité : **Defender CSPM** pour les standards (ISO, PCI) et l'attack path ; **Defender for Servers P2** pour JIT, FIM et scan agentless.
+- Identités : **access reviews** recertifient, **access packages** donnent en libre-service avec expiration, **PIM** juste-à-temps, **lifecycle workflows** (ID Governance).
 
 > Prérequis AZ-104 : [Gouvernance (Policy, locks, tags)](../../../04-az-104/topics/01-identites-gouvernance/03-gouvernance.md) · [Coûts](../../../04-az-104/topics/01-identites-gouvernance/04-couts.md) · [ARM et Bicep](../../../04-az-104/topics/03-compute/01-arm-bicep.md). Le cadre d'adoption global (CAF, landing zones) est repris dans [05 — CAF](../05-infra-migration-reseau/01-caf.md) ; PIM est détaillé dans [05 — Autorisation](05-autorisation.md).
 
-## Management groups ALZ
+## Organiser management groups, abonnements, RG et tags
 
 ### Règles techniques
+
 | Règle | Valeur |
 |---|---|
 | MG par répertoire | **10 000** |
@@ -36,6 +38,7 @@ Rôles : **Management Group Contributor** (créer, déplacer, supprimer), **Mana
 - **Sandbox MG** pour l'expérimentation (policies souples, isolée du réseau d'entreprise), **default MG** pour les nouveaux abonnements.
 
 ### Hiérarchie Azure landing zones
+
 | MG | Contenu | Exemples de policies |
 |---|---|---|
 | **Intermediate root** (préfixe de l'entreprise) | Tout, sous Tenant Root Group | Régions autorisées, diagnostic settings, Defender |
@@ -66,24 +69,8 @@ Rôles : **Management Group Contributor** (créer, déplacer, supprimer), **Mana
 - Les ressources **existantes** ne sont modifiées que par une **remediation task** (`modify`).
 - Pour la **seule refacturation**, **Cost Management** sait appliquer l'héritage des tags aux coûts sans toucher aux ressources.
 
-```bash
-az account management-group create --name contoso --display-name "Contoso"
-az account management-group create --name contoso-landingzones --display-name "Landing zones" --parent contoso
-az account management-group subscription add --name contoso-landingzones --subscription <sub-id>
-
-# Hériter le tag CostCenter du RG (modify) avec identité managée et remédiation
-az policy assignment create --name inherit-costcenter \
-  --scope /providers/Microsoft.Management/managementGroups/contoso \
-  --policy ea3f2387-9b95-492a-a190-fcdc54f7b070 \
-  --params '{"tagName":{"value":"CostCenter"}}' \
-  --mi-system-assigned --location westeurope \
-  --identity-scope /providers/Microsoft.Management/managementGroups/contoso \
-  --role Contributor
-az policy remediation create --name rem-costcenter --management-group contoso \
-  --policy-assignment /providers/Microsoft.Management/managementGroups/contoso/providers/Microsoft.Authorization/policyAssignments/inherit-costcenter
-```
-
 ### Outils de gouvernance : lequel ?
+
 | Besoin | Outil | Pourquoi pas les autres |
 |---|---|---|
 | Qui peut faire quoi | **Azure RBAC** | Policy ne regarde pas l'identité |
@@ -94,16 +81,10 @@ az policy remediation create --name rem-costcenter --management-group contoso \
 | Inventaire et requêtes de conformité à l'échelle du tenant | **Azure Resource Graph** | — |
 | Gouvernance des **données** (catalogue, lignage, classification) | **Microsoft Purview** | Policy gouverne les ressources, pas les données |
 
-```bash
-az lock create --name no-delete --lock-type CanNotDelete -g rg-prod-core
-az stack group create --name core-stack -g rg-prod-core \
-  --template-file main.bicep \
-  --deny-settings-mode denyDelete --action-on-unmanage detachAll
-```
-
-## Policy et initiatives
+## Azure Policy : effets, initiatives et remédiation
 
 ### Effets et ordre d'évaluation
+
 | Effet | Comportement | Usage typique |
 |---|---|---|
 | `disabled` | Règle ignorée | Désactiver temporairement |
@@ -130,18 +111,10 @@ az stack group create --name core-stack -g rg-prod-core \
 - Démarche : assigner en `audit` → mesurer → passer en `deny` / `modify` ; utiliser l'**enforcement mode** *DoNotEnforce* pour tester sans bloquer.
 - Policies courantes en conception : **Allowed locations**, **Allowed virtual machine size SKUs**, refus des IP publiques en Corp, diagnostic settings DINE, private endpoints, Key Vault en mode RBAC, purge protection.
 
-```bash
-# Régions autorisées, en audit d'abord (enforcement mode DoNotEnforce), au MG
-az policy assignment create --name allowed-locations \
-  --scope /providers/Microsoft.Management/managementGroups/contoso \
-  --policy e56962a6-4747-49cd-b67b-bf8b01975c4c \
-  --params '{"listOfAllowedLocations":{"value":["westeurope","northeurope"]}}' \
-  --enforcement-mode DoNotEnforce
-```
-
-## Defender for Cloud conformité
+## Defender for Cloud : posture et conformité réglementaire
 
 ### CSPM : gratuit ou payant ?
+
 | Fonction | **Foundational CSPM** (gratuit) | **Defender CSPM** (payant) |
 |---|---|---|
 | Inventaire, recommandations, **secure score**, **MCSB** | Oui | Oui |
@@ -157,6 +130,7 @@ az policy assignment create --name allowed-locations \
 Defender for Servers P1/P2 inclut aussi la regulatory compliance assessment **pour les machines**.
 
 ### Defender for Servers
+
 | | **Plan 1** | **Plan 2** |
 |---|---|---|
 | Defender for Endpoint (EDR) | Oui (capacités MDE P2) | Oui |
@@ -174,12 +148,8 @@ Defender for Servers P1/P2 inclut aussi la regulatory compliance assessment **po
 - **Essai de 30 jours**, non prolongeable.
 - Serveurs **on-prem, AWS, GCP** : **Azure Arc** + connecteurs multicloud.
 
-```bash
-az security pricing create -n CloudPosture --tier standard               # Defender CSPM
-az security pricing create -n VirtualMachines --tier standard --subplan P2   # Defender for Servers P2
-```
-
 ### Policy, Defender for Cloud ou Purview ?
+
 | Question | Outil |
 |---|---|
 | « Cette ressource respecte-t-elle la règle X ? » (règle par règle) | **Azure Policy** (compliance) |
@@ -187,9 +157,10 @@ az security pricing create -n VirtualMachines --tier standard --subplan P2   # D
 | « Quel chemin un attaquant prendrait-il vers ma base ? » | **Attack path analysis** (Defender CSPM) |
 | « Où sont mes données personnelles, qui y accède ? » | **Purview** (et DSPM de Defender CSPM pour la posture) |
 
-## Access reviews
+## Access reviews : recertifier les accès
 
 ### Ce qu'on recertifie
+
 | Accès | Relecteurs possibles | Créé dans |
 |---|---|---|
 | Membres de groupes de sécurité ou Microsoft 365 | Relecteurs désignés, **propriétaires du groupe**, **auto-revue** | Access reviews |
@@ -214,7 +185,7 @@ Le manager de l'utilisateur peut aussi être relecteur (selon le type de revue).
 - La doc exige **ID Governance** ou **Entra Suite**, certaines fonctions fonctionnant avec **P2** (revues de base : groupes, apps, invités, rôles PIM).
 - **ID Governance obligatoire** : revue des **seuls utilisateurs inactifs**, recommandations d'affiliation utilisateur-groupe (ML), **revue de plusieurs ressources ensemble** (préversion), revues de PIM for Groups (préversion).
 
-## Access packages
+## Access packages : un lot d'accès en libre-service
 
 ### Modèle
 - **Catalog** : conteneur de ressources et d'access packages ; sert à la **délégation** (propriétaires de catalogue, gestionnaires d'access packages non administrateurs).
@@ -237,12 +208,14 @@ Le manager de l'utilisateur peut aussi être relecteur (selon le type de revue).
 - Migration d'un outil tiers de gestion des rôles vers Entra ID.
 
 ### Licences
+
 | Fonction | P2 | ID Governance |
 |---|---|---|
 | Access packages, demande en libre-service, expiration, approbations multi-niveaux, cycle de vie des externes, separation of duties, sponsors | **Oui** | Oui |
 | **Custom extensions** (Logic Apps), **auto-assignment policies**, demande **par le manager pour ses collaborateurs**, rôles Entra dans un package (préversion) | Non | **Oui** |
 
-## Lifecycle workflows et autres briques
+## Lifecycle workflows, licences et autres briques
+
 | Besoin | Fonction | Licence |
 |---|---|---|
 | Automatiser arrivée, mobilité, départ (joiner-mover-leaver) : TAP, ajout aux groupes, désactivation, suppression | **Lifecycle workflows** (jusqu'à **50 workflows**, **100 custom task extensions**) | **ID Governance** (pas P2) |
@@ -252,6 +225,7 @@ Le manager de l'utilisateur peut aussi être relecteur (selon le type de revue).
 | Repérer les invités inactifs | Inactive guest insights | ID Governance |
 
 **Licences Entra : récapitulatif**
+
 | Fonction | Free | P1 | P2 | ID Governance | Entra Suite |
 |---|---|---|---|---|---|
 | Security defaults, SSO, B2B de base | Oui | Oui | Oui | (prérequis P1/P2) | (prérequis P1/P2) |
@@ -267,6 +241,7 @@ Le manager de l'utilisateur peut aussi être relecteur (selon le type de revue).
 ## Tableaux de comparaison / de décision
 
 ### Access reviews, access packages, PIM, lifecycle workflows
+
 | Question posée | Réponse |
 |---|---|
 | « Chaque trimestre, s'assurer que les invités ont encore besoin d'accès et retirer sinon » | **Access reviews** récurrentes + auto-apply |
@@ -277,6 +252,7 @@ Le manager de l'utilisateur peut aussi être relecteur (selon le type de revue).
 | « Donner automatiquement un package à tout le service Finance » | **Auto-assignment policy** (ID Governance) |
 
 ### Structure et conformité
+
 | Exigence | Réponse |
 |---|---|
 | Appliquer les mêmes régions autorisées à 300 abonnements | Policy `deny` **Allowed locations** au **MG** |
@@ -362,6 +338,56 @@ Il peut être **bloqué puis supprimé automatiquement** (paramètre du cycle de
 **Microsoft Entra ID Governance** (add-on exigeant P1 ou P2) ou Entra Suite ; P2 ne suffit pas.
 </details>
 
+## Exemples CLI, PowerShell et Bicep (approfondissement)
+
+Syntaxe de mise en œuvre : utile en lab, rarement demandée telle quelle à l'AZ-305 (examen de conception).
+
+### Organiser management groups, abonnements, RG et tags — Abonnements, RG, tags
+
+```bash
+az account management-group create --name contoso --display-name "Contoso"
+az account management-group create --name contoso-landingzones --display-name "Landing zones" --parent contoso
+az account management-group subscription add --name contoso-landingzones --subscription <sub-id>
+
+# Hériter le tag CostCenter du RG (modify) avec identité managée et remédiation
+az policy assignment create --name inherit-costcenter \
+  --scope /providers/Microsoft.Management/managementGroups/contoso \
+  --policy ea3f2387-9b95-492a-a190-fcdc54f7b070 \
+  --params '{"tagName":{"value":"CostCenter"}}' \
+  --mi-system-assigned --location westeurope \
+  --identity-scope /providers/Microsoft.Management/managementGroups/contoso \
+  --role Contributor
+az policy remediation create --name rem-costcenter --management-group contoso \
+  --policy-assignment /providers/Microsoft.Management/managementGroups/contoso/providers/Microsoft.Authorization/policyAssignments/inherit-costcenter
+```
+
+### Organiser management groups, abonnements, RG et tags — Outils de gouvernance : lequel ?
+
+```bash
+az lock create --name no-delete --lock-type CanNotDelete -g rg-prod-core
+az stack group create --name core-stack -g rg-prod-core \
+  --template-file main.bicep \
+  --deny-settings-mode denyDelete --action-on-unmanage detachAll
+```
+
+### Azure Policy : effets, initiatives et remédiation — Assignations, initiatives, exceptions
+
+```bash
+# Régions autorisées, en audit d'abord (enforcement mode DoNotEnforce), au MG
+az policy assignment create --name allowed-locations \
+  --scope /providers/Microsoft.Management/managementGroups/contoso \
+  --policy e56962a6-4747-49cd-b67b-bf8b01975c4c \
+  --params '{"listOfAllowedLocations":{"value":["westeurope","northeurope"]}}' \
+  --enforcement-mode DoNotEnforce
+```
+
+### Defender for Cloud : posture et conformité réglementaire — Defender for Servers
+
+```bash
+az security pricing create -n CloudPosture --tier standard               # Defender CSPM
+az security pricing create -n VirtualMachines --tier standard --subplan P2   # Defender for Servers P2
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — compétences « Design governance » (as of April 17, 2026)
 - https://learn.microsoft.com/en-us/azure/governance/management-groups/overview — 10 000 MG, 6 niveaux, racine, default MG, élévation, cache 30 min, rôles
@@ -375,5 +401,3 @@ Il peut être **bloqué puis supprimé automatiquement** (paramètre du cycle de
 - https://learn.microsoft.com/en-us/entra/id-governance/access-reviews-overview — ressources revues, relecteurs, cas d'usage, licences (inactifs = ID Governance)
 - https://learn.microsoft.com/en-us/entra/id-governance/entitlement-management-overview — catalogs, access packages, policies, connected organizations, suppression automatique des comptes B2B
 - https://learn.microsoft.com/en-us/entra/id-governance/licensing-fundamentals — P2 vs ID Governance, lifecycle workflows (50 / 100), Entra Suite, MAU des invités
-</content>
-</invoke>

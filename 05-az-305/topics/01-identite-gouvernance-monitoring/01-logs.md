@@ -2,11 +2,12 @@
 > Fiche détaillée du sujet « Logs » de la mind map de [01 — Identité, gouvernance et monitoring](../01-identite-gouvernance-monitoring.md). Domaine officiel : **Design identity, governance, and monitoring solutions (25–30 %)** — *Design solutions for logging and monitoring* : Recommend a logging solution · Recommend a solution for routing logs.
 
 ## L'essentiel en 5 lignes
-- Trois sources, trois mécanismes : **activity log** (plan de contrôle, collecté d'office, **90 jours** gratuits) · **resource logs** (plan de données, **rien sans diagnostic setting**) · logs invités des VM et serveurs Arc (**Azure Monitor Agent + DCR**).
-- **Diagnostic setting** : jusqu'à **5 par ressource**, **une destination de chaque type** par setting ; Storage et Event Hubs **dans la région** de la ressource régionale ; autre abonnement possible, autre tenant via **Azure Lighthouse**.
-- Destination selon le besoin : **Log Analytics** = requêter (KQL) et alerter · **Storage** = archiver pas cher, immuable · **Event Hubs** = streamer vers un SIEM tiers · **partner solutions** = Datadog, Elastic…
-- Plans de table : **Analytics** (alertes, insights) · **Basic** (dépannage, requêtes payantes, simple log alerts) · **Auxiliary** (audit verbeux, requêtes lentes, **pas d'alertes**) ; rétention totale jusqu'à **12 ans** pour les trois.
-- Topologie : **commencer par un seul workspace** ; en ajouter seulement pour la résidence des données, un autre tenant, une rétention différente pour la même table, une ségrégation de propriété ou une refacturation impossible autrement.
+
+- **Principe : chaque log a sa porte d'entrée.** **Activity log** (plan de contrôle) collecté d'office ; **resource logs** (plan de données) seulement via **diagnostic setting**.
+- **Diagnostic setting** : **5 par ressource**, une destination de chaque type ; Storage et Event Hubs **dans la région** de la ressource.
+- Destination : **Log Analytics** pour requêter et alerter, **Storage** pour archiver pas cher et immuable, **Event Hubs** pour streamer vers un SIEM tiers.
+- Plans de table : **Analytics** alerte, **Basic** dépanne, **Auxiliary** archive l'audit verbeux sans alerte ; rétention totale jusqu'à **12 ans**.
+- Topologie : **un seul workspace** par défaut ; en ajouter pour la résidence, un autre tenant ou une rétention différente de la même table.
 
 > Prérequis AZ-104 (configuration pas à pas) : [Azure Monitor : métriques, logs et Log Analytics](../../../04-az-104/topics/05-monitoring-sauvegarde/01-azure-monitor.md). Ici, on choisit et on justifie.
 
@@ -18,7 +19,7 @@
 | **Resource logs** | Opérations du **plan de données** (lecture d'un secret, requête SQL, accès blob) | **Non** | **Diagnostic setting** par ressource |
 | **Platform metrics** | Séries numériques précalculées | Oui (metrics explorer) | Diagnostic setting seulement pour les analyser en KQL |
 | **Logs invités** (Event Logs, Syslog, perf, fichiers texte, IIS) | Système d'exploitation de la VM | Non | **Azure Monitor Agent** + **DCR** |
-| **Logs Entra ID** (sign-in, audit, provisioning) | Annuaire | 30 jours max dans le portail (à vérifier selon licence) | Diagnostic settings d'Entra ID ; export des sign-in logs = **Entra ID P1/P2** |
+| **Logs Entra ID** (sign-in, audit, provisioning) | Annuaire | **7 jours** (Free) ou **30 jours** (P1/P2) dans le portail | Diagnostic settings d'Entra ID ; export des sign-in logs = **Entra ID P1/P2** |
 | **Application** | Requêtes, dépendances, exceptions, traces | Non | **Application Insights** (OpenTelemetry), voir [02 — Monitoring](02-monitoring.md) |
 
 Faits utiles pour éliminer des réponses :
@@ -27,9 +28,10 @@ Faits utiles pour éliminer des réponses :
 - L'ingestion de l'activity log dans Log Analytics est **gratuite** ; on ne paie que la rétention au-delà de 90 jours (jusqu'à 12 ans).
 - Un diagnostic setting sur un **management group** exporte les événements de ce MG et des MG enfants, mais pas tous les événements de niveau abonnement : garder aussi un diagnostic setting **par abonnement**.
 
-## Diagnostic settings
+## Diagnostic settings : router les logs d'une ressource
 
 ### Règles à connaître
+
 | Règle | Valeur |
 |---|---|
 | Settings par ressource | **5** max |
@@ -46,7 +48,7 @@ Faits utiles pour éliminer des réponses :
 
 ### Catégories et modes
 - **Category groups** : `allLogs` (toutes les catégories, y compris celles ajoutées plus tard) ou `audit` (interactions avec les données et les paramètres). Avec un groupe, on ne coche plus de catégorie individuelle.
-- Attention : la catégorie `audit` d'Azure SQL Database **n'active pas** l'audit SQL, qui se configure dans le volet Auditing de la base (à vérifier).
+- Attention : la catégorie `audit` d'Azure SQL Database **n'active pas** l'audit SQL, qui s'active dans le volet Auditing de la base.
 - Mode de collecte vers Log Analytics : **resource-specific** (une table par catégorie, recommandé quand le service le supporte) ou **AzureDiagnostics** (table unique historique).
 - Les métriques exportées sont **aplaties** (pas de dimensions) : pour alerter sur une dimension, rester sur les métriques natives.
 - Supprimer les diagnostic settings d'une ressource supprimée ou renommée : sinon ils peuvent se réappliquer à une ressource recréée sous le même nom.
@@ -54,35 +56,7 @@ Faits utiles pour éliminer des réponses :
 ### Déployer à l'échelle (angle conception)
 La bonne réponse « toutes les ressources, actuelles et futures, envoient leurs logs » est une **Azure Policy `DeployIfNotExists`** (initiatives intégrées « Enable allLogs category group resource logging… ») assignée à un **management group**, avec **remediation task** pour l'existant. Voir [07 — Gouvernance](07-gouvernance.md).
 
-```bash
-# Diagnostic setting Key Vault vers les trois destinations (resource-specific)
-az monitor diagnostic-settings create --name kv-diag \
-  --resource <id-key-vault> \
-  --logs '[{"categoryGroup":"audit","enabled":true}]' \
-  --metrics '[{"category":"AllMetrics","enabled":true}]' \
-  --workspace <id-workspace> \
-  --storage-account <id-storage-meme-region> \
-  --event-hub-rule <id-regle-autorisation> --event-hub <nom-hub> \
-  --export-to-resource-specific true
-
-# Activity log : setting au niveau abonnement
-az monitor diagnostic-settings subscription create --name sub-activity \
-  --workspace <id-workspace> \
-  --logs '[{"category":"Administrative","enabled":true},{"category":"Policy","enabled":true}]'
-```
-
-```bicep
-resource diag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
-  name: 'audit-to-law'
-  scope: keyVault
-  properties: {
-    workspaceId: workspaceId
-    logs: [ { categoryGroup: 'audit', enabled: true } ]
-  }
-}
-```
-
-## Log Analytics : KQL et alertes
+## Log Analytics : requêter, alerter et organiser les workspaces
 
 ### Ce qu'apporte un workspace
 - Requêtes **KQL**, workbooks, Grafana, Power BI, **log search alerts**, insights (VM, Container, réseau), Sentinel et Defender for Cloud au-dessus.
@@ -91,6 +65,7 @@ resource diag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
 - **Workspace replication** : copie dans une autre région pour la résilience (tables Analytics et Basic, pas Auxiliary).
 
 ### Contrôle d'accès sans multiplier les workspaces
+
 | Mécanisme | Effet | Quand |
 |---|---|---|
 | **Resource-context RBAC** (mode par défaut « Use resource or workspace permissions ») | Qui lit une ressource lit ses logs dans le workspace, sans droit sur le workspace | Équipes applicatives qui ne voient que leurs ressources |
@@ -118,7 +93,7 @@ Chiffres liés :
 - Requêtes inter-workspaces : lentes au-delà de quelques dizaines de workspaces, **plafond de 100 workspaces** par requête.
 - Fournisseur de services : architecture **distribuée** (un workspace par tenant client, accès via Lighthouse) ou **centralisée** (VM et PaaS via Lighthouse seulement, pas de connecteurs SaaS) ou **hybride**.
 
-## Storage : archive immuable
+## Storage : archiver longtemps au coût minimal
 
 | Atout | Détail |
 |---|---|
@@ -134,7 +109,7 @@ Limites à connaître :
 
 Quand le choisir : « garder 7 ou 10 ans », « coût minimal », « inaltérable », « relu seulement en cas d'inspection ». Détail de l'immutabilité : [02 — Stockage, protection des blobs](../02-stockage-donnees/06-protection-blobs.md).
 
-## Event Hubs : SIEM tiers et streaming
+## Event Hubs : diffuser vers un SIEM tiers
 
 - Seule destination **streaming** : Splunk, QRadar, ArcSight, Elastic, ou un traitement temps réel maison.
 - **Un namespace par région** des ressources régionales (règle de même région).
@@ -143,7 +118,7 @@ Quand le choisir : « garder 7 ou 10 ans », « coût minimal », « inaltérabl
 - Pour des données **déjà dans un workspace** (agents, Sentinel) : **data export rules** vers Event Hubs plutôt qu'un second diagnostic setting.
 - **Azure Monitor partner solutions** (Azure Native ISV Services : Datadog, Elastic, Dynatrace…) : intégration native, pas de pipeline Event Hubs à maintenir.
 
-## Plans Analytics, Basic, Auxiliary
+## Choisir le plan de table : Analytics, Basic ou Auxiliary
 
 | | **Analytics** | **Basic** | **Auxiliary** |
 |---|---|---|---|
@@ -168,7 +143,7 @@ Quand le choisir : « garder 7 ou 10 ans », « coût minimal », « inaltérabl
 
 **Exemple de raisonnement** : 2 To/j de logs de pare-feu, jamais d'alerte, gardés 5 ans pour l'audit, interrogeables en KQL → **Auxiliary + rétention long terme**. Si une alerte « chaque refus vers tel pays » est exigée → Basic (simple log alert) ou Analytics.
 
-## AMA et DCR
+## Collecter les logs invités : Azure Monitor Agent et DCR
 
 ### Azure Monitor Agent
 - Agent **unique et supporté** pour les logs invités ; l'agent Log Analytics (MMA/OMS) est **retiré depuis le 31 août 2024** (après le 2 mars 2026, son envoi de données peut s'arrêter sans préavis ; exception : agent relié uniquement à un SCOM on-prem) : ne jamais le recommander.
@@ -184,15 +159,10 @@ Quand le choisir : « garder 7 ou 10 ans », « coût minimal », « inaltérabl
 - Fonctionnent aussi pour les diagnostic settings via la **workspace transformation DCR** (tables supportées).
 - **Logs Ingestion API** : envoyer des logs applicatifs custom dans une table DCR-based.
 
-```bash
-# Associer une DCR existante à une VM
-az monitor data-collection rule association create --name vm1-dcr \
-  --rule-id <id-dcr> --resource <id-vm>
-```
-
 ## Tableaux de comparaison / de décision
 
 ### Quelle destination ?
+
 | Exigence de l'énoncé | Destination | Pourquoi pas les autres |
 |---|---|---|
 | Analyser, corréler, alerter, workbook | **Log Analytics (Analytics)** | Storage ne se requête pas ; Event Hubs ne stocke pas |
@@ -205,6 +175,7 @@ az monitor data-collection rule association create --name vm1-dcr \
 | Copier des données déjà ingérées | **Data export rules** | Second diagnostic setting inutile |
 
 ### Quel mécanisme de collecte ?
+
 | Donnée | Mécanisme |
 |---|---|
 | Qui a supprimé le RG, il y a 8 mois | Activity log exporté (diagnostic setting d'abonnement) |
@@ -286,13 +257,54 @@ Résidence des données (géographie), autre tenant Entra, rétention différent
 **Azure Arc** (onboarding), puis **Azure Monitor Agent** piloté par une **DCR**.
 </details>
 
+## Exemples CLI, PowerShell et Bicep (approfondissement)
+
+Syntaxe de mise en œuvre : utile en lab, rarement demandée telle quelle à l'AZ-305 (examen de conception).
+
+### Diagnostic settings : router les logs d'une ressource — Déployer à l'échelle (angle conception)
+
+```bash
+# Diagnostic setting Key Vault vers les trois destinations (resource-specific)
+az monitor diagnostic-settings create --name kv-diag \
+  --resource <id-key-vault> \
+  --logs '[{"categoryGroup":"audit","enabled":true}]' \
+  --metrics '[{"category":"AllMetrics","enabled":true}]' \
+  --workspace <id-workspace> \
+  --storage-account <id-storage-meme-region> \
+  --event-hub-rule <id-regle-autorisation> --event-hub <nom-hub> \
+  --export-to-resource-specific true
+
+# Activity log : setting au niveau abonnement
+az monitor diagnostic-settings subscription create --name sub-activity \
+  --workspace <id-workspace> \
+  --logs '[{"category":"Administrative","enabled":true},{"category":"Policy","enabled":true}]'
+```
+
+```bicep
+resource diag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'audit-to-law'
+  scope: keyVault
+  properties: {
+    workspaceId: workspaceId
+    logs: [ { categoryGroup: 'audit', enabled: true } ]
+  }
+}
+```
+
+### Collecter les logs invités : Azure Monitor Agent et DCR — Data Collection Rules
+
+```bash
+# Associer une DCR existante à une VM
+az monitor data-collection rule association create --name vm1-dcr \
+  --rule-id <id-dcr> --resource <id-vm>
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — compétences « Recommend a logging solution / routing logs » (as of April 17, 2026)
-- https://learn.microsoft.com/en-us/azure/azure-monitor/data-collection/diagnostic-settings — 5 settings, une destination par type, même région, Lighthouse, trusted services, Storage Standard seulement, category groups, 90 min, transformations
+- https://learn.microsoft.com/en-us/azure/azure-monitor/data-collection/diagnostic-settings — 5 settings, une destination par type, même région, Lighthouse, trusted services, Storage Standard seulement, category groups (la catégorie audit d'Azure SQL n'active pas l'audit SQL), 90 min, transformations
 - https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/activity-log — 90 jours, plan de contrôle, ingestion gratuite, 12 ans, diagnostic settings de MG, créateur de ressource
+- https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-reports-data-retention — rétention des logs Entra ID : 7 jours (Free), 30 jours (P1/P2)
 - https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-platform-logs — comparaison Analytics / Basic / Auxiliary, rétentions, summary rules, legacy pricing tiers
 - https://learn.microsoft.com/en-us/azure/azure-monitor/logs/workspace-design — critères de topologie, commitment tiers, dedicated cluster 100 Go/j, resource-context et table-level RBAC, stratégies multi-tenant, 100 workspaces
 - https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-overview — AMA, DCR, environnements, coût nul, installation par Policy
-</content>
-</invoke>
 - https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-migration — retrait de l'agent Log Analytics le 31 août 2024, arrêt possible de l'upload après le 2 mars 2026, outils de migration

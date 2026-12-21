@@ -2,20 +2,22 @@
 > Fiche détaillée du sujet « Monitoring » de la mind map de [01 — Identité, gouvernance et monitoring](../01-identite-gouvernance-monitoring.md). Domaine officiel : **Design identity, governance, and monitoring solutions (25–30 %)** — *Design solutions for logging and monitoring* : Recommend a monitoring solution.
 
 ## L'essentiel en 5 lignes
-- **Azure Monitor** est la plateforme commune : métriques, logs (Log Analytics), alertes, workbooks, insights (VM, Container, réseau) ; on choisit le **type d'alerte** selon la donnée (metric, log search, activity log, Prometheus).
-- Toute alerte déclenche un **action group** (notifications + actions : Logic App, Function, runbook, webhook, ITSM, Event Hubs) ; les **alert processing rules** suppriment ou redirigent (maintenance) sans toucher aux règles.
-- **Application Insights** = APM : traces distribuées, dépendances, application map, live metrics, tests de disponibilité ; ressource **basée sur un workspace**, instrumentation recommandée **OpenTelemetry** (Azure Monitor OpenTelemetry Distro).
-- **Microsoft Sentinel** = **SIEM + SOAR** cloud-native activé **sur un workspace Log Analytics** ; playbooks = **Logic Apps** ; géré dans le **portail Defender** (le portail Azure n'est plus supporté après le **31 mars 2027**).
-- Santé de la plateforme : **Service Health** (incidents et maintenances Azure, alertes = activity log alerts) ≠ **Resource Health** (santé d'une ressource) ≠ **Advisor** (recommandations).
+
+- **Principe : l'outil dépend de la question.** **Azure Monitor** : ça fonctionne ? **Application Insights** : l'app est lente ? **Sentinel** : suis-je attaqué ?
+- Type d'alerte selon la donnée : **metric** (seuil quasi temps réel), **log search** (KQL), **activity log** (opérations, Service Health), **Prometheus**.
+- Toute alerte déclenche un **action group** ; les **alert processing rules** suppriment ou ajoutent des notifications (maintenance) sans modifier les règles.
+- **Application Insights** : APM basé sur un workspace, instrumenté par **OpenTelemetry**, avec application map, traces distribuées et tests de disponibilité.
+- **Sentinel** = SIEM + SOAR sur un workspace, playbooks **Logic Apps**, géré dans le portail **Defender** (portail Azure non supporté après le **31 mars 2027**).
 
 > Prérequis AZ-104 (configuration pas à pas) : [Azure Monitor](../../../04-az-104/topics/05-monitoring-sauvegarde/01-azure-monitor.md) · [Alertes et action groups](../../../04-az-104/topics/05-monitoring-sauvegarde/02-alertes.md) · [Insights et réseau](../../../04-az-104/topics/05-monitoring-sauvegarde/03-insights-reseau.md) · [Network Watcher](../../../04-az-104/topics/04-reseau/08-network-watcher.md). La collecte et le routage des logs sont dans [01 — Logs](01-logs.md).
 
 ## Azure Monitor : choisir l'outil et l'alerte
 
 ### Besoin → service
+
 | Besoin | Service | Remarque de conception |
 |---|---|---|
-| Métriques plateforme, graphiques, tableaux de bord | **Azure Monitor Metrics**, **Workbooks**, dashboards, **Azure Managed Grafana** | Métriques collectées d'office, 93 jours (à vérifier) |
+| Métriques plateforme, graphiques, tableaux de bord | **Azure Monitor Metrics**, **Workbooks**, dashboards, **Azure Managed Grafana** | Métriques plateforme collectées d'office, gratuites, conservées **93 jours** |
 | Performance applicative, traces distribuées | **Application Insights** | Voir section dédiée |
 | VM : performance, processus, dépendances | **VM insights** | Repose sur **AMA + DCR** |
 | AKS : nœuds, pods, conteneurs | **Container insights** + **Azure Monitor managed service for Prometheus** + **Managed Grafana** | Prometheus pour les métriques, Log Analytics pour les logs |
@@ -27,6 +29,7 @@
 | Détection de menaces, SOAR | **Microsoft Sentinel** | Voir section dédiée |
 
 ### Types d'alertes
+
 | Type | Signal | État | À retenir |
 |---|---|---|---|
 | **Metric alert** | Métrique plateforme ou custom | **Stateful** par défaut (se résout seule) | Quasi temps réel ; **dynamic thresholds** (seuils appris) ; **une règle pour plusieurs ressources** du même type dans la même région ; dimensions |
@@ -54,56 +57,15 @@ Règles de choix :
 - Auto-remédiation : action group → **Automation runbook** ou **Logic App** (ex. redémarrer un service, ouvrir un ticket).
 - Les alertes **ne basculent pas** automatiquement : en architecture multi-région de workspaces, prévoir les règles dans chaque workspace.
 
-```bash
-# Action group + metric alert multi-ressources (toutes les VM d'un RG, même région)
-az monitor action-group create -g rg-ops -n ag-oncall \
-  --action email oncall ops@contoso.com
-
-az monitor metrics alert create -g rg-ops -n cpu-high \
-  --scopes /subscriptions/<sub>/resourceGroups/rg-app \
-  --target-resource-type Microsoft.Compute/virtualMachines \
-  --target-resource-region westeurope \
-  --condition "avg Percentage CPU > 80" \
-  --window-size 5m --evaluation-frequency 1m \
-  --action ag-oncall
-
-# Activity log alert : suppression d'un resource group
-az monitor activity-log alert create -g rg-ops -n rg-deleted \
-  --condition category=Administrative and operationName=Microsoft.Resources/subscriptions/resourceGroups/delete \
-  --action-group ag-oncall
-
-# Alert processing rule : supprimer les notifications d'un RG (extension alertsmanagement)
-az monitor alert-processing-rule create -g rg-ops --name maint-rg-app \
-  --rule-type RemoveAllActionGroups \
-  --scopes /subscriptions/<sub>/resourceGroups/rg-app \
-  --description "Fenetre de maintenance rg-app"
-```
-
-```bicep
-resource svcHealth 'Microsoft.Insights/activityLogAlerts@2020-10-01' = {
-  name: 'service-health-westeurope'
-  location: 'global'
-  properties: {
-    scopes: [ subscription().id ]
-    condition: {
-      allOf: [
-        { field: 'category', equals: 'ServiceHealth' }
-      ]
-    }
-    actions: { actionGroups: [ { actionGroupId: actionGroupId } ] }
-    enabled: true
-  }
-}
-```
-
-## Application Insights
+## Application Insights : surveiller les performances applicatives
 
 ### Ce que c'est et ce qu'on y gagne
 - Fonction **APM** d'Azure Monitor : requêtes, dépendances (SQL, HTTP, files), exceptions, traces, métriques custom, **traces distribuées** entre microservices.
 - Ressource **basée sur un workspace** : les données vont dans Log Analytics (même RBAC, CMK, requêtes croisées avec les logs d'infrastructure). Les ressources « classiques » sont retirées : Microsoft les migre d'office par phases depuis mai 2024, migration manuelle recommandée (continuous export → diagnostic settings).
-- Configuration par **connection string** (l'ingestion par instrumentation key n'est plus supportée, à vérifier).
+- Configuration par **connection string** (endpoints régionaux, authentification Entra possible). Le support de l'ingestion par **instrumentation key** seule a pris fin le **31 mars 2025** : ne plus la proposer.
 
 ### Fonctionnalités à associer à un besoin
+
 | Besoin | Fonction |
 |---|---|
 | Voir les composants et leurs dépendances, où sont les erreurs | **Application map** |
@@ -117,6 +79,7 @@ resource svcHealth 'Microsoft.Insights/activityLogAlerts@2020-10-01' = {
 | Parcours utilisateur, usage des pages | Analyse d'usage (JavaScript SDK côté navigateur) |
 
 ### Instrumentation (angle conception)
+
 | Situation | Recommandation |
 |---|---|
 | Nouvelle app .NET, Node.js, Python | **Microsoft OpenTelemetry Distro** / Azure Monitor OpenTelemetry Distro (code) |
@@ -129,13 +92,7 @@ resource svcHealth 'Microsoft.Insights/activityLogAlerts@2020-10-01' = {
 - **Sampling** pour réduire le volume et le coût sans perdre les tendances (à configurer dans l'instrumentation).
 - **Un Application Insights par application et par environnement** (prod séparée du test) ; tous peuvent pointer vers le même workspace ou des workspaces distincts selon les critères de [01 — Logs](01-logs.md).
 
-```bash
-az monitor app-insights component create --app app-orders-prod \
-  -g rg-app --location westeurope \
-  --workspace /subscriptions/<sub>/resourceGroups/rg-ops/providers/Microsoft.OperationalInsights/workspaces/law-central
-```
-
-## Microsoft Sentinel : SIEM et SOAR
+## Microsoft Sentinel : détecter les menaces et y répondre
 
 ### Positionnement
 - **SIEM** (collecte, corrélation, détection, investigation, chasse) + **SOAR** (orchestration et réponse automatisées), cloud-native, sans infrastructure.
@@ -144,6 +101,7 @@ az monitor app-insights component create --app app-orders-prod \
 - Portail : **Microsoft Defender portal** (expérience unifiée avec Defender XDR). Le portail Azure n'est plus supporté pour Sentinel **après le 31 mars 2027** ; les nouveaux clients sont embarqués automatiquement dans le portail Defender depuis juillet 2025 ; depuis décembre 2026, les nouveaux workspaces sont connectés automatiquement si le tenant est déjà embarqué.
 
 ### Briques et besoin associé
+
 | Brique | Rôle |
 |---|---|
 | **Data connectors** | Ingestion : Entra ID, activity log, Defender XDR, Microsoft 365, pare-feu (CEF/Syslog via AMA), autres clouds |
@@ -159,6 +117,7 @@ az monitor app-insights component create --app app-orders-prod \
 | **Content hub** | Solutions packagées (connecteurs + règles + workbooks) |
 
 ### Conception du workspace Sentinel
+
 | Question | Réponse |
 |---|---|
 | Combiner logs ops et sécurité ? | Oui si l'on veut un commitment tier commun et une visibilité complète ; séparer si les données ops sont volumineuses et sans intérêt sécurité (elles seraient facturées au tarif Sentinel) |
@@ -168,6 +127,7 @@ az monitor app-insights component create --app app-orders-prod \
 | SIEM tiers déjà en place | Pas Sentinel : **Event Hubs** vers le SIEM existant |
 
 ### Sentinel vs Defender for Cloud vs Azure Monitor
+
 | Outil | Question à laquelle il répond |
 |---|---|
 | **Azure Monitor** | Mon système fonctionne-t-il bien ? (performance, disponibilité) |
@@ -177,6 +137,7 @@ az monitor app-insights component create --app app-orders-prod \
 ## Tableaux de comparaison / de décision
 
 ### Exigence → solution de monitoring
+
 | Exigence de l'énoncé | Réponse | Pourquoi pas les autres |
 |---|---|---|
 | Alerte CPU / mémoire en quasi temps réel | **Metric alert** | Log search plus lent et plus cher |
@@ -266,6 +227,62 @@ Après le **31 mars 2027** : la gestion se fait dans le **portail Microsoft Defe
 **VNet flow logs** (+ Traffic Analytics) : les NSG flow logs ne peuvent plus être créés et sont retirés le 30 septembre 2027.
 </details>
 
+## Exemples CLI, PowerShell et Bicep (approfondissement)
+
+Syntaxe de mise en œuvre : utile en lab, rarement demandée telle quelle à l'AZ-305 (examen de conception).
+
+### Azure Monitor : choisir l'outil et l'alerte — Action groups et alert processing rules
+
+```bash
+# Action group + metric alert multi-ressources (toutes les VM d'un RG, même région)
+az monitor action-group create -g rg-ops -n ag-oncall \
+  --action email oncall ops@contoso.com
+
+az monitor metrics alert create -g rg-ops -n cpu-high \
+  --scopes /subscriptions/<sub>/resourceGroups/rg-app \
+  --target-resource-type Microsoft.Compute/virtualMachines \
+  --target-resource-region westeurope \
+  --condition "avg Percentage CPU > 80" \
+  --window-size 5m --evaluation-frequency 1m \
+  --action ag-oncall
+
+# Activity log alert : suppression d'un resource group
+az monitor activity-log alert create -g rg-ops -n rg-deleted \
+  --condition category=Administrative and operationName=Microsoft.Resources/subscriptions/resourceGroups/delete \
+  --action-group ag-oncall
+
+# Alert processing rule : supprimer les notifications d'un RG (extension alertsmanagement)
+az monitor alert-processing-rule create -g rg-ops --name maint-rg-app \
+  --rule-type RemoveAllActionGroups \
+  --scopes /subscriptions/<sub>/resourceGroups/rg-app \
+  --description "Fenetre de maintenance rg-app"
+```
+
+```bicep
+resource svcHealth 'Microsoft.Insights/activityLogAlerts@2020-10-01' = {
+  name: 'service-health-westeurope'
+  location: 'global'
+  properties: {
+    scopes: [ subscription().id ]
+    condition: {
+      allOf: [
+        { field: 'category', equals: 'ServiceHealth' }
+      ]
+    }
+    actions: { actionGroups: [ { actionGroupId: actionGroupId } ] }
+    enabled: true
+  }
+}
+```
+
+### Application Insights : surveiller les performances applicatives — Instrumentation (angle conception)
+
+```bash
+az monitor app-insights component create --app app-orders-prod \
+  -g rg-app --location westeurope \
+  --workspace /subscriptions/<sub>/resourceGroups/rg-ops/providers/Microsoft.OperationalInsights/workspaces/law-central
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — compétence « Recommend a monitoring solution » (as of April 17, 2026)
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-types — types d'alertes, stateful/stateless, dynamic thresholds, multi-ressources, limites 300/5 000, simple log search alerts, smart detection, Prometheus
@@ -273,10 +290,8 @@ Après le **31 mars 2027** : la gestion se fait dans le **portail Microsoft Defe
 - https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-processing-rules — suppression et ajout d'action groups, scope même abonnement, planification, priorité de la suppression, pas d'effet sur Service Health
 - https://learn.microsoft.com/en-us/previous-versions/azure/azure-monitor/app/convert-classic-resource — migration des ressources Application Insights classiques vers workspace-based depuis mai 2024
 - https://learn.microsoft.com/en-us/azure/azure-monitor/app/app-insights-overview — fonctionnalités APM, OpenTelemetry, JavaScript SDK, Functions, autoinstrumentation AKS
+- https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/data-platform-metrics — métriques plateforme gratuites, conservées 93 jours
+- https://learn.microsoft.com/en-us/previous-versions/azure/azure-monitor/app/migrate-from-instrumentation-keys-to-connection-strings — passage des instrumentation keys aux connection strings (fin du support de l'ingestion par ikey le 31/03/2025)
 - https://learn.microsoft.com/en-us/azure/sentinel/overview — SIEM/SOAR, playbooks Logic Apps, automation rules, ASIM, portail Defender et échéance du 31 mars 2027
 - https://learn.microsoft.com/en-us/azure/azure-monitor/logs/workspace-design — workspace Sentinel, tarification de toutes les données, rétention 90 jours
 - https://learn.microsoft.com/en-us/azure/network-watcher/nsg-flow-logs-overview — retrait des NSG flow logs le 30 septembre 2027, migration vers VNet flow logs
-</content>
-</invoke>
-<invoke name="Bash">
-<parameter name="command">wc -l "C:/Users/pc/Desktop/workspace/certification/05-az-305/topics/01-identite-gouvernance-monitoring/02-monitoring.md"

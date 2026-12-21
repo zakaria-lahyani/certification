@@ -3,6 +3,26 @@
 
 > Guide d'étude vérifié le 20/12/2026 : compétences toujours **« as of April 17, 2026 »** (page mise à jour le 30/11/2026, aucun changement sur ce domaine). Objectifs couverts ici : *Design compute solutions* (5 puces) + *Design an application architecture* (6 puces).
 
+## Le principe
+- **En une phrase :** choisir le service le plus managé qui couvre la contrainte écrite dans l'énoncé, puis le tier le moins cher qui la satisfait.
+- **L'image à retenir :** une boîte à outils. On ne sort pas la grue (AKS, Premium, Dedicated) pour planter un clou ; mais un mot précis de l'énoncé (« network policies », « multi-région », « FIFO ») réclame l'outil spécialisé.
+- **La question à se poser à l'examen :** quel mot de l'énoncé élimine les options plus simples (VNet, FIFO, API Kubernetes, multi-région, rétention > 7 jours) ? Sans ce mot, la réponse la plus managée et la moins chère gagne.
+
+### Arbre de décision
+- Si « lift and shift », « no code changes » → **Virtual Machines**, ou **Azure VMware Solution** si VMware (rehost sans conversion ni refonte).
+- Si conteneurs + « Kubernetes API », Helm ou network policies → **AKS** (seul à exposer Kubernetes complet).
+- Si conteneurs + « minimize administration » ou « scale to zero » → **Container Apps** (Kubernetes caché, KEDA intégré).
+- Si code événementiel + VNet + coût minimal → Functions **Flex Consumption** (scale à zéro avec intégration VNet).
+- Si « no cold start », « always warm » → Functions **Premium** (instances pré-chauffées en permanence).
+- Si workflow, connecteurs, B2B/EDI → **Logic Apps**, **Standard** si VNet (designer et 1 400 connecteurs).
+- Si milliers de tâches parallèles, HPC, rendu → **Azure Batch** + Spot (ordonnanceur fourni, requeue automatique).
+- Si FIFO, doublons, transactions, dead-letter → **Service Bus** Standard (sessions et duplicate detection natives).
+- Si « react to blob created » → **Event Grid** system topic (événement discret poussé nativement).
+- Si millions d'événements/s, Kafka, rejeu → **Event Hubs**, Premium si rétention > 7 jours (flux partitionné et conservé).
+- Si clés, quotas, versions, portail développeur → **API Management**, Premium classique si multi-région (Front Door ne gère pas d'API).
+- Si paramètre partagé → **App Configuration** ; si secret → **Key Vault** (App Configuration n'est pas un coffre).
+- Si « prevent deletion of deployed resources » → **Deployment stacks** (deny settings et nettoyage du cycle de vie).
+
 ## Fiches détaillées par sujet
 - [Choisir le compute](04-infra-compute-applicatif/01-compute.md) — arbre de décision Azure, VM, AKS, Container Apps, ACI, App Service et leurs critères de choix
 - [Solutions à base de VM](04-infra-compute-applicatif/02-vm.md) — familles et modèles d'achat, Spot VMs, VMSS Flexible, Dedicated Host, Azure VMware Solution, Trusted Launch / confidential VMs
@@ -15,290 +35,110 @@
 
 ## Ce qu'il faut maîtriser
 
-### 1. Spécifier le compute selon la charge — l'arbre de décision Azure (en tableau)
-Source : Azure Architecture Center, « Choose an Azure compute service » (mis à jour le 13/11/2026). L'arbre a deux entrées : **Migrate** et **Build new**. Le résultat est un **point de départ**, pas une réponse définitive : une solution peut combiner plusieurs services.
+### 1. Spécifier le compute selon la charge
+- L'arbre Microsoft « Choose an Azure compute service » a deux entrées. **Migrate** : lift and shift → VM (AVS si VMware), petite refonte web → App Service. **Build new** : contrôle total → VM, HPC → Batch, événementiel → Functions, web → App Service, conteneurs → ACI, AKS, ARO ou Container Apps.
+- Le résultat est un **point de départ** ; l'arbitrage central est **contrôle contre effort d'exploitation** (élevé pour VM et AKS, faible pour App Service et Container Apps, très faible pour Functions et ACI).
+- **Aucune plateforme n'est multi-région seule** : plusieurs déploiements régionaux + **Front Door** ou **Traffic Manager**.
+- App Service : **Standard** minimum pour autoscale et slots, **Premium v3/v4** pour les zones, **Isolated v2 (ASE v3)** pour l'isolation réseau mono-client. Les apps d'un plan scalent ensemble : une app gourmande va dans son propre plan.
 
-| Branche | Question posée | Si oui → | Pourquoi pas les autres |
-|---|---|---|---|
-| Migrate | App non optimisée cloud, **lift and shift** possible, VMware à conserver tel quel | **Azure VMware Solution** (min. 3 hôtes) | Pas de conversion des VM, outils VMware conservés |
-| Migrate | Lift and shift, pas de VMware | **Virtual Machines** | Aucune modification de code (rehost) |
-| Migrate | Pas de lift and shift, app web modifiable un peu | **App Service** | PaaS, moins d'administration que des VM |
-| Migrate | App **cloud optimized** (refactorisée) | → on suit la branche Build new | — |
-| Build new | Besoin de **contrôle total** (OS, agents, drivers) | **Virtual Machines** | Seule offre IaaS |
-| Build new | **HPC** / milliers de tâches parallèles | **Azure Batch** | Pools de VM gérés, ordonnancement des tâches |
-| Build new | Code court **déclenché par événement** | **Azure Functions** | FaaS, scale à zéro, pas de serveur |
-| Build new | **Hébergement web managé** (site/API) | **App Service** | Slots, autoscale, intégré |
-| Build new | Conteneurs **sans orchestration** | **Azure Container Instances** | Démarrage rapide, facturé à la seconde, pas d'autoscale |
-| Build new | Orchestration + **API Kubernetes** + investissement OpenShift | **Azure Red Hat OpenShift** | OpenShift managé (min. 6 nœuds) |
-| Build new | Orchestration + **API Kubernetes** | **AKS** | Contrôle complet, mais charge d'exploitation élevée |
-| Build new | Orchestration **sans** API Kubernetes | **Azure Container Apps** | Kubernetes caché, KEDA, Dapr, scale à zéro |
-
-Charges spécialisées citées par le guide : HPC scheduling → **Azure CycleCloud** · SAP/Oracle → VM certifiées · état et calcul mêlés avec modèle opinionated → **Service Fabric** · bureaux virtuels → **Azure Virtual Desktop** · bare metal / isolation physique → **Azure Dedicated Host**.
-
-| Service | Effort d'exploitation (guide) | Multi-région natif ? |
-|---|---|---|
-| Virtual Machines | Élevé | Non : routeur externe (Front Door / Traffic Manager) + plusieurs déploiements |
-| App Service | Faible | Non (idem) |
-| Functions | Très faible | Non (idem) |
-| AKS / ARO | Élevé | Non : plusieurs clusters |
-| Container Apps | Faible | Non : plusieurs environnements |
-| ACI | Très faible | Non |
-| Batch | Moyen | Non |
-
-> Règle d'or : **aucune** plateforme de compute n'est multi-région à elle seule. Le multi-région = plusieurs déploiements + **Front Door** ou **Traffic Manager**.
-
-**App Service : quel tier de plan ?** (limites officielles App Service)
-
-| Exigence | Tier | Limites à connaître | Pourquoi pas les autres |
-|---|---|---|---|
-| Dev/test, coût nul ou minimal | **Free / Shared** | VM **partagée** avec d'autres clients, quota CPU, **1 instance**, pas de scale-out, pas de SLA | — |
-| Petite prod, trafic faible et stable | **Basic** | 3 instances max, **pas d'autoscale ni de deployment slots**, SLA 99,95 % | — |
-| Prod standard avec **autoscale** et **slots** | **Standard** | 10 instances, **5 slots** | Basic : ni autoscale ni slots |
-| Prod exigeante, **zone redundancy**, plus de slots et d'instances | **Premium v3 / v4** (v2 encore listé) | **30 instances** (v2–v4), **20 slots**, zone redundancy (≥ 2 instances) | Standard : pas de zones |
-| **Isolation réseau et compute** mono-client, app interne sur un VNet, très grande échelle, conformité | **Isolated v2** = **App Service Environment v3** | **100 instances** (plus sur demande), 20 slots, facturé par worker isolé | Premium : compute dédié au plan, mais pas d'isolation réseau (Isolated v2 = VM dédiées sur VNet dédié) |
-| App Windows legacy (.NET Framework, registre, GAC, composants COM) sans gérer de VM | **Managed Instance on App Service** (GA dans certaines régions, Windows, plans Premium v3/v4) | Pas Linux, pas conteneurs | VM : patching à ta charge |
-
-- Toutes les apps d'un plan partagent ses instances et **scalent ensemble** ; isoler une app gourmande = **nouveau plan** (ou per-app scaling).
-- Les slots tournent sur les instances du plan (pas de coût en plus, mais de la capacité consommée).
+Détail (tableaux officiels, limites d'échelle, tiers App Service) : [Choisir le compute](04-infra-compute-applicatif/01-compute.md).
 
 ### 2. Solutions à base de VM
+- Coût : interruptible → **Spot** (sans SLA, préavis 30 s) ; charge stable → **Reservations** ou **Savings plan for compute** ; licences existantes → **Azure Hybrid Benefit**.
+- Échelle et isolation : scale-out et zones → **VMSS Flexible** ; serveur physique dédié → **Dedicated Host** ; VMware conservé → **Azure VMware Solution** ; image dorée répliquée → **Image Builder + Azure Compute Gallery** ; RDP/SSH sans IP publique → **Bastion**.
+- Sécurité : démarrage protégé contre bootkits → **Trusted Launch** (Gen2, défaut, gratuit).
+- Données en cours d'utilisation protégées contre l'hôte et l'opérateur → **confidential VMs** (AMD SEV-SNP / Intel TDX). Limites : pas d'ASR, pas d'accelerated networking, Backup en préversion.
 
-| Besoin | Recommandation | Pourquoi pas … |
-|---|---|---|
-| Charge interruptible au coût minimal (batch, tests, rendu) | **Spot VMs** (pas de SLA, éviction avec préavis ~30 s via Scheduled Events) | Reservations : engagement inutile pour du ponctuel |
-| Charge stable 24/7 sur 1 ou 3 ans | **Reservations** (VM précise) ou **Savings plan for compute** (flexible entre services/régions) | Pay-as-you-go : le plus cher |
-| Réutiliser licences Windows Server / SQL Server | **Azure Hybrid Benefit** | — |
-| Isolation physique, conformité, serveur dédié à un client | **Azure Dedicated Host** | VM isolées : une seule taille, moins de contrôle |
-| Scale-out automatique, HA en zones | **VM Scale Sets** (orchestration **Flexible** recommandée ; 1 000 instances image plateforme, 600 image custom) | Availability set : pas d'autoscale, pas de zones |
-| Image standardisée et versionnée, répliquée entre régions | **Azure VM Image Builder** + **Azure Compute Gallery** | Images managées isolées : pas de versionnage/réplication |
-| Bureaux / apps virtuels Windows multi-session | **Azure Virtual Desktop** | RDS sur VM : tout à gérer |
-| Garder VMware (vSphere, vSAN, NSX) sans réécrire | **Azure VMware Solution** | Azure Migrate vers VM natives : conversion nécessaire |
-| Accès RDP/SSH sans IP publique | **Azure Bastion** | IP publique + NSG : surface d'attaque |
-| Protéger le démarrage contre bootkits/rootkits (Secure Boot, vTPM, boot integrity monitoring) | **Trusted Launch** (Gen2, **défaut** des nouvelles VM portail/CLI/PS et API ≥ 2025-11-01, sans surcoût) | VM Gen1 : à mettre à niveau ; pas de managed image (→ Compute Gallery) |
-| Protéger les **données en cours d'utilisation** contre l'hôte, l'hyperviseur et l'opérateur cloud (lift-and-shift sans changer le code) | **Confidential VMs** (AMD SEV-SNP / Intel TDX, séries DCasv5/v6, ECasv5/v6…, attestation, chiffrement confidentiel du disque OS) | Trusted Launch ne protège pas la mémoire contre l'hôte ; limites : **pas d'ASR**, pas d'accelerated networking, Backup en preview |
+Détail (familles, éviction, Flexible vs Uniform, Dedicated Host, AVS) : [Solutions à base de VM](04-infra-compute-applicatif/02-vm.md).
 
-Familles : **B** (burstable, faible usage moyen) · **D** (usage général) · **E** (mémoire) · **F** (CPU) · **L** (stockage/IO, disques NVMe locaux) · **M** (très grande mémoire, SAP HANA) · **N** (GPU : NC calcul/IA, ND deep learning, NV visualisation) · **H** (HPC, InfiniBand).
+### 3. Conteneurs : AKS, Container Apps, ACI
+- **AKS** : API Kubernetes, network policies deny-by-default, plusieurs workloads isolés par namespaces. **AKS Automatic** garde l'API mais réduit l'exploitation.
+- **Container Apps** : Kubernetes caché, scale à zéro (KEDA), révisions et traffic splitting, jobs, Dapr ; l'**environnement** est la frontière de sécurité.
+- **ACI** : un groupe de conteneurs sans orchestration ni autoscale (burst, tâche isolée). **ARO** : client déjà investi dans OpenShift. **Web App for Containers** : client App Service.
+- Registre : **ACR** (géo-réplication et private link en Premium). **Azure Spring Apps** est en retrait (fin le 31/03/2028) → Container Apps.
 
-### 3. Conteneurs : AKS vs Container Apps vs ACI vs App Service vs ARO
-
-| Critère | AKS | Container Apps | ACI | Web App for Containers | Azure Red Hat OpenShift |
-|---|---|---|---|---|---|
-| Accès API Kubernetes | **Oui** | Non (caché) | Non | Non | **Oui** (OpenShift) |
-| Scale à zéro | Via KEDA (à configurer) | **Oui natif** (KEDA intégré) | N/A (à la demande) | Non | Via config |
-| Autoscale | HPA + cluster autoscaler | Règles de scale (HTTP, événements) | **Non** | Oui (plan) | Oui |
-| Déploiement progressif | Rolling update (canary avec outils) | **Revisions** + traffic splitting | N/A | **Deployment slots** | Rolling update |
-| Network policies deny-by-default entre pods | **Oui** (seul) | Non (trafic intra-environnement libre) | Non | Non | Oui |
-| Multi-workloads isolés sur un même hôte | **Oui** (namespaces, RBAC) | Non : 1 environnement = 1 frontière | Non | Possible mais déconseillé | Oui |
-| Effort d'exploitation | Élevé (AKS Automatic : réduit) | Faible | Très faible | Faible | Élevé |
-| Cas typique | Plateforme multi-équipes, contrôle fin, CNCF | Microservices, API, event-driven, jobs | Tâche ponctuelle, burst, CI | Site/API web existant App Service | Client déjà investi OpenShift |
-
-- **AKS Automatic** : AKS avec nœuds, scaling, patching et bonnes pratiques gérés par Azure → « je veux l'API Kubernetes mais moins d'exploitation ».
-- **Container Apps** : plans **Consumption** (serverless) ou **workload profiles Dedicated** ; **jobs** (manuels, planifiés, déclenchés par événement) ; **Dapr** ; GPU serverless ; peut héberger des **Functions** conteneurisées.
-- **ACI** : groupe de conteneurs, pas d'orchestration ni d'autoscale ; idéal pour un burst ou une tâche isolée. AKS peut déborder vers ACI via **virtual nodes** (Virtual Nodes v2 en preview).
-- **Registre** : **Azure Container Registry** (géo-réplication et private link en tier **Premium**).
-- **Azure Spring Apps** : en retrait (plus de nouveaux clients depuis le 17/03/2025, fin le **31/03/2028**) → migrer vers **Container Apps**.
+Détail (tableau comparatif, tiers AKS, virtual nodes) : [Choisir le compute](04-infra-compute-applicatif/01-compute.md).
 
 ### 4. Serverless
+- **Flex Consumption** = défaut : scale à zéro, VNet, 1 000 instances, Linux. **Premium** = pas de cold start, au moins une instance facturée. **Dedicated** = plan App Service déjà payé ou ASE. **Container Apps** = Functions conteneurisées, GPU.
+- **Consumption** = legacy, réservé aux dépendances Windows (timeout 5 / 10 min, pas de VNet).
+- **Linux Consumption** est en fin de vie : plus de nouvelles fonctionnalités ni versions de langage, arrêt le **30/09/2028** → migrer vers Flex Consumption. Windows Consumption n'est pas concerné.
+- Une fonction **HTTP** répond en **230 s** maximum, quel que soit le plan → au-delà, **Durable Functions** (202 + polling).
+- **Durable Functions** = orchestration en code ; **Logic Apps** = designer et connecteurs (**Standard** pour VNet et résidence des données) ; **Power Automate** = utilisateurs métier ; **WebJobs** = cas résiduel.
 
-**Plans d'hébergement Azure Functions** (doc « Azure Functions scale and hosting », 17/11/2026)
-
-| Plan | Quand le choisir | Timeout défaut / max | Scale max | VNet sortant | OS |
-|---|---|---|---|---|---|
-| **Flex Consumption** | **Défaut pour tout nouveau serverless** : paiement à l'usage, scale rapide par fonction, VNet, instances *always ready* optionnelles, mémoire 512 Mo / 2 Go / 4 Go | 30 min / illimité | 1 000 instances | **Oui** | Linux uniquement |
-| **Premium** (Elastic Premium) | Exécution (quasi) continue, **pas de cold start** (instances pré-chauffées), CPU/mémoire plus gros, conteneur Linux custom, plusieurs apps sur le plan | 30 min / illimité | 100 (Windows), 20–100 (Linux) | Oui | Windows + Linux |
-| **Dedicated** (App Service plan) | Capacité App Service déjà payée, coût prévisible, scale manuel, **ASE** pour isolation complète | 30 min / illimité (Always On) | 10–30 (100 en ASE) | Oui | Windows + Linux |
-| **Container Apps** | Functions conteneurisées à côté d'autres microservices, image custom, GPU | 30 min / illimité si min replicas ≥ 1 | 300–1 000 | Oui | Linux (conteneur) |
-| **Consumption** (legacy) | Uniquement dépendance **Windows** (.NET Framework, modules PowerShell Windows) | **5 min / 10 min** | 200 (Windows) | **Non** | Windows (Linux : retiré) |
-
-- **Linux Consumption** : plus de nouvelles fonctionnalités ni versions de langage ; retrait définitif le **30/09/2028** → migrer vers Flex Consumption. Windows Consumption reste supporté (legacy).
-- Quel que soit le plan, une fonction **HTTP** doit répondre en **230 s** max (idle timeout du load balancer) → au-delà : pattern asynchrone **Durable Functions** (202 + polling).
-- **Durable Functions** : orchestration **avec état** en code (chaînage, fan-out/fan-in, attente d'événement humain, monitor, entités durables).
-
-**Functions vs Logic Apps vs Power Automate vs WebJobs**
-
-| Besoin | Service | Pourquoi pas les autres |
-|---|---|---|
-| Orchestration écrite en **code** (impératif), tests unitaires | **Durable Functions** | Logic Apps = designer déclaratif |
-| Workflow d'intégration **designer-first**, 1 400+ connecteurs, B2B/EDI (Enterprise Integration Pack) | **Logic Apps** | Functions : il faudrait coder chaque connecteur |
-| Automatisation par un **utilisateur métier** (approbation SharePoint, Office 365) | **Power Automate** | Logic Apps = outil IT/développeur gouverné dans Azure |
-| Script en arrière-plan d'une app App Service existante, contrôle fin du JobHost | **WebJobs** | Functions préférable dans tous les autres cas |
-
-**Logic Apps Consumption vs Standard**
-
-| Critère | **Consumption** | **Standard** |
-|---|---|---|
-| Hébergement | Multitenant | Single-tenant (Workflow Service Plan), **ASE v3**, ou **hybride** on-prem (Container Apps sur Arc) |
-| Workflows par ressource | **1** | Plusieurs (stateful et stateless) |
-| Facturation | **Par exécution** | Plan d'hébergement (prévisible) |
-| VNet / private endpoints | Non | **Oui** |
-| Résidence des données | Réplication région appairée | Reste dans la région |
-| Quand | Trafic faible/irrégulier, démarrage rapide | Débit élevé, réseau privé, connecteurs built-in, dev local VS Code |
+Détail (plans, réseau, facturation, Logic Apps Consumption vs Standard) : [Serverless](04-infra-compute-applicatif/03-serverless.md).
 
 ### 5. Traitement batch
+- Milliers de tâches indépendantes → **Azure Batch** + nœuds Spot (socle dedicated si échéance) ; Slurm ou PBS à garder → **CycleCloud** ; Spark → **Databricks jobs** ; conteneur planifié ou déclenché par une file → **Container Apps jobs** ; copie de données → **Data Factory**.
+- Spot dans Batch : tâches remises en file automatiquement, checkpointing à coder, mauvais choix pour les jobs MPI longs. Les VM low-priority sont retirées depuis le 30/09/2025 → Spot.
 
-| Besoin | Service | Pourquoi pas … |
-|---|---|---|
-| Milliers de tâches parallèles indépendantes / HPC (rendu, simulation, Monte Carlo), pools de VM gérés | **Azure Batch** + nœuds **Spot** (dedicated en socle) | VMSS : il faudrait coder l'ordonnanceur |
-| Cluster HPC classique (Slurm, PBS) à piloter | **Azure CycleCloud** | Batch = modèle job/task propriétaire |
-| Transformations Spark à grande échelle | **Azure Databricks jobs** (job clusters ou serverless) / Fabric Spark | Batch : pas de moteur Spark |
-| Tâche conteneurisée planifiée ou déclenchée par une file, scale à zéro | **Container Apps jobs** | AKS CronJob : cluster à exploiter |
-| Petit traitement déclenché par événement | **Functions** (Flex Consumption) | Batch : surdimensionné |
-| Orchestration de pipelines de données (copie, planification) | **Data Factory** / Fabric Data Factory | — |
+Détail : [Traitement batch](04-infra-compute-applicatif/04-batch.md).
 
-- Batch + Spot : tâches interrompues **remises en file automatiquement** ; checkpointing à la charge de l'app ; les jobs **MPI longs multi-nœuds** ne conviennent pas au Spot. Les VM **low-priority** de Batch sont retirées (après le 30/09/2025) → **Spot**.
+### 6. Messagerie : Service Bus ou Storage Queue
+- **Service Bus** dès que l'énoncé cite **ordre, doublons, transactions, pub/sub, dead-letter ou message > 64 Ko**.
+- **Storage Queue** pour une **file > 80 Go**, un **journal serveur** des transactions, la **progression** stockée dans le message, ou le coût minimal.
+- Tiers Service Bus : **Basic** = files seules ; **Standard** = + topics, sessions, transactions, duplicate detection ; **Premium** = messaging units dédiées, 100 Mo, VNet, geo-replication.
 
-### 6. Messagerie : Service Bus vs Storage Queue
+Détail (tableau comparatif, tailles, TTL, modes de réception) : [Messagerie](04-infra-compute-applicatif/05-messagerie.md).
 
-| Critère | **Service Bus** | **Storage Queue** |
-|---|---|---|
-| Positionnement | Broker **d'entreprise** (AMQP 1.0, JMS 2.0 en Premium) | File **simple** et peu chère (REST/HTTP) |
-| Ordre FIFO | **Oui** via **sessions** | Non garanti |
-| Détection de doublons | **Oui** (sur MessageId, fenêtre configurable) | Non |
-| Transactions / opérations atomiques | **Oui** | Non |
-| Dead-letter queue | **Oui** (automatique, TTL expiré ou échec) | Non (à coder via DequeueCount) |
-| Pub/sub (1 message → N abonnés) | **Topics / subscriptions** (Standard+) | Non |
-| Réception | Long polling, push (SDK) | Polling, jusqu'à 32 messages par lot |
-| Taille de message | **256 KB** (Standard), **1 MB** par défaut et jusqu'à **100 MB** (Premium, AMQP) | **64 KB** (48 KB en Base64) |
-| Taille de la file | **1 à 80 GB** | Capacité du compte Storage (**5 PiB**) |
-| TTL par défaut | Configurable (TimeSpan.MaxValue) | **7 jours** par défaut (infini possible) |
-| Journal serveur des transactions | Non | **Oui** (logs Storage) |
-| Réseau privé | **Premium** (private endpoints, service endpoints) | Oui (compte Storage) |
+### 7. Architecture événementielle : Event Grid, Event Hubs, Service Bus
+- **Event** = notification légère, **stream** = série continue analysable, **message** = commande avec contrat. Les trois se combinent.
+- **Event Hubs** : Standard plafonne à 40 TU ≈ 40 000 événements/s et 7 jours ; **Premium / Dedicated** pour des millions d'événements/s, 90 jours, Capture incluse. Kafka partout sauf Basic. Gestion d'appareils → **IoT Hub**.
+- **Event Grid** : **Basic** = événements système Azure en push (system topics), ≤ 5 Mo/s ; **Standard** (namespaces) = MQTT, pull HTTP, 7 jours de rétention.
 
-Tiers Service Bus : **Basic** = files seulement (pas de topics, sessions, transactions, doublons) · **Standard** = + topics, sessions, transactions, duplicate detection (capacité partagée, paiement à l'opération) · **Premium** = messaging units dédiées, 100 MB, VNet/Private Link, **geo-replication**, zones, CMK.
-
-Règle : **ordre, doublons, transactions, pub/sub, dead-letter, > 64 KB** → Service Bus. **File > 80 GB, journal des transactions, suivi de progression dans le message, coût minimal** → Storage Queue.
-
-### 7. Architecture événementielle : Event Grid vs Event Hubs vs Service Bus
-
-| Critère | **Event Grid** | **Event Hubs** | **Service Bus** |
-|---|---|---|---|
-| Rôle | Routage **réactif** d'événements | **Streaming** et ingestion big data | Messagerie **transactionnelle** d'entreprise |
-| Modèle | **Événement discret** (« un blob a été créé ») | **Série d'événements** ordonnée dans le temps | **Message** à forte valeur (contrat producteur/consommateur) |
-| Débit | Serverless, auto | **Millions d'événements/s** | Fiable, asynchrone |
-| Ordre | Aucun | **Par partition** | FIFO (sessions) |
-| Doublons / transactions | Non / Non | Non / Non | **Oui / Oui** |
-| Dead-letter | Oui | Non | Oui |
-| Rejeu / capture | Non | **Oui** (rétention + **Capture** vers Blob/ADLS) | Non |
-| Protocoles | HTTP, **MQTT** (namespaces) | AMQP, **Kafka**, HTTP | AMQP, HTTP |
-| Exemple | Blob créé → Function ; événements de ressources Azure | Télémétrie IoT, clickstream → Databricks / Stream Analytics | Commande client, paiement, workflow |
-
-**Event Hubs par tier** (quotas officiels)
-
-| | Basic | Standard | Premium | Dedicated |
-|---|---|---|---|---|
-| Rétention max | 1 jour | **7 jours** | **90 jours** | 90 jours |
-| Taille d'événement | 256 KB | 1 MB | 1 MB | 20 MB |
-| Consumer groups / hub | 1 | 20 | 100 | 1 000 |
-| Partitions / hub | 32 | 32 | 100 | 1 024 |
-| Capacité | 40 TU max (1 TU = 1 MB/s ou 1 000 évts/s en entrée) | 40 TU max | 16 PU | 10 CU (plus via support) |
-| Kafka | Non | Oui | Oui | Oui |
-| Capture | Non | Payante | **Incluse** | Incluse |
-| Geo-replication | Non | Non (geo-DR métadonnées) | **Oui** | Oui |
-
-> Calcul réflexe : Standard plafonne à 40 TU ≈ **40 000 événements/s** en entrée → « millions d'événements/s » = **Premium** ou **Dedicated**. IoT avec gestion des appareils et commandes cloud-to-device → **IoT Hub** (endpoint compatible Event Hubs).
-
-**Event Grid par tier**
-
-| | **Basic** (custom/system/partner topics, domains) | **Standard** (namespaces) |
-|---|---|---|
-| Débit | ≤ 5 MB/s | ≤ 40 MB/s en entrée, 80 MB/s en sortie, **autoscale** des TU |
-| Livraison | **Push** : webhooks, Functions, Service Bus, Storage Queue, Event Hubs, Relay | **Pull HTTP** (plusieurs consommateurs), push vers Event Hubs et webhooks |
-| **Événements système Azure** (blob créé, ressource modifiée), partenaires | **Oui** | Non |
-| **MQTT** v3.1.1/v5 (IoT bidirectionnel) | Non | **Oui** |
-| Rétention max | 1 jour (puis dead-letter vers Blob) | **7 jours** |
-
-Choix : réagir à un événement Azure → **Basic** (system topic) ; MQTT, pull ou > 5 MB/s → **Standard** (namespace).
-
-Rappel : **Event = notification légère** (le producteur ne s'attend à rien), **Stream = série continue analysable**, **Message = commande avec contrat**. Les trois se combinent (ex. Service Bus pour les commandes, Event Hubs pour la télémétrie, Event Grid pour « colis expédié »).
+Détail (quotas par tier, Capture) : [Messagerie](04-infra-compute-applicatif/05-messagerie.md).
 
 ### 8. Intégration d'API : API Management
+- APIM = **policies** (rate-limit, quota, validate-jwt, cache), **products + subscriptions** (clés), **developer portal**, **versions** (cassantes) et **revisions** (non cassantes).
+- Tier : **Consumption** (serverless, ni portail ni VNet) ; **Developer** (pas de SLA) ; **Standard v2** (backends dans un VNet) ; **Premium / Premium v2** (gateway injectée dans le VNet, zones) ; **Premium classique** seul pour le multi-région et le self-hosted gateway.
+- APIM gère les API ; **Front Door** = entrée mondiale L7, CDN, WAF ; **Application Gateway** = load balancer régional L7. Schéma type : Front Door → APIM → backends.
 
-| Besoin | Tier APIM | Pourquoi pas … |
-|---|---|---|
-| Serverless, paiement à l'appel, trafic faible/variable | **Consumption** | Pas de developer portal, pas de VNet, pas de self-hosted gateway |
-| Dev / test, évaluation | **Developer** | **Pas de SLA** → jamais en production |
-| Production simple, portail développeur | **Basic v2 / Standard v2** (ou Basic/Standard classiques) | — |
-| Atteindre des backends **isolés dans un VNet** (intégration sortante) | **Standard v2**, Premium, Premium v2 | Basic v2 / Standard classique : non |
-| Gateway **injectée** dans un VNet (mode interne) | **Premium** ou **Premium v2** (Developer hors prod) | Standard v2 : intégration seulement, pas d'injection |
-| **Multi-région** (gateways dans plusieurs régions, une instance) | **Premium classique uniquement** | Premium v2 : pas de multi-région |
-| Gateway on-prem / autre cloud (hybride) | **Self-hosted gateway** → **Premium** (Developer : 1 nœud) | v2 et Consumption : non |
-| Availability zones | **Premium** / **Premium v2** | Autres tiers : non |
-| Isoler les API de plusieurs équipes dans une instance | **Workspaces** (Basic v2, Standard v2, Premium, Premium v2) | — |
-
-À citer : **policies** (rate-limit, quota, validate-jwt, transformation, mise en cache des réponses, mock), **products** + **subscriptions** (clés), **developer portal**, **versions** (v1/v2 visibles des clients) et **revisions** (changements non cassants), façade unique devant Functions / App Service / AKS / Logic Apps. Cache intégré : 10 MB (Developer) à 5 GB (Premium) ; **cache externe** Redis possible sur tous les tiers.
-
-**APIM vs Front Door vs Application Gateway** : APIM = **gestion d'API** (clés, quotas, versions, portail) ; **Front Door** = point d'entrée **global** L7, CDN, WAF ; **Application Gateway** = load balancer **régional** L7 + WAF. Architecture typique : Front Door (WAF) → APIM → backends.
+Détail (tableau des tiers, intégration vs injection VNet) : [Intégration d'API et cache](04-infra-compute-applicatif/06-api-cache.md).
 
 ### 9. Cache
+- Cache applicatif et sessions → **Azure Managed Redis** (Memory Optimized, Balanced, Compute Optimized, Flash Optimized) ; actif-actif multi-région → **active geo-replication** (pas en Flash Optimized ni B0/B1).
+- **Azure Cache for Redis** est en retrait : Enterprise le 31/03/2027, Basic/Standard/Premium le 30/09/2028.
+- Contenu statique pour des utilisateurs mondiaux → **Front Door Standard/Premium** ; Front Door classic et CDN classic disparaissent en 2027. Réponses d'API → policy de cache **APIM**.
 
-| Besoin | Service | Pourquoi pas … |
-|---|---|---|
-| Cache applicatif en mémoire, sessions, leaderboard, dédoublonnage | **Azure Managed Redis** | Azure Cache for Redis : en retrait |
-| Cache Redis actif-actif multi-région | **Azure Managed Redis** + **active geo-replication** (pas en Flash Optimized ni B0/B1) | Geo-replication passive de l'ancien Premium : retrait |
-| Très gros jeu de données à coût réduit (RAM + NVMe) | **Azure Managed Redis Flash Optimized** | Memory Optimized : tout en RAM, plus cher |
-| Contenu statique au plus près des utilisateurs, accélération globale | **Azure Front Door** Standard/Premium (CDN intégré) | CDN classic / Front Door classic : retirés en 2027 |
-| Mettre en cache les réponses d'API | **APIM** (policy cache, intégré ou Redis externe) | — |
-
-- **Azure Managed Redis** (Redis Enterprise) : tiers **Memory Optimized** (8:1 mémoire/vCPU, dev/test), **Balanced** (4:1, standard), **Compute Optimized** (2:1, débit max), **Flash Optimized** (RAM + NVMe). Zone redundant par défaut, Entra ID, clustering par défaut.
-- **Retrait d'Azure Cache for Redis** :
-  - **Enterprise / Enterprise Flash** : création bloquée depuis le **01/04/2026**, retrait le **31/03/2027** (désactivés le 01/04/2027).
-  - **Basic / Standard / Premium** : création bloquée pour les **nouveaux clients** depuis le **01/04/2026** ; le blocage prévu en octobre 2026 pour les clients existants a été **annulé** (juillet 2026) ; retrait le **30/09/2028** (désactivés le 01/10/2028).
-- Patterns : **cache-aside** (lire le cache, sinon la base puis remplir), session store, output cache, write-through.
-- **Azure CDN Standard from Microsoft (classic)** : retrait le **30/09/2027** ; **Front Door (classic)** : retrait le **31/03/2027** → Front Door Standard/Premium.
+Détail (tiers, patterns cache-aside et session store) : [Intégration d'API et cache](04-infra-compute-applicatif/06-api-cache.md).
 
 ### 10. Configuration applicative
+- Paramètres partagés par plusieurs apps, par environnement (labels), rafraîchis à chaud → **App Configuration** ; configuration figée d'une release → **snapshot**.
+- Activation progressive sans redéployer → **feature flags** (Targeting, Time Window).
+- Secrets et certificats → **Key Vault**, exposés par **Key Vault references** ; accès sans secret → **identité managée** + RBAC.
 
-| Besoin | Service | Pourquoi pas … |
-|---|---|---|
-| Paramètres centralisés partagés par plusieurs apps, par environnement (**labels**), rafraîchissement dynamique | **Azure App Configuration** | App settings : par app, pas partagés |
-| Activer une fonctionnalité pour 10 % des utilisateurs ou un groupe, sans redéployer | **Feature flags** (App Configuration, filtres de ciblage/temps) | Slots : déploiement, pas activation fine |
-| Mots de passe, chaînes de connexion, certificats, clés | **Key Vault** (référencé via **Key Vault references** dans App Configuration ou App Service) | App Configuration n'est pas un coffre à secrets |
-| Accès sans secret dans le code | **Managed identity** + RBAC | Clés/chaînes de connexion : à faire tourner |
-| Figer une configuration cohérente pour un déploiement | **Snapshots** App Configuration | — |
+Détail : [Configuration applicative](04-infra-compute-applicatif/07-configuration.md).
 
 ### 11. Déploiement automatisé
+- IaC : **Bicep** (natif Azure) ou **Terraform** (multi-cloud). Partager des modèles versionnés avec RBAC → **template specs**.
+- Gérer un ensemble de ressources comme une unité, bloquer les suppressions, nettoyer → **deployment stacks** (Azure Blueprints : retrait le 31/01/2027).
+- Sans interruption : **deployment slots** (App Service, Functions) ; canary sur conteneurs → **révisions Container Apps** ; flotte AKS → **GitOps Flux**.
+- Pipelines **GitHub Actions** ou **Azure Pipelines** en **OIDC** (workload identity federation). **Azure Deployment Environments** : retrait le 22/02/2027.
 
-| Besoin | Recommandation | Pourquoi pas … |
-|---|---|---|
-| IaC native Azure, lisible, support day-0 des API | **Bicep** (transpile en ARM JSON) | ARM JSON : verbeux |
-| IaC multi-cloud, état géré | **Terraform** | Bicep : Azure seulement |
-| Partager des modèles versionnés, contrôlés par RBAC dans l'organisation | **Template specs** | Dépôt Git seul : pas de RBAC Azure natif |
-| Gérer un ensemble de ressources comme une unité + **bloquer** modification/suppression + nettoyage auto | **Deployment stacks** (deny settings `denyDelete` / `denyWriteAndDelete`, `actionOnUnmanage` detach/delete) | Resource locks : pas de cycle de vie ; **Azure Blueprints** : retrait le **31/01/2027** |
-| Pipelines CI/CD | **GitHub Actions** ou **Azure Pipelines** (connexion OIDC/workload identity federation) | — |
-| Déploiement sans interruption App Service / Functions | **Deployment slots** (swap, rollback) | — |
-| Canary / blue-green conteneurs | **Container Apps revisions** (traffic splitting) ou stratégies AKS | — |
-| Environnements de dev/test en libre-service, conformes, à durée limitée | **Azure Deployment Environments** (retrait le **22/02/2027** → modèles Bicep/ARM, Azure Verified Modules et pipelines) | Abonnement libre : pas de garde-fous |
-| GitOps sur AKS / Arc | **Flux** (extension GitOps) | — |
+Détail : [Déploiement automatisé](04-infra-compute-applicatif/08-deploiement.md).
 
-### 12. Mot-clé de contrainte → réponse (ce demi-domaine)
+### 12. Autres mots-clés de contrainte → réponse
+Complète l'arbre de décision du principe.
 
 | Mot-clé dans l'énoncé | Réponse probable |
 |---|---|
-| « lift and shift », « no code changes » | Virtual Machines (VMware → Azure VMware Solution) |
-| « Kubernetes API », « network policies », « Helm/operators » | AKS (OpenShift → ARO) |
-| « containers » + « minimize administrative effort » / « scale to zero » | Azure Container Apps |
 | « run a single container », « on demand », « no orchestration » | Azure Container Instances |
-| « event-driven code », « pay per execution », « VNet » | Functions **Flex Consumption** |
-| « no cold start », « always warm » | Functions **Premium** (ou Flex avec always ready) |
+| « OpenShift » | Azure Red Hat OpenShift |
 | « stateful orchestration », « fan-out/fan-in », « human approval » en code | Durable Functions |
-| « workflow », « connectors », « no code », « B2B/EDI » | Logic Apps (VNet → **Standard**) |
 | « business users » | Power Automate |
-| « HPC », « thousands of parallel tasks », « rendering » | Azure Batch (+ Spot) |
+| « existing Slurm/PBS scheduler » | Azure CycleCloud |
 | « interruptible », « lowest cost » | Spot VMs |
-| « FIFO », « duplicate detection », « transactions », « dead-letter » | Service Bus (sessions) |
+| « hardware isolation », « control maintenance » | Azure Dedicated Host |
 | « message > 256 KB » | Service Bus **Premium** |
 | « queue > 80 GB », « transaction log », « simple and cheap » | Storage Queue |
-| « react to blob created / resource event » | Event Grid |
-| « millions of events per second », « telemetry », « Kafka », « replay » | Event Hubs (+ Capture) |
+| « MQTT », « pull delivery » | Event Grid **Standard** (namespace) |
 | « retention 30–90 days » Event Hubs | Premium / Dedicated |
-| « throttling », « versioning », « developer portal », « API keys » | API Management |
-| « multi-region API gateway », « on-premises gateway » | APIM **Premium** (+ self-hosted gateway) |
+| « on-premises API gateway » | APIM **Premium** + self-hosted gateway |
 | « session state », « in-memory cache » | Azure Managed Redis |
 | « static content », « global users » | Front Door Standard/Premium |
 | « feature toggle », « without redeploying » | App Configuration feature flags |
-| « secrets », « certificates » | Key Vault (+ managed identity) |
-| « prevent deletion of deployed resources » | Deployment stacks (deny settings) |
 | « share templates across the organization » | Template specs |
+| « multi-cloud IaC » | Terraform |
 
 ## Mind map
 ```mermaid
@@ -345,26 +185,66 @@ mindmap
 
 ## Cheat codes
 - **« K8s complet → AKS, K8s caché → Container Apps, juste un conteneur → ACI. »**
-- **« Aucune plateforme n'est multi-région seule »** → toujours Front Door / Traffic Manager devant plusieurs déploiements.
-- **« Functions = code, Logic Apps = connecteurs, Power Automate = métier. »**
-- **« Flex d'abord »** → plan Functions serverless par défaut ; Consumption = legacy Windows ; Linux Consumption fini le 30/09/2028.
-- **« 5-10-230 »** → Consumption : 5 min par défaut, 10 max ; HTTP : 230 s partout.
-- **« Service Bus = la Banque »** → ordre, doublons, transactions, dead-letter : rien ne se perd.
-- **« Storage Queue = la boîte aux lettres »** → simple, pas chère, énorme (64 KB, 7 jours par défaut).
-- **« 64 – 256 – 100 »** → Storage Queue 64 KB, Service Bus Standard 256 KB, Premium 100 MB.
-- **« Grid = Gâchette, Hubs = Hydrant, Bus = Bon de commande. »** → événement discret / flux massif / message métier.
-- **« Hubs : 1 – 7 – 90 »** → rétention Basic / Standard / Premium-Dedicated (jours).
-- **« Multi-région ou self-hosted APIM → Premium classique. »** Premium v2 = VNet injecté + zones, mais une seule région.
-- **« Redis 2027 = Managed Redis. »** → Enterprise mort le 31/03/2027, Basic/Standard/Premium le 30/09/2028.
-- **« Secret → Key Vault, Setting → App Configuration, Flag → App Configuration. »**
-- **« Basic 3 / Standard 10 + 5 slots / Premium 30 + 20 slots + zones / Isolated 100. »** → tiers App Service.
-- **« Event Grid Basic = événements Azure en push ; Standard = MQTT, pull, 7 jours. »**
-- **« Trusted Launch = démarrage sûr ; Confidential = mémoire chiffrée face à l'hôte. »**
-- **« Stack protège, Spec partage. »** → Deployment stacks vs Template specs ; Blueprints n'existe plus en 2027.
+  Trois degrés de Kubernetes, du plus visible au plus absent : on descend tant que l'énoncé n'exige pas l'API.
+- **« Functions code, Logic Apps connecte, Power Automate délègue au métier. »**
+  Le développeur écrit, l'intégrateur assemble, l'utilisateur métier automatise sans IT.
+- **« Service Bus = la banque, Storage Queue = la boîte aux lettres. »**
+  La banque garantit ordre, unicité, transactions et réclamations (dead-letter) ; la boîte aux lettres est simple, énorme et bon marché.
+- **« Grid = Gâchette, Hubs = Hydrant, Bus = Bon de commande. »**
+  Un événement discret déclenche ; un flux massif coule en continu ; un message métier engage producteur et consommateur.
+- **« Flex d'abord, Premium au chaud, Consumption au musée. »**
+  Flex Consumption est le défaut serverless ; Premium sert à éviter le cold start ; Consumption ne reste que pour Windows legacy.
+- **« Le Premium classique est le seul globe-trotteur d'APIM. »**
+  Multi-région et self-hosted gateway exigent le Premium classique ; Premium v2 reste dans une seule région.
+- **« Trusted Launch garde la porte, confidential VM garde la pièce. »**
+  Trusted Launch protège le démarrage (Secure Boot, vTPM) ; la confidential VM chiffre la mémoire en cours d'utilisation face à l'hôte.
+- **« Stack protège, Spec partage. »**
+  Le deployment stack verrouille et nettoie les ressources déployées ; le template spec distribue un modèle versionné par RBAC.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 3 à 16 | Hôtes Azure VMware Solution par cluster (minimum 3) | — |
+| 6 | Nœuds minimum d'un AKS de production (3 système + 3 utilisateur) et d'ARO (3 maîtres + 3 workers) | 3 + 3 |
+| 3 / 10 / 30 / 100 | Instances max App Service : Basic / Standard / Premium v3-v4 / Isolated v2 | Chaque tier multiplie environ par 3 |
+| 5 / 20 | Slots App Service : Standard / Premium et Isolated (Basic : aucun) | — |
+| 1 000 | VM max dans un scale set Flexible (600 avec image custom selon l'Architecture Center) | — |
+| 30 s | Préavis d'éviction d'une Spot VM (Scheduled Events) | Une demi-minute pour sauver son travail |
+| 35 jours | Fenêtre de Maintenance Control d'un Dedicated Host | — |
+| 1 000 | Instances max Functions Flex Consumption (par groupe de fonctions) | — |
+| 512 Mo / 2 Go / 4 Go | Tailles d'instance Flex Consumption | — |
+| 5 / 10 min | Timeout Consumption par défaut / maximum (autres plans : 30 min / illimité) | — |
+| 230 s | Réponse maximale d'une fonction HTTP, tous plans (idle timeout du load balancer) | — |
+| 30/09/2028 | Arrêt du plan Linux Consumption | Même date que Redis Basic/Standard/Premium |
+| 1 400+ | Connecteurs Logic Apps | — |
+| 30/09/2025 | Retrait des VM low-priority de Batch (remplacées par Spot) | — |
+| 64 Ko | Message Storage Queue (48 Ko en Base64) | — |
+| 7 jours | TTL par défaut d'un message Storage Queue (infini possible) | — |
+| 256 Ko / 100 Mo | Message Service Bus Standard / Premium (1 Mo par défaut en Premium) | 64 – 256 – 100 en montant de gamme |
+| 80 Go | Taille max d'une file Service Bus | Au-delà → Storage Queue |
+| 1 / 7 / 90 jours | Rétention Event Hubs Basic / Standard / Premium-Dedicated | — |
+| 1 Mo/s ou 1 000 évts/s | Entrée d'une throughput unit Event Hubs | — |
+| 40 TU | Plafond Event Hubs Standard ≈ 40 000 événements/s | — |
+| 20 Mo | Taille d'événement Event Hubs Dedicated (1 Mo en Standard/Premium) | — |
+| 5 Mo/s / 1 jour | Débit et rétention Event Grid Basic (Standard : 40 Mo/s, 7 jours) | — |
+| 12 / 30 | Unités max APIM : par région en Premium classique / Premium v2 | — |
+| 10 Mo à 5 Go | Cache intégré APIM, du Developer au Premium (aucun en Consumption) | — |
+| 01/04/2026 | Création bloquée d'Azure Cache for Redis (Enterprise ; Basic/Standard/Premium pour les nouveaux clients) | — |
+| 31/03/2027 | Retrait d'Azure Cache for Redis Enterprise et de Front Door (classic) | — |
+| 30/09/2027 | Retrait d'Azure CDN Standard from Microsoft (classic) | — |
+| 30/09/2028 | Retrait d'Azure Cache for Redis Basic/Standard/Premium | — |
+| 31/03/2028 | Fin d'Azure Spring Apps | — |
+| 31/01/2027 | Retrait d'Azure Blueprints | — |
+| 22/02/2027 | Retrait d'Azure Deployment Environments | — |
+| 10 Ko | Taille max d'un key-value App Configuration | — |
+| 24 h | Délai de reprise d'un secret par une Key Vault reference sans version | — |
+| 5 | Principals exclus au maximum des deny settings d'un deployment stack | Utiliser des groupes |
 
 ## Pièges d'examen
 - **ACI pour des microservices en production** avec scale, découverte de services, révisions : non → Container Apps (ACI n'a pas d'autoscale).
 - **AKS quand on dit « minimiser l'administration »** et qu'aucun besoin Kubernetes n'est cité → Container Apps / App Service. Inverse : **Container Apps quand on exige des network policies deny-by-default** ou plusieurs workloads isolés → AKS.
+- **Croire qu'une plateforme de compute est multi-région nativement** : il faut plusieurs déploiements + Front Door ou Traffic Manager.
 - **Event Grid pour de la télémétrie haut débit** : non → Event Hubs. **Event Hubs pour réagir à « un blob a été créé »** : non → Event Grid.
 - **Event Hubs Standard pour « millions d'événements/s »** : plafond 40 TU ≈ 40 000 évts/s → Premium/Dedicated. **Rétention > 7 jours** → Premium/Dedicated. **Kafka** → pas Basic.
 - **Storage Queue quand la question exige FIFO, doublons ou pub/sub** → Service Bus (sessions, duplicate detection, topics). **Service Bus Basic** n'a ni topics, ni sessions, ni duplicate detection → Standard minimum.
@@ -376,6 +256,7 @@ mindmap
 - **Logic Apps Consumption + accès privé à un VNet** : non → Logic Apps **Standard**.
 - **Spot pour un job MPI long multi-nœuds ou avec deadline stricte** : non → nœuds dedicated (ou mix avec socle dedicated).
 - **Feature flag via deployment slots** : les slots servent au déploiement/swap, pas à l'activation progressive par utilisateur.
+- **Secret stocké dans App Configuration** : non → Key Vault, référencé par une Key Vault reference et lu par identité managée.
 - **App Service Basic + slots / autoscale** : non → Standard minimum. **Zones** → Premium v2/v3/v4. **Isolation réseau mono-client** → Isolated v2 (ASE v3), pas Premium.
 - **Event Grid namespace (Standard) pour réagir à un blob créé** : les événements système Azure passent par les **system topics** (Basic). **MQTT** → Standard (ou IoT Hub si gestion des appareils).
 - **Confidential VM avec ASR** : non supporté ; « protéger la mémoire contre l'opérateur cloud » → confidential VM, pas Trusted Launch.
@@ -433,7 +314,7 @@ mindmap
 
 **D8 — Configuration et déploiement → App Configuration (labels par environnement + feature flags avec filtre de ciblage) + Key Vault references + managed identities ; Bicep déployé en deployment stack (`denyDelete`) par GitHub Actions avec workload identity federation.**
 - Feature flags → activation par groupe de partenaires sans redéploiement ; Key Vault pour les secrets, lus par **managed identity** → aucun secret dans le code ; **deployment stack** avec deny settings → protection contre les suppressions, et nettoyage contrôlé via `actionOnUnmanage` ; **template specs** si les modèles doivent être partagés avec d'autres équipes.
-- ❌ App settings par app : pas de partage ni de feature flags. ❌ Secrets dans App Configuration en clair : ce n'est pas un coffre. ❌ Resource locks seuls : pas de gestion du cycle de vie. ❌ Azure Blueprints : retiré le 31/01/2027.
+- ❌ App settings par app : pas de partage ni de feature flags. ❌ Secrets dans App Configuration en clair : ce n'est pas un coffre. ❌ Resource locks seuls : pas de gestion du cycle de vie. ❌ Azure Blueprints : retrait le 31/01/2027.
 
 </details>
 
@@ -464,7 +345,7 @@ D. Dedicated (App Service) plan with Always On
 <details><summary>Réponse</summary>
 
 **B. Flex Consumption.** Serverless (scale à zéro, paiement à l'usage) **et** intégration VNet sortante → accès au private endpoint. Python = Linux, et Flex est Linux.
-- A : Consumption n'a pas d'intégration VNet et sa version Linux est retirée (fin le 30/09/2028).
+- A : Consumption n'a pas d'intégration VNet, et sa version Linux est en fin de vie (arrêt le 30/09/2028).
 - C : Premium fait du VNet mais facture au moins une instance en permanence → pas le coût minimal.
 - D : Dedicated facture le plan 24/7.
 </details>
@@ -604,7 +485,7 @@ D. Resource locks (CanNotDelete) applied by an Azure Policy
 
 **C. Deployment stacks.** Ils gèrent les ressources comme une unité : les **deny settings** bloquent modification/suppression (avec exceptions possibles pour le pipeline) et **actionOnUnmanage** supprime automatiquement ce qui sort du template.
 - A : Template specs stockent et partagent des modèles versionnés, mais ne protègent ni ne nettoient rien.
-- B : Azure Blueprints est retiré le 31/01/2027 ; Microsoft recommande deployment stacks + template specs à la place.
+- B : Azure Blueprints est en retrait (31/01/2027) ; Microsoft recommande deployment stacks + template specs à la place.
 - D : les locks protègent contre la suppression mais ne gèrent pas le cycle de vie (aucune suppression automatique) et bloquent aussi le pipeline.
 </details>
 

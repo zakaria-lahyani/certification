@@ -1,10 +1,10 @@
 # Examen blanc — AZ-305 Designing Microsoft Azure Infrastructure Solutions
-> 50 questions · 100 minutes · conditions réelles. Score indicatif : % de bonnes réponses ; viser ≥ 80 % (la barre officielle est 700/1000, score pondéré non publié).
-> Répartition : Identité, gouvernance et monitoring 14 · Stockage de données 11 · Continuité d'activité 9 · Infrastructure 16 (milieu des fourchettes officielles).
+> 54 questions · 100 minutes · conditions réelles. Score indicatif : % de bonnes réponses ; viser ≥ 80 % (la barre officielle est 700/1000, score pondéré non publié).
+> Répartition : Identité, gouvernance et monitoring 14 · Stockage de données 11 · Continuité d'activité 9 · Infrastructure 20 (soit 26 / 20 / 17 / 37 % : l'infrastructure dépasse un peu sa fourchette de 30–35 % pour couvrir les 4 objectifs ajoutés en Q51 à Q54).
 > Méthode : pour chaque question, repérer d'abord la contrainte prioritaire (coût, effort, HA, RPO/RTO, conformité). Séries oui/non et études de cas : pas de retour en arrière.
 > Reporter le score par domaine dans [suivi.md](suivi.md).
 
-*Basé sur le guide d'étude officiel (compétences au 17 avril 2026, toujours en vigueur au 20 décembre 2026) et sur la documentation learn.microsoft.com consultée le 20/12/2026. Noms de services à jour : Azure Managed Redis, Microsoft Entra External ID, Azure Monitor Agent, DMS (Azure portal), Azure Catalyst (nouveau nom d'Azure Migrate).*
+*Basé sur le guide d'étude officiel (compétences au 17 avril 2026, toujours en vigueur au 20 décembre 2026) et sur la documentation learn.microsoft.com consultée le 20/12/2026. Noms de services à jour : Azure Managed Redis, Microsoft Entra External ID, Azure Monitor Agent, DMS (Azure portal), Azure Catalyst (nouveau nom d'Azure Migrate), Global load balancer (ex-cross-region). Dates de retrait : table [Retraits et renommages](fiche-synthese.md#retraits-et-renommages).*
 
 **Notation.** 1 point par question. Choix multiples (« Choisissez-en deux ») et glisser-déposer : 1 point seulement si **tout** est juste. Pour les glisser-déposer, chaque service peut être utilisé une fois, plusieurs fois ou pas du tout.
 
@@ -251,7 +251,7 @@ Associez chaque besoin de continuité à la solution la plus adaptée.
 
 | # | Besoin |
 |---|---|
-| 1 | Application 3 tiers sur VM Azure : reprise dans une autre région, RPO de quelques minutes, RTO < 2 h, plan de reprise orchestré |
+| 1 | Application 3 tiers sur VM Azure : reprise dans une autre région, RPO de quelques minutes, RTO d'environ 1 h, plan de reprise orchestré |
 | 2 | Azure SQL Database : basculement vers une autre région sans modifier la chaîne de connexion |
 | 3 | Restaurer une base Azure SQL dans son état d'hier 14 h 05, juste avant un DELETE erroné |
 | 4 | Conserver une sauvegarde mensuelle des bases Azure SQL pendant 7 ans pour l'audit |
@@ -503,7 +503,7 @@ Quel point d'entrée recommandez-vous ?
 - A. Azure Traffic Manager avec une Application Gateway WAF v2 par région
 - B. Azure Front Door Premium avec WAF et origines connectées par Private Link
 - C. Azure Front Door Standard avec des règles WAF personnalisées
-- D. Un Load Balancer interrégion (cross-region)
+- D. Un Global load balancer (ex-cross-region Load Balancer)
 
 #### Q50 — choisissez-en deux
 Quelles **deux** actions recommandez-vous pour les documents médicaux ?
@@ -512,6 +512,43 @@ Quelles **deux** actions recommandez-vous pour les documents médicaux ?
 - C. Une stratégie d'immuabilité avec rétention limitée dans le temps de 10 ans, verrouillée
 - D. Une conservation légale (legal hold) sur le conteneur
 - E. La réplication d'objets vers un second compte en West Europe
+
+---
+
+### Questions complémentaires (Q51 à Q54)
+> Ajoutées pour couvrir quatre objectifs du guide absents des 50 premières questions (performance réseau, configuration applicative, déploiement automatisé, CAF). Énoncés en anglais, comme à l'examen passé en anglais.
+
+### Q51
+A trading application runs on Azure VMs in a single region. A front-end tier (D-series VMs) calls a back-end tier (M-series VMs) hundreds of times per transaction. You need to **minimize network latency and jitter** between the two tiers and reduce the CPU used by networking on the VMs. Resiliency to a datacenter failure is handled by a separate DR region. What should you recommend?
+
+- A. Deploy each tier across three availability zones behind a zone-redundant Standard Load Balancer
+- B. Deploy both tiers in the same proximity placement group in a single availability zone, and enable accelerated networking on all the VMs
+- C. Place Azure Front Door between the front-end and back-end tiers
+- D. Connect the two tiers through an ExpressRoute circuit with FastPath enabled
+
+### Q52
+Twelve microservices hosted on Azure App Service and Azure Container Apps share about 200 settings, with different values for the dev, test, and prod environments. Requirements: changes must be picked up **without redeploying** the apps; a new checkout feature must be enabled **for 10 % of users first**, then for everyone, without a new release; the database password must **not** be stored in clear text in the configuration service; you must **minimize administrative effort**. What should you recommend?
+
+- A. App settings on each app, with deployment slot settings for each environment
+- B. Azure Key Vault Premium to store all the settings, feature flags, and the password
+- C. Azure App Configuration with labels per environment, a feature flag with a Targeting filter, and a Key Vault reference for the password, read by the apps' managed identities
+- D. A JSON configuration file in Azure Blob Storage, read by each app at startup
+
+### Q53
+A platform team must deploy the same baseline (hub virtual network peering, Key Vault, Log Analytics workspace, diagnostic settings) to every new subscription from a versioned template shared with other teams through Azure RBAC. Requirements: the baseline resources are managed **as a single unit**; application teams, **including subscription Owners**, must not be able to delete them; resources removed from the template must be **deleted automatically** at the next deployment; the solution must remain supported after 2027. What should you recommend?
+
+- A. A Bicep deployment stack at subscription scope with deny settings set to denyDelete and actionOnUnmanage set to delete resources, deploying a template spec
+- B. Azure Blueprints assignments at the management group
+- C. ARM template deployments in Complete mode, followed by CanNotDelete resource locks
+- D. Azure Deployment Environments with an environment definition per subscription
+
+### Q54
+Contoso is migrating an ASP.NET line-of-business application that runs on IIS (Windows Server 2016 VMs) with a SQL Server 2016 database. Requirements: stop patching operating systems and SQL Server; finish the migration within three months; only configuration changes (connection strings, app settings) are allowed in the code; no redesign of the architecture. According to the Cloud Adoption Framework, which migration strategy should you recommend?
+
+- A. Rehost
+- B. Replatform
+- C. Refactor
+- D. Rebuild
 
 ---
 
@@ -569,6 +606,10 @@ Quelles **deux** actions recommandez-vous pour les documents médicaux ?
 | 48 | A | Infrastructure | Débit massif, rejeu, Kafka | Architecture événementielle |
 | 49 | B | Infrastructure | Global + WAF géré + origines privées | Répartition de charge |
 | 50 | A, C | Stockage de données | Coût + WORM 10 ans | Équilibre fonctionnalités, performance, coût |
+| 51 | B | Infrastructure | Latence minimale entre VMs | Performance réseau |
+| 52 | C | Infrastructure | Config partagée, sans redéploiement, flag progressif | Configuration applicative |
+| 53 | A | Infrastructure | Unité gérée, suppression bloquée même pour Owner, nettoyage | Déploiement automatisé |
+| 54 | B | Infrastructure | Plus de patching, code inchangé, 3 mois | Migration selon le CAF |
 
 ---
 
@@ -607,7 +648,7 @@ Contrainte : effort minimal et autorisations qui survivent aux recréations. Une
 https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview
 
 ### Q9 — C
-Calcul : 200 To × 8 = 1,6 × 10¹⁵ bits ; débit utile 400 Mbit/s → 4 × 10⁶ s ≈ **46 jours** > 21 jours. AzCopy est donc exclu. Data Box est recommandé au-delà de 40 To avec une connectivité limitée ; un appareil nouvelle génération (120 ou 525 To utiles) suffit. Data Box Disk vise de plus petits volumes. Data Box Heavy est retiré et ne peut plus être commandé.
+Calcul : 200 To × 8 = 1,6 × 10¹⁵ bits ; débit utile 400 Mbit/s → 4 × 10⁶ s ≈ **46 jours** > 21 jours. AzCopy est donc exclu. Data Box est recommandé au-delà de 40 To avec une connectivité limitée ; un appareil nouvelle génération de 525 To (ou deux de 120 To) suffit. Data Box Disk vise de plus petits volumes. Data Box Heavy est retiré et ne peut plus être commandé.
 https://learn.microsoft.com/en-us/azure/databox/data-box-overview
 
 ### Q10 — D
@@ -675,7 +716,7 @@ ExpressRoute (peering privé) apporte une connexion privée, hors Internet, à b
 https://learn.microsoft.com/en-us/azure/expressroute/expressroute-howto-coexist-resource-manager
 
 ### Q26 — 1-C, 2-E, 3-A, 4-F, 5-D
-Site Recovery réplique les VM entre régions (points de récupération toutes les 5 min, plans de reprise). Le groupe de basculement fournit des écouteurs dont le nom ne change pas. La PITR restaure dans la fenêtre de 1 à 35 jours. La LTR conserve des sauvegardes jusqu'à 10 ans. La redondance interzone offre un RPO de 0 et un RTO < 30 s en cas de perte de zone. La géo-restauration (RPO/RTO en minutes ou heures) et Azure Backup pour VM ne répondent à aucun de ces besoins aussi bien.
+Site Recovery réplique les VM entre régions (points de récupération toutes les 5 min, SLA de RTO de 1 h, plans de reprise). Le groupe de basculement fournit des écouteurs dont le nom ne change pas. La PITR restaure dans la fenêtre de 1 à 35 jours. La LTR conserve des sauvegardes jusqu'à 10 ans. La redondance interzone offre un RPO de 0 et un RTO < 30 s en cas de perte de zone. La géo-restauration (RPO/RTO en minutes ou heures) et Azure Backup pour VM ne répondent à aucun de ces besoins aussi bien.
 https://learn.microsoft.com/en-us/azure/azure-sql/database/business-continuity-high-availability-disaster-recover-hadr-overview
 
 ### Q27 — C
@@ -699,7 +740,7 @@ Contrainte : perte d'un datacenter, SLA de 99,99 %. Des instances réparties sur
 https://learn.microsoft.com/en-us/azure/reliability/reliability-virtual-machine-scale-sets
 
 ### Q32 — D
-Contrainte : nouvelle conception, redondance de zone, Entra ID. Azure Managed Redis est redondant interzone par défaut et conçu pour l'authentification Entra ID. Azure Cache for Redis (Basic, Standard et Premium) sera retiré le 30 septembre 2028 et ne doit plus être choisi pour une nouvelle conception. Le CDN classique est en voie de retrait et ne stocke pas de sessions. App Configuration gère la configuration, pas le cache.
+Contrainte : nouvelle conception, redondance de zone, Entra ID. Azure Managed Redis est redondant interzone par défaut et conçu pour l'authentification Entra ID. Azure Cache for Redis (Basic, Standard et Premium) sera retiré le 30 septembre 2028 et ne doit plus être choisi pour une nouvelle conception. Le CDN classique est retiré le 30 septembre 2027 (avant la date de l'examen) et ne stocke pas de sessions. App Configuration gère la configuration, pas le cache.
 https://learn.microsoft.com/en-us/azure/redis/overview
 
 ### Q33 — B
@@ -767,12 +808,30 @@ Contrainte : débit massif, ordre par dispositif (clé de partition), rejeu de 3
 https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-about
 
 ### Q49 — B
-Contrainte : point d'entrée global HTTP, WAF avec règles **gérées**, origines privées. Front Door Premium est le seul niveau à offrir les ensembles de règles gérés par Microsoft, la protection contre les bots et la **connexion Private Link aux origines**. Front Door Standard n'a ni règles gérées ni Private Link. Traffic Manager est un répartiteur DNS (basculement plus lent) et exige deux WAF régionaux. Le Load Balancer interrégion fonctionne en couche 4, sans WAF.
+Contrainte : point d'entrée global HTTP, WAF avec règles **gérées**, origines privées. Front Door Premium est le seul niveau à offrir les ensembles de règles gérés par Microsoft, la protection contre les bots et la **connexion Private Link aux origines**. Front Door Standard n'a ni règles gérées ni Private Link. Traffic Manager est un répartiteur DNS (basculement plus lent) et exige deux WAF régionaux. Le Global load balancer (ex-cross-region) fonctionne en couche 4, sans WAF.
 https://learn.microsoft.com/en-us/azure/frontdoor/front-door-cdn-comparison
 
 ### Q50 — A, C
 La gestion du cycle de vie déplace automatiquement les blobs vers Cool puis Archive (coût minimal, réhydratation en heures acceptée). Une stratégie d'immuabilité avec rétention de 10 ans, **verrouillée**, assure le WORM réglementaire ; tous les niveaux d'accès sont compatibles et les changements de niveau restent possibles. Azure Files Premium coûte plus cher. La conservation légale sert aux durées indéterminées (contentieux). La réplication d'objets double le coût sans répondre au WORM.
 https://learn.microsoft.com/en-us/azure/storage/blobs/immutable-storage-overview
+
+### Q51 — B
+Contrainte : latence et jitter minimaux entre deux tiers bavards d'une même région. Le groupe de placement de proximité colocalise les VMs (y compris de séries différentes) dans le même datacenter, et l'accelerated networking (SR-IOV) contourne le commutateur virtuel de l'hôte : latence et jitter plus faibles, moins de CPU, à activer sur les VMs des deux extrémités. A répartit les VMs sur trois zones : bon pour la résilience, mais chaque appel traverse des datacenters distincts (jusqu'à ~2 ms aller-retour) et un PPG ne s'étend pas sur plusieurs zones. C : Front Door est un point d'entrée HTTP(S) mondial pour les utilisateurs, pas un chemin entre VMs. D : ExpressRoute et FastPath relient l'on-premises à Azure, pas deux tiers d'un même VNet.
+https://learn.microsoft.com/en-us/azure/virtual-machines/co-location
+https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview
+
+### Q52 — C
+Contrainte : configuration partagée par plusieurs apps, par environnement, rafraîchie sans redéploiement, activation progressive, secret hors du store. App Configuration centralise les clés (labels `dev`, `test`, `prod`), les providers les rechargent à chaud ; le feature flag avec filtre Targeting active la fonctionnalité pour 10 % des utilisateurs sans nouvelle release ; la Key Vault reference laisse le mot de passe dans Key Vault, lu par identité managée. A : les app settings sont propres à chaque app (200 × 12 à maintenir), sans feature flags, et leur modification redémarre l'app. B : Key Vault stocke des secrets, pas une configuration hiérarchique avec labels et feature flags. D : un fichier lu au démarrage impose un redémarrage et n'offre ni flags ni gestion d'accès fine.
+https://learn.microsoft.com/en-us/azure/azure-app-configuration/overview
+https://learn.microsoft.com/en-us/azure/azure-app-configuration/feature-management-overview
+
+### Q53 — A
+Contrainte : ensemble géré comme une unité, suppression bloquée même pour les Owners, nettoyage automatique, solution pérenne. Un deployment stack garde la liste de ses ressources ; ses deny settings (`denyDelete`) créent des deny assignments que même un Owner ne peut contourner (hors principals exclus), et `actionOnUnmanage` = delete supprime ce qui sort du modèle ; le template spec partage le modèle versionné par RBAC. B : Azure Blueprints est retiré le 31/01/2027. C : le mode Complete ne nettoie qu'au niveau d'un groupe de ressources, et un Owner peut retirer un lock. D : Azure Deployment Environments sert aux environnements en libre-service des développeurs et est retiré le 22/02/2027.
+https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deployment-stacks
+
+### Q54 — B
+Contrainte : supprimer le patching sans réécrire. Replatform change la plateforme (App Service, Azure SQL Database ou Managed Instance) avec de petits changements de configuration : moins d'effort opérationnel, échéance tenable. A : Rehost déplace les VMs telles quelles, le patching de l'OS et de SQL Server reste à faire. C : Refactor modifie le code pour réduire la dette technique, hors du cadre « configuration seulement ». D : Rebuild réécrit toute la solution : le plus long, incompatible avec trois mois.
+https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/migration/rationalization-strategies
 
 ---
 
@@ -783,7 +842,7 @@ https://learn.microsoft.com/en-us/azure/storage/blobs/immutable-storage-overview
 | Identité, gouvernance et monitoring (25–30 %) | 1, 4, 8, 11, 15, 18, 19, 20, 23, 28, 35, 43, 45, 46 | 14 | __ / 14 |
 | Stockage de données (20–25 %) | 2, 6, 10, 14, 21, 24, 29, 33, 41, 47, 50 | 11 | __ / 11 |
 | Continuité d'activité (15–20 %) | 5, 12, 17, 26, 31, 38, 39, 40, 44 | 9 | __ / 9 |
-| Infrastructure (30–35 %) | 3, 7, 9, 13, 16, 22, 25, 27, 30, 32, 34, 36, 37, 42, 48, 49 | 16 | __ / 16 |
-| **Total** | | **50** | __ / 50 (= __ %) |
+| Infrastructure (30–35 %) | 3, 7, 9, 13, 16, 22, 25, 27, 30, 32, 34, 36, 37, 42, 48, 49, 51, 52, 53, 54 | 20 | __ / 20 |
+| **Total** | | **54** | __ / 54 (= __ %) |
 
 > Lecture : < 70 % dans un domaine = relire la fiche topic correspondante et refaire les questions ratées sous 48 h ; ≥ 80 % partout = prêt pour le practice assessment officiel.

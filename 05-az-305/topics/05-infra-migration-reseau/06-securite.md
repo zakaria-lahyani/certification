@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Sécurité » de la mind map de [05 — Infrastructure : migrations et réseau](../05-infra-migration-reseau.md). Domaine officiel : **Design infrastructure solutions (30–35 %)** → *Design network solutions* → « Recommend a solution to optimize network security ».
 
 ## L'essentiel en 5 lignes
-- **NSG** = filtrage **L3/L4** stateful (5-tuple, allow/deny) sur sous-réseau ou NIC, regroupé par rôle avec des **ASG** ; **pas de FQDN**, pas d'inspection. Règles imposées et non contournables à grande échelle → **security admin rules** d'**Azure Virtual Network Manager**.
-- **Azure Firewall** : pare-feu managé stateful L3–L7. **Basic** ≤ 250 Mbit/s (threat intelligence en *alerte* seulement), **Standard** ≤ 30 Gbit/s (FQDN tous ports, **web categories**, threat intelligence, **DNS proxy**), **Premium** ≤ 100 Gbit/s (**inspection TLS sortante**, **IDPS**, **filtrage d'URL complet**). Politique centralisée : **Firewall Manager**.
-- **WAF** = couche 7 (OWASP : SQLi, XSS, bots) sur **Front Door** (global ; règles managées et bot protection en **Premium**) ou **Application Gateway WAF v2** (régional) ; le **TLS entrant** se termine sur Application Gateway, pas sur Azure Firewall.
-- **Private endpoint** = IP **privée** du PaaS dans le VNet, joignable depuis peering, VPN et ExpressRoute, accès public désactivable ; **service endpoint** = chemin optimisé vers l'IP **publique** depuis des sous-réseaux, gratuit, **pas depuis l'on-prem** ; **Network Security Perimeter** = périmètre autour de PaaS hors VNet contre l'**exfiltration**.
-- **DDoS** : infrastructure protection gratuite pour tous ; **DDoS Network Protection** (par 100 IP, VNet entier, **Rapid Response**, **cost protection**, remise WAF) vs **DDoS IP Protection** (par IP, sans ces trois avantages).
+- Empiler les protections par couche : NSG pour L3/L4, Azure Firewall pour FQDN et inspection, WAF pour le web L7, DDoS Protection pour le volumétrique.
+- NSG + ASG : filtrage stateful sans FQDN ; règles imposées à toute l'organisation → security admin rules d'Azure Virtual Network Manager.
+- Azure Firewall : Basic ≤ 250 Mbit/s, Standard ≤ 30 Gbit/s (FQDN, web categories), Premium ≤ 100 Gbit/s (TLS sortant, IDPS, URL complète).
+- Private endpoint = IP privée, joignable depuis l'on-prem ; service endpoint = IP publique, pas depuis l'on-prem ; Network Security Perimeter = anti-exfiltration entre PaaS.
+- WAF managé sur Front Door Premium ou Application Gateway WAF v2 ; DDoS Network Protection ajoute Rapid Response, cost protection et remise WAF.
 
-## NSG L4
+## NSG et ASG : filtrage L3/L4
 ### Rappels de conception
 - **Stateful** : une réponse à un flux autorisé est autorisée automatiquement.
 - Associé à un **sous-réseau** et/ou une **NIC** (les deux s'appliquent : entrée = NSG du sous-réseau puis de la NIC).
@@ -18,6 +18,7 @@
 - Prérequis : [NSG et ASG (AZ-104)](../../../04-az-104/topics/04-reseau/04-nsg-asg.md).
 
 ### Quand le NSG ne suffit pas
+
 | Exigence | NSG ? | Bonne réponse |
 |---|---|---|
 | Filtrer par **FQDN** (`*.windowsupdate.com`) | Non | **Azure Firewall** |
@@ -26,8 +27,9 @@
 | Règles centrales que les équipes applicatives ne peuvent pas surcharger | Non (un propriétaire peut modifier son NSG) | **Virtual Network Manager security admin rules** (évaluées avant les NSG ; Allow, Deny, Always Allow) |
 | Micro-segmentation entre tiers d'une app | **Oui** | NSG + ASG |
 
-## Firewall Premium TLS IDPS
+## Azure Firewall : choisir le SKU et le placer
 ### Comparaison des SKU
+
 | Fonction | Basic | Standard | Premium |
 |---|---|---|---|
 | FQDN applicatif (SNI) HTTP/S et SQL | Oui | Oui | Oui |
@@ -53,27 +55,18 @@
 - **Firewall Manager** : **Firewall Policy** partagée (politiques parent/enfant), gestion de plusieurs firewalls et hubs sécurisés.
 - **DNS proxy** : nécessaire pour filtrer par FQDN dans les règles **réseau** ; peut aussi servir de forwarder pour les private endpoints.
 - Associer une **NAT Gateway** au sous-réseau du firewall pour multiplier les ports SNAT sortants.
-
-```bash
-# Politique Premium avec IDPS en mode refus, puis firewall Premium dans le hub
-az network firewall policy create -g rg-hub -n fwpol-prod --sku Premium \
-  --idps-mode Deny
-az network firewall create -g rg-hub -n fw-hub --sku AZFW_VNet --tier Premium \
-  --firewall-policy fwpol-prod
-# Rattachement au sous-réseau AzureFirewallSubnet du hub avec une IP publique Standard
-az network firewall ip-config create -g rg-hub -f fw-hub -n ipcfg-fw \
-  --public-ip-address pip-fw --vnet-name vnet-hub
-```
-(L'inspection TLS exige en plus un **certificat d'autorité intermédiaire** stocké dans Key Vault et référencé par la politique.)
+- L'inspection TLS exige un **certificat d'autorité intermédiaire** stocké dans **Key Vault** et référencé par la Firewall Policy Premium.
 
 ### Autres briques du chemin de données
+
 | Besoin | Service |
 |---|---|
 | NVA tierces (pare-feu, IDS) insérées de façon **transparente** devant un LB Standard public ou l'IP d'une VM, flux symétriques, VXLAN | **Gateway Load Balancer** |
 | NVA (SD-WAN, pare-feu tiers) qui échange des routes **BGP** avec le VNet, sans maintenir d'UDR | **Azure Route Server** (route reflector, **hors du chemin de données**, **16 pairs BGP**, 4 000 routes par pair, branch-to-branch ER/VPN) |
 | RDP/SSH sans IP publique sur les VMs | **Azure Bastion** |
 
-## WAF L7
+## WAF : protection web de couche 7
+
 | | **WAF sur Front Door** | **WAF sur Application Gateway (WAF v2)** |
 |---|---|---|
 | Portée | **Global**, en bordure (edge) | **Régional**, dans le VNet |
@@ -89,8 +82,9 @@ az network firewall ip-config create -g rg-hub -f fw-hub -n ipcfg-fw \
 - Le WAF protège le trafic web **entrant** ; il ne filtre pas le trafic sortant des VNets (→ Azure Firewall).
 - Détails des services de load balancing : [07 — Load balancing](07-load-balancing.md).
 
-## Private endpoint IP privée
+## Accès privé aux PaaS : endpoints et périmètre
 ### Private endpoint, service endpoint, Private Link service
+
 | | **Private endpoint** | **Service endpoint** | **Private Link service** |
 |---|---|---|---|
 | Ce que c'est | NIC avec **IP privée** du PaaS dans votre VNet | Route optimisée du sous-réseau vers l'IP **publique** du service | **Votre** service (derrière un LB Standard) exposé en privé à d'autres VNets / clients |
@@ -102,21 +96,6 @@ az network firewall ip-config create -g rg-hub -f fw-hub -n ipcfg-fw \
 
 - DNS : une zone `privatelink.*` par type de service, dans le hub, liée à tous les VNets clients ; on-prem → **DNS Private Resolver** + forwarder vers la **zone publique** (détail dans [05 — Connectivité](05-connectivite.md#dns-hybride-et-private-endpoints)).
 - Prérequis AZ-104 : [accès privé](../../../04-az-104/topics/04-reseau/05-acces-prive.md).
-
-```bash
-# Private endpoint pour le service blob d'un compte, avec intégration DNS
-az network private-endpoint create -g rg-hub -n pe-stdata-blob \
-  --vnet-name vnet-hub --subnet snet-pe \
-  --private-connection-resource-id "$STORAGE_ID" --group-id blob \
-  --connection-name pe-stdata-blob-conn
-az network private-dns zone create -g rg-hub -n privatelink.blob.core.windows.net
-az network private-dns link vnet create -g rg-hub -n link-hub \
-  --zone-name privatelink.blob.core.windows.net --virtual-network vnet-hub \
-  --registration-enabled false
-az network private-endpoint dns-zone-group create -g rg-hub \
-  --endpoint-name pe-stdata-blob -n default \
-  --private-dns-zone privatelink.blob.core.windows.net --zone-name blob
-```
 
 ### Service endpoint policies
 - Filtrent le trafic **sortant** d'un sous-réseau vers **Azure Storage** via service endpoint : seuls les comptes listés (compte, groupe de ressources ou abonnement) sont joignables → **anti-exfiltration**.
@@ -130,7 +109,8 @@ az network private-endpoint dns-zone-group create -g rg-hub \
 - **GA** dans toutes les régions publiques. Ressources GA : Storage, Key Vault, Event Hubs, Service Bus, Azure Monitor (Log Analytics, App Insights), AI Search, Microsoft Foundry. **Preview** : SQL Database, Cosmos DB, App Configuration, Azure OpenAI, Event Grid.
 - Limites : pas pour un workspace Log Analytics avec Sentinel ; pas de compte de stockage sauvegardé par Azure Backup.
 
-## DDoS Network Protection
+## DDoS Protection : IP ou Network
+
 | Fonction | **DDoS IP Protection** | **DDoS Network Protection** |
 |---|---|---|
 | Détection permanente, atténuation L3/L4 automatique | Oui | Oui |
@@ -147,7 +127,37 @@ az network private-endpoint dns-zone-group create -g rg-hub \
 - Choix : **peu d'IP publiques, budget serré** → IP Protection ; **nombreuses IP, besoin d'experts et de garanties financières** → Network Protection.
 - DDoS (L3/L4) **et** WAF (L7) sont complémentaires.
 
+## Mise en œuvre en ligne de commande (approfondissement)
+### Azure Firewall Premium avec IDPS
+```bash
+# Politique Premium avec IDPS en mode refus, puis firewall Premium dans le hub
+az network firewall policy create -g rg-hub -n fwpol-prod --sku Premium \
+  --idps-mode Deny
+az network firewall create -g rg-hub -n fw-hub --sku AZFW_VNet --tier Premium \
+  --firewall-policy fwpol-prod
+# Rattachement au sous-réseau AzureFirewallSubnet du hub avec une IP publique Standard
+az network firewall ip-config create -g rg-hub -f fw-hub -n ipcfg-fw \
+  --public-ip-address pip-fw --vnet-name vnet-hub
+```
+
+### Private endpoint avec intégration DNS
+```bash
+# Private endpoint pour le service blob d'un compte, avec intégration DNS
+az network private-endpoint create -g rg-hub -n pe-stdata-blob \
+  --vnet-name vnet-hub --subnet snet-pe \
+  --private-connection-resource-id "$STORAGE_ID" --group-id blob \
+  --connection-name pe-stdata-blob-conn
+az network private-dns zone create -g rg-hub -n privatelink.blob.core.windows.net
+az network private-dns link vnet create -g rg-hub -n link-hub \
+  --zone-name privatelink.blob.core.windows.net --virtual-network vnet-hub \
+  --registration-enabled false
+az network private-endpoint dns-zone-group create -g rg-hub \
+  --endpoint-name pe-stdata-blob -n default \
+  --private-dns-zone privatelink.blob.core.windows.net --zone-name blob
+```
+
 ## Tableaux de comparaison / de décision
+
 | Menace / exigence | Service |
 |---|---|
 | Filtrage L3/L4 sur sous-réseau ou NIC | **NSG** (+ ASG) |

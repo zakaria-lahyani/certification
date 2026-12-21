@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Redondance » de la mind map de [02 — Stockage des données](../02-stockage-donnees.md). Domaine officiel : **Design data storage solutions (20–25 %)** — *Recommend a solution for storing unstructured data* et *Recommend a data storage solution to balance features, performance, and costs* (choix de la redondance).
 
 ## L'essentiel en 5 lignes
-- **LRS** (3 copies synchrones dans un datacenter, ≥ **11 neuf**), **ZRS** (3 zones synchrones, ≥ **12 neuf**), **GRS / GZRS** (LRS ou ZRS + copie **asynchrone** vers la région appairée, ≥ **16 neuf**).
-- **RA-** (RA-GRS, RA-GZRS) = lecture à tout moment sur l'endpoint `-secondary` ; sans RA, le secondaire n'est lisible qu'après un **failover**.
-- **Archive** est supporté en **LRS, GRS, RA-GRS** seulement : jamais en **ZRS, GZRS, RA-GZRS** ; à l'inverse, **Smart tier** exige une redondance zonale.
-- Réplication géo asynchrone : la **Last Sync Time** borne la perte ; **Geo priority replication** garantit un **RPO ≤ 15 min** pour les block blobs ; **unplanned failover** = perte possible et compte converti en **LRS** ; **planned failover** = sans perte, compte reste géo.
-- Azure Files : **pas de RA-GRS / RA-GZRS** ; SSD = LRS/ZRS ; NFS HDD = LRS ; comptes premium (block blobs, files, page blobs) = LRS/ZRS ; disques managés : pas de géo-redondance native.
+- Principe : on choisit la redondance selon la panne à survivre : disque (LRS), zone (ZRS), région (GRS), zone et région (GZRS).
+- Durabilité : LRS 11 neuf, ZRS 12, géo 16 ; la copie secondaire est asynchrone et toujours LRS, même en GZRS.
+- Le préfixe RA- permet de lire le secondaire à tout moment ; sans RA, il faut un failover. Azure Files n'offre jamais de RA.
+- Archive n'existe qu'en LRS, GRS et RA-GRS ; Smart tier exige au contraire ZRS, GZRS ou RA-GZRS.
+- Unplanned failover : perte possible après la Last Sync Time et compte converti en LRS ; planned failover : sans perte, le compte reste géo.
 
 ## Les six options
+
 | Option | Réplication primaire | Copie secondaire | Durabilité annuelle | Survit à | Lecture secondaire |
 |---|---|---|---|---|---|
 | **LRS** | 3 copies, 1 datacenter, synchrone | — | ≥ 99,999999999 % (11 neuf) | Disque, nœud, rack | — |
@@ -23,7 +24,7 @@
 - La région secondaire est la **région appairée** ; elle n'est pas choisie librement pour GRS/GZRS.
 - La copie secondaire est toujours **LRS** (même en GZRS) : après un failover, on perd la redondance zonale tant qu'on ne reconfigure pas.
 
-## ZRS sans Archive
+## ZRS : haute disponibilité zonale, sans Archive
 ### ZRS : la haute disponibilité régionale
 - Les écritures sont confirmées après réplication **synchrone** dans **trois zones** : une panne de zone n'interrompt ni lectures ni écritures.
 - Recommandé pour : **data lakes ADLS Gen2**, **Azure Files** critiques, applications qui doivent rester disponibles pendant une panne de zone, **résidence stricte** (aucune copie hors région).
@@ -35,6 +36,7 @@
 - Un compte avec des données Archive ne peut pas être converti en ZRS sans réhydrater (migration manuelle).
 
 ### Arbre de décision
+
 | Question | Oui | Non |
 |---|---|---|
 | Les données sont-elles reconstituables, coût minimal ? | **LRS** | Question 2 |
@@ -44,7 +46,7 @@
 | Archive requis ? | Exclure ZRS/GZRS/RA-GZRS | — |
 | Données interdites hors de la région ? | **ZRS** ou **LRS** seulement | — |
 
-## RA lecture secondaire
+## Lecture du secondaire : le préfixe RA-
 ### Fonctionnement
 - Endpoint secondaire : `https://<compte>-secondary.blob.core.windows.net` (idem pour queue et table ; pas de lecture secondaire pour Azure Files).
 - Les données y sont **éventuellement cohérentes** : la réplication est asynchrone, une lecture peut retourner une donnée plus ancienne que le primaire.
@@ -56,12 +58,8 @@
 - À citer quand l'énoncé exige un RPO géo **garanti** ; sans elle, la réplication est asynchrone sans engagement chiffré.
 - Ne pas confondre avec la **priority replication** de l'object replication (99 % des objets en 15 minutes, même continent).
 
-```bash
-az storage account show -g rg-web -n stwebprod --expand geoReplicationStats \
-  --query "geoReplicationStats.{status:status, lastSync:lastSyncTime}"
-```
-
 ## Failover du compte
+
 | | Planned failover | Unplanned (customer-managed) failover |
 |---|---|---|
 | Quand | Test de DR, migration, la région primaire fonctionne | Région primaire indisponible |
@@ -71,10 +69,11 @@ az storage account show -g rg-web -n stwebprod --expand geoReplicationStats \
 
 - Non supporté : comptes avec **object replication** (source ou destination) pour le failover géré par le client, comptes **premium block blobs**.
 - Après un unplanned failover, il faut **reconfigurer** la géo-redondance (et le compte LRS issu d'un failover ne peut pas être converti directement en ZRS/GZRS).
-- Microsoft peut aussi déclencher un failover géré par Microsoft en cas de sinistre majeur (dernier recours, à vérifier).
+- **Microsoft-managed failover** : déclenché par Microsoft seulement dans des circonstances extrêmes, pour une **région entière** (jamais pour un compte isolé) ; ne pas en faire un plan de DR, utiliser le failover géré par le client.
 - Détails procéduraux : [AZ-104 comptes](../../../04-az-104/topics/02-stockage/02-compte.md) ; stratégie de continuité : [Continuité non structurée](../03-continuite/05-non-structure.md).
 
 ## Changer de redondance
+
 | Changement | Méthode | Remarques |
 |---|---|---|
 | Ajouter / retirer la géo ou le RA (LRS ↔ GRS, GRS ↔ RA-GRS, ZRS ↔ GZRS) | **Switch** de SKU | Simple modification de configuration |
@@ -84,11 +83,8 @@ az storage account show -g rg-web -n stwebprod --expand geoReplicationStats \
 
 - Conversion bloquée si **NFSv3** est activé sur Blob ou si des partages **NFSv4.1** Azure Files ont des endpoints publics.
 
-```bash
-az storage account update -g rg-web -n stwebprod --sku Standard_RAGRS
-```
-
 ## Redondance par service
+
 | Service | Options | À retenir |
 |---|---|---|
 | Blob GPv2 | Les six | Archive : LRS/GRS/RA-GRS ; Smart tier : ZRS/GZRS/RA-GZRS |
@@ -102,17 +98,18 @@ az storage account update -g rg-web -n stwebprod --sku Standard_RAGRS
 | Sauvegardes Azure SQL Database | LRS, ZRS, GRS | Geo-restore seulement si sauvegardes géo |
 | Sauvegardes SQL Managed Instance | LRS, ZRS, GRS, **GZRS** | — |
 | Azure SQL Database (compute) | Zone redundancy : GP, BC, Hyperscale, Premium ; **pas** Basic ni Standard | Hyperscale : à la création |
-| Cosmos DB | Zones par région + multi-région | 99,999 % en multi-région |
+| Cosmos DB | Zones par région + multi-région | 99,999 % en lecture multi-région ; en écriture seulement avec multi-region writes |
 
 Bases de données : [Relationnel](01-relationnel.md), [Cosmos DB](04-cosmos-db.md). HA et zones en général : [Haute disponibilité](../03-continuite/06-ha.md).
 
 ## Coût relatif et compromis
-- Ordre de coût du stockage (du moins cher au plus cher) : LRS < ZRS < GRS < RA-GRS ≈ GZRS < RA-GZRS (ordre de grandeur, à vérifier dans la grille tarifaire de la région).
-- La géo-redondance facture aussi la **bande passante de réplication** (egress géo, à vérifier).
+- **LRS** est l'option « lowest-cost » ; chaque niveau ajouté (zones, géo, lecture RA) augmente le prix (ordre détaillé : voir Points non confirmés).
+- Réactiver la géo-redondance après un unplanned failover **facture la re-réplication** vers la nouvelle région secondaire (et impose de réhydrater les blobs Archive).
 - **LRS** suffit pour : données reconstituables, copies de travail, données déjà répliquées ailleurs (ex. object replication), environnements de test.
 - **ZRS** pour la HA sans sortir de la région ; **GZRS** pour les données critiques qui doivent survivre aux deux types de pannes.
 
 ## Scénarios de conception
+
 | Scénario | Redondance | Justification |
 |---|---|---|
 | Site web statique et images produits, lecture mondiale, tolère des données un peu anciennes pendant une panne | **RA-GZRS** | Zone + région, lectures servies par le secondaire sans attendre le failover |
@@ -136,6 +133,25 @@ Bases de données : [Relationnel](01-relationnel.md), [Cosmos DB](04-cosmos-db.m
 - Tester le DR avec un **planned failover** (sans perte) plutôt qu'avec un unplanned.
 - Combiner redondance et **protection des données** : la réplication recopie aussi les suppressions et les corruptions ; soft delete, versioning et WORM restent nécessaires ([Protection des blobs](06-protection-blobs.md)).
 
+## Exemples CLI et Bicep (approfondissement)
+
+Syntaxe utile pour un lab, hors du périmètre d'AZ-305 (l'examen ne teste pas la syntaxe).
+
+**Lire la Last Sync Time**
+
+```bash
+az storage account show -g rg-web -n stwebprod --expand geoReplicationStats \
+  --query "geoReplicationStats.{status:status, lastSync:lastSyncTime}"
+```
+
+**Passer un compte en RA-GRS**
+
+```bash
+az storage account update -g rg-web -n stwebprod --sku Standard_RAGRS
+```
+
+**Compte ADLS Gen2 en ZRS (Bicep)**
+
 ```bicep
 resource lake 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: 'stlakeprodweu01'
@@ -151,6 +167,7 @@ resource lake 'Microsoft.Storage/storageAccounts@2023-05-01' = {
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Exigence de l'énoncé | Choix |
 |---|---|
 | « Minimize cost », données reconstituables | **LRS** |
@@ -237,11 +254,15 @@ Par une **conversion** (démarre en général sous 72 h, sans perte, sans SLA de
 **LRS** ou **ZRS** uniquement.
 </details>
 
+## Points non confirmés
+- Ordre de prix supposé : LRS < ZRS < GRS < RA-GRS ≈ GZRS < RA-GZRS. Il n'est pas écrit sur les pages consultées ; à contrôler dans la grille tarifaire de la région.
+- La réplication géo (GRS, GZRS) serait facturée en plus du stockage (transfert de données de géo-réplication). La page DR ne le confirme que pour la re-réplication après un failover.
+
 ## Sources
 - https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy — options, durabilité, synchrone/asynchrone, geo priority replication, Azure Files sans RA, Archive
 - https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview — Archive : LRS, GRS, RA-GRS seulement
 - https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-smart — Smart tier en ZRS/GZRS/RA-GZRS
-- https://learn.microsoft.com/en-us/azure/storage/common/storage-disaster-recovery-guidance — planned vs unplanned failover, Last Sync Time, LRS après failover
+- https://learn.microsoft.com/en-us/azure/storage/common/storage-disaster-recovery-guidance — planned vs unplanned failover, Microsoft-managed failover, Last Sync Time, LRS après failover, coût de re-réplication
 - https://learn.microsoft.com/en-us/azure/storage/common/redundancy-migration — switch, conversion, 72 h, 24 h, migration manuelle
 - https://learn.microsoft.com/en-us/azure/storage/common/storage-account-overview — redondances par type de compte
 - https://learn.microsoft.com/en-us/azure/storage/files/storage-files-planning — redondance Azure Files

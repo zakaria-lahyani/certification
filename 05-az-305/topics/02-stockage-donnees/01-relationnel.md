@@ -2,13 +2,16 @@
 > Fiche détaillée du sujet « Relationnel » de la mind map de [02 — Stockage des données](../02-stockage-donnees.md). Domaine officiel : **Design data storage solutions (20–25 %)** — *Recommend a solution for storing relational data* et *Recommend a solution for database scalability*.
 
 ## L'essentiel en 5 lignes
-- Trois produits **Azure SQL** : **SQL Database** (PaaS, une base ou un pool, « latest stable SQL Server features »), **SQL Managed Instance** (PaaS, « almost 100% feature parity », « best for most migrations »), **SQL Server on Azure VMs** (IaaS, « 100% SQL Server compatibility and operating system-level access »).
-- Arbre en trois questions : besoin de l'**OS** (agent tiers, SSRS/SSAS sur le serveur, FILESTREAM, version non supportée) → **VM** ; sinon fonctions d'**instance** (SQL Agent, cross-database, CLR, Service Broker, Database Mail, linked servers, DTC, restore .bak) → **MI** ; sinon → **SQL Database**.
-- **Elastic pool** = des bases aux pics **non simultanés** partagent eDTU ou vCores ; facturé au pool (pas par base) ; en DTU l'eDTU coûte **1,5×** le DTU d'une base seule, en vCore le prix unitaire est identique. **Pas de serverless dans un pool.**
-- Scalabilité : **scale up** en ligne, **read scale-out** (Premium, BC, Hyperscale ; pas GP), **geo-replicas lisibles** (jusqu'à **4**), **named replicas** Hyperscale (jusqu'à **30**), **sharding** avec les Elastic Database tools en dernier recours.
-- Open source : **Azure Database for PostgreSQL / MySQL – Flexible Server** ; PostgreSQL distribué → **elastic clusters** (Citus) ; **Azure Cosmos DB for PostgreSQL** est « on a retirement path and no longer recommended for new projects ».
+- Principe : plus on dépend de l'instance ou de l'OS, plus on descend vers l'IaaS ; sinon, SQL Database, le PaaS le plus géré.
+- Besoin de l'OS (agent tiers, SSRS sur le serveur, FILESTREAM) → SQL Server sur VM ; fonctions d'instance (Agent, cross-database, CLR) → Managed Instance.
+- Elastic pool : des bases aux pics non simultanés partagent eDTU ou vCores, facturés au pool ; pas de serverless dans un pool.
+- Scalabilité : scale up, read scale-out (pas en GP), 4 géo-secondaires, 30 named replicas Hyperscale ; le sharding reste le dernier recours.
+- Open source : PostgreSQL et MySQL Flexible Server ; PostgreSQL distribué → elastic clusters, car Cosmos DB for PostgreSQL est en voie de retrait.
 
 ## Vue d'ensemble : les trois produits Azure SQL
+
+Positionnement Microsoft : SQL Database apporte les « latest stable SQL Server features » ; Managed Instance offre « almost 100% feature parity » et convient « best for most migrations » ; SQL Server sur VM garantit « 100% SQL Server compatibility and operating system-level access ».
+
 | Critère | SQL Database | SQL Managed Instance | SQL Server on Azure VM |
 |---|---|---|---|
 | Modèle | PaaS (DBaaS) | PaaS « lift-and-shift ready » | IaaS |
@@ -21,10 +24,11 @@
 | Patchs, sauvegardes | Automatiques | Automatiques | Via **SQL IaaS Agent extension** (automated backup, automated patching) |
 | Pause | Serverless (auto-pause) | **Stop / start** | Arrêt de la VM |
 | AHB (licences SQL) | Oui (vCore) | Oui | Oui |
+| Sécurité et sauvegardes communes | TDE, Always Encrypted, DDM, RLS, Ledger, Auditing, Defender for SQL, LTR 10 ans, PITR 1–35 j (7 par défaut) | Idem | Fonctions SQL Server présentes ; sauvegardes via l'extension SQL IaaS Agent |
 
 Phrase clé Microsoft : « do you want to manage your database, apply patches, and take backups - or do you want to delegate these operations to Azure? ». Dans un énoncé AZ-305, **« minimize administrative effort »** élimine la VM dès qu'une option PaaS couvre les fonctions.
 
-## SQL Database PaaS
+## Azure SQL Database : le PaaS par défaut
 ### Quand le recommander
 - Nouvelle application cloud, développement rapide, « latest stable SQL Server features ».
 - Une base par application ou par tenant, sans dépendance à l'instance (pas de job Agent, pas de requête à trois parties vers une autre base).
@@ -32,6 +36,7 @@ Phrase clé Microsoft : « do you want to manage your database, apply patches, a
 - Charge intermittente d'une base seule → **serverless** (GP ou Hyperscale).
 
 ### Options de déploiement
+
 | Option | Description | Cas typique |
 |---|---|---|
 | **Single database** | Ressources dédiées, gérée via un logical server | App moderne, une base |
@@ -39,6 +44,7 @@ Phrase clé Microsoft : « do you want to manage your database, apply patches, a
 | **Hyperscale** (single ou pool) | Architecture découplée compute/stockage | Grosse base, croissance rapide, restauration rapide |
 
 ### Ce que SQL Database ne fait pas (et l'alternative)
+
 | Fonction SQL Server | SQL Database | Alternative côté SQL DB |
 |---|---|---|
 | SQL Server Agent | Non | **Elastic jobs** (job database recommandée en DTU **S1** ou plus ; ni Hyperscale ni serverless avec auto-pause comme job database) |
@@ -57,14 +63,7 @@ Phrase clé Microsoft : « do you want to manage your database, apply patches, a
 - **Serverless**, **Hyperscale**, **automatic tuning (indexes)**, **Query editor** dans le portail.
 - **Database mirroring in Microsoft Fabric** (comme MI).
 
-```bash
-# Base single vCore General Purpose, zone redundant
-az sql db create -g rg-data -s sql-app01 -n db-orders \
-  --edition GeneralPurpose --family Gen5 --capacity 4 \
-  --zone-redundant true --backup-storage-redundancy Zone
-```
-
-## Managed Instance compat
+## SQL Managed Instance : la compatibilité d'instance
 ### Quand la recommander
 - **Migration** d'une instance SQL Server avec **dépendances d'instance** et peu ou pas de modification de code.
 - Exigence de **réseau privé natif** (IP privée dans un subnet dédié).
@@ -72,6 +71,7 @@ az sql db create -g rg-data -s sql-app01 -n db-orders \
 - Restauration de **.bak natifs** depuis Blob (`RESTORE ... FROM URL`) ; sauvegardes **copy-only** initiées par l'utilisateur.
 
 ### Tiers et limites MI (vCore uniquement)
+
 | | General Purpose | Next-gen General Purpose | Business Critical |
 |---|---|---|---|
 | vCores max | 80 | 128 | 128 |
@@ -89,19 +89,12 @@ az sql db create -g rg-data -s sql-app01 -n db-orders \
 - **Managed Instance link** : groupe de disponibilité distribué entre SQL Server et MI (migration en ligne, DR hybride).
 - DR : **failover group** (un secondaire MI dans une autre région, lisible via le listener read-only). SQL Server et SQL Database ne peuvent pas être secondaires d'une MI.
 
-```bash
-# MI General Purpose avec Azure Hybrid Benefit (license-type BasePrice)
-az sql mi create -g rg-data -n sqlmi-erp --subnet <subnet-id> \
-  --edition GeneralPurpose --family Gen5 --capacity 8 --storage 512GB \
-  --license-type BasePrice
-```
-
 ### Ce que MI ne fait pas
 - Pas d'accès OS, pas de **FILESTREAM / FileTable**, pas d'**SSRS / SSAS / MDS** comme service (MI peut seulement **héberger les bases catalogue** SSRS ou MDS d'un serveur installé sur une VM).
 - Pas d'active geo-replication (→ failover group), pas d'elastic jobs (→ SQL Agent ou Azure Automation).
 - Pas de SQL Data Sync (→ transactional replication).
 
-## SQL sur VM OS
+## SQL Server sur VM : quand il faut l'OS
 ### Quand la recommander
 - L'éditeur exige un **agent** ou un logiciel **sur le serveur** de base de données.
 - **SSRS, SSAS, MDS** installés sur la même machine, **FILESTREAM/FileTable**, modèle de récupération **simple ou bulk-logged**, trace flags arbitraires.
@@ -111,17 +104,12 @@ az sql mi create -g rg-data -n sqlmi-erp --subnet <subnet-id> \
 ### SQL IaaS Agent extension
 Gratuite. Apporte : gestion dans le portail, **automated backup**, **automatic patching**, intégration **Azure Key Vault**, configuration tempdb, intégration Defender for Cloud, **Extended Security Updates**, licence flexible (PAYG ↔ AHB), changement d'édition, évaluation des bonnes pratiques, authentification Microsoft Entra.
 
-```bash
-# Enregistrer une VM SQL existante et basculer sur Azure Hybrid Benefit
-az sql vm create --name vm-wms01 --resource-group rg-wms --license-type AHUB
-```
-
 ### HA à concevoir soi-même
 - Le SLA couvre **la VM** (deux VM en availability set, plus élevé en availability zones), pas le processus SQL Server.
 - HA de base de données : **Always On availability groups** ou **failover cluster instance** (détails dans [Haute disponibilité](../03-continuite/06-ha.md) et [Continuité des bases](../03-continuite/04-bases-de-donnees.md)).
 - Disques : **Premium SSD v2** ou **Ultra Disk** pour IOPS/débit réglables (voir [Non structuré](05-non-structure.md)).
 
-## Elastic pool SaaS
+## Elastic pools : mutualiser des bases SaaS
 ### Le profil qui justifie un pool
 - « Large number of databases » avec **utilisation moyenne faible** et **pics peu fréquents**, à des **moments différents**.
 - Microsoft : des économies sont possibles « with as few as two S3 databases ».
@@ -140,6 +128,7 @@ Exemple chiffré (modèle DTU, données de la doc) : 20 bases dont chacune pique
 - Entrée/sortie d'un pool : quelques secondes de coupure en fin d'opération.
 
 ### Limites DTU des pools
+
 | | Basic | Standard | Premium |
 |---|---|---|---|
 | Stockage max par base | 2 GB | 1 TB | 1 TB |
@@ -150,14 +139,8 @@ Exemple chiffré (modèle DTU, données de la doc) : 20 bases dont chacune pique
 - Pools vCore : General Purpose, Business Critical et **Hyperscale elastic pools** (GA ; jusqu'à **4** pools réplicas HA ; zone redundancy choisie à la création ; 100 TB par pool).
 - Continuité : PITR, geo-restore, active geo-replication et failover groups fonctionnent pour les bases en pool.
 
-```bash
-az sql elastic-pool create -g rg-saas -s sql-saas01 -n pool-tenants \
-  --edition GeneralPurpose --family Gen5 --capacity 8 \
-  --db-min-capacity 0 --db-max-capacity 2
-az sql db create -g rg-saas -s sql-saas01 -n tenant-042 --elastic-pool pool-tenants
-```
-
 ### Pool, serverless ou instance pool ?
+
 | Situation | Choix |
 |---|---|
 | Une base intermittente | **Serverless** (single database) |
@@ -166,6 +149,7 @@ az sql db create -g rg-saas -s sql-saas01 -n tenant-042 --elastic-pool pool-tena
 | Bases à charge élevée et régulière | Single databases provisionnées |
 
 ## Scalabilité des bases relationnelles
+
 | Besoin | Solution | Limites |
 |---|---|---|
 | Plus de CPU/mémoire pour une base | **Scale up** vCores ou DTU, en ligne | Coupure brève en fin d'opération → retry logic |
@@ -190,9 +174,10 @@ az sql db create -g rg-saas -s sql-saas01 -n tenant-042 --elastic-pool pool-tena
 Les lectures sur réplica sont **asynchrones** par rapport au primaire (latence de quelques dizaines de ms à quelques secondes, **sans borne garantie**). Une application qui doit relire immédiatement ce qu'elle vient d'écrire doit lire sur le primaire.
 
 ## Open source et cas particuliers
+
 | Exigence | Service | Points de conception |
 |---|---|---|
-| PostgreSQL managé | **Azure Database for PostgreSQL – Flexible Server** | Tiers **Burstable / General Purpose / Memory Optimized** ; HA **zone-redundant** (standby chaud synchrone) ou **same-zone** ; stop/start (reste arrêté **7 jours** max) |
+| PostgreSQL managé | **Azure Database for PostgreSQL – Flexible Server** | Tiers **Burstable / General Purpose / Memory Optimized** ; HA **zone-redundant** (standby chaud synchrone) ou **same-zone** ; **read replicas** pour décharger les lectures ; stop/start (reste arrêté **7 jours** max) |
 | PostgreSQL distribué (sharding Citus) | **Elastic clusters** de PostgreSQL Flexible Server | Sharding **row-based** ou **schema-based** |
 | MySQL managé | **Azure Database for MySQL – Flexible Server** | Versions 5.7, 8.0, 8.4 ; HA zone-redundant ou locale ; jusqu'à **10 read replicas** ; arrêt jusqu'à 30 jours |
 | Packages SSIS sans serveur | **Azure-SSIS Integration Runtime** dans Data Factory | SSISDB hébergée par SQL Database ou MI |
@@ -200,8 +185,47 @@ Les lectures sur réplica sont **asynchrones** par rapport au primaire (latence 
 
 - **Azure Cosmos DB for PostgreSQL** : sur un chemin de retraite. Pour du PostgreSQL → elastic clusters ; pour du NoSQL → Cosmos DB for NoSQL.
 
+## Exemples CLI et Bicep (approfondissement)
+
+Syntaxe utile pour un lab, hors du périmètre d'AZ-305 (l'examen ne teste pas la syntaxe).
+
+**Créer une base single vCore General Purpose zone-redundant**
+
+```bash
+# Base single vCore General Purpose, zone redundant
+az sql db create -g rg-data -s sql-app01 -n db-orders \
+  --edition GeneralPurpose --family Gen5 --capacity 4 \
+  --zone-redundant true --backup-storage-redundancy Zone
+```
+
+**Créer une Managed Instance General Purpose avec Azure Hybrid Benefit**
+
+```bash
+# MI General Purpose avec Azure Hybrid Benefit (license-type BasePrice)
+az sql mi create -g rg-data -n sqlmi-erp --subnet <subnet-id> \
+  --edition GeneralPurpose --family Gen5 --capacity 8 --storage 512GB \
+  --license-type BasePrice
+```
+
+**Enregistrer une VM SQL et passer en Azure Hybrid Benefit**
+
+```bash
+# Enregistrer une VM SQL existante et basculer sur Azure Hybrid Benefit
+az sql vm create --name vm-wms01 --resource-group rg-wms --license-type AHUB
+```
+
+**Créer un elastic pool et y placer une base**
+
+```bash
+az sql elastic-pool create -g rg-saas -s sql-saas01 -n pool-tenants \
+  --edition GeneralPurpose --family Gen5 --capacity 8 \
+  --db-min-capacity 0 --db-max-capacity 2
+az sql db create -g rg-saas -s sql-saas01 -n tenant-042 --elastic-pool pool-tenants
+```
+
 ## Tableaux de comparaison / de décision
 ### Arbre de décision relationnel
+
 | Question | Oui | Non |
 |---|---|---|
 | 1. Faut-il l'OS, un agent tiers, SSRS/SSAS local, FILESTREAM ? | **SQL Server on Azure VM** | Question 2 |
@@ -210,6 +234,7 @@ Les lectures sur réplica sont **asynchrones** par rapport au primaire (latence 
 | 4. Base > 4 TB, croissance rapide, restauration rapide, nombreux lecteurs ? | **SQL Database Hyperscale** | **SQL Database** single (GP, BC ou serverless) |
 
 ### Mot-clé → réponse
+
 | Mot-clé | Réponse |
 |---|---|
 | « SQL Agent », « cross-database », « CLR », « Service Broker », « linked server » | Managed Instance |

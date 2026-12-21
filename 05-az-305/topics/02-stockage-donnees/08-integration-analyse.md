@@ -2,19 +2,20 @@
 > Fiche détaillée du sujet « Intégration analyse » de la mind map de [02 — Stockage des données](../02-stockage-donnees.md). Domaine officiel : **Design data storage solutions (20–25 %)** — *Recommend a solution for data integration* et *Recommend a solution for data analysis*.
 
 ## L'essentiel en 5 lignes
-- **Azure Data Factory** : orchestration et ETL/ELT managés, paiement à l'usage, trois **integration runtimes** : **Azure** (cloud), **Self-hosted** (sources on-prem ou réseau privé, Windows), **Azure-SSIS** (packages SSIS) ; Microsoft présente **Data Factory in Microsoft Fabric** comme « the next generation of Azure Data Factory ».
-- **Microsoft Fabric** : plateforme analytique **SaaS** unifiée sur **OneLake** (Lakehouse, Warehouse, Eventhouse, Data Factory, Power BI) ; le guide Architecture Center recommande **Fabric Data Factory** pour l'orchestration ; **mirroring** sans ETL depuis SQL DB, MI, Cosmos DB, PostgreSQL, Snowflake…
-- **Azure Databricks** : lakehouse Spark avec **Delta Lake**, **MLflow**, **Unity Catalog** (gouvernance unifiée) ; le choix quand l'équipe fait de l'ingénierie de données et du ML sur Spark.
-- **Stream Analytics** : SQL sur flux, fenêtres **tumbling, hopping, sliding, session, snapshot**, facturé en **streaming units** ; entrées Event Hubs / IoT Hub / Blob ; **Event Hubs Capture** archive le flux brut en **Avro** (Parquet via l'éditeur no-code), pas en tier **Basic**.
-- **Azure Data Explorer / Eventhouse** : analyse interactive **KQL** de logs, télémétrie et séries temporelles ; **Synapse Analytics** reste supporté pour l'existant mais **Synapse Data Explorer** a été retiré le **7 octobre 2025** et **Synapse Link for Cosmos DB** est fermé aux nouveaux projets.
+- Principe : un service par verbe : déplacer (Data Factory), ingérer (Event Hubs, IoT Hub), calculer en continu (Stream Analytics), analyser (Fabric, Databricks, Data Explorer).
+- Azure Data Factory orchestre à l'usage ; Self-hosted IR pour l'on-prem, Azure-SSIS IR pour SSIS ; Fabric Data Factory en est la nouvelle génération.
+- Fabric : plateforme SaaS unifiée sur OneLake avec Power BI et mirroring sans ETL ; Databricks : Spark, Delta, MLflow et Unity Catalog pour l'ingénierie.
+- Stream Analytics : SQL sur flux avec fenêtres tumbling, hopping, sliding, session, snapshot ; Event Hubs Capture archive le brut en Avro, pas en Basic.
+- Data Explorer ou Eventhouse pour le KQL sur logs ; Synapse reste supporté, mais Synapse Data Explorer est retiré et Synapse Link fermé.
 
-## Data Factory SHIR
+## Azure Data Factory et integration runtimes
 ### Concepts
 - **Pipeline** : « a logical grouping of activities that performs a unit of work ».
 - **Activities** (copy, data flow, notebook, procédure stockée…), **datasets** (structure des données), **linked services** (connexions), **triggers** (planifié, tumbling window, événement), **mapping data flows** (transformations visuelles exécutées sur un cluster Spark géré à la demande).
-- Nombre de connecteurs : « 90+ » couramment cité, non retrouvé sur les pages actuelles (à vérifier) ; Fabric Data Factory annonce « more than 200 native connectors ».
+- Connecteurs : ADF couvre de nombreuses sources cloud, SaaS et on-prem (liste sur la page des connecteurs) ; Fabric Data Factory annonce « more than 200 native connectors ».
 
 ### Les trois integration runtimes
+
 | IR | Rôle | Quand |
 |---|---|---|
 | **Azure IR** | Copie entre magasins cloud, data flows, dispatch d'activités ; **Managed Virtual Network** + private endpoints managés | Sources et cibles Azure / SaaS |
@@ -22,15 +23,12 @@
 | **Azure-SSIS IR** | Cluster managé de VM Azure exécutant des **packages SSIS** ; SSISDB sur SQL Database ou MI | Lift-and-shift de packages SSIS existants |
 
 - Synapse pipelines : même moteur, mais seulement Azure IR et Self-hosted IR.
-- Le SHIR n'utilise que des connexions **sortantes** (pas de port entrant à ouvrir côté on-prem) et se rend hautement disponible avec plusieurs nœuds (à vérifier).
-
-```bash
-az datafactory create -g rg-int -n adf-northwind -l westeurope
-az datafactory integration-runtime self-hosted create -g rg-int \
-  --factory-name adf-northwind -n shir-onprem
-```
+- Le SHIR n'a besoin que de flux **sortants** en HTTPS (443) vers Data Factory, Azure Relay et le stockage : aucun port entrant à ouvrir sur le pare-feu de l'entreprise.
+- Haute disponibilité et montée en charge : jusqu'à **4 nœuds** par SHIR (même clé d'authentification) ; un SHIR peut être partagé entre data factories du même tenant.
+- OS : Windows 10/11 et Windows Server 2016 à 2025, 64 bits ; jamais sur un contrôleur de domaine.
 
 ### ADF, Fabric Data Factory ou Synapse pipelines ?
+
 | Situation | Choix |
 |---|---|
 | Orchestration Azure en paiement à l'usage, pas de capacité Fabric | **Azure Data Factory** |
@@ -40,6 +38,7 @@ az datafactory integration-runtime self-hosted create -g rg-int \
 | Workflows applicatifs, connecteurs métiers (Office 365, SAP…) | Logic Apps (hors analytique, voir [Messagerie et intégration](../04-infra-compute-applicatif/05-messagerie.md)) |
 
 ## Ingestion d'événements
+
 | Besoin | Service | Points clés |
 |---|---|---|
 | Millions d'événements/s, protocole **Kafka** | **Event Hubs** | Partitions (32 en Basic/Standard, 100 en Premium, 1 024 en Dedicated), rétention 1 / 7 / 90 / 90 jours |
@@ -49,6 +48,7 @@ az datafactory integration-runtime self-hosted create -g rg-int \
 | Messages transactionnels (commandes, files, sessions) | **Service Bus** | Pas du streaming massif |
 
 ### Event Hubs : tiers
+
 | | Basic | Standard | Premium | Dedicated |
 |---|---|---|---|---|
 | Rétention max | 1 jour | 7 jours | 90 jours | 90 jours |
@@ -59,13 +59,14 @@ az datafactory integration-runtime self-hosted create -g rg-int \
 
 Kafka : endpoint compatible à partir de **Standard** (pas de groupes de consommateurs Kafka en Basic).
 
-## Stream Analytics fenêtres
+## Stream Analytics et fenêtres temporelles
 - « Fully managed stream processing engine » ; langage **SQL** ; traitement « exactly once », livraison « at-least-once » ; SLA **99,9 %**.
 - Entrées : **Event Hubs**, **IoT Hub**, Blob, ADLS Gen2 ; données de référence depuis Blob ou SQL Database.
 - Sorties : Blob/ADLS, SQL Database, Cosmos DB, Event Hubs, Power BI, Synapse…
 - Facturation en **streaming units**.
 
 ### Les cinq fenêtres
+
 | Fenêtre | Comportement | Exemple |
 |---|---|---|
 | **Tumbling** | Taille fixe, **sans chevauchement** ni répétition | Total par tranche de 5 min |
@@ -83,6 +84,7 @@ HAVING AVG(Temperature) > 8
 ```
 
 ### Stream Analytics ou autre ?
+
 | Situation | Choix |
 |---|---|
 | Filtrer, agréger, joindre des flux en SQL, low-code, géré | **Stream Analytics** |
@@ -90,7 +92,7 @@ HAVING AVG(Temperature) > 8
 | Tout est dans Fabric | **Fabric Eventstreams** + Eventhouse (Real-Time Intelligence) |
 | Traitement événement par événement, sans état | **Azure Functions** (durable functions pour l'état) |
 
-## Fabric plateforme cible
+## Microsoft Fabric : la plateforme cible
 ### Ce qu'est Fabric
 - Plateforme **SaaS** ; facturation par **capacité Fabric** (SKU F).
 - Workloads : **Power BI**, **Databases** (SQL database in Fabric), **Data Factory**, **Data Engineering** (Spark, Lakehouse), **Fabric Data Warehouse**, **Data Science**, **Real-Time Intelligence** (Eventstreams, **Eventhouse**), **Industry Solutions**, **Fabric IQ** (preview).
@@ -107,7 +109,7 @@ HAVING AVG(Temperature) > 8
 - Nouveau projet analytique d'une organisation centrée sur la BI et le self-service.
 - Remplacer Synapse dedicated SQL pool → **Fabric Data Warehouse** (assistants de migration) ; Synapse Data Explorer → **Eventhouse**.
 
-## Databricks Spark Delta
+## Azure Databricks : Spark, Delta et Unity Catalog
 - « A unified, open analytics platform for building, deploying, sharing, and maintaining enterprise-grade data, analytics, and AI solutions at scale. »
 - **Lakehouse** : entrepôt + lac sur stockage ouvert (**Delta Lake** sur ADLS Gen2).
 - Briques : **Apache Spark** et **Structured Streaming**, **Auto Loader**, **Lakeflow** (pipelines déclaratifs, jobs), **MLflow**, **Unity Catalog** (« a unified data governance model for the data lakehouse »), **Lakebase** (OLTP Postgres).
@@ -115,26 +117,30 @@ HAVING AVG(Temperature) > 8
 - Interop : Fabric lit les tables Unity Catalog par **metadata mirroring** ou shortcuts OneLake.
 - Approfondir : [Delta Lake](../../../01-databricks-de-associate/topics/01-platform/02-delta-lake.md), [Unity Catalog](../../../01-databricks-de-associate/topics/01-platform/03-unity-catalog.md), [Message buses et Databricks](../../../02-databricks-de-professional/topics/02-ingestion-acquisition/02-message-buses.md).
 
-## Data Explorer KQL
+## Azure Data Explorer et Eventhouse (KQL)
 - **Azure Data Explorer** : « a fully managed, high-performance, big data analytics platform » ; langage **KQL** (et T-SQL partiel) ; ingestion massive, requêtes interactives sur des milliards de lignes **append-only**.
 - Cas : logs applicatifs, télémétrie IoT, séries temporelles, sécurité.
 - Dans Fabric : **Eventhouse** (base KQL de Real-Time Intelligence), cible de migration de Synapse Data Explorer.
 - Différence avec Stream Analytics : ADX/Eventhouse **explore l'historique** interactivement ; Stream Analytics **calcule en continu** sur le flux.
 
 ## Statut de Synapse et autres services
+
 | Service | Statut (déc. 2026) | Recommandation |
 |---|---|---|
 | **Azure Synapse Analytics** (dedicated / serverless SQL pools, Spark, pipelines) | Supporté | Garder l'existant ; nouveau projet → Fabric ou Databricks |
+| **Synapse Spark** | Runtime 3.4 en fin de support depuis le 31/03/2026 ; **Spark 3.5** sans date de retraite | Migrer vers 3.5 ; assistants de migration vers Fabric (dedicated pools, Spark, pipelines) |
 | **Synapse Data Explorer** (preview) | **Retiré le 7 octobre 2025** | Eventhouse |
 | **Synapse Link for Cosmos DB** | Fermé aux nouveaux projets | Mirroring Fabric |
 | **Azure Analysis Services** | Toujours listé par Architecture Center | Power BI semantic models pour du neuf |
 | **HDInsight** | Kafka on HDInsight cité comme source d'ingestion | Pas de recommandation pour du neuf (Databricks / Fabric) |
+| **Azure Cache for Redis** (hors domaine, cache) | Basic/Standard/Premium retirés le **30/09/2028** ; Enterprise/Enterprise Flash le **31/03/2027** | **Azure Managed Redis** pour un nouveau design |
 
 - Le guide « Choose an analytical data store » liste : **Fabric** (Lakehouse, Warehouse, Eventhouse, SQL database), **Azure Databricks**, **Azure SQL Database**, **SQL Server on Azure VM**, **Azure Analysis Services**, **Azure Cosmos DB** ; Synapse n'y figure plus.
 - Gouvernance du patrimoine (catalogue, lignage, classification) : **Microsoft Purview**.
 
 ## Architectures de référence
 ### Lakehouse batch + temps réel (scénario Northwind)
+
 | Étape | Service | Pourquoi |
 |---|---|---|
 | Ingestion batch depuis l'ERP sur MI et le SQL Server resté on-prem | **ADF** (Azure IR + **Self-hosted IR**) | Sources cloud et on-prem, paiement à l'usage |
@@ -150,7 +156,20 @@ HAVING AVG(Temperature) > 8
 - Organisation centrée BI, petite équipe, administration minimale : **Fabric** de bout en bout (Data Factory, Lakehouse/Warehouse, Eventstreams + Eventhouse, Power BI), **mirroring** des bases opérationnelles (SQL DB, MI, Cosmos DB) au lieu d'ETL.
 - Critère de bascule vers Databricks : besoins avancés de data engineering et de ML, contrôle du compute, multi-cloud.
 
+## Exemples CLI et Bicep (approfondissement)
+
+Syntaxe utile pour un lab, hors du périmètre d'AZ-305 (l'examen ne teste pas la syntaxe).
+
+**Créer une data factory et un Self-hosted IR**
+
+```bash
+az datafactory create -g rg-int -n adf-northwind -l westeurope
+az datafactory integration-runtime self-hosted create -g rg-int \
+  --factory-name adf-northwind -n shir-onprem
+```
+
 ## Tableaux de comparaison / de décision
+
 | Besoin | Service |
 |---|---|
 | Copier chaque nuit un SQL Server on-prem vers ADLS, payer à l'usage | **ADF + Self-hosted IR** |
@@ -238,9 +257,14 @@ Le **7 octobre 2025** ; vers **Eventhouse** dans Microsoft Fabric.
 Par **metadata mirroring** d'Azure Databricks Unity Catalog (ou des shortcuts OneLake).
 </details>
 
+## Points non confirmés
+- Le chiffre « 90+ connecteurs » souvent associé à ADF n'apparaît plus sur les pages ADF consultées (introduction, connecteurs) ; ne pas le retenir comme valeur officielle.
+
 ## Sources
 - https://learn.microsoft.com/en-us/azure/data-factory/introduction — concepts ADF, Fabric Data Factory « next generation »
 - https://learn.microsoft.com/en-us/azure/data-factory/concepts-integration-runtime — trois IR, SHIR Windows, Managed VNet, Synapse pipelines
+- https://learn.microsoft.com/en-us/azure/data-factory/create-self-hosted-integration-runtime — ports sortants 443, 4 nœuds, versions de Windows
+- https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/retirement-faq — retraits d'Azure Cache for Redis
 - https://learn.microsoft.com/en-us/azure/data-factory/connector-overview — liste des connecteurs (sans total chiffré)
 - https://learn.microsoft.com/en-us/azure/architecture/data-guide/technology-choices/pipeline-orchestration-data-movement — comparaison et recommandation Fabric Data Factory
 - https://learn.microsoft.com/en-us/azure/architecture/data-guide/technology-choices/analytical-data-stores — magasins analytiques listés, absence de Synapse
@@ -255,4 +279,5 @@ Par **metadata mirroring** d'Azure Databricks Unity Catalog (ou des shortcuts On
 - https://learn.microsoft.com/en-us/fabric/mirroring/overview — sources de mirroring, metadata mirroring, 15 s
 - https://learn.microsoft.com/en-us/azure/databricks/introduction/ — lakehouse, Delta, MLflow, Unity Catalog
 - https://learn.microsoft.com/en-us/azure/synapse-analytics/overview-what-is — Synapse
+- https://learn.microsoft.com/en-us/azure/synapse-analytics/spark/apache-spark-35-runtime — Spark 3.5 sans date de retraite, Spark 3.4 en fin de support, Fabric plateforme stratégique
 - https://learn.microsoft.com/en-us/azure/synapse-analytics/data-explorer/data-explorer-overview — retrait de Synapse Data Explorer le 7/10/2025

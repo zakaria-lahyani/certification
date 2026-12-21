@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Batch » de la mind map de [04 — Infrastructure : compute et architecture applicative](../04-infra-compute-applicatif.md). Domaine officiel : **Design infrastructure solutions (30–35 %)**, objectif *Recommend a compute solution for batch processing*.
 
 ## L'essentiel en 5 lignes
-- **Azure Batch** crée et gère un **pool** de nœuds (VM), installe les applications et **ordonnance** les **jobs** et **tasks** : pas de cluster ni d'ordonnanceur à gérer ; **aucun coût Batch** en plus, on paie VM, stockage et réseau.
-- Batch vise les charges **intrinsèquement parallèles** (Monte Carlo, rendu, transcodage, OCR, ETL) et accepte aussi les charges **fortement couplées** en **MPI** (Microsoft MPI, Intel MPI) ; ordonnanceur existant (Slurm, PBS) à conserver → **Azure CycleCloud**.
-- Nœuds **Spot** dans Batch : pas de SLA, éviction **pour capacité uniquement** (pas de max price), tâches interrompues **remises en file automatiquement** ; checkpointing à la charge de l'application ; les VM **low-priority** ont été retirées le **30/09/2025** au profit de Spot.
-- **Container Apps jobs** : conteneur qui démarre, travaille et s'arrête ; déclencheurs **Manual**, **Schedule** (cron 5 champs, **UTC**) ou **Event** (scalers KEDA) ; scale à zéro entre deux exécutions, pas de cluster.
-- Transformations **Spark** à grande échelle → **Azure Databricks jobs** (serverless ou job clusters) ou Fabric ; orchestration de pipelines de données → **Data Factory** ; petit traitement événementiel → **Functions** (Flex Consumption).
+- **Le service batch suit la forme du travail** : tâches indépendantes → **Batch** ; ordonnanceur existant → **CycleCloud** ; Spark → **Databricks** ; conteneur ponctuel → **Container Apps jobs**.
+- **Azure Batch** gère pools de VM, jobs et tasks sans ordonnanceur à coder ; le service est gratuit, on paie VM, stockage et réseau.
+- Nœuds **Spot** dans Batch : sans SLA, évincés pour capacité seulement, tâches **remises en file automatiquement** ; le checkpointing reste à la charge de l'application.
+- Spot convient mal aux **jobs MPI longs multi-nœuds** ou à échéance stricte : prévoir un socle de nœuds **dedicated**.
+- **Container Apps jobs** : déclencheurs **Manual**, **Schedule** (cron en **UTC**) ou **Event** (KEDA), scale à zéro entre exécutions, aucun cluster à gérer.
 
 ## Choisir le service batch
+
 | Besoin | Service | Pourquoi pas … |
 |---|---|---|
 | Milliers de tâches indépendantes, HPC, rendu, pools de VM gérés | **Azure Batch** (+ nœuds Spot, socle dedicated) | VMSS « maison » : il faudrait coder l'ordonnanceur et la reprise |
@@ -22,8 +23,9 @@
 
 Règle du guide Batch : **ne pas choisir Batch seulement pour éviter de gérer des VM** ; si la compatibilité avec un ordonnanceur existant est une exigence, choisir CycleCloud ou Workspace for Slurm.
 
-## Azure Batch HPC
+## Azure Batch : le HPC et le parallélisme massif
 ### Fonctionnement
+
 | Étape | Détail |
 |---|---|
 | 1. Charger | Fichiers d'entrée et applications dans un compte **Azure Storage** |
@@ -40,6 +42,7 @@ Règle du guide Batch : **ne pas choisir Batch seulement pour éviter de gérer 
 - Le pool peut **redescendre à zéro** nœud après le job (note du guide compute) ; Batch est **mono-région**.
 
 ### Charges adaptées
+
 | Intrinsèquement parallèles (*embarrassingly parallel*) | Fortement couplées (MPI) |
 |---|---|
 | Modélisation du risque Monte Carlo | Analyse par éléments finis |
@@ -53,6 +56,7 @@ Règle du guide Batch : **ne pas choisir Batch seulement pour éviter de gérer 
 Tailles **HPC** (série H, InfiniBand) et **GPU** (série N) pour la performance.
 
 ### Quotas et limites par défaut
+
 | Ressource | Défaut | Maximum |
 |---|---|---|
 | Comptes Batch par région et abonnement | 1–3 | 50 |
@@ -64,6 +68,7 @@ Tailles **HPC** (série H, InfiniBand) et **GPU** (série N) pour la performance
 Les quotas par défaut des nouveaux comptes ont été **réduits, parfois à zéro**, dans certaines régions : vérifier et demander une augmentation **avant** la production. Le quota Spot est **séparé** et plus élevé que le quota dedicated.
 
 ### Spot dans Batch
+
 | Aspect | Comportement |
 |---|---|
 | SLA | **Aucun** ; préemption possible à tout moment, même à la création |
@@ -75,7 +80,7 @@ Les quotas par défaut des nouveaux comptes ont été **réduits, parfois à zé
 | Disque OS éphémère | **Non supporté** avec Spot |
 | Métriques | Low-Priority Node Count, Low-Priority Core Count, Preempted Node Count |
 
-Le service a gardé le vocabulaire *low priority* dans l'API (`targetLowPriorityNodes`, `$TargetLowPriorityNodes`), mais les VM low-priority sont **retirées depuis le 30/09/2025** : les nœuds évictables sont des **Spot**. Selon la documentation de l'époque, seuls les comptes en mode d'allocation **User subscription** obtenaient des Spot (à vérifier : comportement actuel en mode Batch service).
+Le service a gardé le vocabulaire *low priority* dans l'API (`targetLowPriorityNodes`, `$TargetLowPriorityNodes`), mais les VM low-priority sont **retirées depuis le 30/09/2025** : les nœuds évictables sont des **Spot**.
 
 | Charge | Spot | Dedicated |
 |---|---|---|
@@ -91,26 +96,19 @@ Trois configurations de pool :
 - **Socle fixe de dedicated + Spot** : progression garantie.
 - **Mix dynamique** : Spot quand disponible, dedicated qui montent si la capacité Spot baisse (autoscale sur `$PreemptedNodeCount`).
 
-```bash
-# Pool Batch : 5 nœuds dedicated (socle) + 20 nœuds Spot
-az batch pool create --id pool-tournees \
-  --vm-size Standard_D4s_v5 \
-  --target-dedicated-nodes 5 --target-low-priority-nodes 20 \
-  --image "Canonical:ubuntu-24_04-lts:server" \
-  --node-agent-sku-id "batch.node.ubuntu 24.04"
-```
-
 Côté tasks : `JobManagerTask.AllowLowPriorityNode` (planifier le job manager sur Spot ou non) et la variable `AZ_BATCH_NODE_IS_DEDICATED` (la task sait sur quel type de nœud elle tourne). Avant la production, Microsoft recommande de **tester une préemption** (requeue, reprise depuis checkpoint, résultat unique), de mesurer le **coût par job terminé** (calcul dupliqué inclus) et de définir une alerte sur la préemption soutenue.
 
 ### CycleCloud et Workspace for Slurm
+
 | Service | Modèle |
 |---|---|
 | **Azure Batch** | Ordonnancement **en tant que service** ; tu codes contre les API Batch |
 | **Azure CycleCloud** | Tu déploies et gères l'ordonnanceur (Slurm, PBS…) ; CycleCloud provisionne et autoscale l'infrastructure Azure |
 | **CycleCloud Workspace for Slurm** | Solution Marketplace : CycleCloud + Slurm + réseau + stockage prêts à l'emploi |
 
-## Container Apps jobs
+## Container Apps jobs : des conteneurs qui s'arrêtent
 ### Apps ou jobs
+
 | | App | Job |
 |---|---|---|
 | Durée | Continue ; redémarre si le conteneur échoue | Finie : démarre, travaille, s'arrête |
@@ -118,6 +116,7 @@ Côté tasks : `JobManagerTask.AllowLowPriorityNode` (planifier le job manager s
 | Scale | Une règle détermine le nombre de **réplicas** | Une règle détermine le nombre d'**exécutions** |
 
 ### Types de déclencheur
+
 | Type | Démarrage | Détail |
 |---|---|---|
 | **Manual** | À la demande (CLI, portail, API ARM) | Migration ponctuelle, traitement lancé par une app |
@@ -125,6 +124,7 @@ Côté tasks : `JobManagerTask.AllowLowPriorityNode` (planifier le job manager s
 | **Event** | Scalers **KEDA** (Service Bus, Kafka, RabbitMQ, Storage Queue, runners GitHub Actions / Azure Pipelines) | Chaque exécution traite généralement **un** événement ; `minExecutions` / `maxExecutions`, polling **30 s** par défaut |
 
 ### Réglages
+
 | Réglage | Rôle |
 |---|---|
 | `replicaTimeout` | Durée max d'un réplica (secondes) |
@@ -137,22 +137,14 @@ Côté tasks : `JobManagerTask.AllowLowPriorityNode` (planifier le job manager s
 - Jobs longs : la maintenance de plateforme peut interrompre un réplica → `replicaRetryLimit` ≥ 1 et traitement **at-least-once**.
 - Rôles : **Container Apps Jobs Contributor** (créer, gérer) et **Container Apps Jobs Operator** (lire, démarrer, arrêter) ; tous deux permettent de lire les secrets du job.
 
-```bash
-# Job planifié chaque nuit à 2 h UTC, 3 tentatives
-az containerapp job create --name job-factures --resource-group rg-app \
-  --environment env-prod --trigger-type Schedule \
-  --cron-expression "0 2 * * *" --replica-timeout 3600 \
-  --replica-retry-limit 3 --parallelism 1 --replica-completion-count 1 \
-  --image myacr.azurecr.io/factures:2.0 --cpu 1 --memory 2Gi
-```
-
-## Databricks jobs Spark
+## Databricks jobs : les transformations Spark
 - Pour des **transformations de données** Spark (Delta Lake, médaillon, streaming), le compute batch adapté est **Azure Databricks** (Lakeflow Jobs) ou **Microsoft Fabric** (notebooks et pipelines Spark), pas Batch.
 - Compute recommandé pour les jobs Databricks : **serverless** par défaut ; **job compute** classique (cluster créé pour le run puis détruit) quand un réglage indisponible en serverless est requis ; éviter le compute **all-purpose** pour l'automatisation (plus cher, partagé).
 - Les déclencheurs (planifié, arrivée de fichier, mise à jour de table, continu) et le contrôle de flux sont détaillés dans les fiches Databricks : [Jobs — DE Professional](../../../02-databricks-de-professional/topics/01-code-python-sql/06-jobs.md) et [Compute — DE Professional](../../../02-databricks-de-professional/topics/01-code-python-sql/07-compute.md).
 - Côté AZ-305, l'angle est architectural : Databricks pour l'analytique et l'ingénierie de données, intégré à ADLS Gen2, Event Hubs (lecture de flux) et Data Factory (orchestration). Le choix des services d'intégration et d'analyse est dans [Intégration et analyse](../02-stockage-donnees/08-integration-analyse.md).
 
-## Tableaux de comparaison / de décision
+## Tableaux de décision
+
 | Critère | Azure Batch | CycleCloud | Container Apps jobs | Databricks jobs | Functions |
 |---|---|---|---|---|---|
 | Unité de travail | Task (ligne de commande) | Job de l'ordonnanceur | Exécution de conteneur | Tâche Spark/SQL/notebook | Exécution de fonction |
@@ -243,6 +235,34 @@ Le **30 septembre 2025** ; remplacées par les **Spot VMs**.
 
 **0–900** cœurs dedicated et **0–100** cœurs low-priority/Spot, parfois à zéro pour les nouveaux comptes : demander une augmentation.
 </details>
+
+## Syntaxe de référence (approfondissement)
+Commandes et modèles pour se représenter la mise en œuvre. L'examen AZ-305 teste la décision d'architecture, pas la syntaxe.
+
+### Créer un pool Batch dedicated + Spot
+
+```bash
+# Pool Batch : 5 nœuds dedicated (socle) + 20 nœuds Spot
+az batch pool create --id pool-tournees \
+  --vm-size Standard_D4s_v5 \
+  --target-dedicated-nodes 5 --target-low-priority-nodes 20 \
+  --image "Canonical:ubuntu-24_04-lts:server" \
+  --node-agent-sku-id "batch.node.ubuntu 24.04"
+```
+
+### Créer un Container Apps job planifié
+
+```bash
+# Job planifié chaque nuit à 2 h UTC, 3 tentatives
+az containerapp job create --name job-factures --resource-group rg-app \
+  --environment env-prod --trigger-type Schedule \
+  --cron-expression "0 2 * * *" --replica-timeout 3600 \
+  --replica-retry-limit 3 --parallelism 1 --replica-completion-count 1 \
+  --image myacr.azurecr.io/factures:2.0 --cpu 1 --memory 2Gi
+```
+
+## Points non confirmés
+- Mode d'allocation du pool : d'anciennes versions de la doc réservaient les nœuds Spot aux comptes Batch en mode **User subscription**. La page actuelle « Run Batch workloads on Spot VMs » (18/09/2026) ne cite plus cette restriction. Point hors examen, non tranché.
 
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — objectif « Recommend a compute solution for batch processing »

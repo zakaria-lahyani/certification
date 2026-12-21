@@ -8,7 +8,7 @@
 | | |
 |---|---|
 | Score de réussite | 700 / 1000 |
-| Durée | ~100 min (à confirmer sur la page de l'examen) |
+| Durée | 100 min d'examen, 120 min de siège (examen role-based sans labs ; 120 / 140 min s'il contient des labs) d'après [Exam duration and exam experience](https://learn.microsoft.com/credentials/support/exam-duration-exam-experience) (page du 01/12/2026) ; confirmer la durée affichée à l'inscription |
 | Format | QCM, **études de cas longues**, glisser-déposer |
 | Passage | Pearson VUE : en ligne (OnVUE) ou en centre |
 | Pendant l'examen | Accès à Microsoft Learn (avec parcimonie) |
@@ -86,9 +86,9 @@ Chaque question cache une **contrainte prioritaire**. Repère-la avant de lire l
 - [ ] Messagerie : Service Bus vs Storage Queue
 - [ ] Événements : Event Grid vs Event Hubs
 - [ ] Intégration d'API : API Management
-- [ ] Cache : **Azure Managed Redis** (remplace Azure Cache for Redis, en cours de retrait), CDN / Front Door
+- [ ] Cache : **Azure Managed Redis** (remplace Azure Cache for Redis, en cours de retrait), Front Door Standard/Premium (le CDN classic est retiré le 30/09/2027)
 - [ ] Configuration applicative : App Configuration, Key Vault
-- [ ] Déploiement automatisé : Bicep/ARM, pipelines CI/CD
+- [ ] Déploiement automatisé : Bicep, template specs, deployment stacks, pipelines CI/CD en OIDC (Blueprints et Deployment Environments en retrait)
 
 **Migrations**
 - [ ] Cloud Adoption Framework : socle en 6 domaines (Strategy, Planning, Architecture/Ready, Governance, Security, Management) + scénarios (Migration, Modernization…) ; l'ancien découpage Plan → Ready → Adopt peut encore apparaître à l'examen
@@ -102,7 +102,7 @@ Chaque question cache une **contrainte prioritaire**. Repère-la avant de lire l
 - [ ] Connectivité on-premises : VPN Gateway vs **ExpressRoute**, Virtual WAN
 - [ ] Optimiser la performance réseau : accelerated networking, proximity placement, CDN
 - [ ] Optimiser la sécurité réseau : Azure Firewall, NSG, WAF, private endpoints, DDoS
-- [ ] Répartition de charge et routage : **Load Balancer vs App Gateway vs Front Door vs Traffic Manager** (portée régionale ou globale, couche 4 ou 7)
+- [ ] Répartition de charge et routage : **Load Balancer (dont le Global load balancer, ex-cross-region) vs App Gateway vs Front Door vs Traffic Manager** (portée régionale ou globale, couche 4 ou 7)
 
 ## Ce que tu peux sauter
 - La syntaxe CLI et PowerShell : AZ-305 ne demande pas « comment configurer » mais « quoi choisir ».
@@ -120,6 +120,8 @@ Chaque question cache une **contrainte prioritaire**. Repère-la avant de lire l
 
 **Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/03-continuite/01-objectifs.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (exigences → service recommandé et pourquoi, SKU et limites chiffrées, SLA composites calculés, arbres de décision), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 36 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
 
+**Organisation des fiches** : chaque fiche de topic commence par **« Le principe »** (la phrase à retenir, une image, la question à se poser et un arbre de décision) ; les chiffres utiles sont réunis dans **« Chiffres à connaître »** (et tous ensemble dans la [carte des chiffres](fiche-synthese.md#carte-des-chiffres)) ; dans les fiches détaillées, les sections marquées **« (approfondissement) »** (lignes de commande, détails de configuration) sont à sauter en révision de dernière minute. Les dates de retrait et les renommages sont regroupés dans une seule table : [Retraits et renommages](fiche-synthese.md#retraits-et-renommages).
+
 | Topic | Fiches détaillées |
 |---|---|
 | [01 — Identité, gouvernance et monitoring](topics/01-identite-gouvernance-monitoring.md) | 7 : logs, monitoring, authentification, identités, autorisation, secrets, gouvernance |
@@ -129,6 +131,6 @@ Chaque question cache une **contrainte prioritaire**. Repère-la avant de lire l
 | [05 — Infrastructure : migrations et réseau](topics/05-infra-migration-reseau.md) | 7 : CAF, Azure Migrate/Catalyst, bases, fichiers, connectivité, sécurité réseau, load balancing |
 
 ## Révision et entraînement
-- [Examen blanc](examen-blanc.md) : 50 questions selon les pondérations officielles, avec 2 études de cas, des séries oui/non et des associations exigence → service ; corrigé et explications sourcées
-- [Fiche de synthèse](fiche-synthese.md) : la contrainte décide, les réflexes par domaine, les chiffres et les pièges, à relire à J-2
+- [Examen blanc](examen-blanc.md) : 54 questions (50 selon les pondérations officielles + 4 sur la performance réseau, App Configuration, le déploiement automatisé et le CAF), avec 2 études de cas, des séries oui/non et des associations exigence → service ; corrigé et explications sourcées
+- [Fiche de synthèse](fiche-synthese.md) : les principes en une page, la contrainte décide, les réflexes par domaine, la carte des chiffres, les retraits et renommages, les pièges, à relire à J-2
 - [Glossaire](glossaire.md) : les termes propres à l'AZ-305 (les bases sont dans le [glossaire AZ-104](../04-az-104/glossaire.md))

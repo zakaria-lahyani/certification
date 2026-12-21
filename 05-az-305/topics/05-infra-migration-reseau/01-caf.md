@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « CAF » de la mind map de [05 — Infrastructure : migrations et réseau](../05-infra-migration-reseau.md). Domaine officiel : **Design infrastructure solutions (30–35 %)** → *Design migrations* → « Evaluate a migration solution that leverages the Microsoft Cloud Adoption Framework for Azure » (et « Recommend a solution for migrating workloads to IaaS and PaaS » pour le choix de la stratégie).
 
 ## L'essentiel en 5 lignes
-- Le **CAF** (Cloud Adoption Framework) est un *decision-making framework* : une **fondation** commune en **6 domaines** (Strategy, Planning, **Architecture (Ready)** = Azure landing zone, Governance, Security, Management) + **8 scénarios** bâtis dessus (Agents, AI, Azure VMware Solution, Cloud-native, **Migration**, **Modernization**, Sovereignty, Unified data platform). Il n'y a plus de méthodologie « Adopt ».
-- La migration se décide en **deux étapes** : la **rationalisation** donne une *disposition* à chaque charge (**Retire**, **Retain**, **Replace**, **Migrate**), puis la **sélection de stratégie** choisit comment migrer (**Rehost**, **Replatform**, **Refactor**, **Rearchitect**, **Rebuild**).
-- Les 5 stratégies vont de « change seulement l'hébergement » (Rehost, le plus rapide et le moins risqué) à « reconstruit toute la solution » (Rebuild) : plus de changement = plus de valeur cloud, mais plus de temps et de compétences.
-- Réflexes d'examen : « sans toucher au code, échéance courte » → **Rehost** ; « réduire patching et infra sans réécrire » → **Replatform** (App Service, SQL MI) ; « obligation de rester on-prem » → **Retain** + **Azure Arc** ; « SaaS équivalent » → **Replace**.
-- Le profil d'audience AZ-305 exige des designs alignés sur le **WAF** (Well-Architected Framework, la charge de travail, 5 piliers) **et** sur le **CAF** (l'adoption à l'échelle de l'organisation).
+- Le CAF guide l'adoption d'Azure à l'échelle de l'organisation ; le WAF juge la qualité d'une charge : l'examen attend des designs alignés sur les deux.
+- Structure 2026 : une fondation en 6 domaines (Strategy, Planning, Architecture/Ready, Governance, Security, Management) et 8 scénarios, dont Migration ; plus de méthodologie « Adopt ».
+- Deux décisions successives : la rationalisation (Retire, Retain, Replace ou Migrate), puis la stratégie de migration (Rehost, Replatform, Refactor, Rearchitect, Rebuild).
+- Plus la stratégie transforme, plus elle apporte de valeur cloud, mais plus elle coûte en temps et en compétences ; Rehost est le plus rapide.
+- Réflexes : sans toucher au code → Rehost ; moins de patching sans réécrire → Replatform ; rester on-prem → Retain + Azure Arc ; SaaS → Replace.
 
-## Fondation six domaines
+## La fondation CAF en six domaines
 ### Les six domaines et leur question clé
 Le CAF (page d'accueil mise à jour le 01/12/2026) présente deux zones complémentaires : la **fondation Azure** (« ce dont chaque organisation a besoin pour réussir dans Azure ») et les **scénarios courants** (« des parcours distincts bâtis sur la fondation partagée »).
 
@@ -53,8 +53,9 @@ L'examen (compétences au 17 avril 2026) peut encore employer l'ancien vocabulai
 | Adopt → Innovate | Scénarios **Modernization** / **Cloud-native** (et AI) |
 | Govern / Manage / Secure | **Governance** / **Management** / **Security** |
 
-## Scénarios Migration Modernisation
+## Les scénarios, dont Migration et Modernization
 ### Les 8 scénarios
+
 | Scénario | Objet (texte officiel) |
 |---|---|
 | Agents | How and when to adopt AI agents |
@@ -88,7 +89,7 @@ Détail de l'outillage : [02 — Azure Migrate](02-azure-migrate.md).
 - **Modernization** = changer la façon dont la charge est construite (Refactor, Rearchitect, Rebuild), souvent **après** une première migration : le Rehost donne de l'expérience Azure avant de moderniser.
 - Le CAF note qu'une charge dont la modernisation est prévue « dans l'année ou les deux ans » gagne souvent à financer la modernisation **pendant** la migration.
 
-## Retire Retain Replace
+## Rationalisation : retirer, conserver, remplacer ou migrer
 La **rationalisation** décide d'abord si la charge bouge. Chaque charge retirée ou remplacée supprime un effort d'évaluation et de migration. La disposition est proposée selon le contexte métier, **confirmée par le workload owner** et **consignée dans l'inventaire**.
 
 | Disposition | Quand la choisir | Compromis | Exemple de mesure de succès |
@@ -109,8 +110,9 @@ La **rationalisation** décide d'abord si la charge bouge. Chaque charge retiré
 ### Replace (use SaaS alternative)
 - Remplacer une application spécifique ou packagée par un **SaaS** mature ; supprime développement et maintenance. Coûts à prévoir : migration des données, formation, changement de processus.
 
-## Rehost sans code
+## Les cinq stratégies de migration et le Rehost
 ### Les 5 stratégies de migration
+
 | Stratégie | Ce qui change | Quand la choisir | Compromis |
 |---|---|---|---|
 | **Rehost** | L'hébergement seulement | Charge stable et compatible Azure ; échéance serrée ; équipe peu expérimentée | Le plus rapide et le moins risqué, mais les problèmes et coûts existants voyagent avec la charge |
@@ -123,6 +125,7 @@ La **rationalisation** décide d'abord si la charge bouge. Chaque charge retiré
 - La stratégie est **préliminaire** : elle fixe le degré de changement, pas les services cibles ; l'**évaluation** la valide.
 
 ### Rehost en pratique
+
 | Source | Cible Azure | Exemples |
 |---|---|---|
 | On-premises | IaaS | Serveurs → **Azure Virtual Machines** |
@@ -133,7 +136,8 @@ La **rationalisation** décide d'abord si la charge bouge. Chaque charge retiré
 - Le Rehost **ne corrige pas** les problèmes de performance ou de fiabilité : une charge connue pour ses problèmes convient mieux au Replatform ou au Refactor.
 - Outils : [Azure Migrate](02-azure-migrate.md) (VMware, Hyper-V, physiques), Azure VMware Solution pour garder vSphere tel quel.
 
-## Replatform vers PaaS
+## Replatform : passer au PaaS
+
 | Source | Cible | Exemples officiels |
 |---|---|---|
 | On-premises | PaaS | VMs → **App Service** ; SQL Server sur VM → **Azure SQL Database** |
@@ -150,6 +154,7 @@ La **rationalisation** décide d'abord si la charge bouge. Chaque charge retiré
 - **Rebuild** : nouvelle solution cloud-native (PaaS, IA). Exemple officiel : les **contrôleurs de domaine**, qu'on redéploie dans Azure plutôt que de migrer les serveurs existants.
 
 ## Well-Architected Framework : le pendant « charge de travail » du CAF
+
 | Pilier | Préoccupation | Principe clé |
 |---|---|---|
 | **Reliability** | Résilience, disponibilité, reprise | Concevoir selon les exigences métier, rester simple |
@@ -160,9 +165,11 @@ La **rationalisation** décide d'abord si la charge bouge. Chaque charge retiré
 
 - Chaque pilier a ses **tradeoffs** : la contrainte prioritaire de la question tranche.
 - Outils : **Azure Well-Architected Review** (auto-évaluation), **Azure Advisor** (recommandations par pilier, Advisor score), **service guides**, architectures de référence de l'Architecture Center.
+- Le profil d'audience AZ-305 exige des designs alignés sur le **WAF** (la charge de travail) **et** sur le **CAF** (l'adoption à l'échelle de l'organisation).
 - CAF = l'organisation et le programme ; WAF = chaque charge. Une question « aligner l'architecture d'une app sur les bonnes pratiques » vise le WAF ; « structurer l'adoption, la landing zone, les vagues » vise le CAF.
 
 ## Tableaux de comparaison / de décision
+
 | Indice dans la question | Domaine ou décision CAF |
 |---|---|
 | Motivations, résultats métier, justification financière | **Strategy** |

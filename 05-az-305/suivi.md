@@ -17,8 +17,8 @@
 | Identité, gouvernance, monitoring (25–30 %) | | | | __/14 | |
 | Stockage de données (20–25 %) | | | | __/11 | |
 | Continuité d'activité (15–20 %) | | | | __/9 | |
-| Infrastructure (30–35 %) | | | | __/16 | |
-| **Global** | | | | __/50 | |
+| Infrastructure (30–35 %) | | | | __/20 | |
+| **Global** | | | | __/54 | |
 
 Mes 2 domaines les plus faibles : 1. ________ 2. ________
 

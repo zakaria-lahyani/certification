@@ -2,15 +2,17 @@
 > Fiche détaillée du sujet « Authentification » de la mind map de [01 — Identité, gouvernance et monitoring](../01-identite-gouvernance-monitoring.md). Domaine officiel : **Design identity, governance, and monitoring solutions (25–30 %)** — *Design authentication and authorization solutions* : Recommend an authentication solution.
 
 ## L'essentiel en 5 lignes
-- Échelle de protection : **security defaults** (gratuit, MFA de base, aucune personnalisation) → **Conditional Access** (**P1**, conditions utilisateur, appareil, lieu, app) → **ID Protection** (**P2**, accès selon le **risque** de connexion et d'utilisateur).
-- Conditional Access se conçoit par phases : bloquer la legacy auth, MFA résistante au phishing pour les admins, puis MFA pour tous, puis policies de risque ; **report-only** d'abord, **break-glass exclus**, limite **240 policies par tenant**.
-- Passwordless résistant au phishing : **passkeys (FIDO2)** (clés de sécurité, Microsoft Authenticator, ou passkeys synchronisées), **Windows Hello for Business**, **certificate-based authentication** ; imposées via **authentication strengths**.
-- Authentification hybride : **PHS par défaut** (le moins d'infrastructure, survit à une panne on-prem, leaked credentials) ; **PTA** si l'état du compte AD et les **horaires de connexion** doivent s'appliquer immédiatement ; **AD FS** seulement pour une contrainte que seule la fédération satisfait.
-- Microsoft recommande d'**activer PHS en plus** de PTA ou AD FS ; carte à puce et certificat ne justifient plus la fédération (**Entra CBA**).
+
+- **Principe : la protection monte avec la licence.** **Security defaults** (gratuit), **Conditional Access** (**P1**, contexte), **ID Protection** (**P2**, risque).
+- Conditional Access : **report-only** d'abord, **break-glass exclus**, déploiement par phases jusqu'aux policies de risque, **240 policies** au plus par tenant.
+- Résister au phishing : **passkeys FIDO2**, **Windows Hello for Business**, **CBA**, imposés par les **authentication strengths** de Conditional Access.
+- Hybride : **PHS** par défaut ; **PTA** pour appliquer immédiatement état du compte et horaires AD ; **AD FS** si fédération imposée.
+- Activer **PHS en plus** de PTA ou AD FS (secours, leaked credentials) ; une carte à puce ne justifie plus AD FS (**Entra CBA**).
 
 > Prérequis AZ-104 : [Microsoft Entra ID (utilisateurs, groupes, licences, SSPR)](../../../04-az-104/topics/01-identites-gouvernance/01-entra-id.md). Les identités (B2B, External ID, synchro) sont dans [04 — Identités](04-identites.md) ; les managed identities et l'accès aux ressources dans [05 — Autorisation](05-autorisation.md).
 
 ## Point de départ : security defaults
+
 | Élément | Détail |
 |---|---|
 | Coût | **Gratuit**, toutes éditions |
@@ -23,13 +25,14 @@
 
 Quand le recommander : petite organisation, **Entra ID Free**, « protéger au coût minimal ». Dès qu'une exigence parle d'**exception**, de **lieu**, d'**appareil conforme** ou d'**app précise** → Conditional Access (P1). Microsoft recommande deux comptes d'urgence **cloud-only** Global Administrator.
 
-## Conditional Access (P1)
+## Conditional Access : contrôler l'accès selon le contexte (P1)
 
 ### Le modèle
 - Une policy = **assignations** (utilisateurs/groupes/rôles ou **workload identities** ; ressources cibles ; conditions : risque, plateformes, **named locations**, client apps, filtre d'appareils) → **contrôles** (bloquer, ou accorder avec MFA, **authentication strength**, appareil conforme, hybrid joined, app approuvée, app protection policy, terms of use) + **session** (sign-in frequency, persistance du navigateur, Defender for Cloud Apps, token protection).
 - Évaluation **après** l'authentification primaire ; toutes les policies applicables s'additionnent (un bloc l'emporte).
 
 ### Règles de conception (plan de déploiement Microsoft)
+
 | Règle | Pourquoi |
 |---|---|
 | **Exclure les comptes d'urgence (break-glass)** de toutes les policies | Ne jamais se verrouiller hors du tenant |
@@ -45,29 +48,14 @@ Quand le recommander : petite organisation, **Entra ID Free**, « protéger au c
 Rôles : **Conditional Access Administrator** (créer et modifier, rôle le moins privilégié), **Security Reader** (lecture).
 
 ### Phases recommandées
+
 | Phase | Policies | Licence |
 |---|---|---|
 | 1 — Fondations | **Bloquer la legacy authentication** ; sécuriser l'**enregistrement des infos de sécurité** ; **MFA résistante au phishing** pour les rôles privilégiés | P1 |
 | 2 — Authentification forte pour tous | MFA pour tous les utilisateurs ; MFA pour les **invités** ; **app approuvée / app protection policy** sur mobile ; MFA pour joindre un appareil | P1 |
 | 3 — Risque et durcissement | Policies **user risk** et **sign-in risk** ; **token protection** ; **restreindre le device code flow** ; bloquer l'**authentication transfer** ; accès admin depuis des postes privilégiés (PAW) | P2 pour le risque, P1 sinon |
 
-```powershell
-# Bloquer la legacy authentication en report-only (Microsoft Graph PowerShell)
-Connect-MgGraph -Scopes "Policy.ReadWrite.ConditionalAccess"
-$params = @{
-  displayName = "CA001 - Block legacy authentication"
-  state       = "enabledForReportingButNotEnforced"
-  conditions  = @{
-    users          = @{ includeUsers = @("All"); excludeUsers = @("<id-break-glass-1>","<id-break-glass-2>") }
-    applications   = @{ includeApplications = @("All") }
-    clientAppTypes = @("exchangeActiveSync","other")
-  }
-  grantControls = @{ operator = "OR"; builtInControls = @("block") }
-}
-New-MgIdentityConditionalAccessPolicy -BodyParameter $params
-```
-
-## ID Protection (P2)
+## ID Protection : réagir au risque de connexion (P2)
 
 ### Ce qu'il détecte
 - Analyse de très nombreux signaux (Entra, comptes Microsoft, Xbox) pour calculer :
@@ -78,6 +66,7 @@ New-MgIdentityConditionalAccessPolicy -BodyParameter $params
 - Certaines détections dépendent de licences Defender (Defender for Cloud Apps, Office 365, Endpoint ; couvertes par Microsoft 365 E5).
 
 ### Policies de risque recommandées
+
 | Policy | Niveau | Contrôle |
 |---|---|---|
 | **User risk** | **High** | **Require risk remediation** : changement de mot de passe sécurisé après MFA, ou révocation des sessions pour un utilisateur passwordless (impose authentication strength et sign-in frequency « Every time ») |
@@ -89,6 +78,7 @@ New-MgIdentityConditionalAccessPolicy -BodyParameter $params
 - Préversion : contrôle **Require identity verification** (Verified ID) comme remédiation du risque.
 
 ### Licences ID Protection
+
 | Fonction | Free | P1 | P2 / Entra Suite |
 |---|---|---|---|
 | Policies de risque (via CA) | Non | Non | **Oui** |
@@ -99,9 +89,10 @@ New-MgIdentityConditionalAccessPolicy -BodyParameter $params
 
 Workload identities risquées : licence **Workload Identities Premium**. Rôles : Security Administrator (complet), Security Operator (rejeter ou confirmer le risque), Security Reader (lecture).
 
-## Passkeys (FIDO2) et passwordless
+## Supprimer le mot de passe : passkeys et méthodes résistantes au phishing
 
 ### Méthodes et résistance au phishing
+
 | Méthode | Phishing-resistant | Quand |
 |---|---|---|
 | **Passkeys device-bound** : clé de sécurité FIDO2, **Microsoft Authenticator** | Oui | Clés matérielles recommandées pour les **comptes privilégiés** et les secteurs très régulés |
@@ -118,7 +109,7 @@ Workload identities risquées : licence **Workload Identities Premium**. Rôles 
 - **SSO Entra ID** via enterprise applications : SAML, OpenID Connect / OAuth 2.0, password-based, linked ; gratuit.
 - **Seamless SSO** : SSO pour des postes **joints au domaine mais pas Entra (hybrid) joined**, avec PHS ou PTA ; préférer des postes Entra joined ou hybrid joined (Primary Refresh Token).
 
-## PHS par défaut
+## Password Hash Sync : le choix hybride par défaut
 
 | Caractéristique | Détail |
 |---|---|
@@ -131,7 +122,7 @@ Workload identities risquées : licence **Workload Identities Premium**. Rôles 
 
 Microsoft recommande d'activer PHS **quelle que soit** la méthode choisie : secours (bascule manuelle) si PTA ou AD FS tombent, et rapport d'identifiants fuités. Exception à connaître : « les hashs ne doivent jamais quitter l'on-prem » → PTA **sans** PHS, en acceptant de perdre ces deux bénéfices.
 
-## PTA et horaires AD
+## Pass-through Authentication : appliquer l'état du compte AD à la connexion
 
 | Caractéristique | Détail |
 |---|---|
@@ -147,6 +138,7 @@ Microsoft recommande d'activer PHS **quelle que soit** la méthode choisie : sec
 - Sortir de la fédération : **staged rollout** (bascule de groupes pilotes vers PHS ou PTA) puis conversion des domaines.
 
 ## Authentifier une application
+
 | Exigence | Choix | Pourquoi pas les autres |
 |---|---|---|
 | Ajouter la connexion à une app **App Service / Functions** sans code | **Built-in authentication (« Easy Auth »)** : fournisseurs Entra, Google, Facebook, X, GitHub, Apple (préversion), **tout fournisseur OpenID Connect** ; middleware séparé du code, HTTPS forcé, **token store** | MSAL dans le code seulement pour les scénarios complexes |
@@ -158,17 +150,10 @@ Microsoft recommande d'activer PHS **quelle que soit** la méthode choisie : sec
 | App Azure qui appelle Storage, SQL, Key Vault | **Managed identity** (voir [05 — Autorisation](05-autorisation.md)) | Secret à stocker et faire tourner |
 | Pipeline ou charge hors Azure | **Workload identity federation** (voir [04 — Identités](04-identites.md)) | Secret client exposé |
 
-```bash
-# Activer Easy Auth (Entra ID) en redirigeant les visiteurs non authentifiés
-az webapp auth microsoft update -g rg-app -n app-portal \
-  --client-id <app-id> --issuer https://login.microsoftonline.com/<tenant-id>/v2.0
-az webapp auth update -g rg-app -n app-portal --enabled true \
-  --unauthenticated-client-action RedirectToLoginPage --redirect-provider AzureActiveDirectory
-```
-
 ## Tableaux de comparaison / de décision
 
 ### Exigence → solution d'authentification
+
 | Exigence | Réponse | Licence |
 |---|---|---|
 | MFA pour tous, coût nul, aucune exception | **Security defaults** | Free |
@@ -181,6 +166,7 @@ az webapp auth update -g rg-app -n app-portal --enabled true \
 | Comptes de service qui se connectent avec un mot de passe | Remplacer par **managed identities** ; CA for workload identities | Workload Identities Premium pour CA des SP |
 
 ### Authentification hybride
+
 | Exigence | PHS | PTA | AD FS |
 |---|---|---|---|
 | Effort minimal, aucune infra en plus | **Oui** | Agents (3) | Fermes AD FS + WAP |
@@ -265,6 +251,38 @@ Secours (bascule manuelle) en cas de panne on-prem et rapport **leaked credentia
 **401 Unauthorized** (302 est recommandé pour un site web, pas pour une API).
 </details>
 
+## Exemples CLI, PowerShell et Bicep (approfondissement)
+
+Syntaxe de mise en œuvre : utile en lab, rarement demandée telle quelle à l'AZ-305 (examen de conception).
+
+### Conditional Access : contrôler l'accès selon le contexte (P1) — Phases recommandées
+
+```powershell
+# Bloquer la legacy authentication en report-only (Microsoft Graph PowerShell)
+Connect-MgGraph -Scopes "Policy.ReadWrite.ConditionalAccess"
+$params = @{
+  displayName = "CA001 - Block legacy authentication"
+  state       = "enabledForReportingButNotEnforced"
+  conditions  = @{
+    users          = @{ includeUsers = @("All"); excludeUsers = @("<id-break-glass-1>","<id-break-glass-2>") }
+    applications   = @{ includeApplications = @("All") }
+    clientAppTypes = @("exchangeActiveSync","other")
+  }
+  grantControls = @{ operator = "OR"; builtInControls = @("block") }
+}
+New-MgIdentityConditionalAccessPolicy -BodyParameter $params
+```
+
+### Authentifier une application
+
+```bash
+# Activer Easy Auth (Entra ID) en redirigeant les visiteurs non authentifiés
+az webapp auth microsoft update -g rg-app -n app-portal \
+  --client-id <app-id> --issuer https://login.microsoftonline.com/<tenant-id>/v2.0
+az webapp auth update -g rg-app -n app-portal --enabled true \
+  --unauthenticated-client-action RedirectToLoginPage --redirect-provider AzureActiveDirectory
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — compétence « Recommend an authentication solution » (as of April 17, 2026)
 - https://learn.microsoft.com/en-us/entra/fundamentals/security-defaults — contenu des security defaults, tenants depuis le 22/10/2019, device code flow, suppression du délai de 14 jours, incompatibilité avec CA
@@ -274,5 +292,3 @@ Secours (bascule manuelle) en cas de panne on-prem et rapport **leaked credentia
 - https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-passwordless — méthodes passwordless, passkeys device-bound vs synchronisées, attestation, statistiques
 - https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/choose-ad-authn — PHS, PTA, fédération, recommandation d'activer PHS, CBA, staged rollout, Seamless SSO
 - https://learn.microsoft.com/en-us/azure/app-service/overview-authentication-authorization — Easy Auth, fournisseurs, 302/401, token store, une app registration par slot
-</content>
-</invoke>

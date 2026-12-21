@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Connectivité » de la mind map de [05 — Infrastructure : migrations et réseau](../05-infra-migration-reseau.md). Domaine officiel : **Design infrastructure solutions (30–35 %)** → *Design network solutions* → « Recommend a connectivity solution that connects Azure resources to the internet », « … to on-premises networks » et « Recommend a solution to optimize network performance ».
 
 ## L'essentiel en 5 lignes
-- **Sortie Internet** : **NAT Gateway** est la méthode recommandée (SNAT dynamique, jusqu'à 16 IP publiques, sortie seulement) ; avec les API publiées **après le 31/03/2026**, les **nouveaux VNets** ont des **sous-réseaux privés par défaut** (`defaultOutboundAccess = false`) : sans sortie explicite, pas de Windows Update ni d'activation.
-- **VPN Gateway S2S** : tunnel **IPsec/IKE chiffré** sur Internet, jusqu'à **10 Gbit/s agrégés** (VpnGw5AZ), SKU **AZ** recommandés, SLA sur la gateway seulement ; > 100 tunnels S2S → **Virtual WAN**.
-- **ExpressRoute** : circuit **privé** de couche 3 via un fournisseur (**50 Mbit/s → 10 Gbit/s**) ou **ExpressRoute Direct** (ports **10/100/400 Gbit/s**, isolation physique, **MACsec**) ; latence prévisible ; **pas chiffré par défaut** (MACsec ou IPsec sur ER).
-- Résilience ER : *standard* (1 site, non recommandé en production) < **Metro** = *high resiliency* (1 circuit sur 2 sites de la même ville, même prix) < *maximum* (**2 circuits dans 2 peering locations**) ; VPN de secours déconseillé pour les charges critiques sensibles à la latence.
-- **Virtual WAN** : hub managé par Microsoft ; **Basic = VPN S2S uniquement** ; **Standard** = ExpressRoute, P2S, transit VNet-to-VNet et inter-hubs, Azure Firewall, NVA ; upgrade Basic → Standard possible, **pas l'inverse**.
+- Choisir le chemin selon l'exigence : sortie Internet explicite (NAT Gateway), Internet chiffré (VPN), privé et prévisible (ExpressRoute), nombreuses branches (Virtual WAN).
+- Nouveaux VNets (API postérieure au 31/03/2026) : sous-réseaux privés par défaut ; prévoir une sortie explicite, idéalement NAT Gateway, sinon pas de Windows Update.
+- VPN S2S : tunnel IPsec sur Internet, jusqu'à 10 Gbit/s agrégés (VpnGw5AZ), SLA sur la gateway seulement ; au-delà de 100 tunnels → Virtual WAN.
+- ExpressRoute : circuit privé, latence prévisible, non chiffré par défaut ; résilience standard < Metro < maximum (deux circuits, deux peering locations).
+- Performance : rapprocher (PPG, zone), court-circuiter (accelerated networking, FastPath) et rester sur le backbone Microsoft (Front Door, Global load balancer).
 
-## NAT Gateway sortie
+## Sortie Internet : NAT Gateway et alternatives
 ### Les méthodes de sortie et leur priorité
+
 | Méthode | Usage | Remarque |
 |---|---|---|
 | **NAT Gateway** | Sortie de tout un sous-réseau, IP statiques, SNAT à grande échelle | **Recommandée** ; aucune route à configurer |
@@ -18,9 +19,12 @@
 | **Azure Firewall / NVA** via UDR 0.0.0.0/0 | Sortie **filtrée** et journalisée | Inspection (voir [06 — Sécurité](06-securite.md)) ; on peut associer une NAT Gateway au sous-réseau du firewall |
 | Default outbound access | Implicite, IP Microsoft qui peut changer | À **remplacer** ; désactivé par défaut sur les nouveaux VNets |
 
+- **Sous-réseaux privés par défaut** : avec les versions d'API publiées **après le 31/03/2026**, les **nouveaux VNets** ont `defaultOutboundAccess = false` ; les VNets existants ne changent pas. Sans méthode de sortie explicite, les VMs n'ont **ni Windows Update ni activation Windows**.
+
 Ordre de précédence pour les nouvelles connexions : **UDR vers NVA / gateway** > **NAT Gateway** > IP publique d'instance > outbound rules du LB > route système vers Internet.
 
 ### NAT Gateway : chiffres et limites
+
 | | **Standard** | **StandardV2** |
 |---|---|---|
 | Zones | **Zonale** (une zone, ou « No zone ») | **Zone-redundant** |
@@ -35,16 +39,8 @@ Ordre de précédence pour les nouvelles connexions : **UDR vers NVA / gateway**
 - Incompatible avec les ressources **Basic** (IP publiques et LB Basic, retirés le **30/09/2025**) ; interdite dans le GatewaySubnet et le sous-réseau d'une SQL MI.
 - Pas d'upgrade Standard → StandardV2 : recréer. Même prix pour les deux SKU.
 
-```bash
-# Sortie explicite d'un sous-réseau privé par NAT Gateway
-az network public-ip create -g rg-app -n pip-natgw --sku Standard
-az network nat gateway create -g rg-app -n natgw-app \
-  --public-ip-addresses pip-natgw --idle-timeout 10
-az network vnet subnet update -g rg-app --vnet-name vnet-app -n snet-web \
-  --nat-gateway natgw-app --default-outbound false
-```
-
 ### Entrée depuis Internet
+
 | Besoin | Service |
 |---|---|
 | HTTP(S) global, WAF, cache, accélération | **Front Door** |
@@ -54,8 +50,9 @@ az network vnet subnet update -g rg-app --vnet-name vnet-app -n snet-web \
 
 Détail et arbre de décision : [07 — Load balancing](07-load-balancing.md).
 
-## VPN chiffré Internet
+## VPN Gateway : tunnel chiffré sur Internet
 ### Choisir le SKU
+
 | SKU (recommandés : AZ) | Tunnels S2S | P2S IKEv2/OpenVPN | Débit agrégé | BGP |
 |---|---|---|---|---|
 | **Basic** | 10 | IKEv2 seulement (pas OpenVPN) | 100 Mbit/s | Non |
@@ -76,15 +73,9 @@ Détail et arbre de décision : [07 — Load balancing](07-load-balancing.md).
 - SLA : **99,9 %** au minimum (plus selon le SKU), **sur la gateway seulement**, pas sur le chemin Internet.
 - **Point-to-Site** : utilisateurs isolés (OpenVPN, IKEv2, SSTP), authentification **Microsoft Entra ID**, certificats ou RADIUS.
 
-```bash
-# Gateway VPN zone-redundant en active-active (deux IP publiques Standard)
-az network vnet-gateway create -g rg-conn -n vpngw-hub --vnet vnet-hub \
-  --gateway-type Vpn --vpn-type RouteBased --sku VpnGw2AZ \
-  --vpn-gateway-generation Generation2 --public-ip-addresses pip-vpn1 pip-vpn2
-```
-
-## ExpressRoute privé
+## ExpressRoute : circuit privé
 ### Modèles et options
+
 | Élément | À retenir |
 |---|---|
 | Modèles de connexion | CloudExchange co-location, Ethernet point à point, **any-to-any (IP VPN)**, **ExpressRoute Direct** |
@@ -105,6 +96,7 @@ az network vnet-gateway create -g rg-conn -n vpngw-hub --vnet vnet-hub \
 - **MACsec** (couche 2) sur **ExpressRoute Direct** ; **IPsec sur ExpressRoute** (couche 3, ex. dans Virtual WAN) pour un chiffrement de bout en bout.
 
 ### Résilience
+
 | Modèle | Architecture | Usage |
 |---|---|---|
 | **Standard resiliency** | 1 circuit, 2 connexions sur **1 peering location** (*single-homed*) | Non recommandé pour les charges métier ; plus déployable dans certains emplacements où le fournisseur propose Metro |
@@ -117,6 +109,7 @@ az network vnet-gateway create -g rg-conn -n vpngw-hub --vnet vnet-hub \
 - DR régional : circuits dans plusieurs peering locations **et** régions, gateway dans la région de secours.
 
 ### Gateways ExpressRoute
+
 | SKU | Débit | Circuits max | FastPath |
 |---|---|---|---|
 | Standard / **ErGw1AZ** | 1 Gbit/s | 4 | Non |
@@ -133,16 +126,8 @@ az network vnet-gateway create -g rg-conn -n vpngw-hub --vnet vnet-hub \
 - Circuits fournisseur : FastPath vers le **hub** (IPv4). **ExpressRoute Direct uniquement** : peering vers les spokes (même région), **UDR**, IPv6, **private endpoints / Private Link** (GA limitée sur inscription).
 - Non supporté : ILB et PaaS dans les spokes, Azure Firewall ou DNS Private Resolver dans un spoke (le trafic repasse par la gateway).
 
-```bash
-# Circuit 1 Gbit/s et gateway ER zone-redundante
-az network express-route create -g rg-conn -n er-paris --bandwidth 1000 \
-  --peering-location "Paris" --provider "Equinix" \
-  --sku-family MeteredData --sku-tier Standard
-az network vnet-gateway create -g rg-conn -n ergw-hub --vnet vnet-hub \
-  --gateway-type ExpressRoute --sku ErGw1AZ
-```
-
 ### VPN, ExpressRoute ou SD-WAN partenaire ?
+
 | Critère | **VPN S2S** | **ExpressRoute** | **SD-WAN / IPsec partenaire (NVA)** |
 |---|---|---|---|
 | Chemin | Internet, IPsec | Circuit privé | Overlay sur Internet ou privé |
@@ -152,7 +137,8 @@ az network vnet-gateway create -g rg-conn -n ergw-hub --vnet vnet-hub \
 | Mise en place | Heures | Semaines (fournisseur) | Intégration complexe |
 | Cas | Trafic léger, budget, secours | Critique, gros volumes, « pas d'Internet » | Garder une pile réseau existante |
 
-## Virtual WAN Standard transit
+## Virtual WAN et topologies
+
 | Type | Configurations disponibles |
 |---|---|
 | **Basic** | **Site-to-site VPN only** (pas de scale units ajustables) |
@@ -168,6 +154,7 @@ az network vnet-gateway create -g rg-conn -n ergw-hub --vnet vnet-hub \
 - Intégration avec **Azure Virtual Network Manager** pour rattacher de nombreux VNets à un hub.
 
 ### Topologies
+
 | Topologie | Points forts | Limites |
 |---|---|---|
 | **VNet peering** | Faible latence, backbone Microsoft, pas de gateway | **Non transitif** |
@@ -181,23 +168,112 @@ az network vnet-gateway create -g rg-conn -n ergw-hub --vnet vnet-hub \
 ## DNS hybride et private endpoints
 - Résolution depuis l'on-prem : **Azure DNS Private Resolver** (*inbound endpoint*) dans un VNet lié aux **Private DNS zones**, qui interroge **168.63.129.16**.
 - Le **forwarder conditionnel** on-prem vise la **zone publique** du service (ex. `database.windows.net`), **pas** `privatelink.database.windows.net`.
-- Hub-and-spoke : **une seule zone par nom** (`privatelink.blob.core.windows.net`…), créée une fois dans le hub et **liée à tous les VNets** qui ont des clients ; plusieurs zones du même nom = fusion manuelle des enregistrements.
-- Le **private DNS zone group** du private endpoint crée et supprime les enregistrements A automatiquement (jusqu'à 5 zones par groupe).
+- Hub-and-spoke : **une seule zone par nom** (`privatelink.blob.core.windows.net`…), créée une fois dans le hub (dans une landing zone : l'abonnement **Connectivity**) et **liée à tous les VNets** qui ont des clients ; plusieurs zones du même nom = fusion manuelle des enregistrements.
+- Le **private DNS zone group** du private endpoint crée et supprime les enregistrements A automatiquement (jusqu'à 5 zones par groupe) ; dans les Azure landing zones, une **Azure Policy DINE** (*DeployIfNotExists*) l'ajoute à chaque private endpoint.
 - Alternative sans resolver : forwarder DNS sur VM ou **DNS proxy d'Azure Firewall**.
 - Prérequis : [DNS](../../../04-az-104/topics/04-reseau/06-dns.md) et [accès privé](../../../04-az-104/topics/04-reseau/05-acces-prive.md).
 
-## Performance réseau
+## Optimiser les performances réseau
+**Principe** : la latence vient de la **distance** et du nombre d'**intermédiaires**. On la réduit en **rapprochant** les ressources (placement, région), en **court-circuitant** les équipements logiciels (accelerated networking, FastPath) et en restant sur le **backbone Microsoft** plutôt que sur Internet (ExpressRoute, Front Door, Global load balancer).
+
+### Entre VMs : accelerated networking
+- Active le **SR-IOV** : le trafic arrive directement dans la VM, sans passer par l'hôte ni son commutateur virtuel ; la carte réseau applique **en matériel** les mêmes politiques (NSG, ACL, isolation).
+- Gains : **latence plus faible**, plus de paquets par seconde, **moins de jitter**, **moins de CPU** consommé par le réseau.
+- Tailles : la plupart des VMs **généralistes** et **optimisées calcul** à **2 vCPU ou plus** (4 vCPU ou plus si hyperthreading) ; Windows Server 2016 et suivants, distributions Linux approuvées.
+- Le gain ne vaut que pour la VM qui l'active : l'activer sur **les VMs aux deux extrémités**, idéalement dans le **même VNet** (effet minime entre VNets ou vers l'on-prem).
+- Activation sur une VM existante seulement quand elle est **arrêtée (désallouée)**.
+
+### Placement : proximity placement group et zones
+- **Proximity placement group (PPG)** : regroupement logique qui **colocalise** VMs, availability sets et scale sets dans le **même datacenter** ; il peut réunir plusieurs tiers (ex. back-end série M et front-end série D).
+- Une **zone** peut couvrir plusieurs datacenters : la même zone rapproche, le PPG rapproche davantage. Pour la latence la plus basse : **PPG + accelerated networking**.
+- Entre zones d'une région : objectif Microsoft d'un aller-retour **< ~2 ms**, transfert **gratuit** entre zones.
+- **Compromis** : un PPG **ne s'étend pas sur plusieurs zones**. Latence prioritaire → PPG dans **une** zone ; résilience prioritaire → VMs réparties sur **plusieurs zones**.
+- Risque d'**échec d'allocation** (*OverconstrainedAllocationRequest*) : déclarer les tailles prévues avec le paramètre **intent** (et éventuellement une zone), ou déployer toutes les tailles dans un même modèle.
+
+### On-premises ↔ Azure : VPN, ExpressRoute ou FastPath ?
+
+| Situation | Choix | Pourquoi |
+|---|---|---|
+| Débit modeste, budget serré | **VPN S2S** | Internet : latence variable ; ≤ 10 Gbit/s agrégés, bien moins par tunnel |
+| Latence prévisible, débit élevé et constant | **ExpressRoute** | Circuit privé ; débit réel = min(circuit, gateway, équipements on-prem) |
+| La gateway ER devient le goulot vers les VMs | **FastPath** | Le trafic contourne la gateway ; exige Ultra Performance, ErGw3AZ ou ErGwScale ≥ 10 unités |
+| Plus de 10 Gbit/s, isolation physique | **ExpressRoute Direct** | Ports 10, 100 ou 400 Gbit/s |
+| Trafic entre VNets Azure | **VNet peering** | Chemin le plus direct, sans gateway ni transit par le circuit ER |
+
+- FastPath sur circuit fournisseur : vers le **hub** seulement ; peering vers les spokes, UDR et private endpoints via FastPath = **ExpressRoute Direct**. Les ILB et PaaS des spokes repassent par la gateway.
+
+### Utilisateurs Internet : Front Door et CDN
+- **Front Door** : IP **anycast**, connexion au **point de présence le plus proche**, **split TCP**, **cache** des contenus statiques (CDN intégré), compression, puis **backbone Microsoft** vers l'origine ; routage vers l'origine à la plus faible latence.
+- Le CDN de Microsoft est désormais **Front Door Standard/Premium** : **Azure CDN Standard from Microsoft (classic)** est retiré le **30/09/2027**.
+- HTTP(S) uniquement ; il n'accélère pas le trafic entre VMs.
+
+### Plusieurs régions : Global load balancer et Traffic Manager
+- **Global load balancer** (Global tier du Load Balancer Standard, ex-*cross-region*) : IP **anycast** statique ; le flux entre dans la **région participante la plus proche**, traverse le backbone vers le LB régional le plus proche (**géo-proximité**), failover sans DNS (sonde toutes les 5 s). L4, TCP/UDP.
+- **Traffic Manager Performance** : DNS ; renvoie l'endpoint à la plus faible latence mesurée depuis le **résolveur DNS** du client ; failover dépendant du TTL.
+- Détail : [07 — Load balancing](07-load-balancing.md).
+
+### Latence inter-région : ordres de grandeur
+Valeurs P50 aller-retour publiées par Microsoft (jeu de données du 30/07/2026, valeurs directionnelles) :
+
+| Trajet | Latence P50 aller-retour |
+|---|---|
+| Entre zones d'une même région | < ~2 ms (objectif) |
+| France Central → West Europe | 13 ms |
+| West Europe → North Europe | 17 ms |
+| West Europe → East US | 85 ms |
+| West Europe → Southeast Asia | 169 ms |
+| West Europe → Japan East | 233 ms |
+
+- Déployer **près des utilisateurs**, ou servir les utilisateurs lointains par Front Door (edge).
+- Garder les tiers « bavards » (application ↔ base) **dans la même région** : quelques dizaines de ms par appel, multipliées par des centaines d'appels, ruinent le temps de réponse.
+- Réplication **synchrone** entre zones (≈ 2 ms) ; **asynchrone** entre régions (dizaines à centaines de ms).
+
+### Mesurer et diagnostiquer
+- **Network Watcher** et **Connection Monitor** : latence, pertes, chemin ; test de latence VM à VM dans son abonnement. Voir [08 — Network Watcher](../../../04-az-104/topics/04-reseau/08-network-watcher.md).
+
+### Décision : besoin de performance → solution
+
 | Besoin | Solution | Pourquoi |
 |---|---|---|
 | Latence et jitter réduits, plus de débit et moins de CPU sur une VM | **Accelerated networking** (SR-IOV) | Contourne le commutateur virtuel de l'hôte |
-| Latence minimale **entre VMs** d'une même charge | **Proximity placement group** | Colocalisation physique |
+| Latence minimale **entre VMs** d'une même charge | **Proximity placement group** + accelerated networking | Colocalisation physique |
 | Utilisateurs mondiaux, contenu statique et dynamique | **Front Door** | Edge, cache, split TCP, anycast |
-| Diriger vers la région la plus proche, tout protocole | **Traffic Manager** (Performance) ou **global load balancer** | DNS ou anycast L4 |
+| Diriger vers la région la plus proche, TCP/UDP | **Global load balancer** (anycast L4) ou **Traffic Manager** Performance (DNS) | Backbone ou résolution DNS |
 | Débit on-prem élevé et constant | **ExpressRoute** (+ **FastPath**, Direct) | Circuit dédié, contournement de la gateway |
-| Communication entre VNets | **VNet peering** (pas le transit par un circuit ER) | Chemin le plus direct |
-| Diagnostiquer latence et pertes | **Network Watcher**, Connection Monitor | Voir [08 — Network Watcher](../../../04-az-104/topics/04-reseau/08-network-watcher.md) |
+| Communication entre VNets | **VNet peering** | Chemin le plus direct |
+| Diagnostiquer latence et pertes | **Network Watcher**, Connection Monitor | Mesure de bout en bout |
+
+## Mise en œuvre en ligne de commande (approfondissement)
+### Sortie explicite par NAT Gateway
+```bash
+# Sortie explicite d'un sous-réseau privé par NAT Gateway
+az network public-ip create -g rg-app -n pip-natgw --sku Standard
+az network nat gateway create -g rg-app -n natgw-app \
+  --public-ip-addresses pip-natgw --idle-timeout 10
+az network vnet subnet update -g rg-app --vnet-name vnet-app -n snet-web \
+  --nat-gateway natgw-app --default-outbound false
+```
+
+### VPN Gateway zone-redundant en active-active
+```bash
+# Gateway VPN zone-redundant en active-active (deux IP publiques Standard)
+az network vnet-gateway create -g rg-conn -n vpngw-hub --vnet vnet-hub \
+  --gateway-type Vpn --vpn-type RouteBased --sku VpnGw2AZ \
+  --vpn-gateway-generation Generation2 --public-ip-addresses pip-vpn1 pip-vpn2
+```
+
+### Circuit et gateway ExpressRoute
+```bash
+# Circuit 1 Gbit/s et gateway ER zone-redundante
+az network express-route create -g rg-conn -n er-paris --bandwidth 1000 \
+  --peering-location "Paris" --provider "Equinix" \
+  --sku-family MeteredData --sku-tier Standard
+az network vnet-gateway create -g rg-conn -n ergw-hub --vnet vnet-hub \
+  --gateway-type ExpressRoute --sku ErGw1AZ
+```
 
 ## Tableaux de comparaison / de décision
+
 | Exigence | Réponse |
 |---|---|
 | IP sortante statique, épuisement SNAT | **NAT Gateway** |
@@ -213,6 +289,7 @@ az network vnet-gateway create -g rg-conn -n ergw-hub --vnet vnet-hub \
 | Dizaines de branches SD-WAN, transit any-to-any | **Virtual WAN Standard** |
 | > 100 tunnels S2S | **Virtual WAN** |
 | Résoudre un private endpoint depuis l'on-prem | **DNS Private Resolver** + forwarder vers la zone publique |
+| Latence minimale entre deux tiers de VMs | **PPG** + **accelerated networking** |
 
 ## Pièges d'examen
 - **ExpressRoute chiffré par défaut** : faux → MACsec (Direct) ou IPsec sur ER.
@@ -224,6 +301,9 @@ az network vnet-gateway create -g rg-conn -n ergw-hub --vnet vnet-hub \
 - **Microsoft peering** pour joindre des IP privées : non, il vise les endpoints **publics** ; VNets = private peering.
 - **NAT Gateway Standard zone-redundant** : non, elle est zonale ; zone-redundant = StandardV2.
 - Forwarder conditionnel vers `privatelink.*` : faux, il vise la zone publique.
+- **Accelerated networking sur une seule VM** : le gain ne vaut que pour la VM qui l'active → l'activer aux deux extrémités.
+- **PPG réparti sur plusieurs zones** : impossible ; latence d'abord = PPG dans une zone, résilience d'abord = plusieurs zones.
+- **Front Door ou FastPath pour accélérer le trafic entre VMs d'un VNet** : non → PPG + accelerated networking.
 - Oublier la sortie Internet d'un nouveau VNet créé après le 31/03/2026 (API récente).
 
 ## Questions flash
@@ -287,6 +367,21 @@ Accès à toutes les régions hors zone géopolitique, routes private peering **
 La zone **publique** `database.windows.net`, vers l'inbound endpoint du DNS Private Resolver.
 </details>
 
+11. Deux tiers de VMs d'une application de trading doivent communiquer avec la latence la plus faible. Quelles deux mesures ?
+<details><summary>Réponse</summary>
+
+**Proximity placement group** (même datacenter) + **accelerated networking** (SR-IOV) sur les VMs des deux tiers.
+</details>
+
+12. Ordre de grandeur de la latence aller-retour West Europe → East US, et entre deux zones d'une région ?
+<details><summary>Réponse</summary>
+
+Environ **85 ms** (P50 publié par Microsoft) ; **< ~2 ms** entre zones d'une même région.
+</details>
+
+## Points non confirmés
+- Valeurs chiffrées du SLA ExpressRoute selon le niveau de résilience (standard, Metro, maximum) : annoncées par Azure Updates en juin 2024, non relues sur la page SLA officielle. Le corps de la fiche s'en tient à la règle sûre : le SLA porte sur le **circuit**.
+
 ## Sources
 - https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access — sous-réseaux privés par défaut après le 31/03/2026, méthodes explicites
 - https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview — SKU Standard / StandardV2, précédence, limites
@@ -299,3 +394,8 @@ La zone **publique** `database.windows.net`, vers l'inbound endpoint du DNS Priv
 - https://learn.microsoft.com/en-us/azure/virtual-wan/virtual-wan-about — Basic vs Standard, router 50 Gbit/s, transit
 - https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-dns-integration — DNS des private endpoints, forwarder vers la zone publique
 - https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-basic-upgrade-guidance — retrait des IP publiques Basic (30/09/2025)
+- https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview — accelerated networking : SR-IOV, gains, tailles, VM désallouée, deux extrémités
+- https://learn.microsoft.com/en-us/azure/virtual-machines/co-location — proximity placement groups : colocalisation, intent, pas de multi-zones, PPG + accelerated networking
+- https://learn.microsoft.com/en-us/azure/reliability/availability-zones-overview — latence inter-zones < ~2 ms, transfert inter-zones gratuit
+- https://learn.microsoft.com/en-us/azure/networking/azure-network-latency — latences P50 aller-retour entre régions (données du 30/07/2026)
+- https://learn.microsoft.com/en-us/azure/load-balancer/cross-region-overview — Global load balancer (ex-cross-region) : anycast, géo-proximité, sonde 5 s

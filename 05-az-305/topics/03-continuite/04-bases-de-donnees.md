@@ -4,13 +4,13 @@
 
 ## L'essentiel en 5 lignes
 
-- **Azure SQL Database et Managed Instance** sauvegardent automatiquement (full hebdomadaire, différentiel toutes les 12 ou 24 h, log toutes les 5 à 10 min environ) : **PITR** de 1 à 35 jours (7 par défaut ; 1 à 7 jours en Basic), restauration dans une **nouvelle** base.
-- **LTR** (long-term retention) conserve des sauvegardes complètes hebdomadaires, mensuelles ou annuelles jusqu'à **10 ans**, éventuellement **immuables**, et elles survivent à la suppression du serveur.
-- **Failover group** : bascule groupée de plusieurs bases vers une **autre région**, avec des **listeners** stables (`<fog>.database.windows.net` en lecture-écriture, `<fog>.secondary.database.windows.net` en lecture seule) ; RTO généralement < 60 s. Politique recommandée : **customer managed**.
-- **Geo-restore** : restaurer dans n'importe quelle région à partir des sauvegardes **géo-répliquées** (redondance GRS ou GZRS). C'est la DR la moins chère, avec un RTO de plusieurs heures et un RPO non nul.
-- **Cosmos DB continuous backup** : restauration à la seconde sur **7, 30 ou 35 jours** (le tier 7 jours n'a pas de coût de stockage), dans un nouveau compte ou dans le compte existant pour des bases ou conteneurs supprimés. Le mode **periodic** (toutes les 4 h, restauration via le support) reste le mode historique, et la migration vers continuous est **irréversible**.
+- **Principe** : les bases PaaS se sauvegardent seules ; on choisit la **durée de rétention** et le **mode de reprise régionale** selon le RTO et le budget.
+- **Azure SQL** : **PITR** de 1 à 35 jours (7 par défaut) dans une nouvelle base ; **LTR** jusqu'à 10 ans, qui survit au serveur.
+- **Failover group** : plusieurs bases basculent ensemble vers une autre région, derrière des **listeners** stables ; RTO < 60 s ; politique customer managed.
+- **Geo-restore** : la DR la moins chère, depuis des sauvegardes GRS ou GZRS ; RTO et RPO de quelques minutes à quelques heures.
+- **Cosmos DB** : continuous (à la seconde, 7, 30 ou 35 jours) ou periodic (4 h, via le support) ; passer en continuous est **irréversible**.
 
-## PITR : 1 à 35 jours
+## Restaurer une base Azure SQL à un instant précis (PITR)
 
 ### Sauvegardes automatiques Azure SQL
 
@@ -37,17 +37,7 @@
 - Passer en LRS ou ZRS (souvent imposé par la **résidence des données**) **désactive le geo-restore**.
 - **Hyperscale** : la redondance des sauvegardes se choisit **uniquement à la création**.
 
-```bash
-# Rétention PITR de 28 jours et différentielle toutes les 24 h
-az sql db str-policy set --resource-group rg-data --server sql-weu --name orders \
-  --retention-days 28 --diffbackup-hours 24
-
-# Sauvegardes géo-zone-redondantes pour garder le geo-restore
-az sql db update --resource-group rg-data --server sql-weu --name orders \
-  --backup-storage-redundancy GeoZone
-```
-
-## LTR : jusqu'à 10 ans
+## Conserver des sauvegardes pendant des années (LTR)
 
 ### Politique W / M / Y
 
@@ -58,20 +48,15 @@ az sql db update --resource-group rg-data --server sql-weu --name orders \
 - Les sauvegardes LTR **survivent à la suppression du serveur** (les sauvegardes PITR, elles, sont perdues).
 - Restauration dans le **même abonnement**.
 
-```bash
-az sql db ltr-policy set --resource-group rg-data --server sql-weu --database orders \
-  --weekly-retention "P6W" --monthly-retention "P12M" \
-  --yearly-retention "P10Y" --week-of-year 20
-```
-
 ### LTR et géo-réplication
 
 Avec un failover group ou une geo-replication, les sauvegardes LTR ne sont produites **que par le primaire**. Il faut configurer **la même politique LTR sur le secondaire**, sans coût supplémentaire tant qu'il est secondaire, pour qu'elle s'applique après une bascule.
 
-## Failover groups et listener
+## Basculer plusieurs bases ensemble : failover groups et listeners
 
 ### Fonctionnement
 
+- Le nom « **auto-failover groups** » est devenu « **failover groups** » dans la documentation.
 - Groupe **une ou plusieurs bases** d'un serveur (SQL Database) ou **toutes les bases utilisateur** d'une instance (Managed Instance), répliquées de façon asynchrone vers un serveur partenaire dans une **autre région** (la même région est interdite).
 - **Listeners** :
   - lecture-écriture `<fog>.database.windows.net`, qui pointe toujours vers le primaire ;
@@ -88,19 +73,6 @@ Avec un failover group ou une geo-replication, les sauvegardes LTR ne sont produ
 
 - **Failover** (planifié) : synchronise avant de basculer, **sans perte de données**.
 - **Forced failover** : bascule immédiate en cas de panne, avec **perte possible** des dernières transactions.
-
-```bash
-az sql failover-group create --name fog-orders --resource-group rg-data \
-  --server sql-weu --partner-server sql-neu --add-db orders billing \
-  --failover-policy Manual
-
-# Bascule planifiée (exécutée sur le serveur secondaire)
-az sql failover-group set-primary --name fog-orders --resource-group rg-data --server sql-neu
-
-# Bascule forcée pendant une panne
-az sql failover-group set-primary --name fog-orders --resource-group rg-data \
-  --server sql-neu --allow-data-loss
-```
 
 ### Points de conception
 
@@ -123,14 +95,14 @@ az sql failover-group set-primary --name fog-orders --resource-group rg-data \
 
 Le secondaire doit avoir le **même service tier** que le primaire, et sa rétention PITR est de 7 jours par défaut. Pour des écritures critiques, `sp_wait_for_database_copy_sync` force la synchronisation d'une transaction ; la vue `sys.dm_geo_replication_link_status` (`replication_lag_sec`) mesure le retard, donc le RPO réel.
 
-## Geo-restore : la DR économique
+## Reprise régionale au moindre coût : le geo-restore
 
 ### Principe
 
 - Restaure une base depuis la **dernière sauvegarde géo-répliquée** vers **n'importe quelle région**.
 - Nécessite une redondance de sauvegarde **GRS ou GZRS**.
 - Aucun coût de réplique en attente : seul le stockage géo-redondant des sauvegardes est payé.
-- RTO de **plusieurs minutes à plusieurs heures**, selon la taille et la charge de la région ; RPO non nul (décalage de la copie géographique, de l'ordre de l'heure, à vérifier).
+- RTO **et** RPO « généralement de quelques minutes à quelques heures » selon la documentation Azure SQL : le RTO dépend de la réplication du stockage et de la charge de la région, le RPO de la taille des sauvegardes. Rien n'est garanti sous l'heure.
 - Lors d'une panne régionale, de nombreux clients restaurent en même temps : la capacité n'est pas réservée.
 
 ### Comparatif des options de DR Azure SQL
@@ -140,7 +112,7 @@ Le secondaire doit avoir le **même service tier** que le primaire, et sa réten
 | Zone redundancy (HA) | 0 | < 30 s | Gratuit en BC/Premium, supplément en GP/Hyperscale | Aucun |
 | Failover group | > 0, secondes | < 60 s | Secondaire facturé (sauf standby replica) | Aucun (listener) |
 | Active geo-replication | > 0, secondes | < 60 s | Secondaire(s) facturé(s) | Changer la chaîne de connexion |
-| Geo-restore | Décalage de la copie géo | Minutes à heures | Stockage GRS seulement | Recréer la configuration |
+| Geo-restore | Minutes à heures | Minutes à heures | Stockage GRS seulement | Recréer la configuration |
 
 ## PostgreSQL, MySQL et SQL Server dans une VM
 
@@ -152,19 +124,13 @@ Le secondaire doit avoir le **même service tier** que le primaire, et sa réten
 - **Read replicas géographiques + virtual endpoints** : DR vers n'importe quelle région, avec un endpoint stable.
 - **LTR via Azure Backup** (Backup vault) jusqu'à **10 ans** : v1 logique (pg_dump, 1 Tio max, restauration sous forme de fichiers) ; v2 physique en préversion (PostgreSQL 15 et plus). L'immutabilité des sauvegardes natives est en préversion.
 
-```bash
-az postgres flexible-server create --resource-group rg-data --name pg-orders \
-  --location westeurope --tier GeneralPurpose --sku-name Standard_D4ds_v5 \
-  --backup-retention 35 --geo-redundant-backup Enabled --high-availability ZoneRedundant
-```
-
 ### SQL Server dans une VM
 
-- **Sauvegarde** : Azure Backup pour SQL dans une VM (logs toutes les 15 min, restauration à la seconde ; voir [03 — Azure Backup](03-azure-backup.md)).
-- **HA et DR** : **Always On availability groups** (réplica synchrone dans une autre zone, réplica asynchrone dans une autre région) ou failover cluster instance ; ASR pour les tiers applicatifs autour.
-- **Coût** : un réplica secondaire passif utilisé uniquement pour la DR peut bénéficier des droits de licence gratuits (Software Assurance ou paiement à l'usage, à vérifier selon le contrat).
+- **Sauvegarde** : Azure Backup pour SQL dans une VM (logs toutes les 15 min, restauration à la seconde ; voir [03 — Azure Backup](03-azure-backup.md)), ou sauvegarde native SQL Server vers une URL (Blob Storage), éventuellement dans une autre région.
+- **HA et DR** : **Always On availability groups** (réplica synchrone dans une autre zone, réplica asynchrone dans une autre région), failover cluster instance ou log shipping ; ASR pour les tiers applicatifs autour.
+- **Coût** : un réplica **passif** réservé à la DR ne coûte pas de licence SQL Server avec la **Software Assurance** ; en **paiement à l'usage**, c'est aussi le cas quand tous les réplicas sont dans Azure (type de licence **HA/DR** sur la ressource SQL virtual machine).
 
-## Cosmos DB : continuous 7, 30 ou 35 jours
+## Sauvegarde de Cosmos DB : continuous ou periodic
 
 ### Continuous backup
 
@@ -179,17 +145,7 @@ az postgres flexible-server create --resource-group rg-data --name pg-orders \
 - **Non restauré** : firewall, VNet, RBAC, private endpoints, régions, procédures stockées, triggers, UDF. À reprendre par IaC.
 - API prises en charge : NoSQL, MongoDB, Gremlin, Table. **Pas Cassandra**.
 - Les sauvegardes sont stockées en LRS ou ZRS **dans chaque région** du compte : elles ne sont pas géo-redondantes par elles-mêmes. C'est l'ajout de régions qui apporte la géo-résilience.
-
-```bash
-# Migration de periodic vers continuous (irréversible ; tier par défaut : 30 jours)
-az cosmosdb update --resource-group rg-data --name cosmos-orders \
-  --backup-policy-type Continuous --continuous-tier Continuous7Days
-
-# Restauration à la seconde dans un nouveau compte
-az cosmosdb restore --resource-group rg-data --account-name cosmos-orders \
-  --target-database-account-name cosmos-orders-restored \
-  --restore-timestamp "2026-12-20T09:15:00Z" --location westeurope
-```
+- **Migration** de periodic vers continuous : **à sens unique et irréversible** (« Once you migrate from periodic mode to continuous mode, you can't switch back »). Tier par défaut après migration : 30 jours. Le passage d'un tier continu à un autre (7, 30, 35 jours) reste libre dans les deux sens ; raccourcir la fenêtre fait perdre immédiatement les points plus anciens.
 
 ### Periodic backup
 
@@ -210,6 +166,55 @@ az cosmosdb restore --resource-group rg-data --account-name cosmos-orders \
 | Changement de mode | Pas de retour vers periodic | Migration vers continuous possible (irréversible) |
 
 La HA et la DR multi-région de Cosmos DB (cohérence, PPAF, multi-region writes) sont traitées dans [06 — HA](06-ha.md).
+
+## Commandes de mise en œuvre (approfondissement)
+
+Azure SQL : rétention PITR, redondance des sauvegardes, LTR et failover group.
+
+```bash
+# Rétention PITR de 28 jours et différentielle toutes les 24 h
+az sql db str-policy set --resource-group rg-data --server sql-weu --name orders \
+  --retention-days 28 --diffbackup-hours 24
+
+# Sauvegardes géo-zone-redondantes pour garder le geo-restore
+az sql db update --resource-group rg-data --server sql-weu --name orders \
+  --backup-storage-redundancy GeoZone
+
+# LTR : 6 semaines, 12 mois, 10 ans (sauvegarde annuelle de la semaine 20)
+az sql db ltr-policy set --resource-group rg-data --server sql-weu --database orders \
+  --weekly-retention "P6W" --monthly-retention "P12M" \
+  --yearly-retention "P10Y" --week-of-year 20
+
+# Failover group, politique customer managed (Manual)
+az sql failover-group create --name fog-orders --resource-group rg-data \
+  --server sql-weu --partner-server sql-neu --add-db orders billing \
+  --failover-policy Manual
+
+# Bascule planifiée (exécutée sur le serveur secondaire)
+az sql failover-group set-primary --name fog-orders --resource-group rg-data --server sql-neu
+
+# Bascule forcée pendant une panne
+az sql failover-group set-primary --name fog-orders --resource-group rg-data \
+  --server sql-neu --allow-data-loss
+```
+
+PostgreSQL flexible server et Cosmos DB :
+
+```bash
+# PostgreSQL : rétention 35 jours, geo-redundant backup (à la création seulement), HA zone-redundant
+az postgres flexible-server create --resource-group rg-data --name pg-orders \
+  --location westeurope --tier GeneralPurpose --sku-name Standard_D4ds_v5 \
+  --backup-retention 35 --geo-redundant-backup Enabled --high-availability ZoneRedundant
+
+# Cosmos DB : migration de periodic vers continuous (irréversible ; tier par défaut : 30 jours)
+az cosmosdb update --resource-group rg-data --name cosmos-orders \
+  --backup-policy-type Continuous --continuous-tier Continuous7Days
+
+# Cosmos DB : restauration à la seconde dans un nouveau compte
+az cosmosdb restore --resource-group rg-data --account-name cosmos-orders \
+  --target-database-account-name cosmos-orders-restored \
+  --restore-timestamp "2026-12-20T09:15:00Z" --location westeurope
+```
 
 ## Tableaux de comparaison / de décision
 
@@ -325,4 +330,5 @@ Non : les bases système ne sont pas répliquées. Il faut recréer logins et jo
 - https://learn.microsoft.com/en-us/azure/backup/backup-azure-database-postgresql-flex-overview — LTR PostgreSQL via Azure Backup jusqu'à 10 ans
 - https://learn.microsoft.com/en-us/azure/cosmos-db/continuous-backup-restore-introduction — tiers 7/30/35 jours, éléments non restaurés, API prises en charge
 - https://learn.microsoft.com/en-us/azure/cosmos-db/periodic-backup-restore-introduction — sauvegarde toutes les 4 h, 2 copies, restauration via le support
-- https://learn.microsoft.com/en-us/azure/cosmos-db/migrate-continuous-backup — migration irréversible, tier par défaut de 30 jours, commandes CLI
+- https://learn.microsoft.com/en-us/azure/cosmos-db/migrate-continuous-backup — migration « one-way and isn't reversible », tier par défaut de 30 jours, changement libre entre tiers continus, commandes CLI
+- https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/business-continuity-high-availability-disaster-recovery-hadr-overview — options HADR de SQL Server dans une VM, réplica de DR gratuit (Software Assurance ou paiement à l'usage tout-Azure)

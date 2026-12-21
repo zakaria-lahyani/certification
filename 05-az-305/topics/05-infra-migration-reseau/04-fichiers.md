@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Fichiers » de la mind map de [05 — Infrastructure : migrations et réseau](../05-infra-migration-reseau.md). Domaine officiel : **Design infrastructure solutions (30–35 %)** → *Design migrations* → « Recommend a solution for migrating unstructured data ».
 
 ## L'essentiel en 5 lignes
-- **Azure Storage Mover** : service **managé** de migration de partages **SMB/NFS** (NAS, serveurs de fichiers) et d'objets (**AWS S3** → Blob ; GCS, OCI, S3 compatible), typiquement **> 1 To** ou des **millions de fichiers**, one-shot ou synchro incrémentale, une seule ressource pour tous les partages.
-- **AzCopy** : outil en ligne de commande pour des copies scriptées ponctuelles ou incrémentales, petit à moyen volume (**souvent < 1 To par job**), et copies service à service dans Azure.
-- **Azure Data Box** (hors ligne) : appareils **120 To** ou **525 To** utiles (next-gen, interfaces jusqu'à **100 GbE**, import et export), idéal **> 40 To** avec peu ou pas de réseau ; **Data Box Disk** = 1 à 5 SSD de 8 To (**~35 To** utiles par commande), import seulement ; **Data Box Heavy retirée**.
-- **Azure File Sync** : garde un **Windows Server** on-prem comme **cache** d'un partage Azure Files (**cloud tiering**, synchro multi-sites) : c'est un outil **hybride**, pas un accélérateur de transfert.
-- Calcul : `temps = volume (bits) ÷ débit utile (bit/s)` ; **1 To ≈ 22 h à 100 Mbit/s**, ≈ 2,2 h à 1 Gbit/s. Si le délai est dépassé → **Data Box** pour le gros du volume, puis **delta** en ligne par Storage Mover ou AzCopy.
+- Calcul d'abord : 1 To ≈ 22 h à 100 Mbit/s ; si le délai est dépassé, Data Box puis delta en ligne, sinon un outil réseau.
+- Azure Storage Mover : migration managée de NAS SMB/NFS et de stockage objet (AWS S3…), au-delà d'1 To ou de millions de fichiers.
+- AzCopy : copies scriptées ponctuelles ou incrémentales, petit à moyen volume (souvent moins d'1 To par job), aussi de service à service.
+- Data Box : 120 ou 525 To, import et export ; Data Box Disk : ~35 To par commande, import seulement ; Data Box Heavy retirée.
+- Azure File Sync garde un Windows Server on-prem comme cache d'Azure Files (cloud tiering, multi-sites) : outil hybride, pas accélérateur de transfert.
 
 ## Démarche de migration (guide Azure Storage)
 1. **Assessment** : inventaire des sources (partages SMB, volumes NFS, espaces objets), types de données, accès, taux de changement, tolérance au downtime, exigences de sécurité et de conformité.
@@ -17,7 +17,7 @@
 
 Facteurs de durée : volume total **et distribution des tailles de fichiers** (beaucoup de petits fichiers = plus lent ; les regrouper en .tar/.zip si possible).
 
-## Storage Mover NAS
+## Azure Storage Mover : migrer NAS et stockage objet
 ### Ce que fait le service
 - Service **entièrement managé**, orchestration et suivi centralisés dans Azure : une ressource Storage Mover gère des migrations depuis des partages situés partout dans le monde.
 - Ressources : **storage mover** → **projets** (un par charge) → **job definitions** (source, cible, paramètres) ; **endpoints** source et cible.
@@ -26,6 +26,7 @@ Facteurs de durée : volume total **et distribution des tailles de fichiers** (b
 - Synchronisation **incrémentale** : ne transfère que les différences (et seulement les métadonnées si seules les permissions ont changé) → idéal pour le **rattrapage après Data Box**.
 
 ### Couples source → cible supportés
+
 | Source | Cible | Mode |
 |---|---|---|
 | SMB 2.x / 3.x | Azure file share (SMB) | Agent ou agentless |
@@ -40,8 +41,9 @@ Facteurs de durée : volume total **et distribution des tailles de fichiers** (b
 - Non supporté : sources **SMB 1.x**, partages Azure Files NFS depuis une source SMB.
 - Alternative hybride citée par la doc : **Azure File Sync** si l'on veut garder un accès et un cache on-prem.
 
-## Data Box hors ligne
+## Famille Data Box : le transfert hors ligne
 ### La famille en décembre 2026
+
 | Appareil | Capacité utile | Interfaces | Sens | Remarques |
 |---|---|---|---|---|
 | **Data Box Disk** | 8 To par disque (~7 utiles), **1 à 5 disques** → 40 To bruts, **~35 To utiles** par commande | USB 3.x / SATA 3 | **Import uniquement** | BitLocker AES 128 (logiciel) ou SED AES 256 (matériel) ; jusqu'à 430 Mo/s |
@@ -58,13 +60,14 @@ Facteurs de durée : volume total **et distribution des tailles de fichiers** (b
 - Intégré au hub [Azure Migrate](02-azure-migrate.md) ; partenaires de sauvegarde (Commvault, Veeam) pour amorcer un dépôt.
 
 ### Seeding + delta : la combinaison officielle
+
 | Phase | Outil | Volume |
 |---|---|---|
 | Copie initiale | **Data Box** (expédition) | Le gros du volume |
 | Rattrapage des changements pendant le transport | **Storage Mover** (recommandé) ou AzCopy | Le delta |
 | Hybride durable | **Azure File Sync** sur le partage Azure Files | — |
 
-## File Sync cache local
+## Azure File Sync : garder un cache local
 ### Fonctionnement
 1. Déployer un **Storage Sync Service** dans Azure.
 2. Installer l'**agent Azure File Sync** sur un ou plusieurs **Windows Server**.
@@ -84,7 +87,7 @@ Facteurs de durée : volume total **et distribution des tailles de fichiers** (b
 - Passe par le **même lien réseau** : ne résout pas un problème de bande passante pour la copie initiale (on peut amorcer avec Data Box).
 - Le guide la recommande pour une migration ponctuelle **seulement si File Sync est déjà déployé et configuré**.
 
-## Un To un jour
+## Calculer le temps de transfert réseau
 ### La formule
 `temps (s) = volume (octets) × 8 ÷ débit utile (bit/s)`, avec **1 To = 10¹² octets = 8 × 10¹² bits** (unités décimales des fournisseurs).
 
@@ -132,6 +135,7 @@ azcopy copy "https://src.blob.core.windows.net/c?<SAS>" "https://dst.blob.core.w
 - Toujours en **HTTPS REST** ; scriptable (filtres, métadonnées) ; S3 → Blob et GCS → Blob possibles (typiquement < 1 To) ; pas conçu pour des millions de fichiers.
 
 ### Panorama des outils
+
 | Besoin | Outil |
 |---|---|
 | Migration managée de NAS SMB/NFS, > 1 To, millions de fichiers, one-shot ou continue ; S3 → Blob | **Azure Storage Mover** |
@@ -146,6 +150,7 @@ azcopy copy "https://src.blob.core.windows.net/c?<SAS>" "https://dst.blob.core.w
 | Cibles non natives (Azure NetApp Files, Lustre), tiering avancé | Partenaires ISV (Komprise, Cirata, Data Dynamics, Atempo) |
 
 ## Cas d'énoncé résolus
+
 | Énoncé | Raisonnement | Réponse |
 |---|---|---|
 | 5 To sur un NAS SMB, lien 500 Mbit/s, une semaine de délai | 5 × 22 h ÷ 5 ≈ 22 h de transfert → tient largement | **Storage Mover** (ou AzCopy si scripté ponctuel) |
@@ -160,6 +165,7 @@ azcopy copy "https://src.blob.core.windows.net/c?<SAS>" "https://dst.blob.core.w
 - Le délai de livraison et de retour d'un Data Box compte aussi dans le calendrier : il ne bat le réseau que si le volume est vraiment important ou le lien vraiment faible.
 
 ## Tableaux de comparaison / de décision
+
 | | Storage Mover | AzCopy | File Sync | Data Box |
 |---|---|---|---|---|
 | Nature | Service managé | Outil CLI | Synchro hybride | Transfert physique |

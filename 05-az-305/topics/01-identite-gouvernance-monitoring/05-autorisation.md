@@ -2,22 +2,24 @@
 > Fiche détaillée du sujet « Autorisation » de la mind map de [01 — Identité, gouvernance et monitoring](../01-identite-gouvernance-monitoring.md). Domaine officiel : **Design identity, governance, and monitoring solutions (25–30 %)** — *Design authentication and authorization solutions* : Recommend a solution for authorizing access to Azure resources · Recommend a solution for authorizing access to on-premises resources.
 
 ## L'essentiel en 5 lignes
-- **Azure RBAC** = principal + rôle + **scope** (management group > abonnement > RG > ressource), hérité et cumulatif ; rôle intégré au **scope minimal**, attribué à des **groupes** ; custom role seulement si rien ne colle. Limites : **5 000 attributions par abonnement**, **500 par management group**.
-- **PIM** (P2 ou ID Governance) : attributions **éligibles**, activation **juste-à-temps** avec MFA, justification, approbation, durée limitée ; attributions **time-bound** pour un besoin daté.
-- **Managed identities** pour toute ressource Azure qui appelle une autre ressource : **system-assigned** (cycle de vie lié, audit par ressource) ou **user-assigned** (partagée, droits donnés **avant** le déploiement, créations en masse).
-- On-premises : **application proxy** pour publier une **app web** sans VPN ni port entrant ; **Private Access** pour tout TCP/UDP (remplace le VPN) ; **Entra Domain Services** pour LDAP, Kerberos, NTLM sans gérer de DC (**exige PHS**).
-- Plan de contrôle ≠ plan de données : Owner/Contributor ne lisent pas les blobs ou secrets via Entra sans rôle **data plane** (Storage Blob Data Reader, Key Vault Secrets User…).
+
+- **Principe : moindre privilège.** Rôle intégré au plus petit **scope**, attribué à un groupe, et activé seulement quand il sert (**PIM**).
+- Plan de contrôle ≠ plan de données : Owner ne lit ni blobs ni secrets sans rôle **data plane** (Storage Blob Data Reader…).
+- **PIM** (P2 ou ID Governance) : attribution **éligible**, activation juste-à-temps avec MFA, justification, approbation et durée limitée.
+- Managed identity **system-assigned** : liée à sa ressource ; **user-assigned** : partagée, droits donnés **avant** le déploiement, créations en masse.
+- On-premises : **application proxy** pour le web, **Private Access** pour tout TCP/UDP, **Domain Services** pour LDAP/Kerberos sans DC (**exige PHS**).
 
 > Prérequis AZ-104 (attribuer, créer un custom role) : [Azure RBAC](../../../04-az-104/topics/01-identites-gouvernance/02-azure-rbac.md) · [Entra ID](../../../04-az-104/topics/01-identites-gouvernance/01-entra-id.md). L'accès aux secrets est dans [06 — Secrets](06-secrets.md), les management groups dans [07 — Gouvernance](07-gouvernance.md).
 
-## RBAC scope minimal
+## Azure RBAC : le bon rôle au plus petit scope
 
 ### Modèle et règles de conception
 - **Rôle** = actions (plan de contrôle) et **DataActions** (plan de données) ; **attribution** = rôle + principal + scope ; héritage vers le bas, **cumulatif** (pas de « deny » via un rôle).
 - **Deny assignments** : posés par Azure (Deployment stacks avec deny settings, managed applications), ils l'emportent sur les attributions.
-- Bonnes pratiques : attribuer à des **groupes** Entra, au **scope le plus bas** utile, limiter les **Owner** (pas plus de 3 par abonnement recommandés, à vérifier), préférer un rôle de **fonction** à Owner/Contributor.
+- Bonnes pratiques : attribuer à des **groupes** Entra, au **scope le plus bas** utile, limiter les **Owner** (**3 au plus** par abonnement recommandés), préférer un rôle de **fonction** à Owner/Contributor.
 
 ### Rôles à connaître
+
 | Rôle | Peut | Ne peut pas |
 |---|---|---|
 | **Owner** | Tout, y compris attribuer des rôles | — |
@@ -32,16 +34,8 @@
 - Exemple de rôle intégré déjà contraint : **Key Vault Data Access Administrator** (ne peut attribuer que des rôles Key Vault).
 - Les conditions de délégation sont **gratuites**.
 
-```bash
-# Le délégué ne peut attribuer QUE Storage Blob Data Reader / Contributor sur le RG
-az role assignment create --assignee <id-groupe-equipe-app> \
-  --role "Role Based Access Control Administrator" \
-  --scope /subscriptions/<sub>/resourceGroups/rg-app \
-  --condition-version "2.0" \
-  --condition "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {2a2b9908-6ea1-4ae2-8e65-a410df84e7d1, ba92f5b4-2d11-453d-a403-e96b0029c9fe}))"
-```
-
 ### Custom roles et limites
+
 | Élément | Limite / règle |
 |---|---|
 | Custom roles par tenant | **5 000** (2 000 dans Azure opéré par 21Vianet) |
@@ -56,28 +50,16 @@ Réduire le nombre d'attributions : attribuer à des **groupes**, monter au scop
 - **ABAC** : conditions sur attributs (tags d'index blob, préfixe de chemin, conteneur) pour affiner un rôle Storage → éviter de multiplier les comptes Storage.
 - **Rôles Entra** (Global Administrator, User Administrator, Application Administrator…) administrent l'**annuaire** ; **rôles Azure** administrent les **ressources**. Un Global Administrator peut **s'élever** en User Access Administrator sur la racine `/` (à réserver aux urgences).
 
-```bicep
-// Donner à une user-assigned MI la lecture des blobs d'un compte (scope minimal)
-resource ra 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(storage.id, uami.id, 'blob-reader')
-  scope: storage
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')
-    principalId: uami.properties.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-```
-
-## PIM juste-à-temps
+## PIM : des droits privilégiés juste-à-temps
 
 ### Fonctions
 - Accès **just-in-time** et **time-bound** (dates de début et fin), **approbation**, **MFA** à l'activation, **justification**, **notifications**, **access reviews** des rôles, **historique d'audit**.
 - Garde-fous : impossible de retirer la **dernière** attribution active Global Administrator ou Privileged Role Administrator.
 - **Éligible** : le rôle doit être activé avant usage ; **actif** : utilisable immédiatement (permanent ou time-bound).
-- Durée maximale d'activation configurable (jusqu'à 24 h, à vérifier).
+- Durée maximale d'activation configurable de **1 à 24 heures**.
 
 ### Ce que PIM couvre
+
 | Fournisseur | Exemples |
 |---|---|
 | **Rôles Entra** | Global Administrator, Security Administrator |
@@ -88,6 +70,7 @@ resource ra 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 Licence : **Entra ID P2** ou **ID Governance**. Si la licence expire : attributions éligibles **supprimées**, attributions actives time-bound deviennent **permanentes**.
 
 ### Décision PIM vs permanent
+
 | Situation | Choix |
 |---|---|
 | Owner prod, Global Admin, accès rare et privilégié | **PIM éligible** + approbation + MFA |
@@ -97,9 +80,10 @@ Licence : **Entra ID P2** ou **ID Governance**. Si la licence expire : attributi
 | Identité de service | **Managed identity**, rôle permanent au scope minimal |
 | Lecture quotidienne non sensible | Permanent, scope minimal |
 
-## Managed identities
+## Managed identities : system-assigned ou user-assigned
 
 ### System-assigned vs user-assigned
+
 | Exigence | Choix | Raison officielle |
 |---|---|---|
 | Audit « quelle ressource a fait l'action » | **System-assigned** | Une identité par ressource |
@@ -115,28 +99,22 @@ Licence : **Entra ID P2** ou **ID Governance**. Si la licence expire : attributi
 - Rôles de gestion : **Managed Identity Contributor** (créer, modifier, supprimer des user-assigned) et **Managed Identity Operator** (assigner une MI à une ressource).
 - Hors Azure : **workload identity federation** sur la user-assigned MI (voir [04 — Identités](04-identites.md)).
 
-```bash
-az identity create -g rg-app -n id-orders
-az webapp identity assign -g rg-app -n app-orders \
-  --identities /subscriptions/<sub>/resourceGroups/rg-app/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-orders
-```
-
-## App proxy web on-prem
+## Application proxy : publier une app web on-premises
 
 - **Microsoft Entra application proxy** = service cloud + **private network connector** installé sur un Windows Server on-prem ; connexions **sortantes** uniquement (80/443), **aucun port entrant**, pas de DMZ.
 - **Pré-authentification** Entra ID : Conditional Access, MFA, appareil conforme avant d'atteindre l'app.
 - SSO vers l'app : **IWA via Kerberos Constrained Delegation (KCD)**, **header-based** (PingAccess), formulaires, **SAML / WS-Fed**, coffre de mots de passe, **Remote Desktop Gateway**, clients riches MSAL, API REST, WebSockets.
 - Même connecteur que **Private Access** (Global Secure Access).
 - Destiné aux **utilisateurs distants** ; pas pour l'accès des utilisateurs internes sur le LAN.
-- Licence : Entra ID P1 (à vérifier).
+- Licence : **Entra ID P1** (ou P2).
 
-## Private Access (remplacer le VPN)
+## Private Access : remplacer le VPN
 - **Microsoft Entra Private Access** (Global Secure Access) : accès Zero Trust à **toute app TCP/UDP** (RDP, SSH, SMB, client lourd) sans VPN, avec Conditional Access par app.
 - **Client Global Secure Access** requis sur l'appareil.
 - **Quick Access** (remplacement rapide du VPN, plages larges) puis **apps Global Secure Access** par application (segmentation fine).
 - Licence : **Entra Suite** ou Private Access standalone (avec P1/P2).
 
-## Domain Services LDAP Kerberos
+## Entra Domain Services : LDAP et Kerberos sans DC à gérer
 
 ### Ce que c'est
 - Domaine AD **managé** : **deux contrôleurs de domaine** gérés par Microsoft (patch, sauvegarde), jonction de domaine, **GPO**, **LDAP / LDAPS**, **Kerberos**, **NTLM**.
@@ -146,6 +124,7 @@ az webapp identity assign -g rg-app -n app-orders \
 - Connectivité vers l'on-prem : **VPN** ou **ExpressRoute**.
 
 ### SKU
+
 | SKU | Objets | Authentifications/heure | Sauvegarde | Forest trusts |
 |---|---|---|---|---|
 | **Standard** | jusqu'à 25 000 | 3 000 | tous les 5 jours | Non |
@@ -156,10 +135,11 @@ SKU modifiable après création. RPO 5 jours ; RTO de 2 heures à 4 jours selon 
 
 ### Forest trusts
 - Trusts **sortants à sens unique** vers des forêts on-prem : jusqu'à **5** (créés dans l'Entra admin center, le trust entrant étant créé côté on-prem par un admin AD).
-- La doc mentionne une **préversion** des trusts bidirectionnels et des trusts à sens unique entrants ou sortants (formulation ambiguë, à vérifier).
+- En **préversion** : trusts **bidirectionnels** et trusts à sens unique **entrants**. En production, retenir les trusts sortants à sens unique.
 - DNS : **conditional forwarders** obligatoires ; si le domaine on-prem utilise le même suffixe UPN, connexion en **sAMAccountName**.
 
 ### Domain Services vs AD DS sur VM
+
 | Exigence | Domain Services | AD DS sur VM Azure |
 |---|---|---|
 | Pas de DC à patcher, sauvegarder | **Oui** | Non |
@@ -172,6 +152,7 @@ SKU modifiable après création. RPO 5 jours ; RTO de 2 heures à 4 jours selon 
 ## Tableaux de comparaison / de décision
 
 ### Accéder à une ressource on-prem
+
 | Exigence | Choix | Pourquoi pas les autres |
 |---|---|---|
 | App web interne (IWA) pour télétravailleurs, sans VPN, sans port entrant, MFA | **Application proxy** + KCD | Private Access : plus large et licence en plus ; VPN : accès réseau complet |
@@ -181,6 +162,7 @@ SKU modifiable après création. RPO 5 jours ; RTO de 2 heures à 4 jours selon 
 | Gérer des serveurs on-prem comme des ressources Azure | **Azure Arc** | — |
 
 ### Accéder à une ressource Azure
+
 | Exigence | Choix |
 |---|---|
 | L'équipe app gère ses ressources mais pas les accès | **Contributor** sur son RG |
@@ -263,17 +245,54 @@ Le **private network connector** sur Windows Server, flux **sortants** 80/443 se
 **Changer son mot de passe** pour générer les hashs NTLM/Kerberos ; les utilisateurs synchronisés exigent PHS.
 </details>
 
+## Exemples CLI, PowerShell et Bicep (approfondissement)
+
+Syntaxe de mise en œuvre : utile en lab, rarement demandée telle quelle à l'AZ-305 (examen de conception).
+
+### Azure RBAC : le bon rôle au plus petit scope — Déléguer la gestion des accès avec conditions
+
+```bash
+# Le délégué ne peut attribuer QUE Storage Blob Data Reader / Contributor sur le RG
+az role assignment create --assignee <id-groupe-equipe-app> \
+  --role "Role Based Access Control Administrator" \
+  --scope /subscriptions/<sub>/resourceGroups/rg-app \
+  --condition-version "2.0" \
+  --condition "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {2a2b9908-6ea1-4ae2-8e65-a410df84e7d1, ba92f5b4-2d11-453d-a403-e96b0029c9fe}))"
+```
+
+### Azure RBAC : le bon rôle au plus petit scope — ABAC et rôles Entra
+
+```bicep
+// Donner à une user-assigned MI la lecture des blobs d'un compte (scope minimal)
+resource ra 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storage.id, uami.id, 'blob-reader')
+  scope: storage
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')
+    principalId: uami.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+```
+
+### Managed identities : system-assigned ou user-assigned — Points de conception
+
+```bash
+az identity create -g rg-app -n id-orders
+az webapp identity assign -g rg-app -n app-orders \
+  --identities /subscriptions/<sub>/resourceGroups/rg-app/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-orders
+```
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305 — compétences « authorizing access to Azure resources / on-premises resources » (as of April 17, 2026)
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/best-practices — limiter le nombre d'Owner (3 au plus par abonnement)
 - https://learn.microsoft.com/en-us/azure/role-based-access-control/troubleshoot-limits — 5 000 attributions par abonnement, 500 par MG, réduction du nombre d'attributions
 - https://learn.microsoft.com/en-us/azure/role-based-access-control/custom-roles — 5 000 custom roles, AssignableScopes, DataActions et MG
 - https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-overview — RBAC Administrator, conditions de délégation, Key Vault Data Access Administrator
-- https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-configure — fonctions PIM, éligible/actif, fournisseurs, licence et expiration
+- https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-configure — fonctions PIM, éligible/actif, fournisseurs, licence et expiration, durée d'activation 1 à 24 h
 - https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/managed-identity-best-practice-recommendations — system vs user-assigned, 429, purge 30 jours, cache 24 h, rôles orphelins
-- https://learn.microsoft.com/en-us/entra/identity/app-proxy/overview-what-is-app-proxy — connecteur sortant, préauthentification, méthodes de SSO
+- https://learn.microsoft.com/en-us/entra/identity/app-proxy/overview-what-is-app-proxy — connecteur sortant, préauthentification, méthodes de SSO, licence P1
 - https://learn.microsoft.com/en-us/entra/global-secure-access/concept-private-access — Private Access, client GSA, Quick Access, apps par application
 - https://learn.microsoft.com/en-us/entra/identity/domain-services/administration-concepts — SKU (objets, authentifications, sauvegardes), PHS, mots de passe cloud-only
 - https://learn.microsoft.com/en-us/entra/identity/domain-services/tutorial-create-forest-trust — Enterprise minimum pour les forest trusts
 - https://learn.microsoft.com/en-us/entra/identity/domain-services/concepts-forest-trust — 5 trusts sortants, préversion des autres directions, conditional forwarders, sAMAccountName
-</content>
-</invoke>

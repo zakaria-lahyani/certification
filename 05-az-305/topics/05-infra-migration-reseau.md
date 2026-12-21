@@ -1,283 +1,107 @@
 # Infrastructure : migrations et réseau — partie du domaine 30–35 %
 > AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
 
+> Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026**, inchangées. « Design migrations » = 5 objectifs (CAF, évaluation, IaaS/PaaS, bases, données non structurées). « Design network solutions » = 5 objectifs (Internet, on-prem, performance, sécurité, load balancing).
+
+## Le principe
+- **En une phrase :** migrer avec le moins de changement qui tient l'échéance, puis choisir le bon chemin réseau : public ou privé, régional ou mondial, HTTP ou non.
+- **L'image à retenir :** un déménagement d'entreprise. On trie les cartons (garder, jeter, remplacer), on fait l'inventaire, on choisit camion ou tuyau (Data Box ou réseau), puis on pose routes, portes et gardiens du nouveau site.
+- **La question à se poser à l'examen :** « Quelle contrainte domine : l'échéance, le code intouchable, l'arrêt toléré, la bande passante, l'accès privé, la portée régionale ou mondiale, le protocole ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| « Le plus vite possible, sans toucher au code » | **Rehost** via Azure Migrate (rien ne change sauf l'hébergement) |
+| « Réduire le patching, changements mineurs seulement » | **Replatform** vers App Service ou SQL MI (le PaaS gère l'OS) |
+| « Quels serveurs migrer ensemble ? », « sans agent » | **Dependency analysis agentless** de l'appliance (vagues cohérentes) |
+| SQL Agent, cross-database, quelques minutes d'arrêt | **SQL MI** + **Managed Instance link** (compatibilité d'instance, cutover court) |
+| Vers SQL Database sans arrêt des écritures | **Réplication transactionnelle** (DMS y est offline seulement) |
+| Des dizaines de To, lien lent, délai court | **Data Box**, puis delta en ligne (le calcul réseau dépasse le délai) |
+| Privé, latence prévisible, pas d'Internet | **ExpressRoute** (circuit dédié, non chiffré par défaut) |
+| Dizaines d'agences SD-WAN, transit any-to-any | **Virtual WAN Standard** (hub managé, transit intégré) |
+| Latence minimale entre deux tiers de VMs | **PPG + accelerated networking** (proches et sans commutateur logiciel) |
+| PaaS joignable par IP privée, y compris depuis l'on-prem | **Private endpoint** + DNS Private Resolver (forwarder vers la zone publique) |
+| Inspection TLS sortante, IDPS | **Azure Firewall Premium** (seul tier qui inspecte) |
+| HTTP(S) mondial, WAF managé, cache | **Front Door Premium** (edge global, règles managées) |
+| TCP/UDP dans plusieurs régions, IP fixe | **Global load balancer** (anycast L4, ex-cross-region) |
+
 ## Fiches détaillées par sujet
 - [Cloud Adoption Framework et stratégies de migration](05-infra-migration-reseau/01-caf.md) — domaines de la fondation CAF, scénarios, rationalisation (Retire/Retain/Replace/Migrate), Rehost/Replatform/Refactor, Well-Architected Framework
 - [Azure Migrate (Azure Catalyst)](05-infra-migration-reseau/02-azure-migrate.md) — appliance et découverte, dependency analysis agentless, business case, assessments, migration vers IaaS, App Service ou AVS
 - [Migration des bases de données](05-infra-migration-reseau/03-bases.md) — choix de la cible, online/offline, MI link, DMS, LRS, réplication transactionnelle, objets à scripter, PostgreSQL
 - [Migration des données non structurées](05-infra-migration-reseau/04-fichiers.md) — Storage Mover, AzCopy, Data Box, File Sync, calcul du temps de transfert
-- [Connectivité : Internet, on-premises et performance](05-infra-migration-reseau/05-connectivite.md) — NAT Gateway, VPN Gateway, ExpressRoute, Virtual WAN, topologies, DNS hybride, performance réseau
+- [Connectivité : Internet, on-premises et performance](05-infra-migration-reseau/05-connectivite.md) — NAT Gateway, VPN Gateway, ExpressRoute, Virtual WAN, topologies, DNS hybride, optimisation des performances réseau
 - [Sécurité réseau](05-infra-migration-reseau/06-securite.md) — NSG/ASG, Azure Firewall Basic/Standard/Premium, WAF, private endpoint vs service endpoint, Network Security Perimeter, DDoS
 - [Load balancing](05-infra-migration-reseau/07-load-balancing.md) — Front Door, Application Gateway, Load Balancer (Global, Gateway), Traffic Manager, arbre de décision et combinaisons
 
 ## Ce qu'il faut maîtriser
 
-> Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026**, inchangées. « Design migrations » = 5 objectifs (CAF, évaluation, IaaS/PaaS, bases, données non structurées). « Design network solutions » = 5 objectifs (Internet, on-prem, performance, sécurité, load balancing).
+### Cloud Adoption Framework et Well-Architected Framework
+- **CAF 2026** = une **fondation** en 6 domaines (**Strategy**, **Planning**, **Architecture (Ready)** = Azure landing zone, puis en continu **Governance**, **Security**, **Management**) + des **scénarios** (Migration, Modernization, Cloud-native, AI…). Plus de méthodologie « Adopt » : *Adopt-Migrate* = scénario **Migration**, *Adopt-Innovate* = **Modernization / Cloud-native**.
+- Deux décisions : la **rationalisation** (**Retire**, **Retain** + Azure Arc, **Replace** par un SaaS, **Migrate**), puis la **stratégie** (Rehost → Replatform → Refactor → Rearchitect → Rebuild, de la moins à la plus transformante).
+- **WAF** (5 piliers : Reliability, Security, Cost Optimization, Operational Excellence, Performance Efficiency) juge **une charge** ; le **CAF** organise **l'adoption**. Outils : Well-Architected Review, Azure Advisor.
+- Détail : [CAF et stratégies](05-infra-migration-reseau/01-caf.md).
 
-### Cloud Adoption Framework (CAF) — structure 2026
-Le CAF a été réorganisé : il n'y a plus de méthodologie « Adopt ». Il se compose désormais de :
-- une **fondation** commune (6 domaines) : **Strategy** → **Planning** → **Architecture (Ready)** (= **Azure landing zone**), et en continu **Governance**, **Security**, **Management** ;
-- des **scénarios** bâtis sur cette fondation : **Migration**, **Modernization**, Cloud-native, AI, Agents, Azure VMware Solution, Sovereignty, Unified data platform.
+### Évaluer et migrer avec Azure Migrate (Azure Catalyst)
+- **Nom** : Azure Migrate a été renommé **Azure Catalyst** en **novembre 2026** ; la page produit dit « **Azure Catalyst (formerly Azure Migrate)** ». L'examen (compétences d'avril 2026) dit « Azure Migrate » : reconnaître les deux noms.
+- **Appliance sans agent** (découverte continue configuration + performances) ; sinon Collector (réseau isolé), import CSV/RVTools, Azure Arc. **Business case** = TCO ; **assessments** = readiness, dimensionnement, coût ; **dependency analysis agentless** = vagues.
+- Migration : VMware **agentless**, Hyper-V par **provider agents** sur l'hôte, physiques/AWS/GCP par **replication appliance** ; vSphere conservé tel quel → **Azure VMware Solution** ; ASP.NET en masse → **App Service**. DMA est retiré (16/07/2025).
+- Détail : [Azure Migrate (Azure Catalyst)](05-infra-migration-reseau/02-azure-migrate.md).
 
-L'examen (compétences d'avril 2026) peut encore employer les anciens termes (Adopt → Migrate / Innovate). Retiens la correspondance : *Adopt-Migrate* = scénario **Migration**, *Adopt-Innovate* = scénarios **Modernization / Cloud-native**.
+### Migrer les bases de données
+- **Cible d'abord** : fonctions d'instance (SQL Agent, cross-database, CLR) + peu d'administration → **SQL MI** ; accès à l'OS → **SQL Server sur VM** ; base isolée → **SQL Database**. **Mode ensuite** : offline (arrêt = durée de la copie) ou online (synchro continue + cutover court).
+- Vers MI : **MI link** (plus faible downtime ; SQL 2016 SP3+ ; failback seulement depuis 2022/2025), LRS, DMS online/offline, RESTORE FROM URL. Vers SQL Database : **DMS offline seulement** ; online → **réplication transactionnelle** (ou Striim).
+- **Logins, jobs SQL Agent, opérateurs, triggers serveur** : à scripter. Retirés : DMA, Azure Data Studio (28/02/2026), DMS (classic) (15/03/2026).
+- Détail : [Migration des bases](05-infra-migration-reseau/03-bases.md).
 
-| Activité citée dans la question | Domaine CAF |
-|---|---|
-| Motivations, résultats métier attendus, justification financière | **Strategy** |
-| Inventaire du parc, rationalisation (les « R »), plan de compétences, vagues | **Planning** |
-| Landing zone : management groups, réseau hub, identité, policies de base | **Architecture (Ready)** |
-| Policies, contrôle des coûts, conformité, tags | **Governance** |
-| Zero Trust, Defender for Cloud, protection des données | **Security** |
-| Monitoring, sauvegarde, patching, opérations au quotidien | **Management** |
-| Découverte, évaluation, réplication, cutover des charges | Scénario **Migration** |
-| Passer d'IaaS à PaaS, réécrire, microservices | Scénario **Modernization** |
+### Migrer les données non structurées
+- **Storage Mover** (NAS SMB/NFS, S3, managé, > 1 To) ; **AzCopy** (scripté, < 1 To par job) ; **File Sync** (garder un Windows Server comme cache) ; **Data Box** (hors ligne, 120 ou 525 To ; Disk ≈ 35 To, import seul ; Heavy retirée).
+- `temps = volume (bits) ÷ débit utile` ; **1 To ≈ 22 h à 100 Mbit/s** ; utiliser 70–80 % du lien. Délai dépassé → **Data Box** puis **delta** en ligne.
+- Détail et calculs : [Données non structurées](05-infra-migration-reseau/04-fichiers.md).
 
-**Rationalisation puis stratégie** (page CAF « Migration strategies ») :
-1. *Disposition* de chaque charge : **Retire** (décommissionner), **Retain** (garder on-prem, gérer avec **Azure Arc**), **Replace** (SaaS), ou **Migrate**.
-2. Pour les charges à migrer, 5 stratégies, de la moins à la plus transformante :
-
-| Stratégie | Ce qui change | Quand la choisir | Exemple de cible |
-|---|---|---|---|
-| **Rehost** | Seulement l'hébergement | Charge stable, échéance serrée, équipe peu expérimentée sur Azure | VMs Azure via Azure Migrate |
-| **Replatform** | La plateforme, petits changements de code | Réduire patching et infra sans réécrire | SQL Managed Instance, App Service |
-| **Refactor** | Le code, **même architecture** | Dette technique, coûts de maintenance élevés | Code optimisé cloud, SDK Azure |
-| **Rearchitect** | Architecture **et** code | Le design actuel bloque l'échelle ou la livraison | AKS, Container Apps, Cosmos DB |
-| **Rebuild** | Toute la solution | Système obsolète, modernisation impossible | PaaS / serverless / IA |
-
-Réflexes : « le plus rapide, sans toucher au code » → **Rehost** ; « réduire l'administration avec un minimum de changement » → **Replatform** ; « obligation réglementaire de rester on-prem » → **Retain** + Azure Arc.
-
-**Well-Architected Framework (WAF)** : le profil d'audience de l'examen demande des designs alignés sur le **WAF** (la charge de travail) **et** le **CAF** (l'adoption à l'échelle de l'organisation).
-
-| Pilier | Préoccupation | Principe clé |
-|---|---|---|
-| **Reliability** | Résilience, disponibilité, reprise | Concevoir selon les exigences métier, la résilience et la reprise, en restant simple |
-| **Security** | Protection des données, détection des menaces | Confidentialité, intégrité, disponibilité (Zero Trust) |
-| **Cost Optimization** | Modélisation des coûts, budgets, gaspillage | Optimiser l'usage et le tarif (réservations, savings plan, AHB) |
-| **Operational Excellence** | Observabilité, DevOps | Standards, monitoring complet, déploiements sûrs (IaC) |
-| **Performance Efficiency** | Scalabilité, tests de charge | Scale horizontal, tester tôt et souvent, surveiller la santé |
-
-- Chaque pilier a ses **tradeoffs** (ex. plus de fiabilité = plus de coût) : la question d'examen tranche avec la contrainte prioritaire.
-- Outils : **Azure Well-Architected Review** (auto-évaluation), **Azure Advisor** (recommandations classées par pilier, **Advisor score**), **service guides** WAF par service, architectures de référence de l'Architecture Center.
-
-### Évaluer serveurs, données et applications : Azure Migrate
-> **Azure Migrate a été renommé Azure Catalyst en novembre 2026** (mêmes fonctions, projets existants inchangés). L'examen d'avril 2026 dit « Azure Migrate » : garde ce nom en tête.
-
-- **Discovery** : **appliance** légère **sans agent** (VMware, Hyper-V, physiques/autres clouds) qui envoie en continu configuration + performances ; alternatives : **import CSV / RVTools**, **Collector** pour les réseaux isolés, découverte via **Azure Arc** pour les serveurs déjà Arc-enabled.
-- **Business case** : TCO on-prem vs Azure, flux de trésorerie, économies (Azure Hybrid Benefit, ESU, savings plan).
-- **Assessments** : préparation, **dimensionnement** (basé sur l'usage réel ou « as on-premises ») et coût pour **Azure VM**, **Azure SQL** (SQL Database, Managed Instance, SQL Server on VM), **web apps** (App Service, AKS), **Azure VMware Solution**.
-- **Dependency analysis** : **agentless** (via l'appliance, VMware/Hyper-V/physique) ou **agent-based** → regrouper les serveurs qui doivent migrer **dans la même vague**.
-- **SQL Server activé par Azure Arc** : évaluation de migration et recommandation de SKU directement dans le portail.
-- **Data Migration Assistant (DMA)** est **retiré depuis le 16 juillet 2025** → évaluation via Azure Migrate ou Azure Arc.
-
-### Migrer vers IaaS ou PaaS
-
-| Source | Outil / cible | Mécanisme |
-|---|---|---|
-| VMs **VMware** | Azure Migrate — Migration and modernization | **Agentless** (même appliance que la découverte) ou agent-based |
-| VMs **Hyper-V** | Azure Migrate | Agents *provider* sur l'hôte Hyper-V |
-| **Physiques**, autres clouds (AWS, GCP) | Azure Migrate | **Agent-based** + replication appliance |
-| VMware à garder tel quel (vCenter, pas de re-IP, sortie rapide d'un datacenter) | **Azure VMware Solution** | HCX |
-| Apps web **ASP.NET/IIS** à grande échelle | Azure Migrate → **App Service** | Découverte agentless + migration en masse |
-| Une app web isolée | **App Service Migration Assistant** (ou ses scripts PowerShell) | Outil standalone |
-| App .NET très dépendante de Windows (registre, GAC) | **Managed Instance on Azure App Service** ou conteneurs Windows | Assessment puis déploiement |
-| Apps conteneurisables | AKS / Container Apps | Assessment AKS |
-
-### Migration des bases de données
-
-**Online vs offline**
-- **Offline** : écritures arrêtées pendant toute la copie → downtime = durée de la migration.
-- **Online** (« minimal downtime ») : copie initiale + **synchronisation continue**, puis **cutover** court.
-
-Outils en décembre 2026 :
-- **Azure Database Migration Service (DMS)** : portail, PowerShell, CLI. **DMS (classic)** pour SQL Server est retiré (**15 mars 2026**).
-- **Azure Data Studio** et son extension Azure SQL Migration sont **retirés (28 février 2026)**. Remplaçants : **SQL Server migration in Azure Arc** (évaluation + migration vers MI), **DMS portail**, **composant de migration de SSMS** (vers SQL VM), PowerShell/CLI.
-
-| Source → cible | Méthode recommandée | Mode | À retenir |
-|---|---|---|---|
-| SQL Server → **SQL Managed Instance** | **Managed Instance link** (distributed AG) | **Online**, le plus faible downtime | SQL 2016 SP3+ ; **retour arrière (failback) seulement avec SQL 2022/2025** ; seule méthode vraiment online vers **Business Critical** ; exige VPN/ExpressRoute |
-| SQL Server → SQL MI | **Log Replay Service (LRS)** | Online (sauvegardes sur Blob) | Basé sur les sauvegardes ; mode autocomplete ou continu |
-| SQL Server → SQL MI | **DMS** (portail / Arc) | Online ou offline | Sauvegardes sur partage SMB (via self-hosted IR) ou Blob |
-| SQL Server → SQL MI | **Backup / RESTORE FROM URL** natif | Offline | Simple, downtime = backup + upload + restore |
-| SQL Server → **SQL Server on Azure VM** | DMS, backup/restore, Always On AG, ou Azure Migrate (rehost de la VM) | Online ou offline | Contrôle total de l'OS |
-| SQL Server → **Azure SQL Database** | **DMS** (schéma + données) | **Offline uniquement** | Online : **réplication transactionnelle** ou **Striim** (partenaire cité par Microsoft) |
-| PostgreSQL → Azure Database for PostgreSQL | **Migration service** de Flexible Server | Online ou offline | — |
-| MySQL, Oracle, MongoDB… | Outils natifs / partenaires (à vérifier par couple source/cible) | — | Peu probable à l'examen |
-
-Objets d'instance : **logins, SQL Agent jobs, opérateurs, triggers serveur** ne sont **pas** migrés avec la base (ni par DMS, ni par MI link) → les scripter et les recréer. **SQL Agent existe sur MI et SQL VM, pas sur SQL Database** (→ elastic jobs).
-
-Choisir la cible : « fonctions d'instance » (SQL Agent, cross-database queries, CLR, Service Broker, linked servers) + minimum d'admin → **MI** ; accès OS ou fonctions non supportées en PaaS → **SQL VM** ; nouvelle app ou base seule sans dépendances d'instance → **SQL Database**.
-
-### Migration de données non structurées
-
-| Besoin | Outil |
-|---|---|
-| Migration managée de partages **SMB/NFS** (> 1 To, millions de fichiers), one-shot ou synchro continue, aussi S3 → Blob | **Azure Storage Mover** |
-| Copie scriptée, ponctuelle ou incrémentale, petit à moyen volume (souvent < 1 To par job), service à service dans Azure | **AzCopy** |
-| Garder un serveur de fichiers Windows on-prem comme **cache**, cloud tiering, synchro multi-sites | **Azure File Sync** |
-| Ingestion continue vers Blob avec cache local (appliance virtuelle) | **Azure Data Box Gateway** |
-| Dizaines/centaines de To, **bande passante insuffisante** pour le délai → transfert **hors ligne** | **Azure Data Box** (puis delta par Storage Mover / AzCopy / File Sync) |
-| Copie intégrée à un pipeline de données planifié | **Data Factory** |
-| Copie ponctuelle avec interface graphique | Azure Storage Explorer |
-
-**Famille Data Box (décembre 2026)**
-
-| Appareil | Capacité utile | Remarques |
-|---|---|---|
-| **Data Box Disk** | 8 To/disque (~7 utiles), **jusqu'à 5 disques = ~35 To/commande** | USB/SATA, **import uniquement** |
-| **Data Box (next-gen)** | **120 To** ou **525 To** | Interfaces jusqu'à 100 GbE, import et export ; usage typique > 40 To |
-| Data Box 80 To (ancienne génération) | 80 To | Remplacée progressivement par la next-gen |
-| **Data Box Heavy** | — | **Retirée**, plus commandable |
-
-**Calcul de temps de transfert** : `temps (s) = volume (bits) ÷ débit utile (bit/s)`, avec 1 To = 8 × 10¹² bits.
-- Raccourci : **1 To ≈ 22 h à 100 Mbit/s** (≈ 1 jour) ; **1 To ≈ 2,2 h à 1 Gbit/s**.
-- Appliquer un **taux d'utilisation** réaliste (souvent 70–80 %, le lien sert aussi à la production).
-- Exemple : 50 To sur 300 Mbit/s utilisés à 80 % → 50 × 8×10¹² ÷ (240×10⁶) ≈ 1,67×10⁶ s ≈ **19 jours**. Délai imposé : 10 jours → **Data Box 120 To** puis synchro du delta par le réseau.
-
-### Connectivité Internet
-
-| Besoin | Service |
-|---|---|
-| Sortie Internet sortante stable et scalable (SNAT), IP statiques, pour un sous-réseau privé | **NAT Gateway** (méthode recommandée par Microsoft) |
-| Sortie filtrée par FQDN/catégories, journalisée, centralisée | **Azure Firewall** + UDR 0.0.0.0/0 |
-| Entrée HTTP(S) globale, WAF, CDN, accélération | **Front Door** |
-| Entrée HTTP(S) régionale avec WAF | **Application Gateway** (WAF v2) |
-| Entrée TCP/UDP régionale | **Load Balancer Standard** public |
-| RDP/SSH sans IP publique sur les VMs | **Azure Bastion** |
-
-- **IP publiques Basic** et **Load Balancer Basic** : retirés le **30 septembre 2025** → SKU **Standard** (sécurisé par défaut, zone-redundant).
-- **Default outbound access** : pour les versions d'API publiées **après le 31 mars 2026**, les **nouveaux VNets** ont des **sous-réseaux privés par défaut** (`defaultOutboundAccess = false`) ; les VNets existants ne changent pas. Prévoir une sortie explicite : **NAT Gateway** (recommandé), LB Standard avec outbound rules, IP publique Standard sur la NIC, ou Firewall/NVA via UDR. Sans elle : pas de Windows Update ni d'activation Windows.
-
-### Connectivité on-premises
+### Connectivité Internet et on-premises
+- Sortie : **NAT Gateway** (recommandée). Nouveaux VNets (API publiée après le 31/03/2026) : sous-réseaux **privés par défaut** → sortie explicite obligatoire. IP publiques et LB **Basic** retirés le 30/09/2025.
 
 | Critère | **VPN Gateway S2S** | **ExpressRoute** | **Virtual WAN** |
 |---|---|---|---|
-| Chemin | Internet public, tunnel **IPsec/IKE chiffré** | **Circuit privé** via un fournisseur (ou Direct), pas d'Internet | Hub **managé par Microsoft** regroupant VPN, ER, P2S, transit |
-| Débit | Jusqu'à **10 Gbit/s agrégés** (VpnGw5AZ), variable | Circuits **50 Mbit/s → 10 Gbit/s** ; **Direct 10/100/400 Gbit/s** | Selon les gateways du hub (scale units) |
-| Latence | Variable (Internet) | **Prévisible**, faible | Celle des liens sous-jacents |
-| SLA | Sur la gateway seulement (pas le chemin Internet) | Sur le circuit (valeur selon resiliency standard / Metro / multi-site, à vérifier) | Sur le hub |
-| Chiffrement | Natif | **Pas par défaut** → **MACsec** (Direct) ou **IPsec sur ER** | IPsec sur ER possible |
-| Coût / délai | Faible / heures | Élevé / semaines (fournisseur) | Variable, simplifie le grand nombre de sites |
-| Cas typique | Peu de trafic, budget serré, secours d'ER | Charges critiques, gros volumes, conformité « pas d'Internet » | Beaucoup de branches, SD-WAN, transit any-to-any, multi-régions |
+| Chemin | Internet, tunnel **IPsec chiffré** | **Circuit privé** (fournisseur ou Direct) | Hub **managé** : VPN, ER, P2S, transit |
+| Débit | ≤ **10 Gbit/s** agrégés (VpnGw5AZ) | **50 Mbit/s → 10 Gbit/s** ; Direct **10/100/400 Gbit/s** | Selon les gateways du hub |
+| SLA | Gateway seulement | Circuit (pas la gateway ni l'on-prem) | Hub |
+| Chiffrement | Natif | **Pas par défaut** → MACsec (Direct) ou IPsec sur ER | IPsec sur ER possible |
+| Cas | Budget serré, secours | Critique, « pas d'Internet », latence prévisible | Nombreuses branches, SD-WAN, any-to-any |
 
-**VPN Gateway**
-- SKUs recommandés : **VpnGw1AZ à VpnGw5AZ** (zone-redundant) ; les SKUs non-AZ sont en cours de migration vers les AZ. **Basic** = dev/test (100 Mbit/s, pas de BGP, pas d'active-active, pas de coexistence ER).
-- **Active-active** (2 instances, 2 tunnels) + deux équipements on-prem → pas de point unique de défaillance.
-- Plus de **100 tunnels S2S** → **Virtual WAN**.
-- **Point-to-Site** : utilisateurs individuels (OpenVPN/IKEv2, authentification **Entra ID**, certificats ou RADIUS).
+- Résilience ER : standard < **Metro** (high, 2 sites de la même ville) < **maximum** (2 circuits, 2 peering locations) ; VPN de secours déconseillé pour les charges critiques.
+- **DNS des private endpoints** : une zone `privatelink.*` par service, créée **une fois dans le hub** et liée à tous les VNets ; depuis l'on-prem, forwarder conditionnel vers la **zone publique** (`database.windows.net`), qui cible l'**inbound endpoint** du **DNS Private Resolver**.
+- Détail (SKU, Global Reach, FastPath, topologies) : [Connectivité](05-infra-migration-reseau/05-connectivite.md).
 
-**ExpressRoute — options à reconnaître**
-- **Private peering** (VNets) vs **Microsoft peering** (Microsoft 365, services PaaS publics).
-- **Resiliency** : *standard* (1 circuit, 1 peering location — non recommandé en production), **Metro** (*high resiliency* : 1 circuit réparti sur **2 peering locations de la même ville**, même prix), *maximum* (**2 circuits dans 2 peering locations**).
-- **VPN S2S de secours** (coexistence) → résilience à moindre coût ; **déconseillé** pour les charges critiques, sensibles à la latence ou au débit → ER multi-site.
-- **Global Reach** → relier **deux sites on-prem** entre eux via le backbone Microsoft.
-- **FastPath** → le trafic **contourne la gateway ER** vers les VMs ; exige **Ultra Performance / ErGw3AZ / ErGwScale ≥ 10 unités** ; peering vers spokes, UDR et private endpoints via FastPath = **Direct seulement**.
-- **ExpressRoute Direct** → ports dédiés 10/100/400 Gbit/s, isolation physique, **MACsec**.
-- **Premium add-on** → accès aux régions **hors de la zone géopolitique**, plus de routes (4 000 → 10 000) et de liens VNet.
-- **Local SKU** → transfert de données inclus vers la ou les régions proches de la peering location.
-- Gateways ER : **ErGw1AZ/2AZ/3AZ** ou **ErGwScale**, déployées **zone-redundant**.
-
-**Topologies**
-- **VNet peering** : faible latence, **non transitif**.
-- **Hub-and-spoke** classique : gateway + Firewall/NVA dans le hub, **gateway transit** pour les spokes, UDR. Contrôle fin, plus d'admin.
-- **Virtual WAN** : **Basic** = **VPN S2S uniquement** ; **Standard** = ER, P2S, transit VNet-to-VNet et inter-hubs, **Azure Firewall** (secured hub), NVA. On peut passer de Basic à Standard, **pas l'inverse**.
-- **Azure Virtual Network Manager** : connectivité (hub-spoke, mesh) et **security admin rules** imposées sur de nombreux VNets, aussi pour rattacher des VNets à un hub vWAN.
-- DNS hybride → **Azure DNS Private Resolver** + **Private DNS zones**.
-
-**DNS des private endpoints (piège fréquent)**
-- Le FQDN public du service (ex. `monserveur.database.windows.net`) doit résoudre l'IP privée via une **Private DNS zone `privatelink.*`** (ex. `privatelink.database.windows.net`, `privatelink.blob.core.windows.net`) avec un enregistrement A.
-- Hub-and-spoke : **une seule zone par nom**, créée **une fois dans le hub** (abonnement Connectivity) et **liée à tous les VNets** (hub et spokes) qui ont des clients ; le **private DNS zone group** du private endpoint crée/supprime les enregistrements automatiquement (dans les landing zones, souvent une Policy DINE).
-- **On-prem** : forwarder conditionnel on-prem vers l'**inbound endpoint** du **DNS Private Resolver** (ou un forwarder DNS / Azure Firewall DNS proxy) dans un VNet lié à la zone, qui interroge **168.63.129.16**. Le forwarder conditionnel vise la **zone publique** (`database.windows.net`), **pas** `privatelink.database.windows.net`.
-- Ne pas créer plusieurs zones du même nom par VNet (fusion manuelle des enregistrements) ; une zone par type de service.
-
-### Performance réseau
-
-| Besoin | Solution |
-|---|---|
-| Latence et jitter réduits, plus de débit sur une VM | **Accelerated networking** (SR-IOV) |
-| Latence minimale entre VMs d'une même charge | **Proximity placement group** (colocalisation physique) |
-| Utilisateurs mondiaux, contenu statique et dynamique | **Front Door** (CDN, split TCP, anycast, cache en edge) |
-| Diriger vers la région la plus proche, tout protocole | **Traffic Manager** routage **Performance** (DNS) ou **cross-region Load Balancer** (anycast L4) |
-| Débit on-prem élevé et constant | **ExpressRoute** (+ **FastPath**, Direct) |
-| Diagnostiquer latence et pertes | **Network Watcher** / Connection Monitor |
+### Optimiser les performances réseau
+- **Règle :** rapprocher (PPG, même zone, région proche des utilisateurs), court-circuiter (accelerated networking, FastPath), rester sur le backbone Microsoft (ExpressRoute, Front Door, Global load balancer) ; une région lointaine coûte 85 à 230 ms aller-retour. Détail : [Optimiser les performances réseau](05-infra-migration-reseau/05-connectivite.md#optimiser-les-performances-réseau).
 
 ### Sécurité réseau
-
-| Menace / exigence | Service |
-|---|---|
-| Filtrage L3/L4 allow/deny sur sous-réseau ou NIC | **NSG** (+ **ASG** pour grouper les VMs par rôle) |
-| Pare-feu central stateful, FQDN tous ports, **web categories**, threat intelligence, DNS proxy | **Azure Firewall Standard** (≤ 30 Gbit/s) |
-| Inspection **TLS sortante**, **IDPS**, filtrage **URL complet** (chemin) | **Azure Firewall Premium** (≤ 100 Gbit/s) |
-| Petit environnement, ≤ 250 Mbit/s, threat intelligence en mode *alerte* seulement | **Azure Firewall Basic** |
-| Politique commune à plusieurs firewalls, secured virtual hubs | **Azure Firewall Manager** (Firewall Policy) |
-| Attaques web OWASP (SQLi, XSS), bots, couche 7 | **WAF** sur **Front Door** (global) ou **Application Gateway** (régional) |
-| DDoS volumétrique sur tout un VNet, **DDoS Rapid Response**, **protection des coûts**, remise WAF | **DDoS Network Protection** (prix par 100 IP) |
-| DDoS sur quelques IP publiques, coût réduit | **DDoS IP Protection** (prix par IP, pas de Rapid Response ni de cost protection) |
-| Accès PaaS par **IP privée**, joignable depuis on-prem, accès public désactivé | **Private endpoint** + Private DNS zone |
-| Restreindre un PaaS à des sous-réseaux, sans IP privée, gratuit | **Service endpoint** (+ firewall du service) |
-| Exposer **son propre** service (derrière un LB Standard) à d'autres VNets/clients en privé | **Private Link service** |
-| Forcer le trafic sortant ou inter-spokes à passer par le firewall | **UDR** (0.0.0.0/0 → Firewall) |
-| Règles imposées à grande échelle que les équipes ne peuvent pas contourner | **Virtual Network Manager** (security admin rules) |
-| Chaîner des NVA tierces de façon transparente devant un LB / une IP publique | **Gateway Load Balancer** |
-| Périmètre logique autour de **PaaS hors VNet** (Storage, Key Vault, Event Hubs, Service Bus, Log Analytics…) : bloquer l'accès public, **empêcher l'exfiltration** entre PaaS, règles entrantes (IP, abonnement) et sortantes (FQDN), logs d'accès | **Network Security Perimeter** (GA ; mode **transition** puis **enforced** ; SQL DB, Cosmos DB, App Configuration encore en preview) |
-| Depuis un sous-réseau, n'autoriser que **certains comptes Storage** (anti-exfiltration) via service endpoint | **Service endpoint policies** (Storage uniquement, gratuit, pas pour le trafic on-prem) |
-| NVA (SD-WAN, pare-feu tiers) qui doit **échanger des routes en BGP** avec le VNet, sans maintenir d'UDR | **Azure Route Server** (route reflector BGP, hors du chemin de données, 16 pairs BGP, transit branch-to-branch ER/VPN) |
-
-Note : le **TLS entrant** (reverse proxy) se fait sur **Application Gateway**, pas sur Azure Firewall Premium.
+- **NSG** (L3/L4, + ASG) ; **Azure Firewall** Basic / Standard (FQDN, web categories) / **Premium** (TLS sortant, IDPS) ; **WAF** L7 sur Front Door (règles managées = Premium) ou Application Gateway ; le **TLS entrant** se termine sur Application Gateway.
+- **Private endpoint** (IP privée, joignable depuis l'on-prem) vs **service endpoint** (IP publique, pas depuis l'on-prem) ; **Network Security Perimeter** contre l'exfiltration entre PaaS ; **service endpoint policy** pour Storage ; **Route Server** pour le BGP avec des NVA.
+- **DDoS Network Protection** (VNet, Rapid Response, cost protection) vs **DDoS IP Protection** (par IP, moins cher).
+- Détail : [Sécurité réseau](05-infra-migration-reseau/06-securite.md).
 
 ### Répartition de charge et routage
 
-| Service | Portée | Couche | Trafic | Points clés |
-|---|---|---|---|---|
-| **Load Balancer** | Régional | **L4** | TCP/UDP | Zone-redundant, interne ou public, très faible latence, outbound rules |
-| **Cross-region Load Balancer** | **Global** | **L4** | TCP/UDP | IP **anycast** devant des LB régionaux, failover rapide |
-| **Gateway Load Balancer** | Régional | L3 | Transparent | Insère des NVA (pare-feu tiers) dans le chemin |
-| **Application Gateway** | Régional | **L7** (+ proxy L4 TCP/TLS) | HTTP(S) | WAF, routage URL/hôte, terminaison TLS, affinité de session |
-| **Front Door** | **Global** | **L7** | HTTP(S) | WAF, CDN, accélération, failover entre régions, Private Link vers l'origine (Premium) |
-| **Traffic Manager** | **Global** | **DNS** | Tous | Priorité, pondéré, performance, géographique ; **pas de proxy** ; failover plus lent (TTL) |
-| API Management | Régional / global | L7 | APIs HTTP | Équilibrage optionnel, pas un load balancer généraliste |
-
-**Arbre de décision (Azure Architecture Center)**
-
-| | **HTTP(S)** (routage L7, WAF, TLS) | **Non-HTTP(S)** (TCP/UDP) |
+| | **HTTP(S)** (L7) | **Non-HTTP(S)** (TCP/UDP) |
 |---|---|---|
-| **Global / multi-région** | **Front Door** (+ App Gateway derrière si traitement L7 par requête dans le VNet ; + LB pour des VMs IaaS ; + AGIC pour AKS) | **Cross-region Load Balancer** ou **Traffic Manager** |
-| **Régional** | **Application Gateway** (+ LB interne pour IaaS) | **Load Balancer** |
+| **Global / multi-région** | **Front Door** (+ Application Gateway derrière si traitement L7 régional) | **Global load balancer** (ex-cross-region, anycast) ou **Traffic Manager** (DNS) |
+| **Régional** | **Application Gateway** | **Load Balancer** |
 
-- Application interne (pas exposée à Internet), HTTP ou non → **Load Balancer** interne ou App Gateway privé.
-- Combinaisons classiques : Front Door → Application Gateway (WAF régional + routage interne) → VMs/AKS ; Traffic Manager → Load Balancers régionaux pour du non-HTTP.
-- **Front Door Standard** : WAF à règles personnalisées seulement. **Premium** : **règles managées Microsoft**, **bot protection**, **Private Link** vers l'origine.
-- **Front Door (classic)** : plus de création depuis le 31/03/2025, **retrait le 31/03/2027**. **CDN Standard from Microsoft (classic)** : **retrait le 30/09/2027** → migrer vers Front Door Standard/Premium.
+- **Front Door Premium** = règles WAF managées, bot protection, Private Link vers l'origine. Retraits : Front Door (classic) le 31/03/2027, CDN Standard from Microsoft (classic) le 30/09/2027, Application Gateway v1 le 28/04/2026.
+- Détail et combinaisons : [Load balancing](05-infra-migration-reseau/07-load-balancing.md).
 
-### Mot-clé de contrainte → réponse (migrations + réseau)
+### Autres mots-clés → réponse
 
 | Mot-clé dans la question | Réponse probable |
 |---|---|
-| « sans modifier le code », « le plus vite possible » | **Rehost** via Azure Migrate |
-| « réduire l'administration », « minimal code changes » | **Replatform** (MI, App Service) |
-| « identifier les serveurs à migrer ensemble », « sans agent » | **Dependency analysis agentless** (appliance Azure Migrate) |
 | « estimer les économies », « TCO » | **Business case** Azure Migrate |
-| « SQL Agent », « cross-database », « compatibilité d'instance » | **SQL Managed Instance** |
-| « minimal downtime » vers MI | **Managed Instance link** (ou LRS / DMS online) |
-| « minimal downtime » vers SQL Database | **Réplication transactionnelle** (DMS = offline seulement) |
-| « bande passante limitée », « dizaines de To », « délai court » | **Data Box** |
-| « garder le serveur de fichiers local », « cloud tiering » | **Azure File Sync** |
-| « migration managée de partages NAS SMB/NFS » | **Storage Mover** |
 | « IP sortante statique », « épuisement SNAT » | **NAT Gateway** |
-| « ne passe pas par Internet », « latence prévisible » | **ExpressRoute** |
-| « chiffrement » + ExpressRoute | **MACsec** (Direct) ou **IPsec sur ER** |
-| « résilience maximale » ExpressRoute | **2 circuits / 2 peering locations** (Metro = high, pas maximum) |
 | « relier deux datacenters via Microsoft » | **ExpressRoute Global Reach** |
-| « des dizaines de branches », « any-to-any », « SD-WAN » | **Virtual WAN Standard** |
 | « coût minimal », « connexion de secours » | **VPN S2S** |
-| « inspection TLS », « IDPS » | **Azure Firewall Premium** |
-| « filtrer par FQDN » | **Azure Firewall** (pas NSG) |
-| « OWASP », « SQL injection » | **WAF** (Front Door ou App Gateway) |
-| « IP privée pour un PaaS », « depuis on-prem » | **Private endpoint** + DNS Private Resolver |
-| « HTTP » + « plusieurs régions » + « latence la plus faible » | **Front Door** |
-| « HTTP » + « une région » + « routage par URL » | **Application Gateway** |
-| « TCP/UDP » + « une région » | **Load Balancer** |
-| « TCP/UDP » + « global » | **Cross-region LB** / **Traffic Manager** |
-| « latence minimale entre VMs » | **Proximity placement group** + accelerated networking |
 | « empêcher l'exfiltration entre services PaaS », « périmètre » | **Network Security Perimeter** |
 | « seulement certains comptes de stockage depuis ce sous-réseau » | **Service endpoint policy** |
 | « NVA », « BGP », « sans maintenir de routes manuelles » | **Azure Route Server** |
@@ -307,12 +131,13 @@ mindmap
       Storage Mover NAS
       Data Box hors ligne
       File Sync cache local
-      Un To un jour
+      Un To par jour à 100 Mbit/s
     Connectivité
       NAT Gateway sortie
       VPN chiffré Internet
       ExpressRoute privé
       Virtual WAN Standard transit
+      Performance PPG et SR-IOV
     Sécurité
       NSG L4
       Firewall Premium TLS IDPS
@@ -323,37 +148,76 @@ mindmap
       Front Door global L7
       App Gateway régional L7
       Load Balancer régional L4
+      Global LB anycast L4
       Traffic Manager DNS
 ```
 
 ## Cheat codes
-- **« Rehost = Rapide, Replatform = Retouche, Refactor = Réécrit le code, Rearchitect = Repense, Rebuild = Recommence. »**
-- **« Retire, Retain, Replace = on ne migre pas ; les 5 autres R = on migre. »**
-- **« Vers SQL DB, DMS est hors ligne ; vers MI, DMS est en ligne ; MI link est le plus rapide au cutover. »**
-- **« Les jobs et les logins ne voyagent pas avec la base. »**
-- **« Un To, un jour à 100 Mbit/s. »** → au-delà du délai = **Data Box**.
-- **« Pas de tuyau → camion. »**
-- **« File Sync garde le serveur, Storage Mover le vide. »** → hybride continu vs migration.
-- **« VPN = Internet chiffré, ExpressRoute = privé non chiffré par défaut. »**
-- **« Metro = 2 sites, 1 circuit ; Maximum = 2 circuits. »**
+- **« Rehost = Rapide, Replatform = Retouche, Refactor = Réécrit, Rearchitect = Repense, Rebuild = Recommence. »**
+  Les 5 R dans l'ordre réel, du moins au plus transformant : le verbe dit ce qui change.
+- **« Un To, un jour ; pas de tuyau, un camion. »**
+  1 To ≈ 22 h à 100 Mbit/s ; si le réseau ne tient pas le délai, on expédie une Data Box.
+- **« File Sync garde le serveur, Storage Mover le vide. »**
+  File Sync = hybride durable avec cache local ; Storage Mover = migration puis abandon de la source.
+- **« VPN = Internet chiffré, ExpressRoute = privé mais en clair. »**
+  ExpressRoute ne chiffre pas par défaut : MACsec (Direct) ou IPsec par-dessus.
 - **« Global Reach relie mes sites, FastPath accélère mes VNets. »**
-- **« Virtual WAN Basic = VPN seul ; tout le reste = Standard. »**
-- **« FAT-L »** → **F**ront Door global L7, **A**pp Gateway régional L7, **T**raffic Manager DNS global, **L**oad Balancer régional L4.
+  Global Reach = on-prem ↔ on-prem via Microsoft ; FastPath = contourner la gateway vers les VMs.
+- **« Front Door ouvre la porte du monde, Application Gateway garde l'immeuble, Load Balancer aiguille les wagons, Traffic Manager tient l'annuaire. »**
+  Global L7, régional L7, régional L4, DNS global : l'image donne la portée et la couche.
 - **« Private endpoint = IP privée ; service endpoint = chemin privé vers une IP publique. »**
-- **« TLS inspection ou IDPS → Firewall Premium ; web categories → Standard suffit. »**
-- **« RSCOP »** → piliers WAF : **R**eliability, **S**ecurity, **C**ost, **O**perational excellence, **P**erformance.
+  Seul le private endpoint est joignable depuis l'on-prem et permet de couper l'accès public.
 - **« Le forwarder vise la zone publique, la zone privatelink vit dans le hub. »**
+  On-prem : forwarder conditionnel `database.windows.net` → inbound endpoint du DNS Private Resolver.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 6 domaines, 8 scénarios | Fondation CAF et scénarios (dont Migration) | Strategy → Planning → Ready, puis Govern, Secure, Manage |
+| 4 dispositions, 5 stratégies | Retire/Retain/Replace/Migrate, puis les 5 R de migration | 3 R « on ne bouge pas » + Migrate |
+| 5 piliers | Well-Architected Framework | Fiabilité, sécurité, coût, exploitation, performance |
+| Novembre 2026 | Azure Migrate renommé Azure Catalyst | « formerly Azure Migrate » |
+| 10 000 serveurs, 10 vCenter | Limite d'une appliance VMware | Au-delà : plusieurs appliances |
+| 5 min | Relevé des connexions TCP (dépendances agentless) | |
+| 16/07/2025 | Retrait de DMA | |
+| 28/02/2026 | Retrait d'Azure Data Studio et de l'extension SQL Migration | |
+| 15/03/2026 | Retrait de DMS (classic) pour SQL Server | |
+| SQL 2016 SP3 | Version minimale pour MI link | Failback seulement 2022/2025 |
+| 30 jours, SQL 2008 | Durée max d'un job LRS, source minimale LRS | |
+| 1 To ≈ 22 h | Transfert à 100 Mbit/s (≈ 2,2 h à 1 Gbit/s) | « Un To, un jour » |
+| 70–80 % | Taux d'utilisation réaliste d'un lien partagé | |
+| 120 / 525 To | Data Box next-gen (import et export) | > 40 To |
+| ~35 To | Data Box Disk : 5 disques de 8 To, import seulement | |
+| 31/03/2026 | API après laquelle les nouveaux VNets ont des sous-réseaux privés | |
+| 30/09/2025 | Retrait des IP publiques et du Load Balancer Basic | |
+| 10 Gbit/s | Débit VPN agrégé max (VpnGw5AZ) | |
+| 100 tunnels | Au-delà : Virtual WAN | |
+| 50 Mbit/s → 10 Gbit/s | Circuits ExpressRoute via fournisseur | Direct : 10/100/400 Gbit/s |
+| 4 000 → 10 000 | Routes private peering avec le Premium add-on | |
+| ErGw3AZ / ErGwScale ≥ 10 | Gateways ER compatibles FastPath (ou Ultra Performance) | |
+| < ~2 ms | Latence aller-retour visée entre zones d'une région | |
+| 85 ms | P50 aller-retour West Europe → East US | 17 ms vers North Europe |
+| 250 Mbit/s / 30 / 100 Gbit/s | Azure Firewall Basic / Standard / Premium | |
+| 16 pairs BGP | Azure Route Server | |
+| 28/04/2026 | Retrait d'Application Gateway v1 | |
+| 31/03/2027 | Retrait de Front Door (classic) | |
+| 30/09/2027 | Retrait d'Azure CDN Standard from Microsoft (classic) | |
 
 ## Pièges d'examen
+- **Compter Retire, Retain et Replace parmi les stratégies de migration** : ce sont des dispositions de non-migration ; les stratégies de migration sont 5.
 - **Traffic Manager pour du HTTP avec WAF ou cache** : il ne fait que du DNS → Front Door.
 - **App Gateway pour du multi-région** : il est régional → Front Door (éventuellement devant des App Gateways).
 - **WAF managé sur Front Door Standard** : les règles managées et la bot protection exigent **Premium**.
+- **« Cross-region Load Balancer » vs « Global load balancer »** : même produit (Global tier du Load Balancer Standard) ; il n'accepte que des LB régionaux **publics** en backend.
 - **ExpressRoute « chiffré »** : faux par défaut → MACsec (Direct) ou IPsec sur ER.
 - **ExpressRoute Metro = résilience maximale** : non, c'est *high resiliency* ; maximum = deux circuits dans deux peering locations.
 - **VPN de secours pour une charge critique sensible à la latence** : Microsoft le déconseille → second circuit ER.
 - **FastPath avec n'importe quelle gateway** : non → Ultra Performance / ErGw3AZ / ErGwScale ≥ 10 unités.
 - **VNet peering transitif** : non ; spoke-to-spoke → firewall/NVA dans le hub, Virtual WAN ou Virtual Network Manager.
-- **Service endpoint pour un accès depuis on-prem** : ne marche pas → private endpoint (+ résolution DNS hybride).
+- **Service endpoint pour un accès depuis l'on-prem** : ne marche pas → private endpoint (+ résolution DNS hybride).
+- **PPG sur plusieurs zones** : impossible ; latence d'abord = PPG dans une zone, résilience d'abord = plusieurs zones.
+- **Accelerated networking sur une seule VM** : le gain ne vaut que pour la VM qui l'active → l'activer aux deux extrémités.
 - **DMS online vers Azure SQL Database** : non supporté.
 - **MI link avec retour arrière depuis SQL Server 2016/2019** : la réplication est à sens unique ; le failback exige SQL 2022/2025.
 - **« DMS migre aussi les SQL Agent jobs »** : non, à scripter ; et SQL Database n'a pas de SQL Agent.
@@ -395,7 +259,7 @@ Transporteur européen, siège à Lyon, quitte son datacenter dans **9 mois** (f
 
 <details><summary>Solution commentée</summary>
 
-**D1 — Azure Migrate : appliance + dependency analysis agentless + business case**
+**D1 — Azure Migrate (Azure Catalyst) : appliance + dependency analysis agentless + business case**
 - Déployer l'**appliance Azure Migrate** (une pour VMware, une pour Hyper-V, une pour les physiques) : découverte **sans agent** de la configuration et des performances.
 - **Dependency analysis agentless** → grouper les serveurs qui communiquent dans la **même vague** (l'ERP et ses serveurs applicatifs ensemble).
 - **Assessments** Azure VM (dimensionnement *performance-based*), **Azure SQL** et **business case** pour la direction.
@@ -476,7 +340,7 @@ D. Azure Migrate business case
 
 <details><summary>Réponse</summary>
 
-**B.** L'appliance Azure Migrate fait la découverte **et** la **dependency analysis agentless** pour VMware : rien à installer sur les VMs.
+**B.** L'appliance Azure Migrate (Azure Catalyst depuis novembre 2026) fait la découverte **et** la **dependency analysis agentless** pour VMware : rien à installer sur les VMs.
 - A : l'analyse agent-based exige justement des agents sur chaque serveur.
 - C : Connection Monitor surveille la connectivité entre des points précis ; il ne cartographie pas un parc on-prem en vue d'une migration (et il repose sur des agents).
 - D : le business case estime coûts et économies (TCO), pas les dépendances.
@@ -557,7 +421,7 @@ Raccourci : 1 To ≈ 22 h à 100 Mbit/s → 40 To à 350 Mbit/s ≈ 40 × 22 ÷ 
 
 **Q7** — *Skill : Recommend a load-balancing and routing solution* (association)
 Match each requirement to the most appropriate service. Each service can be used once, more than once, or not at all.
-Services: **Azure Front Door**, **Application Gateway**, **Azure Load Balancer**, **Traffic Manager**, **Cross-region Load Balancer**.
+Services: **Azure Front Door**, **Application Gateway**, **Azure Load Balancer**, **Traffic Manager**, **Global Load Balancer** (formerly cross-region Load Balancer).
 1. Path-based routing and WAF for a web app hosted in a single region.
 2. Global HTTP(S) entry point with caching and instant failover between regions.
 3. Distribute UDP game traffic across VMs in one region, with zone redundancy.
@@ -569,7 +433,7 @@ Services: **Azure Front Door**, **Application Gateway**, **Azure Load Balancer**
 1. **Application Gateway** : régional, L7, routage par chemin, WAF.
 2. **Azure Front Door** : global, L7, CDN/cache, failover rapide entre régions.
 3. **Azure Load Balancer** : régional, L4 TCP/UDP, zone-redundant.
-4. **Cross-region Load Balancer** : global, L4, IP anycast statique devant des LB régionaux.
+4. **Global load balancer** (Global tier du Load Balancer Standard, ex-cross-region) : global, L4, IP anycast statique devant des LB régionaux publics.
 5. **Traffic Manager** : DNS, tout protocole, endpoints Azure **et externes**, routage *Performance*.
 
 Pièges : Traffic Manager pour le n°2 (ni cache ni WAF, failover plus lent à cause du TTL DNS) ; Front Door pour le n°3 (HTTP(S) seulement) ; Application Gateway pour le n°2 (régional).
@@ -596,7 +460,7 @@ D. Virtual WAN Standard with IPsec over ExpressRoute
 Azure VMs and on-premises servers (connected through ExpressRoute private peering) must access an Azure Storage account **only through private IP addresses**. Public network access to the storage account must be disabled. Which **two** actions should you perform? Each correct answer presents part of the solution.
 A. Create a private endpoint for the storage account in the hub VNet
 B. Enable a service endpoint for Microsoft.Storage on the VM subnets
-C. Deploy Azure DNS Private Resolver and forward the privatelink zone from on-premises DNS
+C. Deploy Azure DNS Private Resolver with an inbound endpoint, and configure an on-premises conditional forwarder for blob.core.windows.net that targets the inbound endpoint
 D. Configure ExpressRoute Microsoft peering
 E. Deploy a NAT gateway on the VM subnets
 
@@ -604,7 +468,8 @@ E. Deploy a NAT gateway on the VM subnets
 
 **A et C.**
 - A : le **private endpoint** donne au compte une IP privée dans le VNet, joignable depuis l'on-prem via le private peering.
-- C : sans résolution DNS hybride, l'on-prem résoudrait l'IP publique → **DNS Private Resolver** (inbound endpoint) + Private DNS zone `privatelink.blob.core.windows.net`.
+- C : sans résolution DNS hybride, l'on-prem résoudrait l'IP publique. Le **forwarder conditionnel** on-prem vise la **zone publique** `blob.core.windows.net` (pas `privatelink.blob.core.windows.net`) et pointe vers l'**inbound endpoint** du **DNS Private Resolver** ; celui-ci, dans un VNet lié à la Private DNS zone `privatelink.blob.core.windows.net`, interroge 168.63.129.16 et renvoie l'IP privée.
+- Piège : « forwarder la zone privatelink » est la mauvaise réponse classique ; Microsoft exige le forwarder sur la zone publique.
 - B : le service endpoint garde l'IP publique du service et ne fonctionne pas depuis l'on-prem.
 - D : Microsoft peering atteint les **IP publiques** des services, contraire à l'exigence.
 - E : NAT Gateway gère la sortie Internet, sans rapport avec un accès privé.
@@ -678,7 +543,10 @@ E. Configure Traffic Manager with the Performance routing method
 <details><summary>Réponse</summary><b>Managed Instance link</b> (downtime le plus faible), ou <b>DMS en mode online</b> / <b>LRS</b>. Penser à recréer logins et SQL Agent jobs.</details>
 
 5. Des VMs doivent accéder à un compte Storage uniquement par IP privée, y compris depuis l'on-prem via ExpressRoute.
-<details><summary>Réponse</summary><b>Private endpoint</b> + Private DNS zone (+ DNS Private Resolver pour l'on-prem), accès public désactivé.</details>
+<details><summary>Réponse</summary><b>Private endpoint</b> + Private DNS zone <code>privatelink.blob.core.windows.net</code> dans le hub, accès public désactivé ; pour l'on-prem, forwarder conditionnel vers la zone publique <code>blob.core.windows.net</code>, qui cible l'inbound endpoint du DNS Private Resolver.</details>
+
+6. Une application multi-tiers sur VMs dans une seule région exige la latence la plus faible possible entre ses tiers. Que recommander, et à quel prix ?
+<details><summary>Réponse</summary><b>Proximity placement group</b> + <b>accelerated networking</b> sur toutes les VMs. Prix : un PPG ne s'étend pas sur plusieurs zones, donc moins de résilience aux pannes de zone (et risque d'échec d'allocation).</details>
 
 ## Sources
 - Guide d'étude AZ-305 (compétences au 17 avril 2026) : https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305
@@ -714,3 +582,7 @@ E. Configure Traffic Manager with the Performance routing method
 - Service endpoint policies : https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-service-endpoint-policies-overview
 - Azure Route Server : https://learn.microsoft.com/en-us/azure/route-server/overview
 - Retrait des IP publiques Basic : https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-basic-upgrade-guidance
+- Accelerated networking : https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview
+- Proximity placement groups : https://learn.microsoft.com/en-us/azure/virtual-machines/co-location
+- Latence entre régions (P50) : https://learn.microsoft.com/en-us/azure/networking/azure-network-latency
+- Global load balancer (ex-cross-region) : https://learn.microsoft.com/en-us/azure/load-balancer/cross-region-overview

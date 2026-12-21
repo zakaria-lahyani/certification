@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Cosmos DB » de la mind map de [02 — Stockage des données](../02-stockage-donnees.md). Domaine officiel : **Design data storage solutions (20–25 %)** — *Recommend a solution for storing semi-structured data* (et l'équilibre fonctionnalités / performance / coût).
 
 ## L'essentiel en 5 lignes
-- L'**API** se choisit à la création du compte : **NoSQL** (native, nouvelles fonctions en premier, vector search), **MongoDB (RU)**, **Cassandra**, **Gremlin** (graphe), **Table** ; le MongoDB en modèle vCore est devenu **Azure DocumentDB** (« previously named vCore-based Azure Cosmos DB for MongoDB ») ; **Cosmos DB for PostgreSQL** est en voie de retrait.
-- Cinq niveaux de cohérence, du plus fort au plus faible : **Strong**, **Bounded staleness**, **Session** (défaut), **Consistent prefix**, **Eventual** ; Strong et Bounded staleness lisent au quorum local → **2× RU** en lecture.
-- **Strong** est interdit avec **multi-region writes** et bloqué par défaut entre régions à plus de **8 000 km** ; **Bounded staleness en multi-write** est « an anti-pattern ».
-- Capacité : **provisioned manuel** (min 400 RU/s), **autoscale** (de 10 % à 100 % de Tmax, facturé au plus haut RU/s atteint chaque heure, Tmax min 1 000), **serverless** (une **seule région**, 5 000 RU/s par partition physique, moyenne/pic < 10 %).
-- Partitionnement : clé à **forte cardinalité**, répartition homogène, présente dans les filtres ; partition logique **20 GB** et **10 000 RU/s** max, item **2 MB** ; **hierarchical partition keys** (3 niveaux, NoSQL) pour dépasser 20 GB par tenant ; clé **immuable**.
+- Principe : Cosmos DB échange cohérence contre latence et coût ; Session, le défaut, suffit presque toujours et reste compatible avec les multi-region writes.
+- API choisie à la création : NoSQL pour le neuf ; MongoDB, Cassandra, Gremlin, Table pour l'existant ; MongoDB vCore s'appelle désormais Azure DocumentDB.
+- Cinq niveaux : Strong, Bounded staleness, Session, Consistent prefix, Eventual ; Strong et Bounded lisent à 2× RU ; Strong est interdit en multi-write.
+- Capacité : provisionné pour le trafic stable, autoscale de 10 % à 100 % du max, serverless pour l'intermittent mais une seule région.
+- Partition key à forte cardinalité ; partition logique limitée à 20 GB et 10 000 RU/s ; hierarchical partition keys pour un gros tenant.
 
-## API NoSQL native
+## Choisir l'API : NoSQL native par défaut
 ### Choisir l'API
+
 | Charge | API / service | Pourquoi |
 |---|---|---|
 | Nouvelle application, documents JSON, schéma variable, **vector search**, intégration Functions/Fabric | **Cosmos DB for NoSQL** | API native, toutes les nouveautés y arrivent d'abord |
@@ -21,6 +22,7 @@
 | PostgreSQL distribué | **PostgreSQL Flexible Server elastic clusters** | Cosmos DB for PostgreSQL : « no longer recommended for new projects » |
 
 ### Table Storage ou Cosmos DB for Table ?
+
 | | Azure Table Storage | Cosmos DB for Table |
 |---|---|---|
 | Latence | Rapide, sans borne supérieure | **< 10 ms** en lecture, **< 15 ms** en écriture au P99 |
@@ -33,13 +35,15 @@
 Règle : clé-valeur simple et budget serré → **Table Storage** ; latence garantie, global, requêtes sur d'autres propriétés → **Cosmos DB for Table**.
 
 ### Fonctions de conception de l'API NoSQL
+- Latence garantie : lectures et écritures **< 10 ms au P99** dans la région locale.
 - **Vector search** intégré (index `flat` jusqu'à 505 dimensions, `quantizedFlat` et `diskANN` jusqu'à 4 096), activé par défaut, pour des scénarios RAG.
 - **Change feed** : flux des modifications, base des architectures événementielles (Functions, matérialisation de vues).
 - **Indexation automatique** de toutes les propriétés (politique d'indexation personnalisable pour réduire les RU d'écriture).
 - Transactions ACID **dans une partition logique** (procédures stockées, transactional batch).
 
-## Session par défaut
+## Niveaux de cohérence : Session par défaut
 ### Les cinq niveaux
+
 | Niveau | Garantie | Coût en lecture | Cas typique |
 |---|---|---|---|
 | **Strong** | Linéarisable : toujours la dernière écriture validée | **2×** RU (quorum local minoritaire) | Solde, stock, réservation |
@@ -52,6 +56,7 @@ Règle : clé-valeur simple et budget serré → **Table Storage** ; latence gar
 - **Surcharge par requête** : on peut seulement **relâcher** (vers plus faible) au niveau SDK ou requête ; lire plus fort que le défaut n'est possible qu'avec `ReadConsistencyStrategy`, en **preview** (SDK Java et .NET récents, mode direct).
 
 ### RPO selon le niveau
+
 | Configuration | Strong | Bounded staleness | Session / Consistent prefix / Eventual |
 |---|---|---|---|
 | Une seule région | < 240 min | < 240 min | < 240 min |
@@ -64,31 +69,35 @@ Règle : clé-valeur simple et budget serré → **Table Storage** ; latence gar
 - Compatible avec **multi-region writes**.
 - Défaut du compte ; aucune configuration à faire.
 
-## Strong mono écriture
+## Strong, multi-region writes et disponibilité
 - **Interdit** avec plusieurs régions d'écriture : « accounts with multiple write regions can't use strong consistency ».
 - Bloqué par défaut si les régions sont distantes de plus de **5 000 miles (8 000 km)** (latence d'écriture) ; déblocage par le support.
-- Latence d'écriture liée au **RTT** entre les régions les plus éloignées ; lectures à 2× RU.
+- Latence d'écriture ≈ **2× le RTT** entre les deux régions les plus éloignées (+ 10 ms au P99) ; lectures à 2× RU.
 - Seul niveau avec **RPO 0** en multi-région (une région d'écriture).
 - Mot-clé d'énoncé : « never read stale data », « RPO of zero » → Strong + **une** région d'écriture.
 
 ### Multi-region writes
-- Écrire dans la région la plus proche de chaque utilisateur ; SLA de **99,999 %** en lecture et écriture pour les comptes multi-région.
-- Conflits résolus par **last writer wins** (défaut) ou procédure personnalisée (à vérifier pour le détail des politiques).
+- Écrire dans la région la plus proche de chaque utilisateur ; c'est la **seule** configuration où l'**écriture** atteint **99,999 %** (lecture et écriture).
+- Multi-région avec **une seule** région d'écriture : **99,999 % en lecture**, mais l'écriture reste à **99,99 %** (99,995 % avec zones).
+- Conflits : **Last Write Wins** par défaut (horodatage `_ts`, ou une propriété numérique choisie en API NoSQL) ; **Custom** = procédure stockée de fusion (API NoSQL seulement, à la création du conteneur), les conflits non résolus vont dans le **conflicts feed**. En cas de suppression concurrente, la suppression gagne.
 - Cohérences compatibles : Session, Consistent prefix, Eventual (Bounded staleness déconseillé).
 - Coût : RU/s facturées dans chaque région ; le mirroring Fabric ne supporte pas les comptes multi-write.
 
 ### Disponibilité
+
 | Configuration | Ce que dit la doc |
 |---|---|
-| Une région | SLA **99,99 %** |
-| Multi-région | **99,999 %** en lecture ; **99,999 %** en lecture et écriture avec multi-region writes |
-| Zones de disponibilité | Choix des zones par Microsoft, pas de perte de données sur panne de zone (SLA exact par configuration à vérifier sur la page SLA) |
-| Failover régional | Service-managed failover décidé par Microsoft, peut prendre **une heure ou plus** ; failover par partition automatique typiquement **< 3 min** |
+| Une région, sans zones | **99,99 %** en lecture et en écriture |
+| Une région, avec zones (zone redundancy) | **99,995 %** en lecture et en écriture ; pas de perte de données sur panne de zone |
+| Multi-région, une région d'écriture | **99,999 %** en lecture ; écriture **99,99 %** (99,995 % avec zones) |
+| Multi-région, **multi-region writes** | **99,999 %** en lecture **et** en écriture |
+| Failover régional | Service-managed failover décidé par Microsoft, peut prendre **une heure ou plus** ; per-partition automatic failover (PPAF) typiquement **≈ 3 min** |
 
-Scénario d'examen vérifié : un SLA composite de **99,989 %** dans l'examen blanc suppose Cosmos DB multi-région à **99,999 %**. Continuité détaillée : [Continuité des bases](../03-continuite/04-bases-de-donnees.md).
+Calcul de SLA composite : prendre **99,999 %** pour Cosmos DB seulement si le compte est en **multi-region writes** (ou si l'énoncé ne parle que de lectures) ; avec une seule région d'écriture, l'écriture compte pour **99,99 %**. Continuité détaillée : [Continuité des bases](../03-continuite/04-bases-de-donnees.md).
 
-## Serverless mono région
+## Modes de capacité : provisionné, autoscale, serverless
 ### Les trois modes de capacité
+
 | Mode | Facturation | Quand | Limites |
 |---|---|---|---|
 | **Provisioned manuel** | RU/s réservées à l'heure | Trafic stable et prévisible | Payé même inutilisé ; min **400 RU/s** par conteneur |
@@ -108,10 +117,11 @@ Scénario d'examen vérifié : un SLA composite de **99,989 %** dans l'examen bl
 - Valeur de clé **immuable** ; changer de clé = nouveau conteneur (container copy jobs).
 
 ### Limites
+
 | Élément | Limite |
 |---|---|
 | Stockage d'une partition logique | **20 GB** |
-| Débit d'une partition (logique et physique) | **10 000 RU/s** |
+| Débit d'une partition (logique et physique) | **10 000 RU/s** (hausse temporaire par ticket possible, **sans SLA**) |
 | Stockage d'une partition physique | 50 GB |
 | Taille d'un item | **2 MB** |
 | Valeur de partition key | 2 048 octets (101 sans *large partition keys*) |
@@ -123,11 +133,24 @@ Scénario d'examen vérifié : un SLA composite de **99,989 %** dans l'examen bl
 - API **NoSQL** seulement (pas MongoDB ni Cassandra) ; défini à la création du conteneur, non modifiable.
 
 ### Multi-tenant
+
 | Modèle | Isolation | Quand |
 |---|---|---|
 | **Partition key par tenant** | Faible, densité élevée | B2C, beaucoup de petits tenants similaires ; HPK si un tenant dépasse 20 GB |
 | **Compte par tenant** | Maximale (géo-réplication, PITR, **CMK** par client) | B2B, exigences contractuelles ; plus cher |
 | Conteneur ou base par tenant | Intermédiaire | À éviter (« Avoid designing multi-tenant applications with a container-per-tenant or database-per-tenant approach ») |
+
+## Analytique et sécurité
+- **Cosmos DB Mirroring for Microsoft Fabric** : **GA** ; réplique sans ETL vers OneLake ; NoSQL seulement, **continuous backup** requis, pas de comptes multi-write.
+- **Synapse Link for Cosmos DB** : « no longer supported for new projects. Don't use this feature. »
+- Chiffrement au repos par défaut ; **CMK** possible (Key Vault) ; accès par **Microsoft Entra ID + RBAC data plane** de préférence aux clés ; **private endpoint**.
+- Sauvegardes (périodiques ou continuous / PITR) : voir [Continuité des bases](../03-continuite/04-bases-de-donnees.md).
+
+## Exemples CLI et Bicep (approfondissement)
+
+Syntaxe utile pour un lab, hors du périmètre d'AZ-305 (l'examen ne teste pas la syntaxe).
+
+**Compte NoSQL multi-région, multi-write, cohérence Session**
 
 ```bash
 # Compte NoSQL multi-région, multi-write, cohérence Session
@@ -139,13 +162,8 @@ az cosmosdb sql container create -g rg-cat -a cosmos-catalog -d catalog -n produ
   --partition-key-path /productId --max-throughput 4000
 ```
 
-## Analytique et sécurité
-- **Cosmos DB Mirroring for Microsoft Fabric** : **GA** ; réplique sans ETL vers OneLake ; NoSQL seulement, **continuous backup** requis, pas de comptes multi-write.
-- **Synapse Link for Cosmos DB** : « no longer supported for new projects. Don't use this feature. »
-- Chiffrement au repos par défaut ; **CMK** possible (Key Vault) ; accès par **Microsoft Entra ID + RBAC data plane** de préférence aux clés ; **private endpoint**.
-- Sauvegardes (périodiques ou continuous / PITR) : voir [Continuité des bases](../03-continuite/04-bases-de-donnees.md).
-
 ## Tableaux de comparaison / de décision
+
 | Exigence | Choix |
 |---|---|
 | Lire ses propres écritures, coût minimal | **Session** |
@@ -162,6 +180,7 @@ az cosmosdb sql container create -g rg-cat -a cosmos-catalog -d catalog -n produ
 
 ## Pièges d'examen
 - **Strong + multi-region writes** : incompatible.
+- **« Multi-région = 99,999 % en écriture »** : faux ; sans multi-region writes, l'écriture reste à 99,99 % (99,995 % avec zones).
 - **Bounded staleness en multi-write** : anti-pattern, et 2× RU en lecture.
 - **Eventual** quand l'énoncé exige que l'utilisateur voie ses modifications : non, Session.
 - **Serverless + plusieurs régions** : impossible.
@@ -244,7 +263,9 @@ Bloqué par défaut au-delà de **8 000 km** (débloquable via le support), et s
 - https://learn.microsoft.com/en-us/azure/cosmos-db/multi-tenancy-vector-search — modèles multi-tenant
 - https://learn.microsoft.com/en-us/azure/documentdb/overview — Azure DocumentDB, ancien nom, SLA 99,995 %
 - https://learn.microsoft.com/en-us/azure/cosmos-db/table/support — Table Storage vs Cosmos DB for Table
-- https://learn.microsoft.com/en-us/azure/cosmos-db/distribute-data-globally — 99,999 % en lecture/écriture multi-région
+- https://learn.microsoft.com/en-us/azure/cosmos-db/distribute-data-globally — 99,999 % en lecture et écriture grâce aux multi-region writes, < 10 ms au P99
+- https://learn.microsoft.com/en-us/azure/cosmos-db/high-availability — tableau des SLA par configuration (99,99 / 99,995 / 99,999 %)
+- https://learn.microsoft.com/en-us/azure/cosmos-db/conflict-resolution-policies — Last Write Wins, Custom, conflicts feed
 - https://learn.microsoft.com/en-us/azure/reliability/reliability-cosmos-db — zones, failover service-managed, per-partition failover
 - https://learn.microsoft.com/en-us/azure/cosmos-db/analytics-and-business-intelligence-overview — mirroring GA, Synapse Link fermé
 - https://learn.microsoft.com/en-us/fabric/mirroring/azure-cosmos-db — prérequis du mirroring
