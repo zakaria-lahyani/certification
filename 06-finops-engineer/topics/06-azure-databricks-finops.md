@@ -3,6 +3,16 @@
 
 L'examen FCE est neutre et multi-cloud : aucune question ne portera sur un nom Azure ou Databricks. Cette fiche applique chaque thème officiel du cours à ta stack (AZ-104, AZ-305, Databricks Pro) pour que tu pratiques les concepts sur du concret. Optimisation Delta, Photon et query profile : voir la fiche Pro [05 — Cost & Performance](../../02-databricks-de-professional/topics/05-cost-performance.md), non répétée ici. État des docs au 20/12/2026.
 
+## Fiches détaillées par sujet
+- [Cost Management](06-azure-databricks-finops/01-cost-management.md) — scopes EA / MCA, exports FOCUS en Parquet, budgets, anomalies, allocation et tag inheritance, Advisor.
+- [Engagements Azure](06-azure-databricks-finops/02-engagements-azure.md) — reservations d'abord, savings plan horaire, DBCU pour les seules DBU, Hybrid Benefit, PTU.
+- [Gouvernance](06-azure-databricks-finops/03-gouvernance.md) — Azure Policy (deny, modify), compute policies, serverless usage policies, budgets Databricks et tags.
+- [Durabilité](06-azure-databricks-finops/04-durabilite.md) — Carbon optimization, données mensuelles au 19, API, retrait de l'EID en mars 2027, méthodologie.
+- [Tables système](06-azure-databricks-finops/05-tables-systeme.md) — `usage`, `list_prices`, `cost` et `attributed_cost` (Beta), corrections par SUM, requêtes FinOps.
+- [Modèle de coût](06-azure-databricks-finops/06-modele-de-cout.md) — classic DBU + VM, serverless tout inclus, multiplicateurs, warehouses, Photon.
+- [Leviers](06-azure-databricks-finops/07-leviers.md) — job compute, spot (driver on-demand), auto-termination, Predictive Optimization, mesure du gain.
+- [Outils](06-azure-databricks-finops/08-outils.md) — FinOps toolkit et hubs, usage dashboards, SQL alerts, pricing calculator.
+
 ## Ce qu'il faut maîtriser
 
 ### 0. Correspondance thème FCE → Azure / Databricks → exercice
@@ -115,7 +125,7 @@ L'examen FCE est neutre et multi-cloud : aucune question ne portera sur un nom A
 |---|---|---|---|
 | `system.billing.usage` | GA | Usage en DBU, DSU, etc., par heure ; métadonnées | Illimitée, globale |
 | `system.billing.list_prices` | GA | Historique des **prix catalogue** par SKU | Illimitée |
-| `system.billing.cost` | **Beta** (preview de compte *Cost System Table*) | Coût **pré-calculé en USD** + add-ons (ESC…) ; `list_cost`, `effective_cost`, `applicable_discounts`, `charge_type` (`USAGE` / `ADD_ON`) ; jointure `related_usage_record_id = usage.record_id` | Depuis le 01/01/2026 |
+| `system.billing.cost` | **Beta** (preview de compte *Cost System Table*) | Coût **pré-calculé en USD** + add-ons (ESC…) ; `list_cost`, `effective_cost`, `applicable_discounts`, `charge_type` (`USAGE` / `ADD_ON`) ; jointure `related_usage_record_id = usage.record_id` | Illimitée (données depuis le 01/01/2026) |
 | `system.billing.attributed_cost` | **Beta** | Part estimée de chaque **requête** dans le coût d'un SQL warehouse (`active_usage_quantity`, `active_usage_list_cost`, `granular_tags.query_tags`, `identity_metadata.executed_by`) | 395 j |
 | `system.billing.account_prices` | **(à vérifier)** | Requise par le *Usage Dashboard v2.0 (Preview)*, absente de la liste officielle des tables | — |
 

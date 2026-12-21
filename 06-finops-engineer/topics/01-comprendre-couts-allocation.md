@@ -1,6 +1,15 @@
 # Comprendre les coûts et les allouer
 > FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Cloud journey](01-comprendre-couts-allocation/01-cloud-journey.md) — besoins data et FinOps par stade d'adoption, maturité Crawl/Walk/Run, KPIs Data Ingestion, migrations lift & shift
+- [Cost drivers](01-comprendre-couts-allocation/02-cost-drivers.md) — compute et licences, stockage, egress et inter-AZ chiffrés par fournisseur, services managés, SQL pour trouver les drivers
+- [Données de facturation](01-comprendre-couts-allocation/03-donnees-facturation.md) — exports natifs AWS / Azure / GCP, billed vs amorti, pipeline idempotent, contrôles qualité
+- [FOCUS](01-comprendre-couts-allocation/04-focus.md) — 4 colonnes de coût, ChargeCategory / ChargeClass, colonnes d'engagement, Tags et `x_`, nouveautés 1.5, requêtes SQL
+- [Allocation](01-comprendre-couts-allocation/05-allocation.md) — hiérarchie, tags obligatoires, Azure Policy et activation des tags, non taggable, coûts partagés, KPIs
+- [Kubernetes](01-comprendre-couts-allocation/06-kubernetes.md) — requests / usage / max, idle et overhead, labels, OpenCost, AWS split cost allocation, exercice chiffré
+- [Anomalies](01-comprendre-couts-allocation/07-anomalies.md) — budget vs anomalie, détection Azure et AWS, détection SQL par segment, routage, corriger ou ajuster
+
 ## Ce qu'il faut maîtriser
 
 **Topics officiels du cours couverts** : *Cloud Journey for Organizations*, *Data* et *FOCUS*, plus l'allocation vue par l'ingénieur.
@@ -64,7 +73,7 @@
 
 | Fournisseur | Export | Points clés |
 |---|---|---|
-| **AWS** | **Data Exports** : **CUR 2.0**, **FOCUS 1.0 with AWS columns**, **FOCUS 1.2 with AWS columns**, cost optimization recommendations, carbon emissions | Vers S3, rafraîchi **au moins 1×/jour** (jusqu'à 3×) ; CUR 2.0 : granularité horaire/jour/mois, *Include resource IDs*, *Split cost allocation data* (ECS, EKS, NAT, S3…) ; Parquet ou CSV gzip/zip ; overwrite ou nouvelle version |
+| **AWS** | **Data Exports** : **CUR 2.0**, **FOCUS 1.0 with AWS columns**, **FOCUS 1.2 with AWS columns**, cost optimization recommendations, carbon emissions | Vers S3, rafraîchi **au moins 1×/jour** (jusqu'à 3× : à vérifier, la doc ne confirme que « au moins une fois par jour ») ; CUR 2.0 : granularité horaire/jour/mois, *Include resource IDs*, *Split cost allocation data* (ECS, EKS, NAT, S3…) ; Parquet ou CSV gzip/zip ; overwrite ou nouvelle version |
 | **Azure** | **Cost Management exports** : *Cost and usage details* **(actual)**, **(amortized)**, **(FOCUS)**, price sheet, reservation details/recommendations/transactions | Vers un storage account ; daily month-to-date ou mensuel ; CSV (gzip) ou **Parquet (snappy)** ; partitionnement + `manifest.json` ; overwrite par défaut ; FOCUS = actual **et** amortized dans un seul jeu (version de dataset **1.2-preview**) ; pas de scope management group pour FOCUS ; backfill 13 mois (portail), 7 ans (API) |
 | **GCP** | **Cloud Billing export to BigQuery** : *Standard usage cost*, *Detailed usage cost* (niveau ressource), *Pricing*, *CUD metadata*, **FOCUS usage cost (Preview)** | Alimenté plusieurs fois par jour ; backfill limité (mois précédent en multi-région US/EU) → **activer tôt** ; le pricing n'est jamais rétroactif |
 | **SaaS** | Databricks `system.billing.usage` + `list_prices`, Snowflake, etc. | Plusieurs éditeurs publient aussi du FOCUS |
@@ -84,7 +93,7 @@
 
 **État de la spec (décembre 2026)** :
 - **v1.5** ratifiée le **3 décembre 2026** (annonce le 10). 5 datasets : **Cost and Usage**, Billing Period, Contract Commitment, Invoice Detail, SKU Price (preview). Nouveautés : `PrincipalId`, `CredentialId`, `RequesterDetails` (qui a déclenché la dépense), `AllocatedServiceName`, facturation des **modèles IA** (tokens), aucune colonne supprimée ou renommée.
-  - **AI Model Billing** (feature *preview*) : 6 propriétés dans `SkuPriceDetails` : identité du modèle `ModelDeveloper`, `ModelFamily`, `ModelId`, `ModelVersion` ; comptage `TokenDirection` (entrée ou sortie du modèle) et `TokenCacheAction` (lecture cache, écriture cache, non caché). Un token caché rapporté sur sa propre ligne n'est compté qu'**une fois** dans `ConsumedQuantity`. Nouvelles unités de comptage : `Characters`, `Images`, `Messages`, `Pages`.
+  - **AI Model Billing** (*supported feature*, non preview) : 6 propriétés dans `SkuPriceDetails` : identité du modèle `ModelDeveloper`, `ModelFamily`, `ModelId`, `ModelVersion` ; comptage `TokenDirection` (entrée ou sortie du modèle) et `TokenCacheAction` (lecture cache, écriture cache, non caché). Un token caché rapporté sur sa propre ligne n'est compté qu'**une fois** dans `ConsumedQuantity`. Nouvelles unités de comptage : `Characters`, `Images`, `Messages`, `Pages`.
   - **Attribution par demandeur** : `PrincipalId` (utilisateur ou compte de service, stable malgré la rotation des secrets), `CredentialId` (clé d'API, session : audit), `RequesterDetails`. Le demandeur sur la facture n'est pas toujours celui qui en profite (plateforme partagée → `AllocatedServiceName`).
   - **6 raffinements qui changent les résultats des requêtes** : List/Contracted séparent remises négociées et programmes d'engagement ; *consumption currency* pour les crédits de plateforme sans code ISO 4217 ; cohérence des SKU par `ServiceProviderName` (un `SkuPriceId` par palier) ; `ContractedUnitPrice` absent pour les contrats forfaitaires ; durée d'engagement exprimée dans la plus grande unité entière (« 1 Year » et non « 12 Months ») ; `ServiceSubcategory` *Bare Metal* séparé de *Virtual Machines*.
   - Preview aussi : dataset **SKU Price** (23 colonnes), cas *Catalog Discovery and Price Estimation* et *Rate Optimization and Contract Evaluation*.
@@ -109,7 +118,7 @@
 | **Service** | `ServiceCategory`, `ServiceSubcategory`, `ServiceName` | Vue par catégorie homogène multi-cloud | `Compute`, `Storage`, `Networking`, `Databases`, `Analytics`, `AI and Machine Learning`… (19 valeurs) |
 | **SKU** | `SkuId`, `SkuPriceId`, `SkuMeter`, `SkuPriceDetails` | Lier au catalogue de prix | — |
 | **Métadonnées** | `Tags` (JSON), `Allocated*` (1.3+) | **Allocation** | `{"team":"data","env":"prod"}` |
-| **Facture** | `InvoiceId`, `InvoiceDetailId` (version d'introduction : à vérifier) | Rapprochement ligne à ligne | — |
+| **Facture** | `InvoiceId`, `InvoiceDetailId` (depuis 1.4) | Rapprochement ligne à ligne | — |
 | **Personnalisées** | **`x_…`** | Colonnes propres au fournisseur | `x_SkuMeterCategory`, colonnes AWS de l'export FOCUS |
 
 #### Règles FOCUS à savoir appliquer
@@ -119,7 +128,7 @@
 - La part **inutilisée** d'un engagement apparaît dans des lignes `CommitmentDiscountStatus = Unused` (souvent sans `ResourceId`) : c'est le gaspillage d'engagement.
 - `ChargeClass = Correction` : la ligne corrige une période **déjà close** (refund, crédit modifié). À exclure des comparaisons « mois courant ».
 - **Tags** : objet JSON ; seulement des tags *finalisés* (une valeur par clé) ; héritage compte → ressource résolu par le fournisseur (la ressource gagne) ; tags fournisseur préfixés.
-- **Colonnes personnalisées** : préfixe **`x_`** obligatoire (depuis la 1.1), après les colonnes FOCUS.
+- **Colonnes personnalisées** : préfixe **`x_`** obligatoire (depuis la 1.0), après les colonnes FOCUS (recommandation SHOULD de la 1.0 et de la 1.1).
 - Économies : `ListCost − ContractedCost` = négociation ; `ContractedCost − EffectiveCost` = engagements ; `ListCost − EffectiveCost` = total. *Effective Savings Rate* = (List − Effective) / List.
 
 #### Convertir et exploiter

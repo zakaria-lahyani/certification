@@ -1,6 +1,14 @@
 # Valeur, estimation et prévision
 > FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [Unit economics](04-valeur-prevision/01-unit-economics.md) — coût sur unité, formules du Framework, bon dénominateur, jointure coût × télémétrie, `EffectiveCost` amorti, tendance par scope
+- [KPIs d'ingénierie](04-valeur-prevision/02-kpis-ingenierie.md) — % conforme tags, Computational Waste, Pipeline Jobs Waste, idle, couverture et ESR, COIN, Cost Visibility Delay, KPIs IA, calculs pas à pas
+- [Shift left](04-valeur-prevision/03-shift-left.md) — Planning & Estimating, techniques et calculateurs, cost model WAF, diff de coût IaC en PR (Infracost), trial run, estimé vs réel
+- [Prévision](04-valeur-prevision/04-prevision.md) — historique, rolling et trend, driver-based, changements prévus, saisonnalité, Forecast Accuracy et Drift, décomposition volume / coût unitaire
+- [Budgets et dashboards](04-valeur-prevision/05-budgets-dashboards.md) — alertes réel et prévu (Azure, AWS), budget en Bicep, propriétaire et délai, marge de retard, dashboard quotidien par ressource, showback actionnable
+- [Décider](04-valeur-prevision/06-decider.md) — seuils de valeur, analyse marginale, expériences coût/perf, run rate reduction vs savings vs avoidance, benchmark normalisé, decision record
+
 ## Ce qu'il faut maîtriser
 
 **Topic officiel du cours FCE : *Data-Driven Decision Making*.** Capabilities du Framework mobilisées (domaine *Quantify Business Value*) : **Unit Economics**, **Planning & Estimating**, **Forecasting**, **Budgeting**, **KPIs & Benchmarking**.

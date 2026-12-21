@@ -94,12 +94,16 @@ Aucune pondération n'est publiée. **Première tâche après l'achat : copier i
 
 Chaque fiche a été vérifiée en décembre 2026 sur le FinOps Framework (finops.org), la spécification FOCUS v1.5 et les docs des fournisseurs. Le contenu du cours officiel n'étant pas accessible, les points non confirmés sont marqués « (à vérifier) ». Chaque fiche contient : ce qu'il faut maîtriser, une mind map, des cheat codes, les pièges d'examen, un **Lab guidé** (ou un **Exercice pratique** chiffré pour la fiche 03), 10 à 15 questions d’entraînement en anglais corrigées en français, un auto-test et les sources.
 
-- [01 — Comprendre les coûts et les allouer](topics/01-comprendre-couts-allocation.md)
-- [02 — Optimiser l'usage](topics/02-optimisation-usage.md)
-- [03 — Optimiser le tarif](topics/03-optimisation-tarif.md)
-- [04 — Valeur, estimation et prévision](topics/04-valeur-prevision.md)
-- [05 — Automatisation et gouvernance (FinOps as code)](topics/05-automatisation-gouvernance.md)
-- [06 — FinOps appliqué à Azure et Databricks](topics/06-azure-databricks-finops.md)
+**Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/03-optimisation-tarif/03-metriques.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (mise en œuvre : colonnes FOCUS, requêtes, policy as code, CI/CD, calculs chiffrés pas à pas), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 45 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
+
+| Topic | Fiches détaillées |
+|---|---|
+| [01 — Comprendre les coûts et les allouer](topics/01-comprendre-couts-allocation.md) | 7 : cloud journey, cost drivers, données de facturation, FOCUS, allocation, Kubernetes, anomalies |
+| [02 — Optimiser l'usage](topics/02-optimisation-usage.md) | 10 : Iron Triangle, rightsizing, allumer si utile, gaspillage, stockage, architecture, Kubernetes, IA et GenAI, priorisation, sustainability |
+| [03 — Optimiser le tarif](topics/03-optimisation-tarif.md) | 6 : leviers, application des remises, métriques (coverage, utilisation, ESR), portefeuille, règles, partnerships |
+| [04 — Valeur, estimation et prévision](topics/04-valeur-prevision.md) | 6 : unit economics, KPIs ingénierie, shift left, prévision, budgets et dashboards, décider |
+| [05 — Automatisation et gouvernance (FinOps as code)](topics/05-automatisation-gouvernance.md) | 8 : quoi automatiser, maturité, policy as code, guardrail ou gate, CI/CD, remédiation, outillage, mesure |
+| [06 — FinOps appliqué à Azure et Databricks](topics/06-azure-databricks-finops.md) | 8 : Cost Management, engagements Azure, gouvernance, durabilité, tables système, modèle de coût, leviers, outils |
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 50 questions neutres, réparties sur les thèmes officiels, dont 9 calculs et 4 « Choose two » ; à passer le lun. 1 nov. (J-4).

@@ -5,6 +5,16 @@ Topic officiel du cours : **Automation** (+ liens avec *Data-Driven Decision Mak
 Capabilities : **Automation, Tools & Services** et **Governance, Policy & Risk** (domaine *Manage the FinOps Practice*). Les bases (définitions, 3 volets, guidelines/guardrails/automation) sont dans la fiche FOCP [06 — Manage the FinOps Practice](../../03-finops-practitioner/topics/06-manage-finops-practice.md) ; ici on descend au niveau **ingénieur**.
 Objectif : que la conformité ne dépende **pas** de la bonne volonté individuelle ; le coût est contrôlé **avant** d'être engagé, et ce qui passe quand même est détecté et corrigé automatiquement.
 
+## Fiches détaillées par sujet
+- [Quoi automatiser](05-automatisation-gouvernance/01-quoi-automatiser.md) — grille réversible/fréquent/petit, ingestion FOCUS, tagging et anomalies, planification et nettoyage, engagements avec humain, plafonds IA, SaaS
+- [Maturité](05-automatisation-gouvernance/02-maturite.md) — manuel, semi-automatique, full auto encadré ; crawl/walk/run des deux capabilities et écart shift-left vs grille
+- [Policy as code](05-automatisation-gouvernance/03-policy-as-code.md) — effets et assignations Azure Policy, SCP, tag policies et AWS Config, org policies GCP, OPA/Conftest, Checkov, Sentinel
+- [Guardrail ou gate](05-automatisation-gouvernance/04-guardrail-ou-gate.md) — guardrail automatique, gate d'approbation ciblé, exceptions tracées (exemptions Azure), Iron Triangle
+- [CI CD](05-automatisation-gouvernance/05-ci-cd.md) — policy check IaC, coût dans la PR (Infracost, guardrails), warn ou fail, runtime comme filet
+- [Remédiation](05-automatisation-gouvernance/06-remediation.md) — patterns événementiel, planifié, sur seuil (budgets as code), politique, ChatOps ; Cloud Custodian ; checklist de risques
+- [Outillage](05-automatisation-gouvernance/07-outillage.md) — natif, tiers, open source, interne ; OpenCost, Custodian, Infracost ; critères officiels et FOCUS ; ROI
+- [Mesure](05-automatisation-gouvernance/08-mesure.md) — KPIs Governance et Tools avec formules et calculs, FPR, Service Impact, culture d'ingénierie
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Rappels du Framework utiles pour l'ingénieur
@@ -56,7 +66,7 @@ Progression recommandée (pratique courante) : **notification seule / dry-run �
 
 | Besoin | Azure | AWS | GCP | IaC / multi-cloud |
 |---|---|---|---|---|
-| **Exiger un tag** à la création | Azure Policy `deny` (built-in *Require a tag on resources*) | **SCP** `Deny` avec condition `Null` sur `aws:RequestTag/<clé>` ; tag policies avec *required tag keys* contrôlées dans CloudFormation/Terraform/Pulumi (nov. 2025, mode reporting ou blocage à vérifier) | Contrainte d'org policy **custom** sur les labels (à vérifier selon le type de ressource) ; sinon contrôle IaC | Checkov, OPA/Conftest, Sentinel, PSRule |
+| **Exiger un tag** à la création | Azure Policy `deny` (built-in *Require a tag on resources*) | **SCP** `Deny` avec condition `Null` sur `aws:RequestTag/<clé>` ; tag policies avec *required tag keys* contrôlées dans CloudFormation/Terraform/Pulumi (nov. 2025 ; hook CloudFormation en mode WARN ou FAIL, provider Terraform AWS ≥ 6.22.0, policy pack Pulumi) | Contrainte d'org policy **custom** sur les labels (ex. `'cost_center' in resource.labels`, dry-run via `dryRunSpec`) ; sinon contrôle IaC | Checkov, OPA/Conftest, Sentinel, PSRule |
 | **Standardiser** clés/valeurs/casse | `deny` avec `allowedValues` | **Tag policies** (AWS Organizations) ; *enforced* = bloque les opérations de tagging non conformes | Contraintes custom (à vérifier) | Règles IaC |
 | **Corriger / hériter** un tag | `modify` (built-in *Inherit a tag from the resource group if missing*) + remédiation | Pas d'héritage natif : tags de stack CloudFormation, ou EventBridge → Lambda | Labels par IaC, ou Eventarc → fonction | Modules IaC avec tags par défaut |
 | **Régions autorisées** | *Allowed locations* (`deny`) | SCP sur `aws:RequestedRegion` | `constraints/gcp.resourceLocations` | Règle IaC |
@@ -228,7 +238,7 @@ policies:
       - type: delete
 ```
 - `custodian run --dryrun` : évalue les filtres **sans exécuter** les actions (rapport seul).
-- Modes d'exécution : `pull` (à la demande / planifié), `azure-periodic`, `azure-event-grid` (événementiel) (noms de modes à vérifier).
+- Modes d'exécution : `pull` (à la demande / planifié), `azure-periodic`, `azure-event-grid` (événementiel) ; AWS : `periodic`, `cloudtrail`, `config-rule` ; GCP : `gcp-audit`, `gcp-periodic`.
 - Notification du propriétaire : action `notify` + c7n-mailer (file Azure Storage), ou `logic-app` / `webhook` vers ChatOps.
 
 **Checklist de mitigation des risques de l'auto-remédiation** :

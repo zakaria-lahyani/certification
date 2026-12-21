@@ -1,6 +1,18 @@
 # Optimiser l'usage
 > FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Fiches détaillées par sujet
+- [The Iron Triangle](02-optimisation-usage/01-iron-triangle.md) — arbitrage coût, vitesse, qualité (principe 2), « pick two » documenté et revu, value thresholds et coût unitaire
+- [Rightsizing](02-optimisation-usage/02-rightsizing.md) — p95 CPU / p99 mémoire plutôt que la moyenne, agent pour la mémoire, lookback sur un cycle complet, Advisor / Compute Optimizer, rightsizer avant de réserver
+- [N'allumer que quand c'est utile](02-optimisation-usage/03-allumer-si-utile.md) — scheduling du hors prod (60 h sur 168), Stop ≠ Deallocate, autoscaling et Auto-scaling Efficiency Rate, scale-to-zero
+- [Gaspillage](02-optimisation-usage/04-gaspillage.md) — disques non attachés, IP publiques libres, snapshots anciens, autres inactifs, requêtes de détection et cycle de nettoyage
+- [Stockage](02-optimisation-usage/05-stockage.md) — tiers et lifecycle (30 / 90 / 180 j, Archive, smart tier), Parquet et Delta, rétention, suppression et redondance
+- [Architecture](02-optimisation-usage/06-architecture.md) — serverless si irrégulier, ARM et génération récente, spot si interruptible, point de bascule, egress et observabilité
+- [Kubernetes](02-optimisation-usage/07-kubernetes.md) — requests justes, bin packing, cluster autoscaler et Karpenter, coût idle et frais de control plane
+- [IA et GenAI](02-optimisation-usage/08-ia-genai.md) — tokens d'entrée et de sortie, plus petit modèle suffisant, débit provisionné seulement si stable, KPIs par résultat réussi
+- [Priorisation](02-optimisation-usage/09-priorisation.md) — quick wins, matrice gain × effort, payback, savings vs cost avoidance, usage avant tarif
+- [Sustainability](02-optimisation-usage/10-sustainability.md) — scopes 1, 2, 3, carbon-aware computing (time et region shifting), SCI par unité fonctionnelle, outils carbone
+
 ## Ce qu'il faut maîtriser
 
 Topics officiels du cours couverts : **The Iron Triangle**, **Optimizations** (côté usage ; le côté tarif est dans la fiche 03) et **Sustainability**.
@@ -47,7 +59,7 @@ Capabilities du Framework : **Usage Optimization**, **Architecting & Workload Pl
 | Donnée | Pourquoi | Piège |
 |---|---|---|
 | **CPU** p95 (pas la moyenne) | Dimensionner sur les pics réels | Une moyenne de 30 % peut cacher un p95 à 90 % |
-| **Mémoire** p95/p99 | Souvent le vrai facteur limitant | L'hyperviseur ne voit pas l'usage mémoire de l'OS invité : en général un **agent** est nécessaire (CloudWatch agent, Azure Monitor Agent / VM insights, Ops Agent). Azure expose aussi une métrique hôte *Available Memory Bytes* (preview) (à vérifier selon la VM) |
+| **Mémoire** p95/p99 | Souvent le vrai facteur limitant | L'hyperviseur ne voit pas l'usage mémoire de l'OS invité : en général un **agent** est nécessaire (CloudWatch agent, Azure Monitor Agent / VM insights, Ops Agent). Azure expose aussi des métriques de plateforme *Available Memory Bytes* et *Available Memory Percentage* (sans agent) ; Google Cloud surveille la mémoire par défaut |
 | **Réseau**, IOPS, débit disque | Une taille plus petite a des plafonds réseau et disque plus bas | Accelerated Networking, Premium Storage |
 | **Fenêtre de lookback** | Couvrir un cycle métier complet (fin de mois, batch hebdo) | 7 jours ratent la clôture mensuelle |
 | Contexte : prod / non-prod, user-facing ou non | Cibles d'utilisation différentes | Une VM de DR ou en préchauffe est sous-utilisée **par conception** |
@@ -61,7 +73,7 @@ Capabilities du Framework : **Usage Optimization**, **Architecting & Workload Pl
 - Propose une taille inférieure, une **génération plus récente** ou une **autre famille** ; sur VMSS, il privilégie la **baisse du nombre d'instances**.
 - Recommandation **burstable** (B-series) si la moyenne est basse avec des pics.
 - ⚠️ Économies estimées aux **tarifs publics**, **sans tenir compte des réservations ni des savings plans** : le gain réel peut être plus faible, voire négatif si un engagement ne couvre plus la nouvelle famille.
-- Équivalents ailleurs : AWS Compute Optimizer (14 jours par défaut, jusqu'à ~3 mois avec les *enhanced infrastructure metrics*, à vérifier), recommandations de type de machine sur Google Cloud.
+- Équivalents ailleurs : AWS Compute Optimizer (14 jours par défaut, 32 jours gratuits, 93 jours avec les *enhanced infrastructure metrics* payantes), recommandations de type de machine sur Google Cloud (8 jours de métriques).
 
 **Méthode** : taille inférieure dans la famille → famille plus adaptée → génération plus récente / ARM → PaaS ou serverless. Planifier l'interruption avec l'équipe, mesurer après, et **rightsizer avant de réserver**.
 
@@ -144,8 +156,8 @@ Côté data engineering :
 | **Containers** (Kubernetes, Container Apps) | Plusieurs services à densifier, bin packing | Coût d'exploitation du cluster, capacité inactive |
 | **VMs provisionnées (+ engagement)** | Charge stable et forte, utilisation élevée | Rightsizer avant d'engager |
 | **PaaS / managé** | Le coût humain compte (patching, HA, sauvegardes inclus) → regarder le **TCO** | Prix unitaire parfois plus haut |
-| **ARM** (Graviton, Cobalt, Axion, Ampere) | Code portable (Linux, langages managés, conteneurs multi-arch) | Recompiler et tester ; AWS annonce jusqu'à 40 % de meilleur prix-performance (Graviton2) et jusqu'à 60 % d'énergie en moins (chiffres fournisseur « up to ») |
-| **Spot / preemptible** | Batch interruptible, sans état, rejouable, CI, rendu | Préavis court (~30 s sur Azure et Google Cloud, 2 min sur AWS) ; remise jusqu'à ~90 % ; checkpointing, diversité de tailles |
+| **ARM** (Graviton, Cobalt, Axion, Ampere) | Code portable (Linux, langages managés, conteneurs multi-arch) | Recompiler et tester ; AWS annonce aujourd'hui jusqu'à 20 % de coût en moins que l'x86 comparable (le « 40 % de prix-performance » était l'annonce Graviton2) et jusqu'à 60 % d'énergie en moins (chiffres fournisseur « up to ») |
+| **Spot / preemptible** | Batch interruptible, sans état, rejouable, CI, rendu | Préavis court (~30 s sur Azure ; Google Cloud : 0 s par défaut ou 120 s configurables, puis arrêt ≤ 30 s ; 2 min sur AWS) ; remise jusqu'à ~90 % ; checkpointing, diversité de tailles |
 | **Burstable** (B-series) | Moyenne basse avec pics courts | Crédits CPU épuisables |
 
 Principes *Cost Optimization* (Well-Architected) : une **baseline de coût** dès la conception, des **garde-fous**, **chaque environnement traité différemment** (le dev ne copie pas la prod). Placement (Architecting & Workload Placement) : comparer coût, valeur, souveraineté, résilience et durabilité, avec les **effets de second ordre** (egress, licences, compétences).

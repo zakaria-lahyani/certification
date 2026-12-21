@@ -3,6 +3,14 @@
 
 Topics officiels du cours couverts : **Optimizations** (côté tarif) et **Partnerships**. Capability du Framework : **Rate Optimization** (domaine *Optimize Usage & Cost*). En général **centralisée** (équipe FinOps + Procurement), alimentée par l'ingénierie (besoins, stabilité, flexibilité, roadmap). Les bases (définitions, 80 / 9 / 10, ESR) sont dans la fiche [FOCP Optimize Usage & Cost](../../03-finops-practitioner/topics/05-optimize-usage-cost.md) : ici on va plus loin, côté technique et calcul.
 
+## Fiches détaillées par sujet
+- [Leviers](03-optimisation-tarif/01-leviers.md) — resource-based, spend-based, Spot, remises négociées, Hybrid Benefit, pre-purchase et IA, avec remises chiffrées par fournisseur
+- [Application](03-optimisation-tarif/02-application.md) — ordre d'application (resource avant spend, plus forte remise d'abord), scopes et partage, flexibilité de taille, calcul d'une heure
+- [Métriques](03-optimisation-tarif/03-metriques.md) — coverage, utilization, waste, ESR (formes officielle, exacte, FOCUS), break-even, ROI, amortissement, requêtes FOCUS
+- [Portefeuille](03-optimisation-tarif/04-portefeuille.md) — couvrir le plancher, règle marginale, laddering, achat centralisé, lecture d'Advisor, chargeback équitable
+- [Règles](03-optimisation-tarif/05-regles.md) — échange Azure restreint au 01/02/2027, remboursement 50 000 USD, trade-in, retour AWS SP, CUD non annulables, sortie d'un sur-engagement
+- [Partnerships](03-optimisation-tarif/06-partnerships.md) — account team, TAM, Procurement, Finance, outils, MSP / CSP, FinOps Foundation, Intersecting Disciplines
+
 ## Ce qu'il faut maîtriser
 
 ### 1. Les leviers de tarif
@@ -30,7 +38,7 @@ Cas data engineer (Azure Databricks) : un cluster **classique** = des VMs Azure 
 | Spend-based bases de données | **Database Savings Plans** (déc. 2025) jusqu'à 35 % : Aurora, RDS, DynamoDB, ElastiCache… ; 1 an, no upfront au lancement (à vérifier si élargi) | **Savings plan for databases** jusqu'à 35 % (SQL DB/MI, PostgreSQL, MySQL, Cosmos DB…) ; couvre infra **et** IP logicielle | Spend-based CUD par produit (Cloud SQL, etc.) |
 | Durée | 1 ou 3 ans | 1 ou 3 ans | 1 ou 3 ans |
 | Paiement | All / Partial / No upfront (remise ↑ avec l'upfront) | Upfront ou mensuel, **même coût total** | Mensuel |
-| Spot | Spot Instances, préavis **2 min** | Spot VMs, éviction *Deallocate* / *Delete*, préavis ≥ 30 s (Scheduled Events) | Spot VMs / preemptible, préavis ~30 s |
+| Spot | Spot Instances, préavis **2 min** | Spot VMs, éviction *Deallocate* / *Delete*, préavis ≥ 30 s (Scheduled Events) | Spot VMs / preemptible, préavis 0 s (défaut) ou 120 s, puis arrêt *best effort* ≤ 30 s |
 | Remise négociée | **EDP** (renommé *Private Pricing Agreement*, à vérifier) | **MACC** | Commit contractuel (à vérifier selon contrat) |
 | Partage | Consolidated billing (Organizations), préférences de partage | Scope shared / management group / subscription / RG | Partage au niveau du Cloud Billing account |
 
@@ -49,7 +57,7 @@ Règle universelle du Framework : **plus c'est restrictif, plus c'est remisé** 
 À retenir :
 - **Shared scope = meilleure utilisation** (plus d'usage candidat) mais rend l'allocation du bénéfice moins lisible (cf. § 8).
 - Un engagement spend-based est exprimé en **$/h au tarif remisé** : un savings plan de **7 $/h** à 30 % de remise couvre **10 $/h** d'usage on-demand. Piège de calcul fréquent.
-- Seule la RI **zonale** AWS réserve de la capacité ; les autres engagements sont **purement financiers** (pour la capacité : On-Demand Capacity Reservations, Azure capacity reservations).
+- Seule la RI **zonale** AWS réserve de la capacité (Azure : l'option *capacity priority* d'une reservation VM à scope unique priorise la capacité) ; les autres engagements sont **purement financiers** (pour la capacité : On-Demand Capacity Reservations, Azure capacity reservations).
 
 ### 4. Annuler, échanger, rembourser (état décembre 2026)
 
