@@ -1,5 +1,5 @@
 # 2. Stockage — 15–20 %
-> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-02)
 
 *Fiche vérifiée le 21/12/2026 sur Microsoft Learn. Guide d'étude : « skills measured as of April 17, 2026 » (page mise à jour le 30/11/2026, rien de changé pour ce domaine). Deux détails que la doc ne tranche pas sont listés en fin de [Comptes](02-stockage/02-compte.md#points-non-confirmés).*
 

@@ -1,5 +1,5 @@
 # 4. Réseau virtuel — 15–20 %
-> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-04)
 
 *Fiche vérifiée le 21/12/2026 sur Microsoft Learn. Guide d'étude : compétences au **17 avril 2026** (toujours en vigueur ; page mise à jour le 30/11/2026, aucun changement sur ce domaine). Quand deux pages Microsoft se contredisent, la fiche détaillée le signale dans « Points non confirmés ».*
 

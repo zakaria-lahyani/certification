@@ -1,5 +1,5 @@
 # Identité, gouvernance et monitoring — 25–30 %
-> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-01)
 
 > Guide d'étude vérifié le 20/12/2026 : compétences toujours « as of April 17, 2026 » (page mise à jour le 30/11/2026, seul changement : profil d'audience, mineur). Rien ne change pour ce domaine. Nouveau : le practice assessment officiel passe sur AI Skills Navigator (aka.ms/AZ305-PA) ; l'ancien sur Learn n'est plus mis à jour.
 

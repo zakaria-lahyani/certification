@@ -1,5 +1,5 @@
 # 3. Compute — 20–25 %
-> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-03)
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026** (page mise à jour le 30/11/2026, aucun changement pour ce domaine). Sauvegarde App Service, scale to zero de Container Apps, cache des disques et boot diagnostics revérifiés sur Learn le 21/12/2026.
 

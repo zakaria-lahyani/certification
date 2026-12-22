@@ -1,5 +1,5 @@
 # 5. Implementing CI/CD — 10 %
-> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-05)
 
 ## Le principe
 - **En une phrase :** le code vit dans Git ; un bundle YAML décrit jobs et pipelines ; le CLI redéploie le même commit vers chaque environnement.

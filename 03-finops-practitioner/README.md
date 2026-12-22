@@ -125,3 +125,4 @@ Le plan se termine par l'examen de certification (hors modules).
 - [Fiche de synthèse](fiche-synthese.md) : les principes en une page, les réflexes, les formules, la carte des chiffres, la table des retraits et renommages et les pièges, à relire à J-2
 - [Glossaire](glossaire.md) : les termes officiels du framework et de FOCUS
 - [Révision express J-1](revision-express.md) : une page à relire la veille
+- [Stickers](stickers.md) : un post-it par topic, ce qu'il faut apprendre et ne pas oublier

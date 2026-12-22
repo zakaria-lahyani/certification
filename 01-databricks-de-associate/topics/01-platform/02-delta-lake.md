@@ -180,7 +180,7 @@ DeltaTable.forName(spark, "main.silver.orders").optimize().executeCompaction()
 ### Predictive Optimization
 - Lance automatiquement **`OPTIMIZE`** (dont clustering incrémental, **sans** `ZORDER`), **`VACUUM`**, **`ANALYZE`** et **`REFRESH INDEX`** (index de *search optimization* et de *vector optimization*).
 - Uniquement sur les **tables managées UC** (Delta et Iceberg) ; **pas** sur les tables external ni les tables reçues par OpenSharing.
-- **Activé par défaut** ; réglable au niveau compte (account console) puis `ALTER CATALOG | SCHEMA | TABLE ... { ENABLE | DISABLE | INHERIT } PREDICTIVE OPTIMIZATION` (héritage parent → enfant).
+- **Activé par défaut** sur les comptes créés depuis le 11 nov. 2024 (déploiement progressif sur les plus anciens) ; réglable au niveau compte (account console) puis `ALTER CATALOG | SCHEMA | TABLE ... { ENABLE | DISABLE | INHERIT } PREDICTIVE OPTIMIZATION` (héritage parent → enfant).
 - Exige le plan **Premium** et une région supportée ; facturé en **SKU serverless jobs** ; suivi dans `system.storage.predictive_optimization_operations_history`.
 
 ## Schéma : validation puis évolution

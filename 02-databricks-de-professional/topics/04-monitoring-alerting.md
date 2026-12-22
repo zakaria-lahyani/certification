@@ -1,5 +1,5 @@
 # 4. Monitoring and Alerting — 10 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-04)
 
 ~6 questions. Réflexe : **une donnée gouvernée et requêtable en SQL** (table système, event log publié dans UC) bat toujours un export, un log téléchargé, la Spark UI ou un PDF.
 

@@ -1,5 +1,5 @@
 # 5. Monitoring et sauvegarde — 10–15 %
-> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-05)
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026** (page mise à jour le 30/11/2026, pas de nouvelle version). Le domaine 5 compte 6 + 7 puces, détaillées ci-dessous.
 

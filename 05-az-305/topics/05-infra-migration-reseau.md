@@ -1,5 +1,5 @@
 # Infrastructure : migrations et réseau — partie du domaine 30–35 %
-> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-05)
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026**, inchangées. « Design migrations » = 5 objectifs (CAF, évaluation, IaaS/PaaS, bases, données non structurées). « Design network solutions » = 5 objectifs (Internet, on-prem, performance, sécurité, load balancing).
 

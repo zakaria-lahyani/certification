@@ -1,5 +1,5 @@
 # FinOps appliqué à Azure et Databricks
-> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md) · **fiche d'application, hors programme officiel** (transposable)
+> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md) · **fiche d'application, hors programme officiel** (transposable) · [Sticker](../stickers.md#topic-06)
 
 L'examen FCE est neutre et multi-cloud : aucune question ne portera sur un nom Azure ou Databricks. Cette fiche applique chaque thème officiel du cours à ta stack (AZ-104, AZ-305, Databricks Pro) pour que tu pratiques les concepts sur du concret. Optimisation Delta, Photon et query profile : voir la fiche Pro [05 — Cost & Performance](../../02-databricks-de-professional/topics/05-cost-performance.md), non répétée ici. État des docs au 22/12/2026.
 
@@ -175,7 +175,7 @@ mindmap
 | < 1 Go | Taille d'une partition d'export, non compressée | — |
 | 5 premiers jours, 72 h | Second run qui réécrit le mois précédent ; délai des frais tardifs | — |
 | 8 à 24 h | Effet de la tag inheritance ; disponibilité habituelle des coûts Azure | — |
-| 1er février 2027 | Fin des échanges de reservations pour les services couverts par les savings plans | — |
+| 1er février 2027 | Reservations achetées après cette date non échangeables si les savings plans couvrent le service (celles d'avant gardent un dernier échange) | — |
 | 50 000 USD / 12 mois | Plafond de remboursement des reservations | — |
 | 0,55 / 0,30 | DBCU consommés par 1 DBU All-purpose / Jobs Premium | L'interactif coûte presque le double |
 | 65 % / 35 % | Remise max des savings plans compute / databases | — |

@@ -1,5 +1,5 @@
 # 3. Data Transformation and Modeling — 22 %
-> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-03)
 
 ## Le principe
 - **En une phrase :** transformer bronze en silver puis gold en choisissant la bonne opération (nettoyer, joindre, dédoublonner, agréger) et le bon objet de stockage.

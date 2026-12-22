@@ -77,7 +77,7 @@ GRANT USE SCHEMA, SELECT ON SCHEMA sales.gold TO `analysts`;   -- SELECT hérit�
 - **Type par défaut et recommandé** pour toutes les nouvelles tables ; un `CREATE TABLE` **sans `LOCATION`** crée une table managée.
 - **Formats** : **Delta** (défaut) ou **Iceberg** (`USING iceberg`, format v2 par défaut).
 - **Création** : nécessite `USE CATALOG`, `USE SCHEMA` et `CREATE TABLE` ; via `CREATE TABLE`, CTAS, `saveAsTable()`, `CREATE TABLE LIKE`, upload de fichier.
-- **Fonctionnalités réservées aux managées** : **Predictive Optimization** (activé par défaut), **liquid clustering automatique**, cache de métadonnées, catalog commits, transactions multi-instructions, search optimization, suppression automatique des fichiers après `DROP`.
+- **Fonctionnalités réservées aux managées** : **Predictive Optimization** (activé par défaut sur les comptes récents), **liquid clustering automatique**, cache de métadonnées, catalog commits, transactions multi-instructions, search optimization, suppression automatique des fichiers après `DROP`.
 - **Accès par chemin non supporté** (il contournerait UC et peut corrompre la table) : toujours `catalog.schema.table`. Pour une lecture par chemin par un outil tiers : *Compatibility Mode* (copie en lecture seule).
 
 ### DROP et UNDROP

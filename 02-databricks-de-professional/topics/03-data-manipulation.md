@@ -1,5 +1,5 @@
 # 3. Data Manipulation — 12 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-03)
 
 ~7 questions sur 60. Les bases (jointures, unions, dédoublonnage `row_number`, `explode`, expectations simples) sont dans la fiche Associate [03 — Transformation & Modeling](../../01-databricks-de-associate/topics/03-transformation-modeling.md) : relis-la si besoin. Ici, on va plus loin : **cadres de fenêtre, stratégies de jointure, agrégations multi-niveaux, VARIANT, fonctions IA, quarantaine**. Les questions Pro sont des **scénarios** : « quelle est la meilleure approche ? » ou « que renvoie ce code ? ».
 

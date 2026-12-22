@@ -1,5 +1,5 @@
 # Phases (Inform, Optimize, Operate) et modèle de maturité (Crawl, Walk, Run)
-> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-02)
 
 ## Le principe
 - **En une phrase :** on boucle Inform (voir), Optimize (choisir), Operate (faire) sur chaque capability, et on ne la fait mûrir que si la valeur business le justifie.

@@ -1,5 +1,5 @@
 # Domaine 4 : Manage the FinOps Practice
-> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-06)
 
 ## Le principe
 - **En une phrase :** organiser personnes, règles, outils et argent pour que chaque équipe assume son usage, sous un sponsor exécutif et avec la Finance.

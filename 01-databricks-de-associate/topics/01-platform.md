@@ -1,5 +1,5 @@
 # 1. Databricks Intelligence Platform — 6 %
-> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-01)
 
 ## Le principe
 - **En une phrase :** les données restent dans ton stockage en Delta, Unity Catalog les gouverne, et tu loues le compute adapté à chaque usage.
@@ -69,7 +69,7 @@ RESTORE TABLE main.silver.orders TO VERSION AS OF 12;   -- nouveau commit, exige
 ```
 - **Rétention** : log **30 jours** (`delta.logRetentionDuration`), fichiers retirés **7 jours** (`delta.deletedFileRetentionDuration`). **`VACUUM`** supprime les fichiers de données non référencés plus vieux que ce seuil → plus de time travel vers ces versions ; il ne touche jamais au log.
 - **`OPTIMIZE`** : compaction des petits fichiers, **idempotent**, ne change pas les données. **Liquid clustering** recommandé plutôt que `ZORDER BY` ([fiche 06](06-troubleshooting-optimization.md)).
-- **Predictive Optimization** : lance seul `OPTIMIZE`, `VACUUM`, `ANALYZE` et `REFRESH INDEX` sur les **tables managées UC uniquement** ; activée par défaut ; facturée en SKU **serverless jobs**.
+- **Predictive Optimization** : lance seul `OPTIMIZE`, `VACUUM`, `ANALYZE` et `REFRESH INDEX` sur les **tables managées UC uniquement** ; activée par défaut (comptes créés depuis le 11 nov. 2024) ; facturée en SKU **serverless jobs**.
 - **Schéma** : une écriture incompatible est **rejetée** (enforcement) ; l'évolution est explicite : `mergeSchema` (ajoute des colonnes pour une écriture), `MERGE WITH SCHEMA EVOLUTION`, `ALTER TABLE ADD COLUMNS`, `overwriteSchema` (remplace le schéma, avec un overwrite).
 - Détail (isolation, deletion vectors, options VACUUM, tableau complet d'évolution) → [Delta Lake](01-platform/02-delta-lake.md).
 

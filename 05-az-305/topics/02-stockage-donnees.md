@@ -1,5 +1,5 @@
 # Stockage des données — 20–25 %
-> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-02)
 
 ## Le principe
 - **En une phrase :** Choisir le stockage selon la forme des données et la façon d'y accéder, puis ajouter seulement la protection et la redondance exigées.

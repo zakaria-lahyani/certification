@@ -1,5 +1,5 @@
 # Domaine 3 : Optimize Usage & Cost
-> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-05)
 
 ## Le principe
 - **En une phrase :** Coût = quantité × taux : Engineering réduit la quantité, l'équipe FinOps centrale baisse le taux, sans engager ce qui va disparaître.

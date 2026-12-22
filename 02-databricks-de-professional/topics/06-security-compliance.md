@@ -1,5 +1,5 @@
 # 6. Ensuring Data Security and Compliance — 8 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-06)
 
 ~5 questions. Mot-clé de la section : **à l'échelle**. Une règle centrale bat toujours une modification table par table. Vérifié sur docs.databricks.com en décembre 2026.
 Les bases (privilèges UC, row filters, column masks, syntaxe ABAC, absence de `DENY` dans UC) sont dans la fiche Associate : [07 — Governance & Security](../../01-databricks-de-associate/topics/07-governance-security.md). Ici, on va plus loin : scénarios, ressources du workspace, anonymisation, pipelines conformes, purge RGPD.

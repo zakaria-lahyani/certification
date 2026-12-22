@@ -1,5 +1,5 @@
 # 8. Debugging and Deploying — 10 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-08)
 
 ~6 questions. Deux réflexes : **le bon outil de diagnostic pour le bon symptôme**, et **les bundles pour déployer**.
 - Les bases (Spark UI, statuts de run, codes d'erreur cluster, anatomie d'un bundle, variables, modes, CLI, Git folders) sont dans les fiches Associate : [05 — CI/CD](../../01-databricks-de-associate/topics/05-cicd.md) et [06 — Troubleshooting](../../01-databricks-de-associate/topics/06-troubleshooting-optimization.md).

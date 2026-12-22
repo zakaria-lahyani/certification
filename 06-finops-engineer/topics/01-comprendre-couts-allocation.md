@@ -1,5 +1,5 @@
 # Comprendre les coûts et les allouer
-> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-01)
 
 ## Le principe
 - **En une phrase :** piloter le coût cloud demande une donnée fiable et normalisée, attribuée à un propriétaire, puis surveillée ; sans propriétaire, aucune action.

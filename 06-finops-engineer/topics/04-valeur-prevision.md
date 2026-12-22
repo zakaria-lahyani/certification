@@ -1,5 +1,5 @@
 # Valeur, estimation et prévision
-> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-04)
 
 ## Le principe
 - **En une phrase :** rapporter chaque euro à ce qu'il produit, le chiffrer avant de construire, et donner à l'ingénieur un signal sur lequel il peut agir.

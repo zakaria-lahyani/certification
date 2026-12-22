@@ -1,5 +1,5 @@
 # 7. Data Governance — 5 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-07)
 
 ~3 questions. Deux objectifs seulement : **métadonnées pour trouver** (tags, commentaires) et **héritage des permissions**. Vérifié sur docs.databricks.com en décembre 2026 ; les points que la doc ne tranche pas sont regroupés en fin de fiche détaillée (« Points non confirmés »). Les GRANT de base, ABAC et les masques sont dans la fiche 06 et dans la fiche Associate 07.
 

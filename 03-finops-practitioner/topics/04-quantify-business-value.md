@@ -1,5 +1,5 @@
 # Domaine 2 : Quantify Business Value
-> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-04)
 
 ## Le principe
 - **En une phrase :** montrer que chaque euro technologique produit la valeur attendue : on estime, prévoit et budgète la dépense, puis on la rapporte à la valeur.

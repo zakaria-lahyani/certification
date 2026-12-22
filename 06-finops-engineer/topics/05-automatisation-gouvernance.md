@@ -1,5 +1,5 @@
 # Automatisation et gouvernance (FinOps as code)
-> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-05)
 
 Topic officiel du cours : **Automation** (+ liens avec *Data-Driven Decision Making*, *Partnerships*, *FOCUS*, *The Iron Triangle*).
 Capabilities : **Automation, Tools & Services** et **Governance, Policy & Risk** (domaine *Manage the FinOps Practice*). Les bases (définitions, 3 volets, guidelines/guardrails/automation) sont dans la fiche FOCP [06 — Manage the FinOps Practice](../../03-finops-practitioner/topics/06-manage-finops-practice.md) ; ici on descend au niveau **ingénieur**.

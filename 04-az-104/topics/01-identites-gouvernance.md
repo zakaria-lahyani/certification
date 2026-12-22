@@ -1,5 +1,5 @@
 # 1. Identités et gouvernance — 20–25 %
-> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-104 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-01)
 
 > Guide d'étude vérifié le 2026-12-20 : compétences **au 17 avril 2026**, inchangées pour ce domaine (le change log ne mentionne aucune modification du domaine 1).
 

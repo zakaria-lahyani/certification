@@ -1,5 +1,5 @@
 # Optimiser le tarif
-> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-03)
 
 Topics officiels du cours couverts : **Optimizations** (côté tarif) et **Partnerships**. Capability du Framework : **Rate Optimization** (domaine *Optimize Usage & Cost*). En général **centralisée** (équipe FinOps + Procurement), alimentée par l'ingénierie (besoins, stabilité, flexibilité, roadmap). Les bases (définitions, 80 / 9 / 10, ESR) sont dans la fiche [FOCP Optimize Usage & Cost](../../03-finops-practitioner/topics/05-optimize-usage-cost.md) : ici on va plus loin, côté technique et calcul.
 

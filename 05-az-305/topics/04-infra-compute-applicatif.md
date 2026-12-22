@@ -1,5 +1,5 @@
 # Infrastructure : compute et architecture applicative — partie du domaine 30–35 %
-> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-04)
 
 > Guide d'étude vérifié le 20/12/2026 : compétences toujours **« as of April 17, 2026 »** (page mise à jour le 30/11/2026, aucun changement sur ce domaine). Objectifs couverts ici : *Design compute solutions* (5 puces) + *Design an application architecture* (6 puces).
 

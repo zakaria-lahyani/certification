@@ -1,5 +1,5 @@
 # 2. Data Ingestion and Loading — 21 %
-> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-02)
 
 ## Le principe
 - **En une phrase :** ingérer, c'est copier une source dans des tables Delta UC en ne traitant que le nouveau, avec l'outil le plus managé qui couvre la source.

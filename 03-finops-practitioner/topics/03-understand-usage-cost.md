@@ -1,5 +1,5 @@
 # Domaine 1 : Understand Usage & Cost
-> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-03)
 
 ## Le principe
 - **En une phrase :** avant d'optimiser, il faut voir : collecter et normaliser les coûts, les rattacher à un propriétaire, les rendre lisibles, repérer l'inattendu.

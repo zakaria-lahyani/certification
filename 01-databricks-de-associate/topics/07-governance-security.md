@@ -1,5 +1,5 @@
 # 7. Governance and Security — 15 %
-> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-07)
 
 ≈ 7 questions sur 45. Faits contrôlés sur docs.databricks.com en décembre 2026 ; les rares détails que la doc ne tranche pas sont isolés dans la section « Points non confirmés » des fiches détaillées (aucun n'est utile pour répondre à l'examen).
 

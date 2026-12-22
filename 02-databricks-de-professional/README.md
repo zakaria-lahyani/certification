@@ -122,6 +122,7 @@ Chaque fiche contient : ce qu'il faut maîtriser, mind map, cheat codes, pièges
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 60 questions réparties selon les pondérations officielles, avec corrigé et explications sourcées
 - [Révision express J-1](revision-express.md) : une page à relire la veille
+- [Stickers](stickers.md) : un post-it par topic, ce qu'il faut apprendre et ne pas oublier
 - [Fiche de synthèse](fiche-synthese.md) : les principes en une page, les réflexes, la carte des chiffres, les retraits et renommages et les pièges, à relire à J-2
 - [Glossaire](glossaire.md) : les termes propres au Pro (les bases sont dans le [glossaire Associate](../01-databricks-de-associate/glossaire.md))
 - [Guide officiel (PDF, oct. 2026)](guide-officiel-oct-2026.pdf)

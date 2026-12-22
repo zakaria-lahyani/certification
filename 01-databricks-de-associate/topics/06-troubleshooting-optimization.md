@@ -1,5 +1,5 @@
 # 6. Troubleshooting, Monitoring, and Optimization — 10 %
-> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-06)
 
 ## Le principe
 - **En une phrase :** comparer à la baseline, ouvrir le bon outil, trouver la première cause, puis corriger données, code ou config plutôt qu'ajouter des workers.

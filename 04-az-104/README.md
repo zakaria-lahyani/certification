@@ -143,4 +143,5 @@
 - [Examen blanc](examen-blanc.md) : 50 questions selon les pondérations officielles (QCM, choix multiples, séries oui/non, étude de cas, ordonnancement, code à compléter), avec corrigé et explications sourcées
 - [Fiche de synthèse](fiche-synthese.md) : les principes en une page, les réflexes, la carte des chiffres, les retraits et renommages, les commandes et les pièges, à relire à J-2
 - [Révision express J-1](revision-express.md) : une page à relire la veille
+- [Stickers](stickers.md) : un post-it par topic, ce qu'il faut apprendre et ne pas oublier
 - [Glossaire](glossaire.md) : les termes de l'examen par domaine

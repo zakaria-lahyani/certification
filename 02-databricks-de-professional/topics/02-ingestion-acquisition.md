@@ -1,5 +1,5 @@
 # 2. Data Ingestion & Acquisition — 12 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-02)
 
 ~7 questions. L'examen teste surtout **« quel outil pour quelle source et quelle contrainte »** (CDC, confidentialité, zéro copie, gouvernance). Les bases (Auto Loader, `COPY INTO`, vocabulaire Lakeflow Connect) sont dans la [fiche Associate 02](../../01-databricks-de-associate/topics/02-ingestion-loading.md) : ici on va plus loin.
 

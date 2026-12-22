@@ -1,5 +1,5 @@
 # Optimiser l'usage
-> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-02)
 
 ## Le principe
 - **En une phrase :** payer seulement ce qui sert : supprimer l'inutile, éteindre, réduire, puis choisir une architecture qui suit la demande, sans casser les exigences.

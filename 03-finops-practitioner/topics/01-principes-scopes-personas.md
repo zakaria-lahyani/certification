@@ -1,5 +1,5 @@
 # Définition, principes, scopes et personas
-> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
+> FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-01)
 
 ## Le principe
 - **En une phrase :** le FinOps maximise la valeur de la technologie : chaque équipe possède son usage, une fonction centrale outille et négocie les taux, tous décident ensemble.

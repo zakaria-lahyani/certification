@@ -1,5 +1,5 @@
 # 9. Data Modeling — 5 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-09)
 
 ~3 questions. Deux thèmes : **organisation physique des tables** (layout) et **modèle dimensionnel** avec materialized views et **Metric Views**. Vérifié sur docs.databricks.com en décembre 2026 ; les rares points que la doc ne tranche pas sont regroupés dans « Points non confirmés » en fin de fiche détaillée. Le détail de Liquid Clustering et de Predictive Optimization est dans les fiches [02 — Liquid Clustering](09-data-modeling/02-liquid-clustering.md) et [03 — Compaction](09-data-modeling/03-compaction.md) de ce topic ; l'angle coût et performance (data skipping, deletion vectors) est dans [05 — Layout](05-cost-performance/02-layout.md) et [05 — Écritures](05-cost-performance/03-ecritures.md).
 

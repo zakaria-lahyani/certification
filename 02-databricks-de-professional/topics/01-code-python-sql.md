@@ -1,5 +1,5 @@
 # 1. Developing Code for Data Processing (Python & SQL) — 23 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-01)
 
 Section la plus lourde : ~14 questions sur 60. Priorité absolue. Fiche validée contre la doc Databricks / Spark de déc. 2026.
 

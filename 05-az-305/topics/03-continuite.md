@@ -1,5 +1,5 @@
 # Continuité d'activité — 15–20 %
-> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md)
+> AZ-305 · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-03)
 
 > Guide d'étude vérifié le 20/12/2026 : compétences **au 17 avril 2026**, inchangées (page mise à jour le 30/11/2026, change log « Minor » sur le seul profil d'audience). Domaine 3 = 4 bullets « backup and disaster recovery » + 3 bullets « high availability ».
 

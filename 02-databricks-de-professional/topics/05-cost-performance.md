@@ -1,5 +1,5 @@
 # 5. Cost & Performance Optimization — 15 %
-> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
+> Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-05)
 
 Environ 9 questions. C'est la section où les examens blancs d'avant oct. 2026 induisent le plus en erreur (ZORDER, partitionnement, `OPTIMIZE` manuel, `CACHE SELECT`).
 
