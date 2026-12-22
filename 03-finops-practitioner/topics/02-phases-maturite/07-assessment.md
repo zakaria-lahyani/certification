@@ -2,22 +2,32 @@
 > Fiche détaillée du sujet « Assessment » de la mind map de [02 — Phases et modèle de maturité](../02-phases-maturite.md). Domaine officiel : **FinOps Maturity Model**, via la capability **FinOps Assessment** du domaine *Manage the FinOps Practice* ; pondération non publiée par la FinOps Foundation (voir le [programme](../../README.md)).
 
 ## L'essentiel en 5 lignes
-- **FinOps Assessment** (capability du domaine **Manage the FinOps Practice**) : *« Conducting repeatable, measurable, thoughtful analysis of the maturity of a FinOps Practice »* ; sert à mesurer l'efficacité, relier les activités aux objectifs de l'organisation et trouver où faire mûrir la pratique.
-- 3 groupes d'activités : **Define Assessment Goals** → **Set Assessment Baseline** → **Continuous Assessment** ; démarche **état actuel → état cible (aligné sur les objectifs) → chemin entre les deux**.
-- Évaluer **un sous-ensemble de capabilities** sur **un petit target group** est plus efficace que d'évaluer tout le framework.
-- Méthode du working group : chaque capability est notée de **0 à 4** sur **5 lenses** (**Knowledge, Process, Metrics, Automation, Outcomes**), soit **20 points max** ; la **cible est fixée avant la notation**, à partir du **besoin business**.
-- Cadence selon la maturité de la capability FinOps Assessment : **annuelle** (Crawl), **semestrielle ou trimestrielle** (Walk), **trimestrielle** (Run).
+- **Principe** : un FinOps Assessment mesure, de façon répétable, l'écart entre la maturité actuelle d'une capability et la cible fixée par le besoin business.
+- C'est une **capability** du domaine **Manage the FinOps Practice**, pas une phase ; 3 activités : **Define Assessment Goals**, **Set Assessment Baseline**, **Continuous Assessment**.
+- On évalue **peu de capabilities** sur un **petit target group** ; l'équipe FinOps **s'auto-évalue d'abord**, puis élargit aux BU.
+- Guide du working group : **5 lenses** notées **0 à 4** (**20 max**) ; cible fixée **avant** la notation ; priorité au plus grand **écart**.
+- Cadence de la capability : **annuelle** (Crawl), **semestrielle ou trimestrielle** (Walk), **trimestrielle** (Run) ; le guide ajoute des réévaluations sur **déclencheur**.
 
-## Goals, baseline, continuous : la capability FinOps Assessment
+## La capability FinOps Assessment : objectifs, base de référence, réévaluation
 ### Définition et place dans le framework
 - Domaine : **Manage the FinOps Practice** (avec Executive Strategy Alignment, FinOps Practice Operations, Governance Policy & Risk, FinOps Education & Enablement, Invoicing & Chargeback, Automation Tools & Services, Intersecting Disciplines). Voir [01 — Lead](../06-manage-finops-practice/01-lead.md).
-- Définition : une **analyse répétable, mesurable et réfléchie de la maturité** d'une pratique FinOps.
-- Usages : mesurer l'**efficacité** de l'équipe FinOps, **relier** ses activités aux **objectifs de l'organisation**, trouver les **axes de maturation**.
+- Définition : *« Conducting repeatable, measurable, thoughtful analysis of the maturity of a FinOps Practice »*, soit une **analyse répétable, mesurable et réfléchie de la maturité** d'une pratique FinOps, dans le contexte du FinOps Framework.
+- Usages : permettre à l'équipe FinOps de **mesurer sa propre efficacité**, **relier** ses activités aux **objectifs de l'organisation**, trouver les **axes de maturation** où progresser apporte de la valeur.
+- Démarche : comprendre l'**état actuel** → définir un **état cible** aligné sur les objectifs → tracer le **chemin** entre les deux.
 - Un assessment peut se faire **à n'importe quel stade** du parcours FinOps.
-- On l'effectue en général sur un **target group** : un sous-ensemble représentatif de l'organisation (BU, ligne de produits, équipe d'ingénierie).
-- Associer des **KPIs** à l'objectif aide à repérer les écarts entre état actuel et état cible.
+- Associer des **KPIs** à l'objectif aide à repérer où les objectifs ne sont pas atteints.
+- **Objectif secondaire** (page capability) : favoriser la **collaboration et la compréhension entre personas**, renforcer une **terminologie commune** et une **culture de la conscience des coûts**.
+
+### Target group : s'auto-évaluer d'abord, puis élargir
+- On évalue en général un **Target Group** : un **sous-ensemble représentatif** de l'organisation (BU, ligne de produits, équipe d'ingénierie, avec ses personas).
+- *« Assessments are more effective when assessing a subset of FinOps Capabilities and a small Target Group »* : évaluer **tout le framework sur toute l'entreprise** est la mauvaise réponse type.
+- *« FinOps teams should self-assess before moving out to other Target Groups »* : l'**équipe FinOps s'évalue d'abord elle-même**, puis élargit (BU pilote, équipes de Champions).
+- Pourquoi : on apprend la méthode sur soi, on calibre les questions, on évite de mobiliser toute l'entreprise pour une première mesure peu fiable.
+- Des **target groups différents** peuvent justifier des **capabilities différentes** à évaluer.
+- Le guide du working group prévient : *« a wide Boundary or broad Group multiplies stakeholder conversations »* jusqu'à fatiguer les participants et rendre les données difficiles à comparer. Il recommande de choisir la Boundary **avec un leadership transverse**, pas au sein de la seule équipe FinOps.
 
 ### Les 3 groupes d'activités (page capability)
+
 | Activité | Contenu |
 |---|---|
 | **Define Assessment Goals** | Comprendre la maturité des capabilities et **choisir celles à évaluer** ; identifier les **groupes de l'organisation** qui tireraient profit d'un assessment |
@@ -25,13 +35,19 @@
 | **Continuous Assessment** | Planifier les **réévaluations**, ou **étendre** le périmètre / les équipes ; **revoir les objectifs** ; réévaluer au besoin |
 
 ### Maturité de la capability FinOps Assessment elle-même
+
 | Niveau | Caractéristiques (page capability) |
 |---|---|
 | **Crawl** | Assessment **annuel** de l'équipe FinOps centrale, pour des environnements relativement simples ; objectifs annuels liés à des KPIs ; documentation manuelle possible |
-| **Walk** | Assessments **semestriels ou trimestriels** avec l'équipe centrale ; **formats cohérents** pour comparer ; un assesseur désigné avec une **banque de questions** ; BU ou Champions évalués **de façon irrégulière** |
-| **Run** | Assessments **trimestriels** de l'équipe centrale pour des environnements complexes ou distribués ; **plusieurs assesseurs formés** ; **dépôt central** des assessments passés ; BU évaluées **régulièrement** par des Champions dédiés ; résultats partagés avec les équipes partenaires |
+| **Walk** | Assessments **semestriels ou trimestriels** avec l'équipe centrale ; objectifs annuels suivis et ajustés ; focus sur les capabilities dont les KPIs ratent la cible |
+| **Walk** (suite) | **Formats cohérents** pour comparer ; un assesseur désigné avec une **banque de questions** ; BU ou Champions évalués **de façon irrégulière** |
+| **Run** | Assessments **trimestriels** de l'équipe centrale (environnements complexes ou distribués) ; **plus de capabilities** évaluées ; **plusieurs assesseurs formés** ; **dépôt central** des assessments passés et questions standard par capability |
+| **Run** (suite) | BU évaluées **régulièrement** par des **FinOps Champions** dédiés ; résultats partagés avec les équipes partenaires ; formation à l'évaluation partagée avec Engineering et les autres personas |
+
+Moyen mnémotechnique **« 1-2-4 »** : 1 assessment par an (Crawl), 2 à 4 (Walk), 4 (Run).
 
 ### KPIs du programme d'assessment (page capability)
+
 | KPI | Exemple de lecture |
 |---|---|
 | Nombre d'assessments réalisés par an, par capability évaluée | 4 par an sur Allocation |
@@ -39,27 +55,29 @@
 | % du FinOps Framework évalué | 5 capabilities sur 22 ≈ 23 % |
 | Nombre d'employés formés pour mener des assessments | 8 assesseurs |
 
-Chaque capability a en outre ses **propres KPIs**, documentés dans la **KPI Library** de la FinOps Foundation.
+Chaque capability a en outre ses **propres KPIs**, documentés dans la **KPI Library** de la FinOps Foundation. Pour se comparer au marché, la page cite les données **State of FinOps** comme benchmark.
 
 ### Personas (page capability)
+
 | Persona | Rôle |
 |---|---|
 | **FinOps Practitioner** | Porter des assessments **cohérents et exacts** ; s'assurer qu'il y a assez d'**assesseurs formés** ; utiliser les résultats pour fixer les objectifs de la pratique |
-| **Leadership** | **Fixer des objectifs business clairs** pour que l'assessment mesure l'impact ; **prioriser les ressources** ; encourager la participation des BU et la transparence |
-| Product | Participer ouvertement ; appliquer les enseignements au **sprint planning** et aux décisions produit |
-| Finance | Participer ; appliquer les enseignements aux **décisions financières** |
-| Procurement | Participer ; appliquer les enseignements aux **décisions d'achat** |
-| Engineering | Participer ; appliquer les enseignements aux **décisions d'architecture** |
+| **Leadership** | **Fixer des objectifs business clairs** pour que l'assessment mesure l'impact ; **financer et prioriser** les assessments ; encourager la participation des BU et la transparence |
+| Product | Participer **franchement** ; défendre l'assessment dans sa BU ; appliquer les enseignements au **sprint planning** et aux décisions produit |
+| Finance | Participer franchement ; défendre l'assessment ; appliquer les enseignements aux **décisions financières** |
+| Procurement | Participer franchement ; défendre l'assessment ; appliquer les enseignements aux **décisions d'achat** |
+| Engineering | Participer franchement ; défendre l'assessment ; appliquer les enseignements aux **décisions d'architecture** |
 
 Entrées citées : **FinOps Framework Assessment Tool** et **FinOps Framework Assessment Paper** ; ressource associée : **FinOps Assessment Guide** (working group).
 
-## Five lenses scored 0 to 4 : la méthode du working group
+## La méthode du working group : 5 lenses notées de 0 à 4
 ### Le cycle d'un assessment (guide actuel)
 Le guide du working group décrit une boucle en 4 étapes, lancée par un **déclencheur** ou une **cadence régulière** :
 
 | Étape | Contenu |
 |---|---|
-| **Define** | Choisir le **Group** (BU, ligne de produits, équipe) et la **Boundary** (capability ou capabilities, éventuellement dans des scopes ou catégories technologiques) ; garder une Boundary **étroite**, la fixer avec un leadership transverse ; identifier les participants ; **fixer les Target Scores**, les **Target Outcomes** et une éventuelle **pondération des lenses** |
+| **Define** | Choisir le **Group** (BU, ligne de produits, équipe) et la **Boundary** (capabilities évaluées, éventuellement dans des scopes ou catégories technologiques) ; garder une Boundary **étroite**, validée avec un leadership transverse |
+| **Define** (suite) | Identifier les participants ; **fixer les Target Scores**, les **Target Outcomes** et une éventuelle **pondération des lenses** |
 | **Measure** | Expliquer le but et la Boundary ; parcourir les **Discovery Questions** de chaque lens ; réunir des **preuves documentées** ; noter chaque lens de **0 à 4** ; l'**Actual Score** = somme (ou somme pondérée) ; consigner les désaccords et leur résolution |
 | **Analyze** | Comparer réel et cible **par lens et par capability** ; trier par **taille de l'écart**, pas par score brut ; chercher des motifs (une lens faible partout) ; suivre les tendances d'un cycle à l'autre |
 | **Act** | Traduire en **actions**, évaluer chacune en **impact et complexité**, les regrouper en tranches (**Now, Next, Later**), donner **un seul responsable** par action ; publier un **rapport de résultats** |
@@ -67,6 +85,7 @@ Le guide du working group décrit une boucle en 4 étapes, lancée par un **déc
 Correspondance avec la page capability : Define ≈ *Define Assessment Goals* ; Define + Measure ≈ *Set Assessment Baseline* ; la répétition du cycle ≈ *Continuous Assessment*.
 
 ### Les 5 lenses actuelles
+
 | Lens | Question posée |
 |---|---|
 | **Knowledge** | Le groupe comprend-il la capability assez bien pour agir ? |
@@ -75,9 +94,10 @@ Correspondance avec la page capability : Define ≈ *Define Assessment Goals* ; 
 | **Automation** | Les tâches répétables aux décisions prévisibles sont-elles automatisées ? (l'automatisation assistée par IA ne compte que si ses sorties sont *« trusted, reviewed, and governed »*) |
 | **Outcomes** | La capability produit-elle la valeur business attendue, mesurée contre le **Target Outcome** ? |
 
-Mnémotechnique : **K-P-M-A-O**.
+Mnémotechnique : **« Savoir, faire, mesurer, automatiser, récolter »** : on comprend (Knowledge), on agit avec méthode (Process), on mesure (Metrics), on automatise (Automation), on récolte les résultats (Outcomes). C'est l'ordre du guide.
 
 ### L'échelle de notation 0-4
+
 | Score | Knowledge | Process | Metrics | Automation | Outcomes |
 |---|---|---|---|---|---|
 | 0 | No Knowledge | No Process | No Metrics | No Automation | Missed |
@@ -120,15 +140,24 @@ Group : BU e-commerce ; Boundary : Allocation et Anomaly Management. Cibles fix�
 3. Motif : la lens **Metrics** et la lens **Automation** sont faibles sur les deux capabilities → action transverse (définir les KPIs, outiller la détection).
 4. Act : *Now* = détection automatisée des anomalies (responsable : lead plateforme) ; *Next* = KPI de % alloué publié chaque mois (responsable : FinOps Practitioner) ; *Later* = correction automatique des tags.
 
+### Exemple chiffré : le score brut trompe
+Allocation : réel **10/20**, cible 14 → écart **4**. Anomaly Management : réel **9/20**, cible 10 → écart **1**.
+On traite d'abord **Allocation** : son score brut est meilleur, mais son **écart à la cible** est plus grand.
+
 ### Exemple chiffré : pondération optionnelle
 Si l'organisation pondère *Outcomes* × 2 (les autres × 1), le maximum passe à 4 × 4 + 4 × 2 = **24**. Allocation réelle : 3 + 2 + 1 + 1 + 2 × 2 = **11/24** ≈ 46 % (contre 9/20 = 45 % sans pondération).
 
-## Target before scoring : fixer la cible avant de noter
+## Fixer la cible avant de noter
 ### Les règles du guide
 - La cible *« comes from what the business needs from the Capability, not from your current results »*.
 - Relier chaque cible à une **raison business précise** et **noter qui l'a validée**.
 - Fixer les cibles **de façon collaborative** (équipe FinOps + parties prenantes / experts) ; une **cible provisoire** est acceptable si elle est revue après le premier cycle.
 - Pour *Outcomes* : convenir du **Target Outcome**, de la **preuve** qui le démontrera et de la **période** couverte.
+- Exemple du guide : *« Perhaps 12 out of 20 is "good enough" for your present roadmap »*, surtout pour une capability nouvelle, *« But don't just pick a number »* : le chiffre doit découler du résultat business attendu.
+
+### Score et Crawl / Walk / Run : deux échelles distinctes
+- Le guide rappelle : *« Reaching Run is not the goal, and it is not the end of the line »*.
+- Une capability *« can sit at Crawl and meet its Target Score, or sit at Run and miss it »* : un score sur 20 ne se convertit pas en niveau de maturité.
 
 ### Pourquoi avant ?
 - Une cible fixée après la notation risque d'être calée sur le score obtenu (« actuel + 1 ») au lieu du besoin.
@@ -138,7 +167,7 @@ Si l'organisation pondère *Outcomes* × 2 (les autres × 1), le maximum passe �
 - Cadence du guide : **annuelle** pour les capabilities stables, **trimestrielle ou semestrielle** pour celles qu'on fait mûrir activement ; ou sur **déclencheur** (nouvelle catégorie technologique, jalon, réorganisation).
 - Garder **la même Boundary et le même Group** pour que les résultats restent **comparables**.
 
-## Préparer un premier assessment : checklist
+## Préparer un premier assessment : checklist (approfondissement)
 1. Obtenir un **sponsor** (Leadership) et des **objectifs business** explicites.
 2. Choisir le **Group** : une BU ou une équipe représentative, pas toute l'entreprise.
 3. Choisir la **Boundary** : quelques capabilities liées aux objectifs (2 à 5 dans un premier temps, ordre de grandeur indicatif, non officiel) (ex. Allocation, Anomaly Management).
@@ -148,8 +177,21 @@ Si l'organisation pondère *Outcomes* × 2 (les autres × 1), le maximum passe �
 7. Analyser les **écarts**, publier le rapport, lancer les actions **Now / Next / Later** avec un responsable chacune.
 8. Planifier la **réévaluation** avec la même Boundary et le même Group.
 
+### Exemple de déroulé sur 4 semaines (Group = l'équipe FinOps elle-même)
+
+| Semaine | Action |
+|---|---|
+| 1 | Objectifs avec le sponsor ; Boundary = 3 capabilities prioritaires (ex. Allocation, Reporting & Analytics, Anomaly Management) |
+| 2 | Target Scores selon le besoin ; Discovery Questions ; collecte de preuves (dashboards, procédures, KPIs) |
+| 3 | Notation des 5 lenses de 0 à 4 ; calcul des écarts à la cible |
+| 4 | Actions *Now / Next / Later* avec un responsable chacune ; court rapport au sponsor ; date du prochain assessment (annuel en Crawl) |
+
+- Ensuite : même Boundary et même Group pour comparer, puis élargir à une BU pilote.
+- Écueil : transformer l'assessment en **audit sanction**. Le framework attend une participation **franche** de chaque persona et une culture de **transparence** soutenue par Leadership.
+
 ## Tableaux de comparaison / de décision
 ### Bonne ou mauvaise pratique d'assessment
+
 | Bonne pratique | Mauvaise pratique |
 |---|---|
 | Sous-ensemble de capabilities, petit target group | Tout le framework, toute l'entreprise, d'un coup |
@@ -160,12 +202,22 @@ Si l'organisation pondère *Outcomes* × 2 (les autres × 1), le maximum passe �
 | Réévaluation planifiée, même Boundary | Assessment unique à la création de l'équipe |
 
 ### Cadence d'assessment : deux sources, deux angles
+
 | Source | Angle | Cadence |
 |---|---|---|
 | Page capability FinOps Assessment | Maturité de la **pratique d'assessment** | Annuelle (Crawl), semestrielle ou trimestrielle (Walk), trimestrielle (Run) |
 | Guide du working group | Stabilité de la **capability évaluée** | Annuelle si stable, trimestrielle ou semestrielle si en maturation, ou sur déclencheur |
 
+### Reconnaître le niveau de la capability Assessment
+
+| Indice dans la question | Niveau |
+|---|---|
+| *Annual assessment of the core FinOps team* | Crawl |
+| *Designated assessor with a documented question bank* | Walk |
+| *BU assessed regularly by dedicated FinOps Champions, central repository* | Run |
+
 ### Maturity Model ou lenses ?
+
 | | Crawl / Walk / Run | Lenses 0-4 |
 |---|---|---|
 | Source | Page Maturity Model + pages capabilities | Guide du working group FinOps Assessment |
@@ -181,6 +233,8 @@ Si l'organisation pondère *Outcomes* × 2 (les autres × 1), le maximum passe �
 - Lens actuelle **Outcomes** (l'ancienne liste avait **Adoption**).
 - « Leadership note les capabilities » → faux : Leadership **fixe les objectifs business** et **alloue les ressources** ; le Practitioner porte la cohérence des assessments.
 - « On priorise la capability au score le plus bas » → faux : on trie par **taille de l'écart** à la cible.
+- « Commencer par évaluer les BU » → faux : l'équipe FinOps **s'auto-évalue d'abord**, puis élargit.
+- « Un score de 16/20 signifie Run » → faux : score et niveau Crawl/Walk/Run sont deux échelles distinctes.
 - Crawl de la capability Assessment = **annuel** ; Run = **trimestriel** avec plusieurs assesseurs formés.
 
 ## Questions flash
@@ -245,7 +299,7 @@ Nombre d'assessments par an (par capability), % de BU évaluées, % du framework
 </details>
 
 ## Sources
-- https://www.finops.org/framework/capabilities/finops-assessment/ — définition, domaine, 3 activités, maturité Crawl/Walk/Run, KPIs, personas, entrées
-- https://www.finops.org/wg/finops-assessment/ — cycle Define / Measure / Analyze / Act, 5 lenses, échelle 0-4, 20 points, cible avant notation, réévaluation, Discovery Questions
+- https://www.finops.org/framework/capabilities/finops-assessment/ — définition, domaine, auto-évaluation d'abord, objectif secondaire, 3 activités, maturité Crawl/Walk/Run, KPIs, State of FinOps, personas, entrées
+- https://www.finops.org/wg/finops-assessment/ — cycle Define / Measure / Analyze / Act, 5 lenses, échelle 0-4, 20 points, cible avant notation (exemple 12/20), Run n'est pas le but, Boundary étroite, réévaluation, Discovery Questions
 - https://www.finops.org/framework/maturity-model/ — référence à l'assessment comme rubrique de positionnement
 - https://www.globaldots.com/resources/blog/optimizing-cloud-spend-through-finops-maturity-assessment/ — anciennes lenses (Adoption), 2024

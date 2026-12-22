@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Inform » de la mind map de [02 — Phases et modèle de maturité](../02-phases-maturite.md). Domaine officiel : **FinOps Phases** (Inform, Optimize, Operate) ; pondération non publiée par la FinOps Foundation (voir le [programme](../../README.md)).
 
 ## L'essentiel en 5 lignes
-- **Inform = Visibility & Allocation** : examiner les données de **coût, d'usage et d'efficacité de la technologie** (*technology cost, usage and efficiency data*) pour comprendre l'état actuel.
-- Capabilities citées par la page Phases : **Data Ingestion, Allocation, Reporting & Analytics, Forecasting, Unit Economics** ; elles servent à évaluer budgets, tendances, KPIs et benchmarks.
-- But : une **allocation exacte** de la dépense entre catégories technologiques, pour des rapports fiables ; rester dans le budget, **prévoir dépenses et coûts carbone**, **éviter les surprises**.
-- **Benchmarking** (contre d'autres organisations ou entre équipes) + **KPIs** + **unit metrics** = la mesure de la valeur de la technologie.
-- On **revient en Inform en permanence** : prix élastiques et remises complexes (cloud, SaaS, IA) exigent des données à jour, et c'est en Inform qu'on **valide l'impact des optimisations**.
+- **Principe** : Inform **voit** ; on examine les données de coût, d'usage et d'efficacité de la technologie pour comprendre l'état actuel.
+- Sous-titre **Visibility & Allocation** ; capabilities citées : Data Ingestion, Allocation, Reporting & Analytics, Forecasting, Unit Economics.
+- But : une **allocation exacte** pour des rapports fiables, tenir le budget, prévoir dépenses et coûts carbone, **éviter les surprises**.
+- **Benchmarks**, **KPIs** et **unit metrics** mesurent la valeur de la technologie ; détecter une anomalie relève aussi d'Inform.
+- On **revient en Inform en permanence** : prix élastiques, remises complexes, et c'est ici qu'on **valide l'impact des optimisations**.
 
-## Visibility and Allocation : la définition de la phase
+## La phase Inform : définition et sous-titre Visibility & Allocation
 ### Ce que dit la page Phases
 - Inform est la première des 3 phases (*Inform, Optimize, Operate*) sur lesquelles on itère pour faire progresser les capabilities du framework.
 - Sous-titre officiel : ***Visibility & Allocation*** (inchangé entre les versions du framework).
@@ -22,6 +22,7 @@
 - Le principe *Everyone takes ownership for their technology usage* suppose que chaque équipe **voie** sa part de la dépense : c'est le rôle de l'allocation.
 
 ### Ce qu'Inform n'est pas
+
 | Idée reçue | Réalité |
 |---|---|
 | Inform = produire une facture mensuelle | Inform = visibilité **exploitable** : allocation, tendances, KPIs, prévisions, unit metrics |
@@ -30,8 +31,9 @@
 | Inform se fait une seule fois | On y revient **en continu** |
 | Recommander un rightsizing relève d'Inform | Non : **identifier et recommander** = Optimize |
 
-## Allocation, reporting, forecast : les capabilities mobilisées
+## Les capabilities mobilisées : allocation, reporting, prévision
 ### Les 5 capabilities citées
+
 | Capability | Domaine | Rôle en Inform | Fiche détaillée |
 |---|---|---|---|
 | **Data Ingestion** | Understand Usage & Cost | Collecter, normaliser (FOCUS) et rendre disponibles les données | [01 — Data Ingestion](../03-understand-usage-cost/01-data-ingestion.md) |
@@ -84,7 +86,7 @@ Données fictives d'un mois :
 - **Répondre** à l'anomalie (corriger, arrêter, intégrer au ticketing) = Operate.
 - Capability **Anomaly Management** (domaine Understand Usage & Cost) : voir [06 — Anomaly Management](../03-understand-usage-cost/06-anomaly-management.md).
 
-## Benchmarks, KPIs, unit metrics : mesurer la valeur
+## Mesurer la valeur : benchmarks, KPIs et unit metrics
 ### Benchmarking
 - La page Phases : se comparer **à d'autres organisations ou entre équipes internes** fournit des métriques pour juger de la performance.
 - Deux formes : **benchmarking interne** (deux BU, deux produits, deux environnements) et **externe** (pairs du même secteur).
@@ -100,6 +102,7 @@ Données fictives d'un mois :
 - La page Phases : combiner coûts, durabilité, utilisation et performance pour comprendre les unit metrics.
 
 ### Exemple chiffré : coût par transaction
+
 | Mois | Coût alloué au service Paiement | Transactions | Coût par transaction |
 |---|---|---|---|
 | Janvier | 40 000 € | 8 000 000 | 0,0050 € |
@@ -109,7 +112,7 @@ Données fictives d'un mois :
 2. Février : 46 000 / 11 500 000 = 0,004 €.
 3. La dépense **augmente de 15 %**, mais le coût unitaire **baisse de 20 %** : l'efficacité s'améliore. Une réponse « la hausse de coût est un problème » ignore la valeur produite.
 
-## Validate optimization impact : revenir en Inform
+## Valider l'impact des optimisations : revenir en Inform
 ### Pourquoi y revenir en permanence
 - La page Phases : la nature **à la demande et élastique** du cloud, du SaaS et de l'IA, **associée à des mécanismes de prix et de remises complexes**, impose de revenir souvent en Inform.
 - On y **valide l'impact des optimisations** décidées en Optimize et exécutées en Operate : la boucle se ferme ici.
@@ -125,6 +128,7 @@ Données fictives d'un mois :
 - Les économies observées sur la facture (*cost savings*) se distinguent des coûts évités (*cost avoidance*) : voir [06 — Savings vs avoidance](../04-quantify-business-value/06-savings-vs-avoidance.md).
 
 ## Classer une activité en Inform
+
 | Activité | Phase | Indice |
 |---|---|---|
 | Ingérer les données de facturation (FOCUS) dans un entrepôt | **Inform** | données, visibilité |
@@ -142,6 +146,7 @@ Données fictives d'un mois :
 Règle d'or : **comprendre / mesurer → Inform**.
 
 ## Ce que chaque persona attend d'Inform
+
 | Persona | Ce qu'elle consomme | Ce qu'elle apporte |
 |---|---|---|
 | FinOps Practitioner | Toutes les données normalisées | Ingestion, allocation, rapports, KPIs |
@@ -155,6 +160,7 @@ Les données doivent être **accessibles, à jour et exactes** pour chacune : un
 
 ## Tableaux de comparaison / de décision
 ### Inform face aux deux autres phases
+
 | | Inform | Optimize | Operate |
 |---|---|---|---|
 | Sous-titre | Visibility & Allocation | Rates & Usage | Continuous Improvement & Usage |
@@ -163,6 +169,7 @@ Les données doivent être **accessibles, à jour et exactes** pour chacune : un
 | Verbe-clé | Voir, mesurer | Identifier, prioriser | Exécuter, institutionnaliser |
 
 ### Ancien vocabulaire → actuel
+
 | Ancien | Actuel |
 |---|---|
 | « cloud cost, usage and efficiency data » | « **technology** cost, usage and efficiency data » |
@@ -171,6 +178,7 @@ Les données doivent être **accessibles, à jour et exactes** pour chacune : un
 | *Cost Allocation* (capability) | *Allocation* |
 
 ### Inform et maturité d'Allocation (page Allocation)
+
 | Niveau | Marqueurs |
 |---|---|
 | Crawl | Allocation simple par listes de comptes connus ; conformité des tags **inégale** ; propriétaires et métadonnées saisis à la main **après** le déploiement ; coûts partagés payés par des budgets centraux |

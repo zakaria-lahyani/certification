@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « KPIs and Benchmarking » de la mind map de [04 — Quantify Business Value](../04-quantify-business-value.md). Domaine officiel : **Quantify Business Value** (domaine 2 du FinOps Framework ; capability *KPIs & Benchmarking*, ex-*Benchmarking*).
 
 ## L'essentiel en 5 lignes
-- **Définition** : *using KPIs to evaluate optimization, performance, and business value across diverse technology categories* (Cloud, SaaS, Data Cloud Platforms, on-premises), tous les **FinOps Scopes** et face aux **pairs** ; des **KPIs bien définis** sont la base de tout benchmark.
-- **Interne** = comparer équipes, produits, scopes (KPIs clairs, objectifs transparents, données exactes, leadership qui soutient, **gamification** possible) ; **externe** = comparer avec des organisations pairs en **protégeant** prix, usage et infos commerciales sensibles.
-- **3 blocs** : *Determine Organizational Benchmarks* · *Align KPIs and Benchmarks with Organizational Strategy* · *Drive Continuous Improvement Through Benchmarking Insights* ; **pas de donnée parfaite** : affiner en continu.
-- **Avoidance** = dépense **future** évitée, *not a reduction from the existing run rate* ; une revendication crédible exige **baseline contrefactuelle documentée**, hypothèses de demande stables, preuve de l'intervention, horizon de temps, **validation après coup**.
-- **2026** : renommée de *Benchmarking* en **KPI & Benchmarking** : un benchmark n'a de sens qu'avec des **KPIs alignés sur les catégories technologiques** et le contexte business de chaque **scope** ; formules dans la **FinOps KPI Library**.
+- **Principe** : on ne compare que des **KPIs bien définis**, alignés sur la catégorie technologique et le scope ; le benchmark transforme les écarts en actions.
+- **Interne** : équipes, produits, scopes ; KPIs clairs, objectifs transparents, données exactes, leadership qui soutient ; gamification possible.
+- **Externe** : organisations pairs, en **protégeant** prix, usage et informations sensibles ; données agrégées, canaux de confiance.
+- **3 blocs** : déterminer les benchmarks · aligner KPIs et stratégie · amélioration continue ; pas de donnée parfaite, on affine en continu.
+- **Avoidance** : dépense future évitée, créditée seulement avec une baseline contrefactuelle documentée **avant**, puis validée ; formules dans la KPI Library.
 
 ## Définition et place dans le framework
+- **Définition officielle** : *« using KPIs to evaluate optimization, performance, and business value across diverse technology categories »* (Cloud, SaaS, Data Cloud Platforms, on-premises), à tous les **FinOps Scopes** et face aux **pairs**.
 - Le benchmarking compare des **KPIs** de valeur et d'optimisation technologiques, **en interne** (équipes, scopes) et **en externe** (organisations qui utilisent la technologie de façon comparable).
 - Le Practitioner travaille avec **Leadership, Product et Engineering** pour définir les KPIs sur tous les scopes et catégories.
 - Le benchmarking est **une composante** de l'évaluation de la valeur technologique, **pas le seul** mécanisme.
@@ -16,6 +17,7 @@
 - Changement **2026** : *« Updated to reflect that meaningful benchmarking requires the definition of KPI metrics aligned to specific technology categories »* ; les KPIs sont rattachés au contexte business de chaque **scope** ([fiche Scopes](../01-principes-scopes-personas/03-scopes.md)), pas à des valeurs par défaut propres au cloud.
 
 ### Les 3 blocs d'activités
+
 | Bloc | Activités |
 |---|---|
 | **Determine Organizational Benchmarks** | Identifier, définir et **documenter** des KPIs couvrant **coût, performance, efficacité, durabilité**, actionnables ; établir des benchmarks **internes** (équipes, produits, scopes) ; identifier et suivre des benchmarks **externes** (pairs, bonnes pratiques) |
@@ -23,6 +25,7 @@
 | **Drive Continuous Improvement Through Benchmarking Insights** | Transformer les écarts en **recommandations priorisées** ; fixer avec Leadership et Finance des **cibles d'amélioration** et des responsabilités ; suivre et rapporter la progression (**trajectoire de maturité**, position face aux pairs) |
 
 ### Entrées et sorties officielles
+
 | Entrées | Sorties |
 |---|---|
 | **Unit Economics** : quels KPIs donnent le benchmark le plus parlant ([fiche](05-unit-economics.md)) | **Forecasting** : tendances de KPIs et benchmarks pour les projections ([fiche](02-forecasting.md)) |
@@ -34,7 +37,7 @@
 
 - Le domaine recommande : *« Leverage FOCUS to standardize unit economics and KPIs »* ([fiche FOCUS](../03-understand-usage-cost/02-focus.md)).
 
-## Internal teams compared (benchmarking interne)
+## Benchmarking interne : comparer les équipes
 ### Conditions d'efficacité (page officielle)
 - **Définitions de KPIs claires**.
 - **Objectifs transparents**.
@@ -63,13 +66,29 @@ Un KPI brut (dépense totale) ne se compare pas entre équipes de tailles diffé
 - Lecture : Recherche est en retard → recommandation priorisée vers **Rate Optimization** ([fiche](../05-optimize-usage-cost/03-rate-optimization.md)) ; un tableau de classement mensuel (gamification) incite à rattraper.
 
 ### Maturité (page officielle)
-| Niveau | Indicateurs |
-|---|---|
-| **Crawl** | KPIs **larges** (organisation) ou **très techniques**, pas définis de façon cohérente ni alignés sur le business ; comparaisons **informelles** entre équipes ; activités **manuelles, ad hoc, périodiques** ; peu de visibilité hors des personas FinOps cœur ; benchmarking externe **émergent**, sans processus ; **avoidance affirmée sans baseline** ni contrefactuel |
-| **Walk** | Jeu de KPIs plus large, **documenté** : **coût, performance, efficacité, durabilité** ; mécanismes de comparaison interne entre scopes et catégories, KPIs **standardisés** ; **self-service** pour se comparer aux pairs ; échange **sélectif** de benchmarks externes par canaux de confiance ; **baseline et contrefactuel documentés avant** de créditer une avoidance |
-| **Run** | Jeu de KPIs **curé**, activement géré, benchmarké au niveau **équipe, produit, organisation et secteur** ; reporting interne **automatisé**, self-service, avec **programmes d'incitation** ; **réseaux de pairs** de confiance ; contribution aux **Working Groups** de la FinOps Foundation ; benchmarking intégré au **reporting exécutif** et à la planification stratégique ; méthodes affinées ; **baselines validées face aux résultats** après action, l'écart nourrissant les standards d'estimation |
+- **Crawl** :
+  - KPIs **larges** (organisation) ou **très techniques**, pas définis de façon cohérente ni alignés sur le business
+  - Comparaisons **informelles** entre équipes
+  - Activités **manuelles, ad hoc, périodiques**
+  - Peu de visibilité hors des personas FinOps cœur
+  - Benchmarking externe **émergent**, sans processus
+  - **Avoidance affirmée sans baseline** ni contrefactuel
+- **Walk** :
+  - Jeu de KPIs plus large, **documenté** : **coût, performance, efficacité, durabilité**
+  - Mécanismes de comparaison interne entre scopes et catégories, KPIs **standardisés**
+  - **Self-service** pour se comparer aux pairs
+  - Échange **sélectif** de benchmarks externes par canaux de confiance
+  - **Baseline et contrefactuel documentés avant** de créditer une avoidance
+- **Run** :
+  - Jeu de KPIs **curé**, activement géré, benchmarké au niveau **équipe, produit, organisation et secteur**
+  - Reporting interne **automatisé**, self-service, avec **programmes d'incitation**
+  - **Réseaux de pairs** de confiance
+  - Contribution aux **Working Groups** de la FinOps Foundation
+  - Benchmarking intégré au **reporting exécutif** et à la planification stratégique
+  - Méthodes affinées
+  - **Baselines validées face aux résultats** après action, l'écart nourrissant les standards d'estimation
 
-## External protect data (benchmarking externe)
+## Benchmarking externe : protéger les données
 - À faire **avec précaution** pour **protéger les prix, l'usage et les autres informations commercialement sensibles**.
 - Difficulté : beaucoup d'organisations **refusent de partager** des données détaillées publiquement → un benchmark externe approfondi est difficile.
 - **Sources** officielles :
@@ -79,6 +98,7 @@ Un KPI brut (dépense totale) ne se compare pas entre équipes de tailles diffé
 - Usage par la **Finance** : avec le Practitioner et **Procurement**, utiliser les benchmarks externes dans les **négociations** fournisseurs et décisions commerciales.
 
 ### Interne vs externe
+
 | | **Interne** | **Externe** |
 |---|---|---|
 | Compare | Équipes, produits, scopes | Organisations pairs, secteur |
@@ -91,11 +111,12 @@ Une enquête de pairs donne une **couverture médiane par engagement** de 70 % d
 - Conclusion correcte : « nous sommes **au-dessus de la médiane** de cet échantillon, à confirmer selon le mix de workloads » ; ce n'est **pas** une cible absolue.
 - Conclusion fausse : « nous devons viser 100 % » (un engagement sur de l'usage variable crée du **gaspillage**).
 
-## KPI Library (les KPIs)
+## La FinOps KPI Library et les KPIs du domaine
 - La **FinOps KPI Library** (catalogue) donne pour chaque KPI : **définition**, **formule**, parfois un **exemple**, **sources de données**, **capabilities liées**. La page capability elle-même ne donne **aucune formule** et renvoie au catalogue.
 - Un bon KPI : **actionnable**, aligné sur un objectif, avec **propriétaire**, **cible** et **cadence** de revue.
 
 ### KPIs du domaine à connaître
+
 | KPI | Formule | Capability |
 |---|---|---|
 | Forecast Accuracy Rate (Spend) | (Forecast − Actual) ÷ Forecast | Forecasting |
@@ -114,6 +135,7 @@ Une enquête de pairs donne une **couverture médiane par engagement** de 70 % d
 Détails et exemples : [Forecasting](02-forecasting.md), [Budgeting](03-budgeting.md), [Unit Economics](05-unit-economics.md), [Savings vs Avoidance](06-savings-vs-avoidance.md).
 
 ### Fiche KPI type (sur le modèle de la KPI Library)
+
 | Champ | Exemple : coût par 1 000 requêtes de recherche |
 |---|---|
 | **Définition** | Coût cloud alloué au service de recherche, ramené au volume de requêtes servies |
@@ -143,6 +165,7 @@ KPI « coût par 1 000 requêtes » de l'équipe Recherche : 60 € ; cible fix�
 4. Suivi trimestriel du KPI face à la cible, avec un **propriétaire** nommé.
 
 ### Personas
+
 | Persona | Rôle |
 |---|---|
 | **FinOps Practitioner** | Traduit stratégie et priorités en **KPIs benchmarkables** ; gère les programmes internes ; **capture baseline, intervention et preuves de résultat**, en séparant avoidance, savings et cost reduction ; benchmark externe via communauté, pairs, analystes ; restitue aux personas |
@@ -156,7 +179,7 @@ KPI « coût par 1 000 requêtes » de l'équipe Recherche : 60 € ; cible fix�
 - KPIs reliés aux objectifs ; benchmarks qui **influencent les investissements** ; couverture et qualité des données en hausse.
 - Restitution **self-service** ; amélioration **mesurable** face aux cibles et aux pairs ; incitations qui **changent réellement** les comportements.
 
-## Avoidance needs baseline (résumé)
+## L'avoidance exige une baseline (résumé)
 - **Cost avoidance** : dépense **future** évitée ; **pas** une baisse du *run rate* existant (ça, ce sont des **savings**).
 - **Shift Left** : définir la **baseline contrefactuelle avant** l'intervention, au lieu de justifier un chiffre après coup.
 - 5 exigences d'une revendication crédible : **baseline contrefactuelle documentée** · hypothèses de **demande et de service** cohérentes · **preuve de l'intervention** · **horizon de temps** défini · **validation après action**.
@@ -164,6 +187,7 @@ KPI « coût par 1 000 requêtes » de l'équipe Recherche : 60 € ; cible fix�
 - Développement complet, calculs et classements : [Savings vs Avoidance](06-savings-vs-avoidance.md).
 
 ## Tableaux de comparaison / de décision
+
 | Énoncé | Réponse |
 |---|---|
 | « Comparer notre coût par client avec d'autres entreprises du secteur » | Benchmark **externe**, données **agrégées**, infos sensibles protégées |

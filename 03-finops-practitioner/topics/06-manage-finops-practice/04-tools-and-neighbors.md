@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Tools and Neighbors » de la mind map de [06 — Manage the FinOps Practice](../06-manage-finops-practice.md). Domaine officiel : **Manage the FinOps Practice** (capabilities **Automation, Tools & Services** et **Intersecting Disciplines**).
 
 ## L'essentiel en 5 lignes
-- **Automation, Tools & Services** (ex-*FinOps Tools & Services*, renommée en 2026) : définir **critères et méthodes** pour évaluer et intégrer **outils logiciels, automatisations et services professionnels**, alignés sur les capabilities et opérationnalisés dans les **Scopes**.
-- 3 volets : **Develop a Strategy** (inventaire, cartographie outils ↔ capabilities, cas build/buy/automate) · **Evaluation and Selection** (critères : *functionality, integration complexity, cost, scalability, sustainability* ; comparer **natif fournisseur, tiers commercial, interne**) · **Implement and Operationalize** (onboarding, formation, adoption, **capitaliser le savoir** des prestataires).
-- **Shift-Left** dans cette capability : l'outil montre un signal de coût ou **bloque une action avant** que le coût soit engagé ; Crawl = script manuel après coup, Run = contrôle **en temps réel** (throttling, arrêts planifiés).
-- **Intersecting Disciplines** (ex-*FinOps & Intersecting Frameworks*) : coordonner le FinOps avec les **disciplines connexes** (Allied Personas) : **ITFM, ITAM/SAM, ITSM, IT Security, Enterprise Architecture, Platform Engineering, DevOps/SRE, Portfolio Management**, et Sustainability.
-- Le framework **ne dit pas comment** exécuter ces disciplines et **n'incite pas** à les adopter : il outille la **coordination là où elles existent** ; 2 volets : *Collaborate with appropriate Allied Personas* et *Information and Data Coordination* (terminologie commune comme **FOCUS**).
+- **Principe** : on choisit les outils d'après les besoins des capabilities ; on se coordonne avec les disciplines voisines existantes, sans les commander.
+- **Automation, Tools & Services** (ex-*FinOps Tools & Services*) : critères et méthodes pour évaluer et intégrer outils, automatisations et services professionnels, alignés sur les capabilities.
+- Sélection : *functionality, integration complexity, cost, scalability, sustainability* ; comparer **natif, tiers, interne** ; décision **documentée**, ROI projeté puis réel.
+- **Shift left** : l'outil signale ou bloque **avant** l'engagement du coût ; Crawl, script manuel après coup ; Run, contrôle **en temps réel**.
+- **Intersecting Disciplines** : coordonner avec ITFM, ITAM/SAM, ITSM, Security… **là où elles existent**, sans prescrire ; données et terminologie partagées (**FOCUS**).
 
 ## Vue d'ensemble : la paire « Outils et voisins »
+
 | | Automation, Tools & Services | Intersecting Disciplines |
 |---|---|---|
 | Question | Avec quels outils, automatisations et prestataires ? | Avec quelles autres équipes, et comment partager les données ? |
@@ -16,10 +17,10 @@
 | Principe le plus lié | *FinOps data should be accessible, timely, and accurate* | *Teams need to collaborate* |
 | Marqueur Run | ROI réel comparé au projeté, évaluation continue | Équipes intégrées, **source de données commune** pour TCO et ROI |
 
-| Ancien nom | Nom actuel | Statut |
+| Ancien nom | Nom actuel | Source |
 |---|---|---|
-| *FinOps Tools & Services* (2024–2025) | **Automation, Tools & Services** (2026) | Confirmé (article Framework 2026) ; variante « FinOps Tooling & Services » (à vérifier) |
-| *FinOps & Intersecting Frameworks* | **Intersecting Disciplines** | Confirmé (lien « former page ») |
+| *FinOps Tools & Services* (2024–2025) | **Automation, Tools & Services** (2026) | Article Framework 2026 |
+| *FinOps & Intersecting Frameworks* | **Intersecting Disciplines** | Lien « former page » sur la page actuelle |
 
 ## Automation, Tools & Services
 
@@ -40,13 +41,27 @@
 - **Interopérabilité et standards ouverts** sont des critères clés (ex. **FOCUS** pour les données de facturation, voir [02-focus](../03-understand-usage-cost/02-focus.md)).
 
 ### Les 3 volets officiels
-| Volet | Activités |
-|---|---|
-| **Develop a Strategy** | **Inventaire** des automatisations, outils et prestations actuels ; résultats prioritaires issus des objectifs ; **cartographier** solutions existantes et potentielles **sur les capabilities** pour trouver les manques ; politiques et critères de gouvernance pour évaluer, choisir et utiliser (y compris quand recourir à un service ou à l'automatisation) ; définir les cas d'usage **build, buy ou automate** |
-| **Evaluation and Selection** | Critères de sélection alignés sur capabilities et priorités ; évaluer les automatisations selon **functionality, integration complexity, cost, scalability, sustainability** ; comparer **outils natifs du fournisseur, solutions commerciales tierces, automatisation interne** et **documenter** la recommandation et sa justification |
-| **Implement and Operationalize** | Configurer, intégrer, **onboarder les personas** selon la politique ; formation et support pour toutes les personas ; déployer par unité et par Scope en **mesurant adoption et impact** ; cadrer les services (périmètre, livrables, critères de succès), suivre les résultats et **capter le savoir** pour que la valeur survive à la mission |
 
-### Build, buy, native (choisir)
+Activités :
+
+- **Develop a Strategy** :
+  - **Inventaire** des automatisations, outils et prestations actuels
+  - Résultats prioritaires issus des objectifs
+  - **Cartographier** solutions existantes et potentielles **sur les capabilities** pour trouver les manques
+  - Politiques et critères de gouvernance pour évaluer, choisir et utiliser (y compris quand recourir à un service ou à l'automatisation)
+  - Définir les cas d'usage **build, buy ou automate**
+- **Evaluation and Selection** :
+  - Critères de sélection alignés sur capabilities et priorités
+  - Évaluer les automatisations selon **functionality, integration complexity, cost, scalability, sustainability**
+  - Comparer **outils natifs du fournisseur, solutions commerciales tierces, automatisation interne** et **documenter** la recommandation et sa justification
+- **Implement and Operationalize** :
+  - Configurer, intégrer, **onboarder les personas** selon la politique
+  - Formation et support pour toutes les personas
+  - Déployer par unité et par Scope en **mesurant adoption et impact**
+  - Cadrer les services (périmètre, livrables, critères de succès), suivre les résultats et **capter le savoir** pour que la valeur survive à la mission
+
+### Choisir entre natif, tiers, interne ou service
+
 | Option | Quand | Attention |
 |---|---|---|
 | **Natif** (outils du fournisseur cloud ou SaaS) | Mono-fournisseur, démarrage, pas de coût de licence | Vue limitée en multi-cloud, SaaS, data platform |
@@ -57,12 +72,13 @@
 
 Le tableau « Quand / Attention » vient de la pratique courante ; la comparaison des trois options et la documentation de la décision sont officielles.
 
-- **Critères** (cheat code **« FFIC-SS »**) : **F**unctionality, **F**it (integration complexity), **I**nvestment (cost), **C**apacity (scalability), **S**ustainability, **S**tandards ouverts et interopérabilité ; plus l'alignement sur les capabilities.
+- **Critères officiels** : *functionality, integration complexity, cost, scalability, sustainability* ; plus l'alignement sur les capabilities, l'**interopérabilité** et les **standards ouverts**.
 - **Procurement** mène la collecte des besoins auprès des fournisseurs et veille à ce que les contrats couvrent **accès aux données, interopérabilité, standards ouverts et stratégies de sortie** pour réduire le **vendor lock-in**.
 - **Finance** modélise le **TCO complet** (*fully burdened*) des options build, buy, automate.
 - **FinOps Landscape** (finops.org/landscape) : vue des fournisseurs d'outils et de services ; le Practitioner l'utilise pour suivre les solutions émergentes.
 
 **Exemple de grille pondérée (illustratif)** : notes de 1 à 5, pondération en %.
+
 | Critère | Poids | Natif | Tiers | Interne |
 |---|---|---|---|---|
 | Functionality (multi-cloud + SaaS) | 30 % | 2 | 5 | 3 |
@@ -76,7 +92,8 @@ Calcul natif : 0,3×2 + 0,2×5 + 0,2×5 + 0,15×3 + 0,15×3 = 0,6 + 1 + 1 + 0,45
 
 **Exemple de ROI** : outil à 120 k€/an + 30 k€ d'intégration la première année = 150 k€ ; économies et coûts évités attribuables = 420 k€ → ROI = (420 − 150) / 150 = **180 %**. En Run, on compare ce ROI **projeté** au ROI **réel** à 12 mois.
 
-### Shift left (agir avant que le coût soit engagé)
+### Le shift left outillé : agir avant que le coût soit engagé
+
 | Niveau | Forme du shift left (paragraphe Shift-Left de la page) |
 |---|---|
 | **Crawl** | **Script lancé à la main** qui signale les ressources surdimensionnées |
@@ -86,14 +103,40 @@ Calcul natif : 0,3×2 + 0,2×5 + 0,2×5 + 0,15×3 + 0,15×3 = 0,6 + 1 + 1 + 0,45
 - Nuance : les **critères de maturité** de la même page placent en Walk un **script planifié (ex. chaque nuit) pas encore intégré à la CI/CD** ni aux pull requests. Retenir la progression : **manuel après coup → planifié → dans le pipeline → temps réel**.
 - Le shift left existe aussi dans d'autres capabilities : politique appliquée au plus tôt ([03-rules-and-money](03-rules-and-money.md)), responsabilités fixées à la signature du contrat (Intersecting Disciplines, plus bas). Terminologie FinOps : le shift left consiste à intégrer coût, valeur, conception, ownership et mesures de succès **avant** la signature, l'approbation ou le déploiement.
 
-### Maturité Automation, Tools & Services
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | Peu de recueil formel des besoins, décisions **réactives** ; critères d'automatisation flous ; peu d'étude de marché ; peu de personas impliquées ; **pas d'analyse build/buy/automate** ; peu de planification et d'intégration ; peu ou pas de formation ; pas d'évaluation continue ; **script ou dashboard manuel** qui signale le gaspillage **après coup** |
-| **Walk** | Processus de besoins **défini et répétable** pour Practitioner, Finance, Engineering, étendu aux autres personas ; étude de marché raisonnable ; **analyse build/buy/automate de base** pour les gros investissements ; **méthode de ROI de base** ; planification plus structurée ; formation de base dans l'onboarding ; évaluation post-implémentation **périodique** ; script **planifié** (ex. chaque nuit) hors CI/CD |
-| **Run** | Recueil **continu** des besoins pour toutes les personas ; étude de marché complète, options émergentes comprises ; analyse **détaillée** avec **justification documentée** pour tout investissement important ; méthode de ROI mature, **ROI réel comparé au projeté** ; résultats rapportés aux personas et à Leadership ; formation complète et rafraîchie ; évaluation **continue** face au marché |
+### Maturité d'Automation, Tools & Services
 
-### Activités par persona (Automation, Tools & Services)
+Critères officiels (paraphrase) :
+
+- **Crawl** :
+  - Peu de recueil formel des besoins, décisions **réactives**
+  - Critères d'automatisation flous
+  - Peu d'étude de marché
+  - Peu de personas impliquées
+  - **Pas d'analyse build/buy/automate**
+  - Peu de planification et d'intégration
+  - Peu ou pas de formation
+  - Pas d'évaluation continue
+  - **Script ou dashboard manuel** qui signale le gaspillage **après coup**
+- **Walk** :
+  - Processus de besoins **défini et répétable** pour Practitioner, Finance, Engineering, étendu aux autres personas
+  - Étude de marché raisonnable
+  - **Analyse build/buy/automate de base** pour les gros investissements
+  - **Méthode de ROI de base**
+  - Planification plus structurée
+  - Formation de base dans l'onboarding
+  - Évaluation post-implémentation **périodique**
+  - Script **planifié** (ex. chaque nuit) hors CI/CD
+- **Run** :
+  - Recueil **continu** des besoins pour toutes les personas
+  - Étude de marché complète, options émergentes comprises
+  - Analyse **détaillée** avec **justification documentée** pour tout investissement important
+  - Méthode de ROI mature, **ROI réel comparé au projeté**
+  - Résultats rapportés aux personas et à Leadership
+  - Formation complète et rafraîchie
+  - Évaluation **continue** face au marché
+
+### Activités par persona pour les outils (approfondissement)
+
 | Persona | Activités clés |
 |---|---|
 | **FinOps Practitioner** | Faire contribuer toutes les personas aux besoins ; accompagner implémentation, formation, exploitation ; tenir les critères build/buy/automate et la **méthode de ROI** ; revues post-implémentation ; consigner dérogations, exceptions, impacts ; suivre le **FinOps Landscape** |
@@ -103,11 +146,11 @@ Calcul natif : 0,3×2 + 0,2×5 + 0,2×5 + 0,15×3 + 0,15×3 = 0,6 + 1 + 1 + 0,45
 | **Product** | Contexte produit ; feedback sur l'adéquation des outils ; KPIs produit que les outils doivent servir |
 | **Leadership** | **Sponsoriser l'adoption** et tenir les personas responsables de l'usage ; aligner la stratégie ; fixer critères de succès, KPIs, attentes de ROI ; prioriser les ressources |
 
-### KPIs et entrées/sorties (Automation, Tools & Services)
+### KPIs, entrées et sorties d'Automation, Tools & Services
 - Mesure principale : les solutions tiennent les promesses du **business case** avec un **ROI démontrable** et des critères de succès fixés **au départ**.
 - Exemples de KPIs officiels (sans formule) :
   - économies ou coûts évités sur une période vs investissement total ;
-  - **coût inactif évité** et actifs récupérés ;
+  - **Coût inactif évité** et actifs récupérés ;
   - dépense **évitée ou redirigée** ;
   - part des personas qui utilisent activement les outils (tendance à la hausse) ;
   - expérience utilisateur (**NPS**, satisfaction) ;
@@ -128,7 +171,7 @@ Calcul natif : 0,3×2 + 0,2×5 + 0,2×5 + 0,15×3 + 0,15×3 = 0,6 + 1 + 1 + 0,45
 
 ## Intersecting Disciplines
 
-### Coordinate, not prescribe (coordonner, pas commander)
+### Coordonner, pas commander
 - **Définition (paraphrase)** : permettre l'interaction entre le FinOps et les autres disciplines, frameworks ou équipes IT ; fournir *« a common set of activities to allow FinOps to coordinate »* avec elles.
 - La capability **ne dit pas** comment exercer ces disciplines.
 - **Toutes les organisations n'ont pas toutes ces disciplines** : parfois le FinOps fait lui-même la **gestion des actifs logiciels**, ou la Finance gère seule l'IT financial management. La capability **n'incite pas** à adopter de nouvelles disciplines ; elle prépare le FinOps à travailler avec celles **qui existent**.
@@ -136,7 +179,8 @@ Calcul natif : 0,3×2 + 0,2×5 + 0,2×5 + 0,15×3 + 0,15×3 = 0,6 + 1 + 1 + 0,45
 - Les disciplines correspondent aux **Allied Personas** (voir [06-allied-personas](../01-principes-scopes-personas/06-allied-personas.md)).
 - Cheat code : **« Intersecting = coordonner, pas commander »**.
 
-### ITAM, ITSM, ITFM et les autres disciplines
+### Les disciplines connexes : ITFM, ITAM, ITSM et les autres
+
 | Discipline | Rôle selon la page | Point de contact typique avec le FinOps |
 |---|---|---|
 | **ITFM** (*IT Financial Management*) | Catégorisation **réflexive** des coûts IT | Taxonomie des coûts, TCO, budget IT |
@@ -156,33 +200,77 @@ Repères de terminologie (glossaire FinOps) :
 - Licences et SaaS côté optimisation : voir [04-licensing-saas](../05-optimize-usage-cost/04-licensing-saas.md).
 
 ### Les 2 volets officiels
+
 | Volet | Activités |
 |---|---|
 | **Collaborate with appropriate Allied Personas** | Compréhension partagée des objectifs de l'organisation ; aligner les objectifs entre disciplines ; définir responsabilités, enablement et interactions, avec des **objectifs partagés** ; **confirmer avec la direction** responsabilités et résultats attendus |
 | **Information and Data Coordination** | Définir les données, ressources et **terminologie partagées (ex. FOCUS)** ; métadonnées clés, accès aux données, résolution, **formats d'échange**, **fréquence de rafraîchissement** ; circuits de décision, canaux de communication et notifications communs |
 
-### Ce que chacun apporte (entrées officielles)
-| Source | Entrées |
-|---|---|
-| **FinOps** | Données de consommation (jeux de données **FOCUS** cost and usage) ; plans et consommation des **engagements** (jeux FOCUS de contrats d'engagement) ; grilles tarifaires ; budgets, monitoring, alertes ; avantages contractuels et licences (ex. **Azure Hybrid Benefit**) ; **standards de tagging** |
-| **Allied Personas** | Engagements contractuels et **droits** (*entitlements*) ; rapports d'audit et **inventaires d'actifs** ; référentiel du portefeuille applicatif (propriétaires, demande) ; données ITSM (**catalogue de services, CMDB**, tickets) ; données ITAM (serveurs physiques, cloud, virtuels, hyperviseurs) ; gestion des fournisseurs ; monitoring CPU, RAM, stockage |
-| **Finance** | **Plan de comptes**, centres de coût, codes BU, codes d'investissement, codes de site ; modèle d'allocation vers les catégories technologiques ; **grand livre** et fournisseurs ; variables d'analyse (taux d'actualisation ou **WACC**, *hurdle rate*, horizon, taux de main-d'œuvre) ; budgets par compte et période ; **registre des immobilisations** ; politiques (seuils, amortissement, capitalisation) |
-| **Organisation** | Structure et données **RH** (taux internes et externes, **ETP**, taux chargés) ; **benchmarks** sectoriels |
+### Ce que chacun apporte : entrées officielles (approfondissement)
 
-### Shift left : la responsabilité fixée à la signature
+Entrées :
+
+- **FinOps** :
+  - Données de consommation (jeux de données **FOCUS** cost and usage)
+  - Plans et consommation des **engagements** (jeux FOCUS de contrats d'engagement)
+  - Grilles tarifaires
+  - Budgets, monitoring, alertes
+  - Avantages contractuels et licences (ex. **Azure Hybrid Benefit**)
+  - **Standards de tagging**
+- **Allied Personas** :
+  - Engagements contractuels et **droits** (*entitlements*)
+  - Rapports d'audit et **inventaires d'actifs**
+  - Référentiel du portefeuille applicatif (propriétaires, demande)
+  - Données ITSM (**catalogue de services, CMDB**, tickets)
+  - Données ITAM (serveurs physiques, cloud, virtuels, hyperviseurs)
+  - Gestion des fournisseurs
+  - Monitoring CPU, RAM, stockage
+- **Finance** :
+  - **Plan de comptes**, centres de coût, codes BU, codes d'investissement, codes de site
+  - Modèle d'allocation vers les catégories technologiques
+  - **Grand livre** et fournisseurs
+  - Variables d'analyse (taux d'actualisation ou **WACC**, *hurdle rate*, horizon, taux de main-d'œuvre)
+  - Budgets par compte et période
+  - **Registre des immobilisations**
+  - Politiques (seuils, amortissement, capitalisation)
+- **Organisation** :
+  - Structure et données **RH** (taux internes et externes, **ETP**, taux chargés)
+  - **Benchmarks** sectoriels
+
+### Le shift left des contrats : la responsabilité fixée à la signature
 - Dans cette capability, le shift left consiste à **décider à la signature du contrat** qui possédera plus tard les décisions de **renouvellement, de sortie et de responsabilité de consommation**. Sinon, c'est **celui qui hérite du contrat** qui décide par défaut.
 - La page indique que cette capability est le **foyer prévu** du thème *Shift-Left FinOps* dans le framework.
 
-### Maturité Intersecting Disciplines
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | **Lignes de reporting séparées** ; chacun connaît l'autre mais garde sa compréhension et ses responsabilités ; formation et coordination **au besoin** ; propriétaire des renouvellements et sorties **indéfini jusqu'à l'échéance** ; chaque discipline maîtrise ses propres frameworks et données |
-| **Walk** | **Structure de reporting partagée** ; vue commune de l'usage et du coût (prévision, budget, reporting, chargeback) ; Allied Personas **consultées régulièrement** (ex. **SAM** impliqué quand le FinOps propose du **BYOL**, qui touche les contrats éditeurs) ; compréhension partagée des données ; renouvellement, sortie et consommation **attribués à la signature** avec Procurement et Finance ; chacun comprend les processus de l'autre |
-| **Run** | Disciplines **intégrées** ou dans une même organisation ; **référentiel de données commun** (coût, usage, contexte) pour **TCO et ROI** ; Engineering pèse coût, performance, sécurité, fiabilité… ; outils et processus qui passent à l'échelle ; **outillage commun** ; renouvellements suivis **en continu** contre l'usage et les droits, renégociation ou sortie **avant l'anniversaire du contrat** ; procédures standardisées |
+### Maturité d'Intersecting Disciplines
+
+Critères officiels (paraphrase) :
+
+- **Crawl** :
+  - **Lignes de reporting séparées**
+  - Chacun connaît l'autre mais garde sa compréhension et ses responsabilités
+  - Formation et coordination **au besoin**
+  - Propriétaire des renouvellements et sorties **indéfini jusqu'à l'échéance**
+  - Chaque discipline maîtrise ses propres frameworks et données
+- **Walk** :
+  - **Structure de reporting partagée**
+  - Vue commune de l'usage et du coût (prévision, budget, reporting, chargeback)
+  - Allied Personas **consultées régulièrement** (ex. **SAM** impliqué quand le FinOps propose du **BYOL**, qui touche les contrats éditeurs)
+  - Compréhension partagée des données
+  - Renouvellement, sortie et consommation **attribués à la signature** avec Procurement et Finance
+  - Chacun comprend les processus de l'autre
+- **Run** :
+  - Disciplines **intégrées** ou dans une même organisation
+  - **Référentiel de données commun** (coût, usage, contexte) pour **TCO et ROI**
+  - Engineering pèse coût, performance, sécurité, fiabilité…
+  - Outils et processus qui passent à l'échelle
+  - **Outillage commun**
+  - Renouvellements suivis **en continu** contre l'usage et les droits, renégociation ou sortie **avant l'anniversaire du contrat**
+  - Procédures standardisées
 
 - Règle générale de la page : intégrer le FinOps à **chaque discipline existante**, par consolidation d'équipes, direction commune ou coordination formelle ou informelle ; revoir régulièrement ces interactions, dont l'importance varie dans le temps et selon les Scopes.
 
-### Activités par persona (Intersecting Disciplines)
+### Activités par persona pour la coordination (approfondissement)
+
 | Persona | Activités clés |
 |---|---|
 | **FinOps Practitioner** | Communication et coordination ; relier la dépense aux **autres taxonomies** et au TCO ; **donner accès aux données** aux équipes alliées ; aligner outils, rapports et sources ; valider demande, droits et flexibilité des contrats ; signaler l'usage qui touche d'autres disciplines (licences) |
@@ -193,7 +281,7 @@ Repères de terminologie (glossaire FinOps) :
 | **Leadership** | Organiser les disciplines pour qu'elles collaborent ; direction stratégique ; **autorité d'escalade finale** ; responsable des prévisions, budgets, TCO et ROI |
 | **Allied Personas** | Apporter contexte ; gérer la **position de licences** avec les données FinOps ; TCO cloud (coûts directs, main-d'œuvre indirecte, outils, SaaS, licences) ; aligner outils et rapports |
 
-### KPIs Intersecting Disciplines
+### KPIs d'Intersecting Disciplines
 - **Indicateurs universels** : **reporting cohérent** (mêmes sources, mêmes résultats) ; **politique coordonnée** (consultation mutuelle avant de changer une politique, une gouvernance ou un outil) ; **contexte business** (KPIs, OKR, seuils d'écart).
 - **Mesures propres aux disciplines** : **conformité des licences**, **optimisation des licences** (moins de licences sous-utilisées ou inutilisées), sécurité et risque.
 - **Exemples de KPIs** : % ou nombre de licences disponibles par catégorie ; % d'applications migrées ; baisse des coûts de support des licences on-prem ; **% de ressources taguées** ; % des coûts conformes à la politique de tagging ; % des coûts sur des ressources **non allouées** ou **non taguées**.
@@ -202,6 +290,7 @@ Repères de terminologie (glossaire FinOps) :
 ## Mise en pratique
 
 ### Automatisations FinOps typiques (pratique courante)
+
 | Automatisation | Capability servie | Shift left ? |
 |---|---|---|
 | Arrêt planifié des environnements dev/test hors heures | Usage Optimization | Oui (Run : au moment de la consommation) |
@@ -231,6 +320,7 @@ Contexte (fictif) : le FinOps propose d'utiliser des licences Windows Server exi
 - Invoicing & Chargeback renvoie vers Intersecting Disciplines la manière dont les extraits financiers IT doivent allouer ou catégoriser les coûts.
 
 ## Tableaux de comparaison / de décision
+
 | Indice dans la question | Capability |
 |---|---|
 | Build or buy d'un outil FinOps, critères de sélection, ROI d'un outil, prestataire | **Automation, Tools & Services** |
@@ -250,6 +340,7 @@ Contexte (fictif) : le FinOps propose d'utiliser des licences Windows Server exi
 | Contrat qui arrive à échéance sans propriétaire | Signe de **Crawl** ; viser l'attribution **à la signature** (Walk) |
 
 ### Reconnaître le niveau de maturité dans un énoncé
+
 | Phrase de l'énoncé | Capability | Niveau |
 |---|---|---|
 | « Tool decisions are made reactively with limited information » | Automation, Tools & Services | Crawl |
@@ -264,7 +355,6 @@ Contexte (fictif) : le FinOps propose d'utiliser des licences Windows Server exi
 | « Renegotiation or exit triggered before the contract anniversary » | Intersecting Disciplines | Run |
 
 ### Cheat codes de la paire
-- **« FFIC-SS »** : Functionality, Fit (intégration), Investment (coût), Capacity (scalabilité), Sustainability, Standards ouverts.
 - **« Natif, Tiers, Interne : on documente »** : jamais de choix par défaut.
 - **« Après coup → planifié → pipeline → temps réel »** : progression du shift left outillé.
 - **« Intersecting = coordonner, pas commander »**.
@@ -342,6 +432,9 @@ Décider **à la signature** du contrat qui possédera les décisions de renouve
 
 Plan de comptes et codes, modèle d'allocation, grand livre, variables financières (WACC, hurdle rate), budgets, registre des immobilisations, politiques financières.
 </details>
+
+## Points non confirmés
+- Une variante de nom « FinOps Tooling & Services » circulerait pour l'ancienne capability *FinOps Tools & Services* ; aucune page officielle consultée ne l'emploie. Le nom actuel est **Automation, Tools & Services**.
 
 ## Sources
 Contenu FinOps Foundation sous licence CC BY 4.0, paraphrasé.

@@ -2,21 +2,22 @@
 > Fiche détaillée du sujet « Maturity Model » de la mind map de [02 — Phases et modèle de maturité](../02-phases-maturite.md). Domaine officiel : **FinOps Maturity Model** (Crawl, Walk, Run) ; pondération non publiée par la FinOps Foundation (voir le [programme](../../README.md)).
 
 ## L'essentiel en 5 lignes
-- *« The practice of FinOps is inherently iterative »* : la maturité d'une activité, d'une capability ou d'un domaine **s'améliore par la répétition** ; le modèle Crawl/Walk/Run permet de **commencer petit et de grandir en échelle, périmètre et complexité quand la valeur business le justifie**.
-- **Crawl** : très peu de reporting et d'outillage, **KPIs basiques**, capability comprise mais **pas suivie par toutes les grandes équipes**, plans centrés sur les ***low hanging fruit***.
-- **Walk** : capability comprise et **suivie dans l'organisation**, cas limites difficiles identifiés mais **ignorés en connaissance de cause** (***informed ignoring***), automatisation et/ou processus couvrent **la plupart** des besoins, KPIs **moyens à élevés**.
-- **Run** : suivie par **toutes les équipes**, cas limites difficiles **en cours de traitement**, KPIs **très élevés**, ***automation is the preferred approach***.
-- KPIs d'exemple : allocation **70 / 85 / > 90 %**, couverture des engagements **≈ 60 / > 75 / > 80 %**, écart prévision/réel **< 20 / < 10 / < 5 %**. La maturité s'évalue **par capability**, pas pour toute l'organisation d'un coup.
+- **Principe** : la maturité **s'améliore par la répétition** ; on commence petit et on grandit quand la valeur business le justifie, **capability par capability**.
+- **Crawl** : peu de reporting et d'outillage, **KPIs basiques**, pas suivie par toutes les grandes équipes, plans sur les ***low hanging fruit***.
+- **Walk** : suivie dans l'organisation, cas limites identifiés mais **ignorés en connaissance de cause** (***informed ignoring***), KPIs moyens à élevés.
+- **Run** : suivie par **toutes les équipes**, cas limites difficiles **traités**, KPIs très élevés, ***automation is the preferred approach***.
+- KPIs d'exemple (Crawl, Walk, Run) : allocation **70-85-90 %**, couverture des engagements **60-75-80 %**, écart de prévision **20-10-5 %**.
 
 ## Le modèle : principes généraux
 ### Ce que dit la page Maturity Model
-- Le FinOps est **itératif** : on progresse en répétant le cycle Inform → Optimize → Operate (voir [04 — Lifecycle](04-lifecycle.md)).
+- *« The practice of FinOps is inherently iterative »* : la maturité d'une activité, d'une capability ou d'un domaine s'améliore par la répétition ; on progresse en répétant le cycle Inform → Optimize → Operate (voir [04 — Lifecycle](04-lifecycle.md)).
 - L'approche **Crawl, Walk, Run** permet de commencer petit et de grandir *« in scale, scope, and complexity as business value warrants »*.
 - Les niveaux servent aussi à **indiquer où une capability opère aujourd'hui** et quelles zones faire progresser : un **langage commun** pour communiquer.
 - Chaque capability, et même chaque activité fonctionnelle, peut être à un **niveau différent**.
 - L'objectif n'est **jamais** d'être Run partout : voir [06 — Target maturity](06-target-maturity.md).
 
 ### Ce que le modèle n'est pas
+
 | Idée reçue | Réalité |
 |---|---|
 | Une note unique pour toute l'entreprise | Un niveau **par capability** (et par target group) |
@@ -26,6 +27,7 @@
 | Un niveau « Optimized » ou « Fly » | Seulement **Crawl, Walk, Run** |
 
 ### Quatre usages du modèle
+
 | Usage | Exemple |
 |---|---|
 | **Situer** une capability | « Notre Allocation est en Crawl » |
@@ -45,13 +47,14 @@ Le positionnement précis se fait avec un **FinOps Assessment** (rubrique de not
 6. *Plans to address "low hanging fruit"* : plans centrés sur les **quick wins**.
 
 ### KPIs d'exemple (Crawl)
+
 | KPI | Repère |
 |---|---|
 | Coûts alloués à un propriétaire connu | **au moins 70 %** |
 | Couverture des remises d'engagement | **≈ 60 %** (cible) |
 | Écart prévision / réel | **< 20 %** |
 
-### Basic KPIs et low hanging fruit
+### KPIs basiques et quick wins (low hanging fruit)
 - *Basic KPIs* : quelques indicateurs simples (% alloué, dépense par BU), produits à la main, à une cadence irrégulière.
 - *Low hanging fruit* : ressources orphelines, disques non attachés, environnements de dev allumés la nuit, licences inutilisées évidentes. Effort faible, gain rapide, risque faible.
 - Crawl n'est **ni un échec ni un retard** : c'est le niveau normal d'une capability qui démarre, ou d'une capability qui n'a pas besoin de plus.
@@ -65,6 +68,7 @@ Le positionnement précis se fait avec un **FinOps Assessment** (rubrique de not
 5. *Medium to high goals/KPIs set on the measurement of success* : objectifs / KPIs **moyens à élevés**.
 
 ### KPIs d'exemple (Walk)
+
 | KPI | Repère |
 |---|---|
 | Coûts alloués | **au moins 85 %** |
@@ -84,19 +88,21 @@ Le positionnement précis se fait avec un **FinOps Assessment** (rubrique de not
 4. *Automation is the preferred approach* : **l'automatisation est l'approche préférée**.
 
 ### KPIs d'exemple (Run)
+
 | KPI | Repère |
 |---|---|
 | Dépense allouable effectivement allouée | **> 90 %** |
 | Couverture des engagements | **> 80 %** |
 | Écart prévision / réel | **< 5 %** |
 
-### Automation preferred
+### L'automatisation, approche préférée
 - Walk : « automatisation **et/ou** processus couvrent **la plupart** des besoins ».
 - Run : « l'automatisation est **l'approche préférée** ».
 - Indice d'examen : si la réponse dit *preferred approach*, c'est Run ; si elle dit *most requirements* avec *and/or processes*, c'est Walk.
 
 ## Les chiffres à connaître
 ### Les trois séries du Maturity Model
+
 | KPI | Crawl | Walk | Run | Mnémotechnique |
 |---|---|---|---|---|
 | Allocation | ≥ 70 % | ≥ 85 % | > 90 % | **70-85-90** |
@@ -108,11 +114,11 @@ Le positionnement précis se fait avec un **FinOps Assessment** (rubrique de not
 - **20-15-12** (budget) ≠ **20-10-5** (prévision). Les deux séries commencent à 20 : le piège est là.
 
 ### Évolution des chiffres entre versions
+
 | Ancien | Actuel | Statut |
 |---|---|---|
 | Écart de **prévision** 20 / 15 / 12 % (ancienne page Forecasting) | Écart **budget** 20 / 15 / 12 % (Budgeting) ; écart **prévision** 20 / 10 / 5 % (Maturity Model) | confirmé |
 | Allocation 80 % (Crawl) → 90 % (Run) (ancienne page Forecasting) | 70 / 85 / > 90 % | 80 → 90 confirmé |
-| Ancien modèle d'allocation 50 / 80 / 90 % | 70 / 85 / > 90 % | **(à vérifier)** |
 
 Si une question cite un chiffre « ancien », raisonne par **ordre** : allocation et couverture **montent** de Crawl à Run ; l'écart **descend**.
 
@@ -152,6 +158,7 @@ La suite (choisir la cible de chaque capability) est traitée dans [06 — Targe
 
 ## Tableaux de comparaison / de décision
 ### Reconnaître un niveau à partir d'un indice
+
 | Indice dans la question | Niveau |
 |---|---|
 | *low hanging fruit*, *basic KPIs*, *very little reporting and tooling* | **Crawl** |
@@ -163,6 +170,7 @@ La suite (choisir la cible de chaque capability) est traitée dans [06 — Targe
 | *followed by all teams*, *edge cases are being addressed* | **Run** |
 
 ### Cas limites selon le niveau
+
 | | Crawl | Walk | Run |
 |---|---|---|---|
 | Cas limites difficiles | Non mentionnés (plans centrés sur les *low hanging fruit*) | Identifiés ; **informed ignoring** ; les plus graves estimés | **En cours de traitement** |
@@ -240,6 +248,9 @@ Allocation au repère **Crawl** (sous 85 %) ; couverture au repère **Walk** (so
 
 Réagir à une anomalie **plus d'une semaine** après les faits (après réception des données de facturation).
 </details>
+
+## Points non confirmés
+- Un ancien modèle de repères d'allocation à **50 / 80 / 90 %** (Crawl / Walk / Run) est parfois cité ; aucune page finops.org actuelle ou archivée consultée ne le confirme. Les repères confirmés sont **70 / 85 / > 90 %** (page Maturity Model) et l'ancien **80 → 90 %** (ancienne page Forecasting).
 
 ## Sources
 - https://www.finops.org/framework/maturity-model/ — caractéristiques Crawl/Walk/Run, KPIs d'exemple, itératif, langage commun

@@ -2,21 +2,23 @@
 > Fiche détaillée du sujet « Data Ingestion » de la mind map de [03 — Understand Usage & Cost](../03-understand-usage-cost.md). Domaine officiel : **Understand Usage & Cost** (capability *Data Ingestion*).
 
 ## L'essentiel en 5 lignes
-- **Définition officielle** : *Collect, transfer, store, and normalize data from various sources* ; but : un dépôt **interrogeable et contextualisé** (*queryable, contextualized repository*) avec la granularité, l'accessibilité et la complétude dont ont besoin les autres capabilities et personas.
-- **Obligatoire** : les données de coût et d'usage des fournisseurs (*cost and usage data from providers or other metered service providers*). Tout le reste (carbone, utilisation, observabilité, CMDB, ITAM, Kubernetes, données business…) est **optionnel**.
-- **Normaliser entre sources** en donnant la **priorité à FOCUS** ; les **tags et métadonnées d'allocation** servent de **clés** pour corréler les jeux de données.
-- **Dimensionner l'effort** : le but n'est **pas** d'amasser le jeu le plus gros et le plus granulaire en temps réel, mais la donnée qui a de la valeur **à la maturité actuelle** ; une organisation mono-fournisseur peut n'avoir **rien** à ingérer.
-- **KPIs phares** : données fournisseurs reçues **au moins une fois par jour**, FOCUS validator réussi, incident **analysé sous 1 jour ouvré et résolu sous 3**, **Cost Visibility Delay**, **Data Update Frequency**, **ETL Processing Time** (plus court que l'intervalle de mise à jour).
+- **Principe** : collecter, transférer, stocker et normaliser les données pour offrir aux autres capabilities un dépôt interrogeable et contextualisé.
+- **Obligatoire** : seules les données de coût et d'usage des fournisseurs ; carbone, utilisation, CMDB et données business restent **optionnels**.
+- **Normaliser** entre sources avec **FOCUS en priorité** ; les tags et métadonnées d'allocation servent de **clés** de corrélation.
+- **Dimensionner** : la donnée utile à la **maturité actuelle**, pas la plus granulaire en temps réel ; mono-fournisseur, parfois aucune ingestion.
+- **KPIs** : livraison **au moins quotidienne**, incident analysé sous **1 jour ouvré** et résolu sous **3**, ETL plus court que l'intervalle de mise à jour.
 
 ## Où se place Data Ingestion
-- C'est la **première** des 4 capabilities du domaine *Understand Usage & Cost* : **Data Ingestion → Allocation → Reporting & Analytics → Anomaly Management** (cheat code I-A-R-A).
+- **Définition officielle** : *Collect, transfer, store, and normalize data from various sources* ; but : un dépôt **interrogeable et contextualisé** (*queryable, contextualized repository*) avec la granularité, l'accessibilité et la complétude dont ont besoin les autres capabilities et personas.
+- C'est la **première** des 4 capabilities du domaine *Understand Usage & Cost* : **Data Ingestion → Allocation → Reporting & Analytics → Anomaly Management** (Ingérer → Allouer → Rapporter → Alerter).
 - Le domaine a pour résultat *« better understanding of an organization's use of technology within any FinOps Scopes »* ; il doit répondre à 5 questions : quelles technologies sont utilisées, combien elles coûtent, leur impact carbone (ou autre), qui en est responsable, et comment les personas accèdent à la donnée.
 - Activité de domaine reprise ici : *catalog and ingest all relevant cost and usage data* et *normalize data across sources, using FOCUS datasets as a priority*.
 - La granularité doit être **adaptée à la maturité actuelle** de l'organisation (page du domaine).
 - Ancien nom : **Data Ingestion & Normalization** (lien « former page » sur finops.org). Une question ancienne peut encore utiliser ce nom.
 
-## Collect store normalize
+## Collecter, stocker, normaliser : les activités
 ### Les 4 verbes de la définition
+
 | Verbe | Ce qu'il recouvre | Exemple |
 |---|---|---|
 | **Collect** | Identifier et récupérer les sources internes et externes | Export de facturation cloud, export SaaS, CMDB |
@@ -54,8 +56,9 @@ La page parle aussi de *correlating* : rapprocher les jeux de données (coût �
 - **Governance, Policy & Risk** (policy & governance) fixe les exigences de **fréquence, devise, granularité, audit et protection des données**.
 - Boucles de retour : Allocation renvoie ses besoins à Data Ingestion ; Anomaly Management (bloc *Enable*) aussi. Voir [03 — Allocation](03-allocation.md) et [06 — Anomaly Management](06-anomaly-management.md).
 
-## Provider data required
+## Données obligatoires et optionnelles
 ### Obligatoire vs optionnel
+
 | Statut | Données | Remarque |
 |---|---|---|
 | **Obligatoire** | Coût et usage des **fournisseurs** (cloud et autres services facturés à l'usage, *metered*) | Socle de toute pratique |
@@ -87,8 +90,9 @@ La page parle aussi de *correlating* : rapprocher les jeux de données (coût �
 4. Besoin de rightsizing ou de carbone ? → ajouter **utilisation** et **carbone**.
 5. Coûts partagés de clusters ? → ajouter les données **Kubernetes** ou d'outil spécialisé.
 
-## At least daily
+## Fraîcheur et qualité : au moins une fois par jour
 ### KPIs de fraîcheur et de qualité (mesures de succès officielles)
+
 | Mesure | Cible ou contenu |
 |---|---|
 | Livraison des données fournisseurs | **Quotidienne ou plus**, à l'heure attendue : AWS **CUR / CUR 2.0** (ou sortie ABC), **Azure Billing Export**, **Google Cloud Billing Export**, au moins **une fois par jour** |
@@ -107,6 +111,7 @@ La page parle aussi de *correlating* : rapprocher les jeux de données (coût �
 > Lien avec le principe *« FinOps data should be accessible, timely, and accurate »* : la fréquence quotidienne et les délais 1 / 3 jours en sont la traduction opérationnelle.
 
 ### Exemple : % du coût disponible en normalisé
+
 | Source | Coût mensuel | Format |
 |---|---|---|
 | Cloud A (export FOCUS natif) | 60 000 € | FOCUS |
@@ -116,8 +121,9 @@ La page parle aussi de *correlating* : rapprocher les jeux de données (coût �
 
 % normalisé = (60 000 + 30 000) / 100 000 = **90 %**. Action : mapper l'export SaaS vers FOCUS (ou demander à l'éditeur un export FOCUS, en l'inscrivant au contrat : rôle de **Procurement**).
 
-## Cost Visibility Delay
+## Les KPIs de délai : Cost Visibility Delay, mise à jour, ETL
 ### Les 3 KPIs à formule
+
 | KPI | Formule officielle | Ce qu'il mesure |
 |---|---|---|
 | **Cost Visibility Delay** | *Time of Displaying Cost – Time of Cost Generation* | Délai entre la génération du coût et son affichage aux parties prenantes |
@@ -141,13 +147,14 @@ Contre-exemple : si l'ETL dure **30 h** pour un intervalle de **24 h**, les trai
 - **Anomaly Management** : une détection au jour exige une donnée au jour ; en Crawl on réagit **plus d'une semaine** après, quand la facture arrive.
 - **Reporting & Analytics** : les rapports doivent afficher leur **dernier rafraîchissement réussi** et signaler les périodes **périmées ou incomplètes**.
 
-## Single source of truth
+## Source unique de vérité, personas et maturité
 - **Leadership** *« supports centralized normalization and promotes a single source of truth »*.
 - **Finance** rapproche l'usage des **factures** et **documente toute modification faite hors des systèmes sources** (éviter les retouches dans des tableurs parallèles).
 - Sortie attendue (côté Reporting & Analytics) : un **dépôt FinOps central = source de vérité**. Voir [05 — Reporting & Analytics](05-reporting-analytics.md).
 - En **Run**, le dépôt est **unifié** : usage, coût, performance, durabilité, tout l'historique, contrôles qualité automatisés.
 
 ### Personas et responsabilités
+
 | Persona | Rôle dans Data Ingestion |
 |---|---|
 | **FinOps Practitioner** | Coordonne les besoins en sources, comble les manques, fixe la granularité, construit le **modèle de données de normalisation**, valide les sources de façon proactive, gère le cycle de vie du dépôt, documente les attentes de reporting |
@@ -159,6 +166,7 @@ Contre-exemple : si l'ETL dure **30 h** pour un intervalle de **24 h**, les trai
 | **Allied Personas** | Partagent la donnée de leur périmètre, fournissent les schémas, signalent écarts et changements |
 
 ### Maturité
+
 | Crawl | Walk | Run |
 |---|---|---|
 | Outils **natifs** du fournisseur | Ingestion **multi-cloud** au niveau **ressource** | **Dépôt unifié** : usage, coût, performance, durabilité |
@@ -167,6 +175,7 @@ Contre-exemple : si l'ETL dure **30 h** pour un intervalle de **24 h**, les trai
 | Corrélation et transformations **manuelles**, en plusieurs étapes | Ajout de l'**utilisation** et du **carbone** ; **contrôles de complétude** | **Tout l'historique**, contrôles qualité **automatisés** |
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse framework |
 |---|---|
 | Une seule source, outils natifs suffisants | Ingestion inutile ou minimale ; Crawl assumé |

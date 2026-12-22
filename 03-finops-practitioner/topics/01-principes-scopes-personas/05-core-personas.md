@@ -2,22 +2,24 @@
 > Fiche détaillée du sujet « Core Personas » de la mind map de [01 — Définition, principes, scopes et personas](../01-principes-scopes-personas.md). Domaine officiel : **Personas** (programme du [README](../../README.md) ; l'examen blanc l'estime à environ 6 questions sur 50 sous « Personas et collaboration », car la FinOps Foundation ne publie pas de pondération officielle).
 
 ## L'essentiel en 5 lignes
-- 6 core personas : **FinOps Practitioner, Engineering, Finance, Product, Procurement, Leadership** (mnémo **« 3P qui FÊLent »**). Page d'accueil : *"Core Personas are always engaged in a FinOps practice."*
-- Une persona est un **groupe de parties prenantes**, pas une personne : *"in very small organizations, a single person may perform the duties of multiple FinOps Personas"*.
-- *"It is not only the FinOps team who perform FinOps activities"* : toutes les personas pratiquent le FinOps.
-- Primary goals à reconnaître : Practitioner = **culture d'accountability** ; Engineering = **cost, speed, quality** ; Finance = **budget, forecast, report** ; Product = **mise sur le marché à prix prévisible** ; Procurement = **valeur des relations fournisseurs** ; Leadership = **aligner les investissements sur les objectifs**.
-- Faits clés : Product fournit le **côté valeur des unit economics** ; le central (Practitioner) **porte les achats et remises** pour Engineering ; les équipes FinOps rapportent le plus souvent au **CIO ou CTO**.
+- Principe : une persona est un **groupe de parties prenantes**, pas un poste ; une personne peut en cumuler plusieurs.
+- 6 core personas, toujours engagées : **FinOps Practitioner, Engineering, Finance, Product, Procurement, Leadership** (« 3P qui FÊLent »).
+- Le FinOps n'est pas réservé à l'équipe FinOps : *"not only the FinOps team"* ; toutes les personas le pratiquent.
+- Primary goals : Practitioner, accountability ; Engineering, coût-vitesse-qualité ; Finance, budget et forecast ; Product, prix prévisible ; Procurement, fournisseurs ; Leadership, alignement.
+- Product fournit le **côté valeur** des unit economics ; le FinOps central mène les engagements, avec Procurement et Leadership.
 
 ## Généralités sur les personas
 
 ### Définitions officielles
 - *"Implementing FinOps requires many stakeholders, or Personas, in an organization to work collaboratively with the FinOps team."*
-- *"Personas represent broad stakeholder groups that must collaborate, not individual people."*
+- *"Personas represent broad stakeholder groups that must collaborate, not individual people."* *"In very small organizations, a single person may perform the duties of multiple FinOps Personas."*
+- *"It is not only the FinOps team who perform FinOps activities."* Page d'accueil : *"Core Personas are always engaged in a FinOps practice."*
 - **Core Personas** : *"Personas who will always be involved in the practice of FinOps"* ; elles apportent *"all of the organizational disciplines to successfully use cloud effectively"*.
 - Chacune a ses *perspectives, challenges, metrics and outcomes*, parfois différents des autres.
 - Chaque page persona suit la même structure : **Primary Goal**, description, **Objectives**, **Challenges**, **Key Metrics**, **FinOps Benefits**, rôles typiques.
 
 ### Historique des noms (Framework 2024)
+
 | Ancien nom | Nom actuel | Raison officielle |
 |---|---|---|
 | Executive(s) | **Leadership** | L'alignement de **tous** les niveaux de direction est nécessaire |
@@ -27,7 +29,7 @@
 
 - 2024 : regroupement en **Core** et **Allied** ; les rôles des core personas *"have remained unchanged"*.
 
-## FinOps Practitioner bridges
+## FinOps Practitioner : faire le pont
 
 ### Primary Goal et description
 - ***"Drive a culture of accountability and data-backed decision making in the organization through best practices, education, and value realization."***
@@ -37,6 +39,7 @@
 - Titres typiques : FinOps Team Lead, FinOps Analyst, FinOps Practitioner, Director/Manager/VP of FinOps, ou Director of Infrastructure.
 
 ### Fiche persona
+
 | Rubrique | Contenu officiel |
 |---|---|
 | **Responsabilités FinOps** | Broad Technical Proficiency · Analytical Skills · Cost Management and Optimization · Collaboration and Communication · FinOps Practice Continuous Improvement · Problem-Solving · Change Management · FinOps Team Leadership and Centralized FinOps Functions |
@@ -47,7 +50,7 @@
 
 - Rôles d'origine fréquents : Data Engineer / BI Analyst, Systems Administrator, Technology Finance Analyst, Software/DevOps Engineer, Project/Program Manager, Data Analyst/Scientist, Enterprise/Solution Architect, **Technology Procurement Analyst** (SaaS et licences), IT Manager/Director.
 
-## Engineering owns usage
+## Engineering : posséder l'usage
 
 ### Primary Goal et description
 - ***"Deliver technology solutions that balance cost, speed, and quality to achieve organizational objectives."***
@@ -58,6 +61,7 @@
 - ***"anyone who is developing and delivering technology solutions is considered in the Engineering persona"*** : un non-technicien qui construit une application IA endosse cette persona.
 
 ### Fiche persona
+
 | Rubrique | Contenu officiel |
 |---|---|
 | **Responsabilités FinOps** | Architecture and Design · Cloud Infrastructure and Platform Management · Application and Services Development and Deployment · Cost Management and Resource Optimization · Monitoring and Alerting · Security and Compliance · Automation and Tooling Implementation · Sustainability Considerations |
@@ -72,7 +76,7 @@ Revenue per unit of infrastructure costs : revenu mensuel 2 000 000 $, coût d'i
 2. Le mois suivant : revenu 2 400 000 $, coût 280 000 $ → 2 400 000 / 280 000 ≈ **8,57 $**.
 3. Le coût a augmenté de 12 %, mais le ratio s'améliore : l'investissement crée de la valeur.
 
-## Finance forecasts budgets
+## Finance : budgéter et prévoir
 
 ### Primary Goal et description
 - ***"Accurately budget, forecast, and report technology costs."***
@@ -82,6 +86,7 @@ Revenue per unit of infrastructure costs : revenu mensuel 2 000 000 $, coût d'i
 - **ITFM** : Finance peut assurer les tâches ITFM si elle est la principale persona finance face à Engineering ; dans les grandes organisations, une persona **ITFM** distincte rapporte au CIO ou CTO ([06 — Allied Personas](06-allied-personas.md)).
 
 ### Fiche persona
+
 | Rubrique | Contenu officiel |
 |---|---|
 | **Responsabilités FinOps** | Financial Expertise and Organizational Finance Policy · Budgeting and Forecasting Support · Cost Allocation Analysis · Financial Reporting · Compliance and Governance · Invoice Reconciliation and Accounting Compliance |
@@ -92,7 +97,7 @@ Revenue per unit of infrastructure costs : revenu mensuel 2 000 000 $, coût d'i
 
 Voir [Budgeting](../04-quantify-business-value/03-budgeting.md) et [Forecasting](../04-quantify-business-value/02-forecasting.md).
 
-## Product defines value
+## Product : définir la valeur
 
 ### Primary Goal et description
 - ***"Quickly bring new products and features to market with an predictable price point."***
@@ -102,6 +107,7 @@ Voir [Budgeting](../04-quantify-business-value/03-budgeting.md) et [Forecasting]
 - Rôles : Product Analyst, Associate Product Manager, Product Manager, Product Owner.
 
 ### Fiche persona
+
 | Rubrique | Contenu officiel |
 |---|---|
 | **Responsabilités FinOps** | Strategic Product and Portfolio Alignment · Stakeholder Engagement · Requirement Definition · Value Delivery · Change Management |
@@ -119,7 +125,7 @@ Coût technologique d'un produit : 45 000 $ par mois.
 
 Voir [Unit Economics](../04-quantify-business-value/05-unit-economics.md).
 
-## Procurement buys contracts
+## Procurement : négocier les contrats
 
 ### Primary Goal et description
 - ***"Effective management of technology procurement creating value from partner and vendor interactions."***
@@ -130,6 +136,7 @@ Voir [Unit Economics](../04-quantify-business-value/05-unit-economics.md).
 - Rôles : Procurement/Sourcing Specialist, Buyer, Contract Administrator/Manager, Procurement Analyst, **Vendor Manager**.
 
 ### Fiche persona
+
 | Rubrique | Contenu officiel |
 |---|---|
 | **Responsabilités FinOps** | Vendor Risk Management · Vendor Contract Management and Negotiation · Strategic Vendor Relationship Management · Vendor Selection Support · Vendor Negotiation and Discount Management · Collaboration with IT and Operations · **License Monitoring and Evaluation** · Compliance and Governance |
@@ -138,7 +145,7 @@ Voir [Unit Economics](../04-quantify-business-value/05-unit-economics.md).
 | **Key Metrics** | Achats stratégiques, respect des engagements et conformité contractuelle · valeur des licences · **coût par licence/produit/métrique** · **utilisation des licences/entitlements** · dépense par fournisseur |
 | **FinOps Benefits** | Usage **actuel et prévu** par catégorie · traduire la facturation en *activity based costing* · visibilité du coût par licence et par contrat |
 
-## Leadership sets goals
+## Leadership : fixer les objectifs
 
 ### Primary Goal et description
 - ***"Ensure technology investments are aligned with business objectives to maximize business value."***
@@ -148,12 +155,14 @@ Voir [Unit Economics](../04-quantify-business-value/05-unit-economics.md).
 - Leadership inclut aussi les non-exécutifs qui fixent les objectifs : *FinOps Enabled Technology Executive* (un ou deux niveaux sous les exécutifs ; C-1 = VP, SVP, EVP selon la FAQ 2026), VP/CPO, VP Procurement, VP Finance, CTO, **Technology Directors / Managers**.
 
 ### Fiche persona (niveau persona)
+
 | Rubrique | Contenu officiel |
 |---|---|
 | **Responsabilités FinOps** | Strategic Business and Technology Objective Setting · **Decision-Making and Prioritization Authority** · Stakeholder Engagement and Alignment · Revenue Growth or other Organizational Success Criteria Owner · Compliance and Governance |
 | **Rôle envers l'équipe FinOps** (capability FinOps Practice Operations) | Donner des inputs sur ses objectifs · soutenir ses actions · **revoir régulièrement son efficacité** (effectifs, périmètre, taille, structure) · **lui fournir financement et ressources** |
 
 ### Les exécutifs, un par un
+
 | Exécutif | Primary goal / objectifs | Challenges | Key Metrics |
 |---|---|---|---|
 | **CEO** | Croissance annuelle, avantage concurrentiel, time-to-market, innovation efficiente | Valeur difficile à relier aux initiatives d'ingénierie ; ROI incertain | Revenue Growth · Product Margins · COGS · **Investment Efficiency** |
@@ -165,6 +174,7 @@ FinOps Benefits pour le CEO : gérer les risques business, financiers, contractu
 ## Qui fait quoi : la collaboration des core personas
 
 ### Rôle de chaque persona dans les décisions (FinOps Practice Operations)
+
 | Persona | Exemple officiel de décision où elle apporte son expertise |
 |---|---|
 | Finance | Prépaiement de réservations, dépassements de budget |
@@ -174,21 +184,23 @@ FinOps Benefits pour le CEO : gérer les risques business, financiers, contractu
 | Leadership | Prépaiement de réservations, dépassements de budget ; + financement de l'équipe FinOps |
 
 ### Table de décision
+
 | Situation | Responsable | Contribuent |
 |---|---|---|
 | Rightsizing, extinction, choix d'architecture | **Engineering** | Practitioner (recommandations) |
-| Achat central de réservations ou savings plans | **FinOps Practitioner** | Finance, Procurement, Engineering |
+| Achat central de réservations ou savings plans (rate optimization) | **Le FinOps central (l'équipe FinOps) mène, avec Procurement et Leadership** | Finance (prépaiement), Engineering (prévision d'usage) |
 | Négociation d'un accord d'entreprise | **Procurement** | Practitioner (usage prévu), Finance |
 | Budget, forecast, rapprochement de factures | **Finance** | Practitioner |
 | Métrique de valeur d'un unit cost | **Product** | Engineering, Finance |
 | Objectifs, arbitrages, financement de l'équipe | **Leadership** | Practitioner |
 | Investigation d'une anomalie | **Engineering** | Practitioner détecte |
 
-> Réflexe : **qui consomme ? → Engineering** · **qui achète ? → Procurement** (contrat) ou **central FinOps** (engagements) · **qui prévoit et compte ? → Finance** · **qui définit la valeur ? → Product** · **qui décide et finance ? → Leadership** · **qui fait le lien et éduque ? → Practitioner**.
+> Réflexe : **qui consomme ? → Engineering** · **qui achète ? → Procurement** (contrat) ou **le FinOps central, avec Procurement et Leadership** (engagements) · **qui prévoit et compte ? → Finance** · **qui définit la valeur ? → Product** · **qui décide et finance ? → Leadership** · **qui fait le lien et éduque ? → Practitioner**.
 
 ## Tableaux de comparaison / de décision
 
 ### KPIs : à quelle persona appartient-il ?
+
 | KPI cité | Persona |
 |---|---|
 | Revenue per unit of infrastructure costs, cost per deployed service, utilization rates | Engineering |
@@ -199,6 +211,7 @@ FinOps Benefits pour le CEO : gérer les risques business, financiers, contractu
 | Investment efficiency (CEO), predictability (CFO), engineering productivity (CTO/CIO) | Leadership |
 
 ### Frustrations : à quelle persona appartient-elle ?
+
 | Frustration | Persona |
 |---|---|
 | Incitations contradictoires, propriété des services floue | Engineering |
@@ -214,7 +227,7 @@ FinOps Benefits pour le CEO : gérer les risques business, financiers, contractu
 - « Le FinOps est fait par l'équipe FinOps » : faux ; *"not only the FinOps team"*.
 - « Finance négocie les contrats cloud » : non, c'est **Procurement** ; Finance budgète, prévoit, rapproche les factures et participe aux achats d'engagements.
 - « Engineering fournit le dénominateur des unit economics » : non, c'est **Product** (côté valeur).
-- « Engineering achète ses propres remises » : non ; la fonction centrale *"shares responsibility for purchasing and discounting components of cost"*.
+- « Engineering achète ses propres remises » : non ; la fonction centrale *"shares responsibility for purchasing and discounting components of cost"*. Le FinOps central mène les achats d'engagements, avec Procurement et Leadership (capability Rate Optimization).
 - « Executive » dans une vieille question = **Leadership** ; « Business/Product Owner » = **Product** ; « Engineering & Operations » = **Engineering**.
 - « Les équipes FinOps doivent rapporter au CFO » : faux ; le plus souvent au **CIO ou CTO**.
 - Un non-développeur qui crée une app IA « n'est pas Engineering » : faux, il en endosse les responsabilités.
@@ -288,6 +301,7 @@ Au **CIO ou CTO**.
 - https://www.finops.org/framework/persona/product/ — idem, *value component of unit economic metrics*
 - https://www.finops.org/framework/persona/procurement/ — idem
 - https://www.finops.org/framework/persona/leadership/ — idem, CEO / CFO / CTO-CIO, rattachement au CIO ou CTO, rôles non exécutifs
+- https://www.finops.org/framework/capabilities/rate-optimization/ — le FinOps central pilote les achats de remises, Procurement gère les programmes négociés, Leadership soutient l'achat central
 - https://www.finops.org/framework/capabilities/finops-practice-operations/ — functional activities par persona, rôle de Leadership envers l'équipe
 - https://www.finops.org/insights/2024-finops-framework/ — renommages Executive → Leadership, Engineering & Operations → Engineering, Business/Product Owner → Product
 - https://www.finops.org/insights/2026-finops-framework/ — FinOps Enabled Executive au niveau C-1

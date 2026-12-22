@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Reporting and Analytics » de la mind map de [03 — Understand Usage & Cost](../03-understand-usage-cost.md). Domaine officiel : **Understand Usage & Cost** (capability *Reporting & Analytics*).
 
 ## L'essentiel en 5 lignes
-- **Définition** : *« the ability to gain insights into data by creating reporting mechanisms »* pour les personas : rapports papier ou électroniques, **dashboards**, **flux de données personnalisés**, **API**. *« One of the most important and critical »* capabilities, car presque toutes les autres en dépendent.
-- **3 blocs** : **Access data and contextual information** (périmètre, exigences, **vocabulaire et taxonomie communs**, sources) · **Reporting use-cases** (**ad hoc, investigation, showback, récurrent et formel**) · **Support reporting needs across personas** (formation, **sensibilité des données**, documentation, diffusion).
-- **Shift left** : le rapport du réel montre aussi **l'estimation** à laquelle il est comparé. Crawl = **réel et tendance** ; Walk = **projeté vs réel** ; Run = écart remonté **automatiquement** dès qu'un seuil est franchi.
-- **Self-service** : Crawl = forte dépendance à l'équipe centrale ; Walk = début de self-service ; Run = self-service utile pour la plupart des équipes, analyses *in the path* d'Engineering.
-- KPIs : **Overall tagging compliance > 90 %** ; rapports qui indiquent **périmètre, devise, base de coût, dernier rafraîchissement** et signalent les périodes **périmées ou incomplètes**.
+- **Principe** : transformer la donnée en informations utiles à chaque persona ; capability **critique**, dont presque toutes les autres dépendent.
+- **3 blocs** : accès aux données et **taxonomie commune** ; cas d'usage (ad hoc, investigation, showback, récurrent) ; accompagnement des personas.
+- **Shift left** : le rapport du réel montre l'estimation. Crawl réel et tendance ; Walk projeté vs réel ; Run écart remonté automatiquement.
+- **Self-service** : Crawl dépend de l'équipe centrale ; Walk début de self-service ; Run self-service pour la plupart des équipes.
+- **KPIs** : tagging compliance **> 90 %** ; chaque rapport affiche périmètre, devise, base de coût, dernier rafraîchissement, et signale les périodes incomplètes.
 
 ## Définition et place dans le domaine
+- **Définition** : *« the ability to gain insights into data by creating reporting mechanisms »* pour les personas : rapports papier ou électroniques, **dashboards**, **flux de données personnalisés**, **API**. *« One of the most important and critical »* capabilities, car presque toutes les autres en dépendent.
 - Les rapports sont construits à partir de la donnée technologique, opérationnelle et autre collectée par **Data Ingestion** ; la stratégie de métadonnées vient en grande partie de l'**Allocation**.
 - Contenu principal : coût et usage ; peut inclure **durabilité**, **observabilité** et données liées.
 - Alimente : **Invoicing & Chargeback**, **Forecasting**, **Budgeting**, **Sustainability** et les capabilities du domaine **Optimize Usage & Cost**.
@@ -16,7 +17,7 @@
 - L'organisation doit maintenir des **lignes directrices de reporting** : **sensibilité** des données, terminologie commune **précisément définie**, accès des personas à la donnée adaptée.
 - Ancien nom : **Data Analysis and Showback** → Reporting & Analytics. Le showback lui-même : voir [04 — Showback vs Chargeback](04-showback-chargeback.md).
 
-## Common taxonomy
+## Les 3 blocs d'activités et la taxonomie commune
 ### Bloc 1 : Access data and contextual information
 - Définir le **périmètre** du reporting et le transmettre à **Data Ingestion**.
 - Définir les **exigences** et les transmettre à **FinOps Tools & Services** (capability *Automation, Tools & Services*).
@@ -29,6 +30,7 @@
 - FOCUS fournit une base de vocabulaire pour les colonnes de coût (**BilledCost, EffectiveCost, ListCost, ContractedCost**) et les catégories (**ChargeCategory**, **ServiceCategory**). Voir [02 — FOCUS](02-focus.md).
 
 ### Bloc 2 : Reporting use-cases
+
 | Cas d'usage | Pour quoi | Exemple |
 |---|---|---|
 | **Ad hoc** | Question ponctuelle | « Combien coûte le POC IA du trimestre ? » |
@@ -43,6 +45,7 @@
 - **Diffuser** rapports et données analytiques aux bonnes organisations et personas.
 
 ### Entrées / sorties officielles
+
 | Entrées | Sorties |
 |---|---|
 | Données détaillées de facturation, usage, observabilité, **licences**, **carbone** | **Prévisions avec seuils d'écart** |
@@ -53,7 +56,7 @@
 | Standards et stratégie de tags | **Exports** pour les allied personas |
 | Données des allied personas | **Dépôt FinOps central = source de vérité** |
 
-## Projected vs actual
+## Projeté vs réel
 ### Le shift left appliqué au reporting
 - Définition (page) : le rapport qui montre la dépense **réelle** montre aussi **l'estimation** contre laquelle elle a été vérifiée.
 - Crawl : réel et tendance. Walk : *« Reports add a projected-versus-actual view for decisions that carried a documented estimate. »* Run : *« Projected-versus-actual variance is surfaced automatically the moment a threshold is breached »*, avec retour vers **Planning & Estimating** et **KPIs & Benchmarking**.
@@ -62,6 +65,7 @@
 
 ### Exemple chiffré pas à pas
 Une équipe a estimé son nouveau service à **8 000 €/mois** (estimation documentée). Seuil d'écart convenu : **±15 %**.
+
 | Mois | Réel (amorti) | Écart | Écart % | Seuil franchi ? |
 |---|---|---|---|---|
 | Janvier | 8 400 | +400 | +5,0 % | Non |
@@ -74,6 +78,7 @@ Une équipe a estimé son nouveau service à **8 000 €/mois** (estimation docu
 - Run : l'écart est **remonté automatiquement** en mars dès le franchissement, et nourrit la prochaine estimation.
 
 ### Base de coût d'un rapport
+
 | Rapport | Base recommandée |
 |---|---|
 | Rapprochement de facture | **Billed** (BilledCost) |
@@ -81,8 +86,9 @@ Une équipe a estimé son nouveau service à **8 000 €/mois** (estimation docu
 | Forecast | Amortized, *discount-adjusted* |
 - Le KPI officiel impose que chaque rapport **affiche sa base de coût** ; les écarts dus à des **bases de coût différentes** doivent être détectés avant d'atteindre les décideurs.
 
-## Self service
+## Self-service, personas et maturité
 ### Personas et responsabilités
+
 | Persona | Responsabilités |
 |---|---|
 | **FinOps Practitioner** | Décide avec chaque groupe des métriques, mesures et métadonnées « **officielles** » ; soutient le **self-service** ; construit l'**enrichissement** et la logique métier ; expertise facturation et usage ; compare évitement projeté et observé |
@@ -94,6 +100,7 @@ Une équipe a estimé son nouveau service à **8 000 €/mois** (estimation docu
 | **Allied** | Guident et utilisent ; **Sustainability** aligne le reporting sur les cibles carbone de l'entreprise |
 
 ### Maturité
+
 | Crawl | Walk | Run |
 |---|---|---|
 | Dépense **réelle et tendance** seulement | Vue **projeté vs réel** pour les décisions estimées | Écart projeté vs réel remonté **automatiquement** au franchissement du seuil |
@@ -104,6 +111,7 @@ Une équipe a estimé son nouveau service à **8 000 €/mois** (estimation docu
 | **Forte dépendance** à l'équipe centrale | Dashboards fournis au central ; **début de self-service** | **Self-service** jugé utile par la plupart, voire toutes les équipes |
 
 ### Un rapport par persona (exemples de synthèse)
+
 | Persona | Question typique | Rapport utile | Base de coût |
 |---|---|---|---|
 | **Leadership** | La dépense crée-t-elle de la valeur ? | Tendance, unit economics, écarts au budget, carbone | Amortie |
@@ -114,6 +122,7 @@ Une équipe a estimé son nouveau service à **8 000 €/mois** (estimation docu
 | **Sustainability** (allied) | Où sont les émissions ? | Carbone par service et région | — |
 
 ### Exemple d'en-tête de rapport conforme aux KPIs
+
 | Champ | Valeur |
 |---|---|
 | Périmètre (*data boundary*) | Cloud A + Cloud B + SaaS X ; comptes de production |
@@ -127,7 +136,7 @@ Une équipe a estimé son nouveau service à **8 000 €/mois** (estimation docu
 - Run : les résultats d'analyse arrivent **là où Engineering travaille** (dashboards d'observabilité, backlog, tickets), au lieu d'un portail FinOps séparé.
 - Cohérent avec l'activité de domaine *« deliver contextually relevant reporting to personas where they work »*.
 
-## Tag compliance over 90
+## Mesures de succès : tags conformes à plus de 90 %
 ### Les mesures de succès officielles
 1. **Overall tagging compliance > 90 %**.
 2. Données de coût contextualisées disponibles pour **toutes les core personas**.
@@ -143,6 +152,7 @@ Une équipe a estimé son nouveau service à **8 000 €/mois** (estimation docu
 
 ### Exemple : calcul de la conformité des tags
 Le Framework fixe le seuil (> 90 %) sans imposer la méthode ; deux calculs courants :
+
 | Mesure | Calcul | Résultat |
 |---|---|---|
 | Par **coût** | Coût des ressources avec tags requis / coût taggable total = 46 000 / 50 000 | **92 %** ✓ |
@@ -153,6 +163,7 @@ Le Framework fixe le seuil (> 90 %) sans imposer la méthode ; deux calculs cour
 - Côté Allocation, le KPI voisin est **Metadata Compliance** (% du coût avec des métadonnées correctes). Voir [03 — Allocation](03-allocation.md).
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse framework |
 |---|---|
 | Finance et Engineering présentent deux chiffres différents | **Taxonomie commune** + base de coût affichée |

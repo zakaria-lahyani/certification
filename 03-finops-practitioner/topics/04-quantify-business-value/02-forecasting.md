@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Forecasting » de la mind map de [04 — Quantify Business Value](../04-quantify-business-value.md). Domaine officiel : **Quantify Business Value** (domaine 2 du FinOps Framework ; capability *Forecasting*).
 
 ## L'essentiel en 5 lignes
-- **Définition** : *creating a model of the anticipated future cost and value* d'un scope (système, service, application) par des **méthodes statistiques**, à partir de l'**historique**, des **changements prévus** et des métriques associées ; elle fixe des **attentes partagées** et sert de base au **Budgeting**.
-- **3 blocs** : *Manage the forecasting strategy* (critères, **horizon**, **seuils d'écart**) · *Create forecast models* (technique, calendrier, prix) · *Track & Manage forecasts* (affiner, décider comment la prévision nourrit le budget, traiter les anomalies).
-- **Méthodes** : **trend-based** (historique + saisonnalité), **driver-based** (indicateur métier), **rolling** (re-prévision régulière) ; Crawl = historique manuel, Walk = rolling + trend, **Run = rolling + trend + driver**.
-- **KPIs** : **Forecast Accuracy Rate (Spend)** = (Forecast − Actual) ÷ Forecast (variantes *Usage* et *Carbon Emissions*) ; **Forecast Drift Rate** = (Nouvelle − Ancienne) ÷ Ancienne ; le **%** prime sur le montant.
-- **Seuils** : la page actuelle n'en donne **aucun** (« chaque organisation définit son écart acceptable ») ; 20/15/12 % venaient de l'**ancienne** page Forecasting ; la page Maturity Model donne en exemple < 20 / < 10 / < 5 %.
+- **Principe** : la prévision modélise le coût et la valeur futurs du travail **prévu**, à partir de l'historique et des changements planifiés ; elle nourrit le budget.
+- **3 blocs** : gérer la stratégie (horizon, seuils d'écart) · créer les modèles · suivre et ajuster (lien avec le budget, anomalies).
+- **Méthodes** : trend-based (historique), driver-based (indicateur métier), rolling (re-prévision régulière) ; le Run **combine** les trois.
+- **KPIs** : Forecast Accuracy Rate = (Forecast − Actual) ÷ Forecast ; Forecast Drift Rate = (Nouvelle − Ancienne) ÷ Ancienne ; on divise par la référence.
+- **Seuils** : la page actuelle n'en impose aucun ; 20/15/12 % viennent de l'ancienne page ; le Maturity Model illustre < 20/< 10/< 5 %.
 
-## Statistical model (la prévision, un modèle entretenu)
+## La prévision, un modèle statistique entretenu
 ### Définition et rôle
 - La prévision modélise le **coût et la valeur futurs** attendus, à partir de l'historique de dépense, des **changements prévus** et des facteurs de **cycle de vie**.
 - **Planning & Estimating** est l'entrée **investigative** ([fiche](01-planning-estimating.md)) ; le Forecasting en fait un modèle détaillé et **entretenu**.
@@ -19,6 +19,7 @@
 - Glossaire : *« Forecasting is the practice of predicting future spending »*, à partir de l'historique et des plans futurs.
 
 ### Les 3 blocs d'activités
+
 | Bloc | Contenu |
 |---|---|
 | **Manage the forecasting strategy** | Critères fonctionnels et non fonctionnels ; paramètres : **horizon de temps** (*forecast horizon*), **seuils d'écart**, liés aux objectifs business |
@@ -26,11 +27,14 @@
 | **Track & Manage forecasts** | **Affiner** les modèles quand les attentes de valeur changent ; décider **comment la prévision informe le budget** ; définir le traitement des **anomalies** de prévision |
 
 ### Entrées et sorties officielles
+
 | Entrées | Sorties |
 |---|---|
 | Coût et usage venant de **Reporting & Analytics** | **Attentes** du modèle de prévision transmises au **Budgeting** |
 | **Estimations** venant de **Planning & Estimating** | Modèles de prévision **mis à jour** |
-| Exigences venant d'Architecting, d'Onboarding Workloads et de Cloud Policy & Governance | |
+| Exigences des systèmes venant d'**Architecting & Workload Placement** (qui couvre aussi l'onboarding des workloads) et de **Governance, Policy & Risk** | |
+
+- Noms actuels du framework 2026. La page Forecasting cite encore les anciens : *Architecting for Cloud*, *Onboarding Workloads*, *Cloud Policy & Governance*.
 
 - La capability **KPIs & Benchmarking** envoie aussi des **tendances de KPIs** au Forecasting ([fiche](04-kpis-benchmarking.md)).
 
@@ -43,8 +47,9 @@
 - Crawl : estimation **ponctuelle**. Walk : **point de revisite** (ex. mise en production) pour comparer l'estimation aux premiers réels. Run : l'écart est réinjecté dans la méthode d'estimation de la **gate de priorisation suivante**.
 - Terme lié du glossaire : **Forecast Risk Prevention** — quand une forte hausse est prévue, le FinOps donne du feedback aux architectes **dès la conception**.
 
-## Trend driver rolling (les méthodes)
+## Les méthodes : tendance, driver, glissante
 ### Tableau des méthodes
+
 | Méthode | Principe | Limite | Quand l'utiliser |
 |---|---|---|---|
 | **Trend-based** | Prolonger la tendance passée, idéalement avec la **saisonnalité** (pics annuels, pics journaliers) | Ne capte pas les événements **hors tendance** | Workloads **stables** avec assez d'historique |
@@ -53,7 +58,7 @@
 | *Static forecast* (ancienne page) | Une prévision pour l'**exercice fiscal**, **sans ajustement** | Rigide | Peu de changement attendu ; à éviter pour le cloud |
 | *Special projects* (ancienne page) | Estimer les workloads **planifiés pas encore** dans le cloud et les coûts **hors facture** (licences, services professionnels), puis les **superposer** aux prévisions trend ou driver | Estimations d'ingénieurs | Lancements prévus, coûts non facturés par le fournisseur |
 
-- La colonne « Quand l'utiliser » est une déduction des forces et limites décrites (la page ne donne pas cette colonne).
+- La colonne « Quand l'utiliser » découle des forces et limites décrites par la page.
 - Glossaire : **Demand driver** = *« A factor that has material influence over cloud resource usage »* → c'est la base du driver-based.
 
 ### Exemple pas à pas — trend-based avec saisonnalité
@@ -75,6 +80,7 @@ Dépense actuelle 140 k€/mois pour 3,5 M transactions ; le marketing prévoit 
 - Chaque re-prévision produit un **Forecast Drift Rate** (voir plus bas).
 
 ### Choisir la méthode
+
 | Indice dans l'énoncé | Méthode attendue |
 |---|---|
 | « Stable depuis 2 ans », « même profil chaque année » | **Trend-based** |
@@ -84,25 +90,64 @@ Dépense actuelle 140 k€/mois pour 3,5 M transactions ; le marketing prévoit 
 | « Workload pas encore migré », « licences hors facture cloud » | *Special projects* / estimation superposée |
 | Organisation Run | **Combinaison** rolling + trend + driver |
 
-## Run combines all three (maturité)
-| Niveau | Indicateurs (page actuelle) |
-|---|---|
-| **Crawl** | Peu de sources de données et d'outils ; modèles **manuels / ad hoc**, surtout fondés sur l'**historique** ; analyse d'écart **manuelle** ; visibilité **agrégée** (BU ou centre de coût) ; **Engineering et Operations non impliqués** |
-| **Walk** | Prévision suivie face à l'usage réel et **utilisée pour fixer les budgets** ; inclut **rate optimization et commitment discounts** ; modèles **rolling et trend-based** ; mises à jour régulières mais **manuelles** ; parties prenantes ont accès aux prévisions ; prévisions qui **complètent** les données comptables ; le FinOps revoit seuils et tendances |
-| **Run** | **Politique globale de métadonnées d'allocation** (pas de coût non alloué) ; prévisions sur usage **ajusté des remises et amorti**, incluant l'**usage optimization** ; modèles **rolling + trend-based + driver-based** ; alignées sur les constructions d'allocation ; visibilité fine liée aux KPIs ; **source unique de vérité** temps réel ; **flux automatisé** vers les systèmes comptables |
+## Maturité : le Run combine les trois méthodes
+- **Crawl** :
+  - Peu de sources de données et d'outils
+  - Modèles **manuels / ad hoc**, surtout fondés sur l'**historique**
+  - Analyse d'écart **manuelle**
+  - Visibilité **agrégée** (BU ou centre de coût)
+  - **Engineering et Operations non impliqués**
+- **Walk** :
+  - Prévision suivie face à l'usage réel et **utilisée pour fixer les budgets**
+  - Inclut **rate optimization et commitment discounts**
+  - Modèles **rolling et trend-based**
+  - Mises à jour régulières mais **manuelles**
+  - Parties prenantes ont accès aux prévisions
+  - Prévisions qui **complètent** les données comptables
+  - Le FinOps revoit seuils et tendances
+- **Run** :
+  - **Politique globale de métadonnées d'allocation** (pas de coût non alloué)
+  - Prévisions sur usage **ajusté des remises et amorti**, incluant l'**usage optimization**
+  - Modèles **rolling + trend-based + driver-based**
+  - Alignées sur les constructions d'allocation
+  - Visibilité fine liée aux KPIs
+  - **Source unique de vérité** temps réel
+  - **Flux automatisé** vers les systèmes comptables
 
 - Ancienne page Forecasting : mêmes grandes lignes, plus des **seuils chiffrés** (20 / 15 / 12 %) et des cibles d'allocation (**≥ 80 %** en Crawl, **≥ 90 %** en Run). Elle citait aussi une répartition State of FinOps 2024 : Crawl 48,2 %, Walk 32,8 %, Run 19 %.
 - Le modèle de maturité général : [fiche Maturity Model](../02-phases-maturite/05-maturity-model.md).
 
 ### Personas
-| Persona | Rôle |
-|---|---|
-| **FinOps Practitioner** | Co-construit la **stratégie** de prévision ; fixe échéances et fréquence de mise à jour ; produit des prévisions fines ; **compare l'évitement projeté aux résultats** ; aide à définir les KPIs ; accompagne les équipes en dépassement ; fournit les données au budget ; rapporte **prévision, budget et réel** face aux KPIs d'écart |
-| **Finance** | Fixe le **calendrier et la fréquence** des prévisions ; produit des prévisions fines ; aide aux KPIs ; rapporte par dimensions business et l'écart budget / réel / prévision |
-| **Product** | Estime coût et valeur sur le cycle de vie ; définit des KPIs d'efficacité produit ; **fixe les seuils d'écart** de ses lignes de produit ; affine les prévisions avec Engineering |
-| **Engineering** | Surveille les prévisions face aux budgets ; identifie les optimisations avec le FinOps ; **fait approuver** les changements prévus qui **dégradent** les projections |
-| **Leadership** | Surveille l'impact business ; **fixe les seuils d'écart** alignés sur les objectifs ; arbitre quand une prévision menace un budget prioritaire ; assure la communication FinOps ↔ BU |
-| **Procurement** | Surveille les prévisions qui **dépassent les budgets** dans son périmètre (impact sur engagements et contrats) |
+- **FinOps Practitioner** :
+  - Co-construit la **stratégie** de prévision
+  - Fixe échéances et fréquence de mise à jour
+  - Produit des prévisions fines
+  - **Compare l'évitement projeté aux résultats**
+  - Aide à définir les KPIs
+  - Accompagne les équipes en dépassement
+  - Fournit les données au budget
+  - Rapporte **prévision, budget et réel** face aux KPIs d'écart
+- **Finance** :
+  - Fixe le **calendrier et la fréquence** des prévisions
+  - Produit des prévisions fines
+  - Aide aux KPIs
+  - Rapporte par dimensions business et l'écart budget / réel / prévision
+- **Product** :
+  - Estime coût et valeur sur le cycle de vie
+  - Définit des KPIs d'efficacité produit
+  - **Fixe les seuils d'écart** de ses lignes de produit
+  - Affine les prévisions avec Engineering
+- **Engineering** :
+  - Surveille les prévisions face aux budgets
+  - Identifie les optimisations avec le FinOps
+  - **Fait approuver** les changements prévus qui **dégradent** les projections
+- **Leadership** :
+  - Surveille l'impact business
+  - **Fixe les seuils d'écart** alignés sur les objectifs
+  - Arbitre quand une prévision menace un budget prioritaire
+  - Assure la communication FinOps ↔ BU
+- **Procurement** :
+  - Surveille les prévisions qui **dépassent les budgets** dans son périmètre (impact sur engagements et contrats)
 
 ### Mesures de succès
 - Modèles sur usage **ajusté des remises et amorti**.
@@ -111,7 +156,7 @@ Dépense actuelle 140 k€/mois pour 3,5 M transactions ; le marketing prévoit 
 - **Prévisions intermédiaires** qui mettent à jour les budgets quand les business drivers changent.
 - Équipes et BU gèrent leur budget à partir des prévisions.
 
-## Accuracy and drift rate (les KPIs)
+## Les KPIs : exactitude et dérive de la prévision
 ### Forecast Accuracy Rate (Spend)
 - **Formule** : (dépense prévue − dépense réelle) ÷ dépense prévue, sur une période.
 - On divise par la **prévision** (la référence), jamais par le réel.
@@ -124,6 +169,7 @@ Dépense actuelle 140 k€/mois pour 3,5 M transactions ; le marketing prévoit 
 3. Erreur fréquente : −30 000 ÷ 230 000 = −13 % (division par le réel) → **faux**.
 
 ### Variantes
+
 | KPI | Formule | Particularité |
 |---|---|---|
 | **Forecast Accuracy Rate (Usage)** | (utilisation prévue − utilisation réelle) ÷ utilisation prévue | Mesurer **par service, catégorie, sous-catégorie ou SKU** |
@@ -141,6 +187,7 @@ Exemple Usage : 50 000 vCPU-heures prévues, 46 000 consommées → (50 000 − 
 2. Re-prévision de juillet 1 260 k€ → (1 260 − 1 290) ÷ 1 290 = **−2,3 %** : le modèle se stabilise.
 
 ### Tableau de suivi complet (exemple)
+
 | Mois | Prévision | Réel | Accuracy (F − A) ÷ F | Dans ±10 % ? |
 |---|---|---|---|---|
 | Avr. | 120 k€ | 124 k€ | (120 − 124) ÷ 120 = −3,3 % | Oui |
@@ -150,6 +197,7 @@ Exemple Usage : 50 000 vCPU-heures prévues, 46 000 consommées → (50 000 − 
 - Le réel dépasse la prévision **trois mois de suite** : biais systématique → le modèle trend-based ignore un driver ; passer en driver-based.
 
 ### Les seuils chiffrés : qui dit quoi
+
 | Source | Crawl | Walk | Run |
 |---|---|---|---|
 | Page **Forecasting actuelle** | — | — | — (« chaque organisation définit son écart acceptable ») |
@@ -158,6 +206,7 @@ Exemple Usage : 50 000 vCPU-heures prévues, 46 000 consommées → (50 000 − 
 | Page **Budgeting** actuelle : écart **budget** vs réel | 20 % | 15 % | 12 % |
 
 ## Tableaux de comparaison / de décision
+
 | | Forecast | Budget |
 |---|---|---|
 | Nature | **Promesse** des propriétaires de délivrer de la valeur pour une dépense | **Engagement** de l'organisation à financer |
@@ -249,6 +298,8 @@ Il ne capte pas les **événements hors tendance** (lancement, campagne) ; il do
 - https://www.finops.org/framework/capabilities/forecasting/ — définition, 3 blocs, maturité, personas, mesures de succès, KPIs, entrées / sorties, Shift Left
 - https://www.finops.org/framework/previous-capabilities/forecasting/ — ancienne version : méthodes (trend, driver, rolling, static, special projects), seuils 20/15/12, allocation 80/90 %
 - https://www.finops.org/framework/maturity-model/ — exemples < 20 / < 10 / < 5 %
+- https://www.finops.org/insights/2026-finops-framework/ — noms actuels : Architecting & Workload Placement (ex-Architecting for Cloud), Governance, Policy & Risk (ex-Policy & Governance, elle-même ex-Cloud Policy & Governance en 2025)
+- https://www.finops.org/framework/capabilities/architecting-workload-placement/ — l'onboarding des workloads est décrit dans cette capability
 - https://www.finops.org/kpi/forecast-drift-rate/ — Forecast Drift Rate
 - https://www.finops.org/wg/finops-kpis/ — KPI Library (variantes Usage et Carbon)
 - https://www.finops.org/assets/terminology/ — Forecast, Demand driver, Forecast Risk Prevention

@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Licensing and SaaS » de la mind map de [05 — Optimize Usage & Cost](../05-optimize-usage-cost.md). Domaine officiel : **Optimize Usage & Cost** (capability **Licensing & SaaS**).
 
 ## L'essentiel en 5 lignes
-- **Licensing & SaaS** : comprendre et optimiser l'impact des **licences logicielles** et des **investissements SaaS** sur la structure de coût et la valeur ; connaître les conditions des éditeurs, les **droits d'usage** et la tarification, et planifier le déploiement pour éviter le **sur-déploiement** (risque de **conformité**, pénalités d'audit) et le **sous-déploiement** (**shelfware**, gaspillage).
-- Notions clés : licences **perpétuelles vs as-a-service**, contrats **pluriannuels**, **true-up** possible en cours de contrat mais **pas de true-down** avant le renouvellement, **compteurs secondaires** (accès, API, données stockées), **BYOL**, **marketplace**, **audits**, licences **incluses** dans certaines ressources cloud (facturées à la minute).
-- 3 blocs d'activités : **Pricing and Purchasing**, **Use in Cloud** (tagger, allouer, normaliser en **FOCUS**), **Managing use** (IaaS vs PaaS / SaaS / licencié, timing des engagements longs, **ITAM/SAM**).
-- **Shift left** : tester les conditions commerciales et la **flexibilité de sortie avant signature** ; la **récupération** des droits inutilisés est une étape prévue du cycle de vie, pas une trouvaille d'audit annuel.
-- KPIs (FinOps for SaaS WG) : **License Utilization Rate** = assignées ÷ achetées × 100 ; **Active-to-Provisioned User Ratio** = actifs ÷ provisionnés × 100 ; **SaaS Unit Cost** = coût SaaS ÷ unités consommées ; **SaaS Optimization ROI** = économies ÷ coût de mise en œuvre.
+- **Principe** : une licence ne suit pas l'élasticité du cloud ; on aligne droits achetés et usage réel pour éviter gaspillage et non-conformité.
+- Deux risques : **sur-déploiement** (audit, pénalités) et **sous-déploiement** (**shelfware** : licences payées mais inutilisées).
+- **True-up** possible en cours de contrat, **pas de true-down** avant le renouvellement : le volume payé monte comme un cliquet.
+- **BYOL** réutilise des licences détenues, selon les règles de l'éditeur ; **ITAM/SAM** tiennent la position de licences, **Procurement** compare et négocie.
+- **Shift left** : tester conditions et sortie avant signature ; KPIs : License Utilization Rate (assignées ÷ achetées), Active-to-Provisioned (actifs ÷ provisionnés).
 
 ## Définition et notions
 ### Ce que dit le framework
@@ -18,6 +18,7 @@
 - Créée en **2024**, nom inchangé en 2026.
 
 ### Les notions officielles
+
 | Notion | Ce qu'il faut savoir |
 |---|---|
 | **Organizational agreements** | Achat via accords d'entreprise (nombre d'utilisateurs ou de cœurs) : renouvellements, frais à compteur secondaire, clauses de true-up / true-down |
@@ -34,13 +35,14 @@
 - Une licence **incluse** dans une ressource cloud se comporte comme du cloud (on paie quand ça tourne) ; une licence **apportée** (BYOL) se comporte comme un actif déjà payé, à **maximiser**.
 - Le coût d'une décision d'architecture peut donc dépendre davantage de la licence que du compute : d'où la présence de la capability dans le domaine Optimize, à côté d'Architecting ([01](01-architecting-placement.md)).
 
-## Shelfware
+## Shelfware : les licences payées mais inutilisées
 - **Shelfware** (littéralement « logiciel sur l'étagère ») : licences ou droits **payés mais inutilisés** ; c'est le **sous-déploiement**.
 - Le terme apparaît aussi en Rate Optimization : un **Commitment Utilization Score** bien inférieur à 100 % signale des engagements inutilisés, du shelfware ([03](03-rate-optimization.md)).
 - Le **waste reduction** de Usage Optimization cite explicitement les **licences redondantes** et les **sièges SaaS inactifs** ([02](02-usage-optimization.md)).
 - La **récupération** (*reclamation*) des droits inutilisés est une étape **planifiée** du cycle de vie ; à **Run**, elle est déclenchée **automatiquement** par des seuils d'usage. Engineering prévient FinOps et SAM quand une licence n'est plus nécessaire.
 
 ### Les deux KPIs à ne pas confondre
+
 | KPI | Formule | Mesure |
 |---|---|---|
 | **License Utilization Rate** | (Assigned Licenses ÷ Purchased Licenses) × 100 | Les licences sont-elles **attribuées** ? |
@@ -54,7 +56,7 @@ Outil SaaS : **200 sièges achetés** à **30 €/siège/mois** ; **180 assigné
 4. Action immédiate : **récupérer** les 60 sièges assignés inactifs et les **réaffecter** aux nouveaux arrivants au lieu d'en acheter (évite un true-up). Action au renouvellement : renégocier à la baisse (pas de true-down en cours de contrat).
 5. Le premier KPI seul aurait masqué le problème : c'est le **second** qui révèle le gaspillage.
 
-## True up no true down
+## True-up sans true-down
 ### Le mécanisme
 - **True-up** : ajustement **à la hausse** du nombre de licences en cours de contrat, quand l'usage dépasse le volume acheté (souvent constaté à une date anniversaire ou lors d'un audit).
 - **True-down** : ajustement **à la baisse** ; en général **impossible avant le renouvellement**.
@@ -62,6 +64,7 @@ Outil SaaS : **200 sièges achetés** à **30 €/siège/mois** ; **180 assigné
 
 ### Exemple chiffré
 Contrat **3 ans**, **1 000 utilisateurs** à **300 €/utilisateur/an**.
+
 | Année | Utilisateurs réels | Volume payé | Coût annuel | Shelfware |
 |---|---|---|---|---|
 | 1 | 1 000 | 1 000 | 300 000 € | 0 |
@@ -76,12 +79,12 @@ Contrat **3 ans**, **1 000 utilisateurs** à **300 €/utilisateur/an**.
 - Exemple : 1 150 000 appels API consommés pour 1 000 000 engagés → **1,15** → **risque de dépassement** (overage, souvent plus cher). À 0,70 → sous-usage, ajuster l'engagement au renouvellement.
 - Walk : suivre la consommation face aux **montants contractuels** et aux **seuils de dépassement**.
 
-## BYOL
+## BYOL : apporter ses propres licences
 ### Le principe
 - **BYOL** (*Bring Your Own License*) : réutiliser des licences existantes (avec droits de portabilité) sur des ressources cloud au lieu de payer des images **license-included**. Exemple fournisseur : **Azure Hybrid Benefit** pour Windows Server et SQL Server.
 - Les **règles de l'éditeur** s'appliquent et diffèrent entre cloud et on-prem : vérifier les droits avant de basculer (risque d'audit). Exemple : pour Azure Hybrid Benefit sur SQL, licences avec **Software Assurance**, et une **période de migration de 180 jours** pendant laquelle la licence peut servir des deux côtés ; ensuite, uniquement dans Azure.
 - **Engineering** considère le **BYOL vs SaaS dès l'architecture** et **tague** les ressources éligibles au BYOL ; **FinOps** identifie les ressources éligibles ; **ITAM** **maximise le BYOL quand il est moins cher que la marketplace**.
-- **Procurement** compare **prix, engagement, marketplace et BYOL** et évalue l'impact sur les **seuils de dépense** chez le fournisseur cloud (un achat marketplace peut compter dans un engagement de dépense négocié **(à vérifier selon le contrat)**).
+- **Procurement** compare **prix, engagement, marketplace et BYOL** et évalue l'impact sur les **seuils de dépense** chez le fournisseur cloud : un achat marketplace éligible peut compter dans un engagement de dépense négocié (ex. Azure : les offres marketplace « Azure benefit eligible » achetées via le portail comptent dans le MACC ; les règles dépendent du contrat).
 
 ### Exemple chiffré : BYOL vs license-included
 20 VMs tournant 730 h/mois. Prix fictifs : **0,60 €/h** avec licence incluse ; **0,40 €/h** en base, l'organisation détient déjà des licences portables (maintenance comprise).
@@ -90,13 +93,14 @@ Contrat **3 ans**, **1 000 utilisateurs** à **300 €/utilisateur/an**.
 - Économie : **2 920 €/mois**, soit 35 040 €/an, **à condition** que les licences détenues soient réellement disponibles (pas déjà utilisées on-prem) et que les règles de l'éditeur le permettent.
 - Piège inverse : acheter en marketplace une licence déjà détenue en BYOL = **double paiement**.
 
-## ITAM and SAM
+## ITAM et SAM : qui tient la position de licences
 - **ITAM** (*IT Asset Management*) est une **persona allied** du framework ; **SAM** (*Software Asset Management*) en est la partie logicielle.
 - Rôle officiel d'**ITAM** : résumer les **droits non alloués**, suivre la **position de licences** des ressources cloud, **gérer les renouvellements**, maximiser le BYOL quand il est moins cher que la marketplace, analyser les achats marketplace face aux droits détenus.
 - Quand impliquer ITAM/SAM : via la capability **Intersecting Disciplines** (domaine Manage) ([Tools and neighbors](../06-manage-finops-practice/04-tools-and-neighbors.md)).
 - À **Walk**, ITAM/SAM collaborent sur les workloads licenciés nouveaux ou migrés ; à **Run**, **FinOps et SAM partagent outils et données**.
 
 ### Les 3 blocs d'activités officielles
+
 | Bloc | Contenu |
 |---|---|
 | **Understanding Licensing & SaaS Pricing and Purchasing** | Accords d'entreprise (gestion fournisseur, termes, renouvellements, compteurs secondaires, true-up / true-down) ; droits **BYOL** par catégorie technologique (outils de mesure de l'éditeur, conformité) ; perpétuel vs as-a-service ; achat via **marketplaces** |
@@ -119,13 +123,36 @@ Besoin **validé** avec Product et ITAM : une base de données pour **300 utilis
 - La checklist officielle compare **prix, engagement, marketplace et BYOL** face à la **demande validée** ; elle n'impose pas l'option la moins chère, elle rend l'arbitrage explicite. L'écart A − B est une **cost avoidance** (dépense évitée), pas une économie sur une facture existante ([06](../04-quantify-business-value/06-savings-vs-avoidance.md)).
 
 ## Maturité Crawl / Walk / Run
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | Licences et SaaS facturés à part, pas d'allocation complexe pour le showback ; cas d'usage simples ; contacts identifiés (Procurement, FP&A/TBM, Security, SAM) ; **termes revus au renouvellement**, une fois l'engagement déjà pris ; dépassements et paliers compris |
-| **Walk** | Données de facturation licences et SaaS en **FOCUS**, **marketplace incluse** ; BYOL et cas complexes revus ; **FinOps consulté aux renouvellements** ; ITAM/SAM sur les workloads licenciés ; **checklist pré-signature** (prix, engagement, marketplace, BYOL vs demande validée) ; prévisions incluant le logiciel ; consommation suivie face aux montants contractuels et seuils de dépassement |
-| **Run** | Coûts licences et SaaS **dynamiques** dans showback et chargeback via FOCUS ; canaux et termes complexes gérés ; **récupération automatique** sous seuil d'usage ; responsabilités de renouvellement, sortie et consommation **imposées par policy** ; collecte automatisée chez les éditeurs ; analyse d'usage **bien avant chaque renouvellement** ; prévisions mises à jour après optimisation ; **TCO incluant le logiciel** ; outils partagés FinOps + SAM |
+
+Critères officiels (paraphrase), par niveau :
+
+- **Crawl** :
+  - Licences et SaaS facturés à part, pas d'allocation complexe pour le showback
+  - Cas d'usage simples
+  - Contacts identifiés (Procurement, FP&A/TBM, Security, SAM)
+  - **Termes revus au renouvellement**, une fois l'engagement déjà pris
+  - Dépassements et paliers compris
+- **Walk** :
+  - Données de facturation licences et SaaS en **FOCUS**, **marketplace incluse**
+  - BYOL et cas complexes revus
+  - **FinOps consulté aux renouvellements**
+  - ITAM/SAM sur les workloads licenciés
+  - **Checklist pré-signature** (prix, engagement, marketplace, BYOL vs demande validée)
+  - Prévisions incluant le logiciel
+  - Consommation suivie face aux montants contractuels et seuils de dépassement
+- **Run** :
+  - Coûts licences et SaaS **dynamiques** dans showback et chargeback via FOCUS
+  - Canaux et termes complexes gérés
+  - **Récupération automatique** sous seuil d'usage
+  - Responsabilités de renouvellement, sortie et consommation **imposées par policy**
+  - Collecte automatisée chez les éditeurs
+  - Analyse d'usage **bien avant chaque renouvellement**
+  - Prévisions mises à jour après optimisation
+  - **TCO incluant le logiciel**
+  - Outils partagés FinOps + SAM
 
 ## Personas
+
 | Persona | Rôle |
 |---|---|
 | **FinOps Practitioner** | Identifier les ressources licenciées et marketplace, les ressources **éligibles BYOL**, cartographier le SaaS utilisé, participer aux revues de workloads, modéliser les arbitrages d'architecture |
@@ -137,6 +164,7 @@ Besoin **validé** avec Product et ITAM : une base de données pour **300 utilis
 | **ITAM** (allied) | Droits non alloués, position de licences, renouvellements, maximisation du BYOL, contrôle des achats marketplace |
 
 ## KPIs et mesures de succès
+
 | KPI | Formule | Exemple |
 |---|---|---|
 | **Active-to-Provisioned User Ratio** | (Active Users ÷ Provisioned Users) × 100 | 120 ÷ 180 = **66,7 %** |
@@ -150,6 +178,7 @@ Besoin **validé** avec Product et ITAM : une base de données pour **300 utilis
 - **Entrées** officielles : données de facturation et d'usage CSP, données SAM/ITAM, détails des contrats SaaS, informations d'architecture, données marketplace bien taguées (Data Ingestion), serveurs de licences, tags d'usage BYOL.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Concept / action |
 |---|---|
 | Licences payées, non utilisées | **Shelfware** → récupération, renégociation au renouvellement |
@@ -247,6 +276,7 @@ Tester les **conditions commerciales et la flexibilité de sortie avant la signa
 - https://www.finops.org/framework/capabilities/rate-optimization/ — Consumption versus Commitment, Commitment Utilization Score (shelfware), comparaison prix / engagement / marketplace / BYOL
 - https://www.finops.org/framework/capabilities/usage-optimization/ — licences redondantes et sièges SaaS inactifs dans le waste reduction
 - https://www.finops.org/framework/capabilities/architecting-workload-placement/ — Redundant Application Coverage Percent
+- https://learn.microsoft.com/en-us/marketplace/azure-consumption-commitment-benefit — achats marketplace éligibles comptés dans le MACC
 - https://learn.microsoft.com/azure/azure-sql/azure-hybrid-benefit — exemple de BYOL fournisseur (Azure Hybrid Benefit : Software Assurance, 180 jours de migration)
 
 Contenu paraphrasé du FinOps Framework (FinOps Foundation, licence CC BY 4.0). Prix et volumes des exemples fictifs.

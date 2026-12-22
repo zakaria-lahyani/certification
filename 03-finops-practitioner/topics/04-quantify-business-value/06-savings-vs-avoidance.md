@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Savings vs Avoidance » de la mind map de [04 — Quantify Business Value](../04-quantify-business-value.md). Domaine officiel : **Quantify Business Value** (domaine 2 du FinOps Framework ; capability *KPIs & Benchmarking*, avec des liens vers *Planning & Estimating*, *Usage Optimization*, *Rate Optimization* et *Anomaly Management*).
 
 ## L'essentiel en 5 lignes
-- **Savings / run rate reduction** : baisse de la dépense **existante** (le *run rate*) suite à une **action directe** (rightsizing, arrêt, décommissionnement, achat de remises) ; glossaire : *« Run rate reduction is the amount reduced due to a direct action taken »* ; elle se **voit sur la facture**.
-- **Cost avoidance** : *« an action taken to avoid spending in the future »* ; dépense future évitée, **not a reduction from the existing run rate** ; elle **n'apparaît pas** sur la facture et ne baisse pas le niveau de dépense actuel.
-- **Nuance du glossaire** : le mot **savings** devrait désigner la dépense **inférieure au budget** fixé par la Finance ; à l'examen, « savings » ≈ réduction du run rate, opposée à l'avoidance.
-- **Avoidance crédible** = 5 exigences : **baseline contrefactuelle documentée**, hypothèses de **demande et de service** cohérentes, **preuve de l'intervention**, **horizon de temps**, **validation après action** ; Crawl = sans baseline, Walk = baseline **avant** de créditer, Run = baseline **validée** face aux résultats.
-- **Mesures chiffrées** : savings de taux = ListCost / ContractedCost / **EffectiveCost** (FOCUS) ; **Effective Savings Rate** = 1 − (dépense avec remises ÷ équivalent on-demand) ; **Anomaly-Detected Cost Avoidance** = coût de la dépense imprévue corrigeable × jours projetés.
+- **Principe** : savings = la dépense **existante** baisse et se voit sur la facture ; avoidance = une dépense **future** n'arrive jamais.
+- **Savings / run rate reduction** : rightsizing, arrêt, décommissionnement, achat de remises sur un usage existant ; preuve = facture avant / après.
+- **Avoidance** : mise à jour évitant un support étendu, choix de conception, anomalie corrigée ; elle n'apparaît jamais sur la facture.
+- **5 exigences** : baseline contrefactuelle, demande cohérente, preuve de l'intervention, horizon de temps, validation après action ; Walk documente avant, Run valide.
+- **Glossaire** : « savings » devrait désigner la dépense **sous le budget** ; usage et taux sur une même ressource se séquencent, sinon double compte.
 
 ## Pourquoi cette distinction compte
 - Le domaine Quantify Business Value doit **prouver la valeur** créée : si l'on additionne savings et avoidance sans distinction, la Finance ne retrouve pas l'effet dans la facture ni dans le budget, et la **crédibilité** de la pratique FinOps s'effondre.
@@ -14,6 +14,7 @@
 - **Shift Left** (page KPIs & Benchmarking) : définir la **baseline contrefactuelle avant l'intervention**, plutôt que de justifier un chiffre après coup.
 
 ### Vocabulaire
+
 | Terme | Définition | Se voit sur la facture ? |
 |---|---|---|
 | **Run rate** | Niveau de dépense **courant** (ex. par mois), projeté dans le temps | — |
@@ -23,8 +24,12 @@
 | **Cost avoidance** | Action pour **éviter une dépense future** ; ne baisse pas le niveau actuel | **Non** : la dépense évitée n'a jamais existé |
 | **Counterfactual baseline** | Ce qui se serait passé **sans** l'intervention | — |
 
-## Savings cut run rate (les économies)
+- Glossaire : *« Run rate reduction is the amount reduced due to a direct action taken »* ; cost avoidance = *« an action taken to avoid spending in the future »*, qui ne réduit pas le run rate existant.
+- À l'examen, « savings » s'emploie comme synonyme de réduction du run rate, par opposition à l'avoidance.
+
+## Les savings : le run rate baisse
 ### Ce qui compte comme savings
+
 | Action | Capability d'origine | Pourquoi c'est du savings |
 |---|---|---|
 | **Rightsizing** d'une VM ou d'un cluster existant | Usage Optimization ([fiche](../05-optimize-usage-cost/02-usage-optimization.md)) | La dépense existante baisse |
@@ -55,6 +60,7 @@ Usage stable de 10 000 h/mois à 0,40 €/h on-demand = 4 000 € ; un engagemen
 - Option 2 : **1 − (dépense réelle avec remises ÷ dépense équivalente au tarif on-demand)**.
 
 ### Mesurer les savings dans FOCUS
+
 | Comparaison (spec FOCUS, *Cost Comparison*) | Ce qu'elle isole |
 |---|---|
 | **ListCost** vs **ContractedCost** | Savings des **remises négociées** |
@@ -71,8 +77,9 @@ Usage stable de 10 000 h/mois à 0,40 €/h on-demand = 4 000 € ; un engagemen
 3. Total = 50 000 − 36 000 = **14 000 €** → (1 − 36 000 ÷ 50 000) × 100 = **28 %**.
 4. Vérification : 5 000 + 9 000 = 14 000.
 
-## Avoidance prevents future spend (l'évitement)
+## L'avoidance : la dépense future évitée
 ### Ce qui compte comme avoidance
+
 | Action | Pourquoi c'est de l'avoidance |
 |---|---|
 | Mettre à jour un logiciel vieillissant pour **éviter les frais de support étendu** (exemple du glossaire) | La dépense future n'arrive jamais |
@@ -89,7 +96,7 @@ Usage stable de 10 000 h/mois à 0,40 €/h on-demand = 4 000 € ; un engagemen
 5. **Validation après action** : comparer le projeté au **réel** observé.
 
 ### Exemple pas à pas — anomalie
-KPI **Anomaly-Detected Cost Avoidance** = coût de la dépense imprévue et corrigeable × **jours projetés** pendant lesquels l'anomalie aurait continué sans correction (lecture : coût **journalier** × jours ; la page ne donne pas d'exemple, interprétation à vérifier).
+KPI **Anomaly-Detected Cost Avoidance** (KPI Library) = *total cost of the unpredicted & correctable amount of spend* × *projected amount of days* pendant lesquels l'anomalie aurait continué sans correction. Source de données : outils de monitoring. Dans l'exemple, le premier terme est pris par jour.
 - Une fuite de logs coûte 1 500 €/jour de plus ; détectée et corrigée en 2 jours ; sans correction, elle aurait duré jusqu'à la fin du mois, soit 10 jours de plus.
 1. Coût réellement subi (pas évité) = 2 × 1 500 = **3 000 €**.
 2. Avoidance = 1 500 × 10 = **15 000 €**, avec pour baseline « la fuite continue jusqu'à la clôture du mois ».
@@ -105,6 +112,7 @@ Baseline documentée **avant** décision : scénario B à 35 900 €/mois ; scé
 5. Si le volume réel a doublé, l'hypothèse de demande n'est plus cohérente : il faut **recalculer** la baseline au volume réel avant de comparer.
 
 ### Maturité (page KPIs & Benchmarking)
+
 | Niveau | Traitement de l'avoidance |
 |---|---|
 | **Crawl** | Avoidance **affirmée sans baseline** ni contrefactuel documentés |
@@ -112,6 +120,7 @@ Baseline documentée **avant** décision : scénario B à 35 900 €/mois ; scé
 | **Run** | Baselines et contrefactuels **validés face aux résultats** après action, comme étape standard ; l'écart nourrit les standards d'**estimation** et les **contrôles** |
 
 ### Qui fait quoi
+
 | Persona | Rôle |
 |---|---|
 | **FinOps Practitioner** | Capture **baseline, intervention et preuve de résultat** ; sépare avoidance, savings et cost reduction ; compare l'évitement projeté au réel |
@@ -137,6 +146,7 @@ Budget trimestriel de l'équipe : 300 k€ ; dépense réelle : 276 k€.
 3. Au sens strict du glossaire, ces 24 k€ sont des **savings** (dépense sous le budget fixé par la Finance). Mais ils peuvent venir d'un **projet décalé** et non d'une action d'optimisation : le rapport doit dire **pourquoi** (optimisation réelle, retard, erreur de prévision), et un écart fortement favorable fait **récupérer le holdback** ([Budgeting](03-budgeting.md)).
 
 ### Rapport mensuel type
+
 | Ligne | Montant du mois | Statut | Preuve |
 |---|---|---|---|
 | Rightsizing cluster Databricks | 6 000 € | Run rate reduction **constatée** | Facture avant / après (EffectiveCost) |
@@ -147,6 +157,7 @@ Budget trimestriel de l'équipe : 300 k€ ; dépense réelle : 276 k€.
 | **Total avoidance (validée + projetée)** | **18 900 €** | Présenté **à part** | 15 000 + 3 900 |
 
 ## Tableaux de comparaison / de décision
+
 | Critère | **Savings / run rate reduction** | **Cost avoidance** |
 |---|---|---|
 | Porte sur | Dépense **existante** | Dépense **future** |
@@ -237,6 +248,9 @@ Baseline contrefactuelle documentée, hypothèses de demande et de service cohé
 
 **Run** (Walk documente la baseline avant ; Crawl n'en a pas).
 </details>
+
+## Points non confirmés
+- Anomaly-Detected Cost Avoidance : la page KPI ne donne pas d'exemple ; lire le premier terme comme un coût **journalier** (coût par jour × jours projetés) est une interprétation.
 
 ## Sources
 - https://www.finops.org/assets/terminology/ — Cost Avoidance, Savings, Run Rate Reduction

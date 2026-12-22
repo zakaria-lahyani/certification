@@ -2,39 +2,43 @@
 > Fiche détaillée du sujet « Technology Categories » de la mind map de [01 — Définition, principes, scopes et personas](../01-principes-scopes-personas.md). Domaine officiel : **Scopes et catégories technologiques** (programme du [README](../../README.md) ; l'examen blanc l'estime dans « Phases, maturité et scopes », environ 6 questions sur 50, car la FinOps Foundation ne publie pas de pondération officielle).
 
 ## L'essentiel en 5 lignes
-- Définition : les technology categories sont *"types of technology through which organizations consume and spend on IT resources and services"*, chacune avec ses ***procurement models, pricing constructs, cost visibility characteristics, and operational dynamics***.
-- La page d'accueil du Framework en affiche **7**, plus un « + » (liste ouverte) : **AI, Public Cloud, SaaS, Data Platform, Private Cloud, Licenses, Data Center**.
-- **5** ont une page dédiée (Framework 2026) : *FinOps for AI*, *for SaaS*, *for Data Cloud Platforms*, *for Data Center*, *for Public Cloud*. Chaque page suit la même structure : Considerations, Personas, Domains & Capabilities, Measures of Success & KPIs, **FOCUS Alignment**.
-- **Catégorie = « what »**, **scope = « why »** : un scope peut traverser plusieurs catégories ([03 — Scopes](03-scopes.md)).
-- **Public Cloud** reste *"a primary Technology Category of FinOps"*, né du modèle de coût variable du cloud ; c'est aussi la catégorie où l'adoption de FOCUS est la plus complète.
+- Principe : une technology category décrit **ce qu'on consomme** (le *what*) ; chacune a ses modèles d'achat, de prix, de visibilité et d'exploitation.
+- **7** catégories sur la page d'accueil, liste ouverte : AI, Public Cloud, SaaS, Data Platform, Private Cloud, Licenses, Data Center.
+- **5** ont une page dédiée (AI, SaaS, Data Cloud Platforms, Data Center, Public Cloud) ; Private Cloud et Licenses n'en ont pas.
+- Chaque page suit le même plan : Considerations, Personas, Domains & Capabilities, Measures of Success & KPIs, **FOCUS Alignment**.
+- Public Cloud reste la catégorie **principale** ; l'IA **traverse** les catégories et fait de non-techniciens des « Engineers ».
 
 ## Vue d'ensemble
+
+Définition officielle : les technology categories sont *"types of technology through which organizations consume and spend on IT resources and services"*, chacune avec ses ***procurement models, pricing constructs, cost visibility characteristics, and operational dynamics***. Un scope peut traverser plusieurs catégories ([03 — Scopes](03-scopes.md)).
 
 | Famille (mnémo) | Catégorie (page d'accueil) | Page dédiée | Modèle de coût dominant |
 |---|---|---|---|
 | Infra | **Public Cloud** | *FinOps for Public Cloud* | Consommation, engagements, ou les deux |
-| Infra | **Private Cloud** | Non | Capacité interne refacturée (à vérifier selon l'organisation) |
+| Infra | **Private Cloud** | Non | Non détaillé par le Framework (pas de page dédiée) |
 | Infra | **Data Center** | *FinOps for Data Center* | Investissements (CAPEX) et coûts d'exploitation, refacturation interne |
 | Logiciel | **SaaS** | *FinOps for SaaS* | Par utilisateur/appareil, à la consommation, ou hybride |
 | Logiciel | **Licenses** | Non | Contrats et droits d'usage (*entitlements*) |
 | Data / IA | **Data Platform** (page : *Data Cloud Platforms*) | *FinOps for Data Cloud Platforms* | Activité : requêtes, données scannées, crédits, DBU, slots |
 | Data / IA | **AI** | *FinOps for AI* | Tokens, appels API, GPU, multi-catégories |
 
-- Mnémo de la fiche parente : **« Infra 3 · Logiciel 2 · Data-IA 2 »**.
+- Moyen mnémotechnique : **« là où ça tourne, ce qu'on loue, ce qui calcule »** → Infra (3) · Logiciel (2) · Data-IA (2).
 - La page *Technology Categories* précise que chaque page explique comment définir des scopes, comment les capabilities soutiennent les activités clés, comment les personas sont impliquées, quels KPIs mesurer et comment unifier les données avec **FOCUS**.
 - FAQ 2026 : le Framework **ne définit pas toutes les catégories possibles** ; les pages couvrent les plus courantes.
 
 ### Lien avec le principe 6
 *"Each technology category — public cloud, data center, SaaS, Licenses, Data Cloud Platforms, etc. — entails cost models that have pros and cons for any business."* Le praticien doit connaître le modèle de coût de chaque catégorie pour décider ([02 — Six principes](02-six-principes.md)).
 
-## Public Private Cloud
+## Public Cloud et Private Cloud
 
 ### Public Cloud : définition officielle
 - Page de synthèse : *"Managing and optimizing cloud-based consumption in support of business outcomes such as cost efficiency, scalability, and delivery velocity."*
 - Page dédiée : focus sur les données de facturation des fournisseurs, la télémétrie des ressources et l'activité des services **IaaS et PaaS** (la page dédiée cite *agility* au lieu de *scalability*).
 - Facturation *"based on consumption, commitment, or a combination of both"*.
+- Public Cloud reste *"a primary Technology Category of FinOps"* : le FinOps est né de son modèle de coût variable, et c'est la catégorie où l'adoption de **FOCUS** est la plus complète.
 
 ### Points d'attention officiels (Public Cloud)
+
 | Considération | Ce qu'il faut retenir |
 |---|---|
 | **Commitment Discount Management** | Reserved instances, savings plans, committed use discounts : équilibrer couverture, flexibilité et utilisation |
@@ -68,6 +72,7 @@ Détails : [Usage Optimization](../05-optimize-usage-cost/02-usage-optimization.
 *"Improving visibility and decision-making for on-premises infrastructure investments. FinOps Capabilities are applied to data center usage and costs to support planning, allocation, and optimization decisions that align capacity, consumption, and business demand."*
 
 ### Deux éléments clés
+
 | Élément | Description officielle (paraphrase) |
 |---|---|
 | **Asset Cost** | Connaître les actifs et coûts sous-jacents assez finement pour **tarifer et refacturer** les services du data center |
@@ -92,7 +97,7 @@ Calcul : le site consomme 1 500 kW au total, dont 1 000 kW pour les équipements
 1. PUE = 1 500 / 1 000 = **1,5**.
 2. Lecture : pour 1 kW utile à l'IT, 0,5 kW part en refroidissement, distribution électrique, etc. Plus le PUE est proche de 1, plus le site est efficace.
 
-## SaaS and Licenses
+## SaaS et licences
 
 ### SaaS : définition officielle
 *"Governing and optimizing managed software spending to support organizational value creation. FinOps Capabilities are applied to SaaS usage data to improve visibility, strengthen accountability, and enable data-driven decisions across decentralized purchasing models."*
@@ -100,6 +105,7 @@ Calcul : le site consomme 1 500 kW au total, dont 1 000 kW pour les équipements
 - Défi propre : achats **décentralisés**, y compris par **carte bancaire d'entreprise**.
 
 ### Considérations officielles (SaaS)
+
 | Considération | Ce qu'il faut retenir |
 |---|---|
 | **SaaS Pricing Models** | *License-Based* (par utilisateur/appareil), *Consumption-Based*, ou hybride |
@@ -124,7 +130,7 @@ Calcul : 1 000 sièges achetés, 750 attribués ; coût annuel 360 000 $ ; 600 u
 ### Licenses
 - Listée sur la page d'accueil, **sans page dédiée** ; traitée par la capability **Licensing & SaaS** (domaine Optimize Usage & Cost) et en lien avec l'allied persona **ITAM**. Voir [Licensing & SaaS](../05-optimize-usage-cost/04-licensing-saas.md) et [06 — Allied Personas](06-allied-personas.md).
 
-## AI and Data Platform
+## Data platforms et IA
 
 ### Data Cloud Platforms : définition officielle
 *"Governing and optimizing consumption based data and analytics spend… FinOps Capabilities are applied to workload telemetry (queries, jobs, pipelines, and platform metadata)…"* en reliant les exports de facturation aux unités consommées (**credits, DBUs, slots**). Exemples cités par le Framework 2026 : **Snowflake, Databricks, BigQuery**.
@@ -159,6 +165,7 @@ Calcul : 1 000 sièges achetés, 750 attribués ; coût annuel 360 000 $ ; 600 u
 - Tous les coûts d'IA n'ont pas à entrer dans un nouveau scope : on crée une **loupe** sur la partie à traiter différemment.
 
 ### KPIs IA avec formule
+
 | KPI | Formule officielle |
 |---|---|
 | Cost per Inference | Total Inference Costs / Number of Inference Requests |
@@ -178,6 +185,7 @@ Calcul : un assistant IA coûte 90 000 $ ; faire la même tâche à la main coû
 ## Tableaux de comparaison / de décision
 
 ### Quelle catégorie, quel défi principal ?
+
 | Catégorie | Défi FinOps typique | Capability phare |
 |---|---|---|
 | Public Cloud | Engagements, tagging à l'échelle, multi-cloud | Rate Optimization, Allocation |
@@ -188,6 +196,7 @@ Calcul : un assistant IA coûte 90 000 $ ; faire la même tâche à la main coû
 | AI | Imprévisibilité, multi-catégories, non-techniciens | Forecasting, Unit Economics, Governance |
 
 ### Catégorie ou scope ?
+
 | Énoncé | Réponse |
 |---|---|
 | « Toute la dépense SaaS de l'entreprise » | Une **catégorie** |

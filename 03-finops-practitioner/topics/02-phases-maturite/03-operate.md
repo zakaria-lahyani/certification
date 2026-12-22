@@ -2,28 +2,29 @@
 > Fiche détaillée du sujet « Operate » de la mind map de [02 — Phases et modèle de maturité](../02-phases-maturite.md). Domaine officiel : **FinOps Phases** (Inform, Optimize, Operate) ; pondération non publiée par la FinOps Foundation (voir le [programme](../../README.md)).
 
 ## L'essentiel en 5 lignes
-- **Operate = Continuous Improvement & Usage** (sous-titre actuel de finops.org et de Microsoft Learn) : **mettre en œuvre** les changements identifiés en Optimize.
-- Même un **petit changement incrémental** compte : il modifie les **unit metrics** et la valeur produite par la technologie.
-- Le succès repose sur une **culture de la responsabilité** (*culture of accountability*) : Engineering, Finance et business collaborent sur les données d'Inform, et les décisions se prennent **à tous les niveaux**.
-- Operate ne se limite pas à ajuster usage et tarifs : on peut **faire mûrir des capabilities existantes**, **en mettre en place de nouvelles** ou **faire évoluer les opérations FinOps**.
-- Operate **reboucle en continu** sur Inform et Optimize : ce n'est pas une phase finale.
+- **Principe** : Operate **fait** ; on met en œuvre les changements identifiés en Optimize, même petits, puis on reboucle sur Inform.
+- Sous-titre actuel : **Continuous Improvement & Usage** ; un petit changement incrémental modifie déjà les **unit metrics** et la valeur produite.
+- Le succès repose sur une **culture de la responsabilité** : Engineering, Finance et business collaborent ; on décide **à tous les niveaux**.
+- Au-delà de l'usage et des tarifs : **faire mûrir** des capabilities, **en ajouter**, **faire évoluer** les opérations FinOps.
+- Operate n'est **pas une phase finale** : on reboucle en continu sur Inform (mesurer) et Optimize (nouvelles options).
 
-## Continuous Improvement and Usage : la définition de la phase
+## La phase Operate : définition et sous-titre Continuous Improvement & Usage
 ### Ce que dit la page Phases
 - Définition : **implémenter** les changements identifiés en Optimize, y compris de petits changements incrémentaux, pour améliorer le parc technologique.
 - Sous-titre affiché aujourd'hui par finops.org (pages /framework/phases/ et /framework/lifecycle/) : ***Continuous Improvement & Usage***.
 - Microsoft Learn (mis à jour le 2025-09-05) : Operate consiste à **mettre en œuvre des changements organisationnels pour opérationnaliser le FinOps** : policies de **gouvernance**, **suivi de la conformité**, **programmes de formation**, **lignes directrices d'équipe** et **policies d'automatisation** alignées sur les objectifs de l'organisation.
 
-### Le libellé « Continuous Improvement & Operations »
-- Certains supports de cours plus anciens écriraient *Continuous Improvement & **Operations***. Aucune source en ligne trouvée pour ce libellé **(à vérifier)**.
-- À l'examen : si une seule réponse commence par *Continuous Improvement*, c'est Operate. Le fond ne change pas : **mettre en œuvre + amélioration continue**.
+### Reconnaître Operate par son sous-titre
+- À l'examen : une réponse qui commence par *Continuous Improvement* désigne Operate. Le fond : **mettre en œuvre + amélioration continue**.
+- Un libellé ancien non confirmé est signalé dans [Points non confirmés](#points-non-confirmés).
 
 ### Mnémotechnique
 - **« Voir → Choisir → Faire »** : Operate = **faire**.
-- **« VA – RU – CI »** : *Visibility & Allocation* · *Rates & Usage* · *Continuous Improvement* (& Usage).
+- **« VA – RU – CI »** : initiales des sous-titres dans l'ordre des phases, *Visibility & Allocation* · *Rates & Usage* · *Continuous Improvement* (& Usage).
 
-## Implement chosen changes : passer à l'action
+## Mettre en œuvre les changements retenus
 ### Ce qu'on met en œuvre
+
 | Option priorisée en Optimize | Action en Operate |
 |---|---|
 | Rightsizing de 40 VM | Exécuter le rightsizing en production, avec fenêtre de changement |
@@ -47,12 +48,13 @@
 - **Détecter** l'anomalie = Inform ; **y répondre** (trier, corriger, router au propriétaire, intégrer au ticketing / à la gestion des incidents) = Operate.
 - Intégrer les alertes d'anomalie de coût dans l'outil d'ITSM (ex. ServiceNow), c'est **faire mûrir** la capability Anomaly Management : en Run, la page Anomaly Management décrit des alertes qui s'intègrent aux **systèmes de gestion d'événements ou de ticketing**.
 
-## Culture of accountability : la responsabilité partagée
+## La culture de la responsabilité (culture of accountability)
 ### Ce que dit la page Phases
 - Le succès d'Operate repose sur **une culture de la responsabilité où les équipes d'ingénierie, de finance et du business collaborent** à partir des données d'Inform.
 - Les décisions se prennent **à tous les niveaux** de l'organisation, pas seulement dans l'équipe FinOps.
 
 ### Les principes en jeu
+
 | Principe | Traduction en Operate |
 |---|---|
 | *Teams need to collaborate* | Rituels communs Engineering / Finance / Product |
@@ -69,6 +71,7 @@ Voir [02 — Les six principes](../01-principes-scopes-personas/02-six-principes
 - **Transparence** : showback régulier, revue des KPIs avec les équipes.
 
 ### Rôle des personas en Operate
+
 | Persona | Contribution typique |
 |---|---|
 | FinOps Practitioner | Coordonne, outille, suit les KPIs, anime la boucle |
@@ -80,7 +83,7 @@ Voir [02 — Les six principes](../01-principes-scopes-personas/02-six-principes
 
 Détails des personas : [05 — Core personas](../01-principes-scopes-personas/05-core-personas.md).
 
-## Mature capabilities : faire évoluer la pratique
+## Faire mûrir les capabilities et faire évoluer la pratique
 ### Ce que dit la page Phases
 - Les actions d'Operate ne se limitent pas à ajuster **usage** ou **tarifs**. Elles peuvent aussi :
   1. **faire mûrir des capabilities existantes** (ex. Allocation de Crawl à Walk) ;
@@ -89,6 +92,7 @@ Détails des personas : [05 — Core personas](../01-principes-scopes-personas/0
 - Puis on **reboucle en continu** sur Inform et Optimize.
 
 ### Exemple : faire mûrir Anomaly Management (page Anomaly Management)
+
 | Étape | Constat ou action |
 |---|---|
 | Crawl (actuel) | Vérification manuelle par reporting ; réaction **plus d'une semaine** après les faits ; **alertes budget** au lieu d'un service de détection ; alertes envoyées à l'équipe centrale |
@@ -109,6 +113,7 @@ Détails des personas : [05 — Core personas](../01-principes-scopes-personas/0
 
 ## Gouvernance et automatisation : institutionnaliser
 ### Du conseil à la règle
+
 | Niveau d'institutionnalisation | Exemple « tags » | Exemple « dev la nuit » |
 |---|---|---|
 | Recommandation (guideline) | Guide de tagging publié | Recommander d'éteindre les dev |
@@ -121,6 +126,7 @@ Détails des personas : [05 — Core personas](../01-principes-scopes-personas/0
 - Capability concernée : **Governance, Policy & Risk** ; automatisation : **Automation, Tools & Services** (voir [04 — Tools and neighbors](../06-manage-finops-practice/04-tools-and-neighbors.md)).
 
 ### Suivre la mise en œuvre
+
 | Option (issue d'Optimize) | Responsable | Échéance | Statut | Gain attendu | Gain mesuré (Inform) |
 |---|---|---|---|---|---|
 | Arrêt des dev la nuit | Lead plateforme | M+1 | Fait | 13 980 €/mois | 12 600 €/mois |
@@ -131,6 +137,7 @@ Détails des personas : [05 — Core personas](../01-principes-scopes-personas/0
 - Exemple de calcul : réalisation de l'arrêt nocturne = 12 600 / 13 980 ≈ **90 %** du gain attendu.
 
 ## Operate selon la maturité
+
 | Niveau | À quoi ressemble Operate |
 |---|---|
 | Crawl | Actions manuelles ponctuelles sur les *low hanging fruit* ; quelques équipes seulement |
@@ -140,6 +147,7 @@ Détails des personas : [05 — Core personas](../01-principes-scopes-personas/0
 Repères tirés de la page Maturity Model (voir [05 — Maturity Model](05-maturity-model.md)).
 
 ## Classer une activité en Operate
+
 | Activité | Phase | Indice |
 |---|---|---|
 | Exécuter le rightsizing validé en production | **Operate** | mise en œuvre |
@@ -159,6 +167,7 @@ Règle d'or : **exécuter / institutionnaliser / changer l'organisation → Oper
 
 ## Tableaux de comparaison / de décision
 ### Operate face aux autres phases
+
 | | Inform | Optimize | **Operate** |
 |---|---|---|---|
 | Sous-titre | Visibility & Allocation | Rates & Usage | **Continuous Improvement & Usage** |
@@ -168,6 +177,7 @@ Règle d'or : **exécuter / institutionnaliser / changer l'organisation → Oper
 | Exemple tags | Mesurer la conformité | Proposer un standard | **Imposer par policy** |
 
 ### « Mise en œuvre » ou « option » ?
+
 | Formulation de la question | Phase |
 |---|---|
 | *recommend, identify, evaluate, prioritize, backlog* | Optimize |
@@ -181,7 +191,7 @@ Règle d'or : **exécuter / institutionnaliser / changer l'organisation → Oper
 - « Former les ingénieurs = Inform » → faux : l'enablement et la culture relèvent d'Operate.
 - « Une petite action ne vaut pas la peine » → faux : même un changement incrémental modifie les unit metrics.
 - « Vérifier le résultat d'une action = Operate » → la **vérification** se fait en Inform (retour dans la boucle).
-- Sous-titre : la page actuelle dit **Continuous Improvement & Usage** ; l'ancien libellé « & Operations » est non confirmé **(à vérifier)**.
+- Sous-titre : la page actuelle dit **Continuous Improvement & Usage** (pas *Continuous Improvement & Cost*, ni *Rates & Usage*, qui est Optimize).
 - « Faire mûrir toutes les capabilities jusqu'à Run » → faux : la maturation se justifie par la **valeur business**.
 
 ## Questions flash
@@ -244,6 +254,9 @@ Policies de gouvernance, suivi de la conformité, programmes de formation, ligne
 
 **Operate** (gouvernance appliquée) ; métadonnées imposées comme précondition du provisioning = marqueur **Run** de la page Allocation.
 </details>
+
+## Points non confirmés
+- Certains supports de cours plus anciens écriraient le sous-titre d'Operate *Continuous Improvement & **Operations***. Aucune source en ligne trouvée (finops.org, Microsoft Learn, recherche web du 2026-12-21) : seules les pages actuelles avec *Continuous Improvement & Usage* sont confirmées.
 
 ## Sources
 - https://www.finops.org/framework/phases/ — définition d'Operate, changements incrémentaux, culture of accountability, maturer / ajouter des capabilities, rebouclage

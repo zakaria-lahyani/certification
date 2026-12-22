@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Architecting and Placement » de la mind map de [05 — Optimize Usage & Cost](../05-optimize-usage-cost.md). Domaine officiel : **Optimize Usage & Cost** (capability **Architecting & Workload Placement**).
 
 ## L'essentiel en 5 lignes
-- **Architecting & Workload Placement** (conception et placement des workloads) : concevoir et moderniser des solutions **avec conscience du coût**, en équilibrant valeur business, performance, scalabilité et objectifs opérationnels, **et** décider **où** tournent les workloads entre catégories technologiques (public cloud, private cloud, data center, SaaS…).
-- Ancien nom : **Architecting for Cloud** (créée en 2024) ; renommée en **2026** parce que le placement doit désormais comparer **plusieurs catégories technologiques**.
-- Couvre la **nouvelle demande** et le **changement de l'existant** : modernisation, re-platforming, relocalisation, remplacement, consolidation, retrait.
-- 4 notions de la mind map : **trade-off model** documenté (coût, valeur, souveraineté, résilience, durabilité), **transition states** (double run, déploiements progressifs, décommissionnement), **design variance** (construit vs modélisé, niveau Run), **shift left** (l'efficacité se décide à la conception et le modèle suit le workload jusqu'au build).
-- **Engineering** modélise les arbitrages et exécute, **FinOps** apporte l'aide à la décision coût/usage/impact, **Leadership** **approuve les arbitrages** et le réinvestissement des économies ; KPIs : coût unitaire, bénéfices réalisés vs business case, durée et coût des transition states.
+- **Principe** : l'efficacité se décide à la conception ; on choisit le design et l'emplacement d'un workload en pesant coût, valeur et impact.
+- Périmètre : nouvelle demande et changement de l'existant (modernisation, relocalisation, consolidation, retrait), entre public cloud, private cloud, data center et SaaS.
+- Ancien nom **Architecting for Cloud** (2024), renommée en 2026 car le placement compare désormais plusieurs catégories technologiques.
+- Notions clés : **trade-off model** documenté, **transition states** (double run), **design variance** (construit vs modélisé, Run), **shift left**, **onboarding** (exécuter le placement).
+- **Engineering** modélise et exécute, **FinOps** éclaire la décision, **Leadership** approuve les arbitrages ; KPIs : coût unitaire, bénéfices vs business case, coût des transitions.
 
 ## Définition et périmètre
 ### Ce que dit le framework
@@ -19,6 +19,7 @@
 - Les **transition states** (états de transition, ex. exécution en parallèle) exigent un **pilotage de programme** serré.
 
 ### Place dans le domaine
+
 | Capability | Question à laquelle elle répond | Lien avec Architecting |
 |---|---|---|
 | **Architecting & Workload Placement** | Le design et l'emplacement sont-ils les bons ? | — |
@@ -30,12 +31,14 @@
 - Questions du domaine les plus liées (page domaine) : *les choix d'architecture, de catégorie technologique, de design, de licence et d'exploitation sont-ils pertinents ?* et *l'usage colle-t-il à la demande **dans le temps et dans l'espace** ?*
 
 ### Historique des noms
+
 | Ancien nom | Nom actuel | Raison |
 |---|---|---|
 | Architecting for Cloud (2024) | **Architecting & Workload Placement** (2026) | Le placement doit considérer plusieurs catégories technologiques |
-| Onboarding Workloads (domaine Manage, ancien framework) | Notion d'**onboarding** reprise dans la définition | La page actuelle décrit l'onboarding comme l'exécution du placement ; aucune fusion officielle annoncée **(à vérifier)** |
+| Onboarding Workloads (domaine Manage, capability retirée : page « previous capabilities ») | Notion d'**onboarding** reprise dans la définition | La page actuelle décrit l'onboarding comme l'exécution du placement ; les changements 2026 n'annoncent aucune fusion : ne pas présenter Onboarding Workloads comme une capability actuelle |
 
 ## Les 7 activités officielles
+
 | # | Activité | Contenu |
 |---|---|---|
 | 1 | **Manage architecting and workload placement strategy** | Clarifier les responsabilités des personas, fixer la **cadence de revue** et les points de gouvernance, définir les **critères** pour la nouvelle demande et le changement |
@@ -49,7 +52,7 @@
 - Mnémotechnique de la séquence : **Stratégie → Candidats → Designs → Dossier → Plan → Exécution → Revue** (S-C-D-D-P-E-R).
 - **Effets de second ordre** : un changement qui baisse un coût peut en augmenter un autre. Exemples : déplacer une base vers une autre région baisse le compute mais crée des **frais de transfert de données** (egress) ; passer en serverless supprime l'idle mais peut multiplier les appels facturés.
 
-## Trade-off model
+## Trade-off model : le modèle d'arbitrage
 ### Ce que c'est
 - Un **modèle d'arbitrage documenté** qui guide le placement selon : **coût**, **valeur**, **souveraineté**, **résilience**, **durabilité** (liste du niveau Walk).
 - Il est **réutilisé au moment du build** : la décision prise en conception n'est pas oubliée quand les équipes construisent.
@@ -83,7 +86,7 @@ Calcul de B : 0,30×5 + 0,25×4 + 0,15×4 + 0,15×4 + 0,15×3 = 1,50 + 1,00 + 0,
 Calcul de C : 0,30×4 + 0,25×4 + 0,15×4 + 0,15×4 + 0,15×5 = 1,20 + 1,00 + 0,60 + 0,60 + 0,75 = **4,15**.
 À égalité, la décision devient un **arbitrage explicite** : 3 000 €/mois de plus (36 000 €/an) pour un placement bas carbone. C'est **Leadership** qui approuve cet arbitrage ; FinOps l'a rendu visible et chiffré. Les poids sont une illustration, pas une norme du framework.
 
-## Transition states
+## Transition states : le coût de la bascule
 ### Définition
 - **Transition states** = les états intermédiaires d'un changement : **exécution en parallèle** (double run, *parallel run*), **déploiements progressifs** (*phased rollouts*), **décommissionnement**.
 - Ils créent des **impacts financiers et carbone imprévus** si on ne les planifie pas : on paie l'ancien **et** le nouveau.
@@ -106,12 +109,13 @@ Migration d'un data center vers le cloud. Coût actuel : **100 000 €/mois**. C
 - Côté carbone : pendant 6 mois, deux environnements consomment de l'énergie ; le **décommissionnement** effectif (éteindre, recycler) fait partie du plan.
 - Leviers : critères d'acceptation clairs pour couper l'ancien, décommissionnement planifié par vagues, reporting hebdomadaire du coût de transition.
 
-## Design variance
+## Design variance : construit contre modélisé
 - **Design variance** (écart de conception) : comparer ce qui a été **construit** avec ce qui a été **modélisé** ; l'écart **alimente la bibliothèque de patterns** (*pattern library*). C'est un critère du niveau **Run**.
 - KPI officiel associé (catégorie *Continuous improvement*) : **pattern adoption and design variance**, taux de validations post-changement réalisées, réutilisation des patterns approuvés.
 - Ce n'est pas une anomalie : une anomalie est un écart **imprévu** détecté dans les coûts (domaine Understand, [Anomaly Management](../03-understand-usage-cost/06-anomaly-management.md)) ; la design variance est une **revue planifiée** après changement.
 
 ### Exemple chiffré
+
 | | Modélisé | Construit (après 3 mois) | Écart |
 |---|---|---|---|
 | Coût mensuel | 40 000 € | 46 000 € | +6 000 € (**+15 %**) |
@@ -121,7 +125,7 @@ Migration d'un data center vers le cloud. Coût actuel : **100 000 €/mois**. C
 - Analyse : le modèle ignorait les frais de transfert entre zones (effet de second ordre) → mise à jour du pattern de référence (cache local, même zone) et des hypothèses du prochain business case.
 - Le suivi se fait aussi via **Forecast variance for changed workloads** (écart de prévision des workloads modifiés, catégorie *Forecasting and financial controls*).
 
-## Shift left et onboarding
+## Shift left et onboarding : décider tôt, exécuter proprement
 - **Shift left** : l'efficacité des coûts se construit **tôt**, à la conception, plutôt que par des corrections après déploiement.
 - Le trade-off model décidé en conception **suit le workload jusqu'au build** (Walk).
 - À **Run**, l'automatisation fait respecter les choix : **infrastructure as code**, **policy as code**, templates.
@@ -129,11 +133,31 @@ Migration d'un data center vers le cloud. Coût actuel : **100 000 €/mois**. C
 - Lien avec les autres capabilities : Shift left existe aussi en Usage Optimization (contrôles de consommation dès la conception), Rate Optimization (comparer prix et engagements **avant** l'achat), Licensing & SaaS (tester conditions et **sortie** avant signature), Sustainability (arbitrages carbone dès la conception).
 
 ## Maturité Crawl / Walk / Run
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | Décisions **au cas par cas**, liées aux besoins immédiats de livraison, peu reliées aux métriques métier ; placement par **patterns par défaut et règles empiriques** ; revues **ad hoc** (nouvelle demande, incident, alerte coût) ; budgets, prévisions et approbations **informels** ; gouvernance manuelle ou peu scriptée |
-| **Walk** | **Processus structuré** pour la nouvelle demande et le changement, de plus en plus relié aux métriques des business units ; **trade-off model documenté** (coût, valeur, souveraineté, résilience, durabilité) **réutilisé au build** ; personas requis présents à des **revues régulières** ; revue à cadence fixe ou sur signal ; planification et budget des workloads modifiés **obligatoires** mais pas encore standardisés ; automatisation de la conformité et reporting centralisé en croissance |
-| **Run** | Approche **continue** et à l'échelle (architecture, placement, onboarding), **droits de décision clairs** et responsabilité partagée ; **design variance** réinjectée dans la pattern library ; **triage formel** (dépense, usage, valeur, adoption + faisabilité financière et technique) ; budgets, prévisions et mesures standardisés ; **IaC, policy as code, templates** très utilisés ; transparence complète du monitoring ; **évaluation post-changement systématique** ; décisions revues quand le contexte change |
+
+Critères officiels (paraphrase), par niveau :
+
+- **Crawl** :
+  - Décisions **au cas par cas**, liées aux besoins immédiats de livraison, peu reliées aux métriques métier
+  - Placement par **patterns par défaut et règles empiriques**
+  - Revues **ad hoc** (nouvelle demande, incident, alerte coût)
+  - Budgets, prévisions et approbations **informels**
+  - Gouvernance manuelle ou peu scriptée
+- **Walk** :
+  - **Processus structuré** pour la nouvelle demande et le changement, de plus en plus relié aux métriques des business units
+  - **Trade-off model documenté** (coût, valeur, souveraineté, résilience, durabilité) **réutilisé au build**
+  - Personas requis présents à des **revues régulières**
+  - Revue à cadence fixe ou sur signal
+  - Planification et budget des workloads modifiés **obligatoires** mais pas encore standardisés
+  - Automatisation de la conformité et reporting centralisé en croissance
+- **Run** :
+  - Approche **continue** et à l'échelle (architecture, placement, onboarding), **droits de décision clairs** et responsabilité partagée
+  - **Design variance** réinjectée dans la pattern library
+  - **Triage formel** (dépense, usage, valeur, adoption + faisabilité financière et technique)
+  - Budgets, prévisions et mesures standardisés
+  - **IaC, policy as code, templates** très utilisés
+  - Transparence complète du monitoring
+  - **Évaluation post-changement systématique**
+  - Décisions revues quand le contexte change
 
 Indices pour reconnaître le niveau dans une question :
 - « on prend le pattern habituel », « revue quand la facture explose » → **Crawl**.
@@ -141,6 +165,7 @@ Indices pour reconnaître le niveau dans une question :
 - « policy as code », « comparaison systématique construit vs modélisé » → **Run**.
 
 ## Personas
+
 | Persona | Rôle dans la capability |
 |---|---|
 | **FinOps Practitioner** | Relier les options de placement aux métriques métier ; évaluer la viabilité financière ; **aide à la décision** coût, usage, impact (conception, intake, onboarding) ; métadonnées d'allocation, conformité aux policies et prévisions avec Engineering ; **suivi des bénéfices** |
@@ -154,6 +179,7 @@ Indices pour reconnaître le niveau dans une question :
 
 ## KPIs et mesures de succès
 ### Catégories officielles
+
 | Catégorie | Exemples de mesures |
 |---|---|
 | **Unit economics and value** | Tendance du **coût unitaire** (par transaction, par exécution de modèle) ; **bénéfices réalisés vs business case** ; taux de **réinvestissement** des économies |
@@ -164,6 +190,7 @@ Indices pour reconnaître le niveau dans une question :
 | **Continuous improvement** | Taux de validation post-changement ; réutilisation des patterns ; **adoption des patterns et design variance** |
 
 ### KPIs avec formule (FinOps for SaaS Working Group)
+
 | KPI | Formule | Lecture |
 |---|---|---|
 | **Redundant Application Coverage Percent** | Spend on Overlapping Tools ÷ Total SaaS Spend | Plus c'est haut, plus il y a à **consolider** |
@@ -175,7 +202,8 @@ Exemple : dépense SaaS annuelle 500 000 €, dont 75 000 € pour des outils qu
 - Un placement « moins cher » en absolu peut être moins bon si le **coût par unité de valeur** monte. Exemple : 48 000 € pour 2 M de transactions (0,024 €) vs 51 000 € pour 2,4 M (0,021 €) → la seconde option est meilleure en unit economics. Voir [Unit Economics](../04-quantify-business-value/05-unit-economics.md).
 - Le dénominateur (transactions, clients) vient de la persona **Product**.
 
-## Sorties officielles
+## Sorties officielles (approfondissement)
+
 | Famille | Sorties |
 |---|---|
 | Triage and cadence | Processus de revue répétable ; liste priorisée de candidats (**valeur vs effort**) |
@@ -184,6 +212,7 @@ Exemple : dépense SaaS annuelle 500 000 €, dont 75 000 € pour des outils qu
 | Continuous improvement | Résultats d'évaluation post-changement, leçons apprises ; mises à jour des standards, patterns et gouvernance |
 
 ## Tableaux de comparaison / de décision
+
 | Situation dans la question | Concept attendu |
 |---|---|
 | Deux environnements payés en parallèle pendant une migration | **Transition states** |

@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Team » de la mind map de [06 — Manage the FinOps Practice](../06-manage-finops-practice.md). Domaine officiel : **Manage the FinOps Practice** (capabilities **FinOps Practice Operations** et **FinOps Education & Enablement**).
 
 ## L'essentiel en 5 lignes
-- **FinOps Practice Operations** = construire et faire fonctionner la pratique, *« driving a culture of accountability »* par une équipe FinOps efficace ; 4 volets : *Build a FinOps team*, *Manage the FinOps practice*, *Collaborate and make decisions*, *Drive stakeholder adoption*.
-- « FinOps team » est un **terme inclusif** : équipe centrale, comité **virtuel** (souvent Finance + Engineering), **hub-and-spoke**, ou fonction sous un autre nom (*Technology Business Office*, Platform Engineering, **Cloud Center of Excellence**) ; rattachement au dirigeant qui rend la technologie utile : **CTO/CIO** ou **CFO**.
-- Le **modèle de décision** documente **qui décide et qui conseille** pour les décisions urgentes ou transverses : **prépaiement de réservations** (Finance, Procurement, Leadership), **dépassement de budget** (Finance, Product, Leadership, Allied), **anomalies** (Engineering).
-- **FinOps Education & Enablement** = formation, développement des compétences et activités pratiques pour que **toute l'organisation** adopte le FinOps ; crée un **vocabulaire commun** ; 2 volets : *Ensure organizational alignment* (avec les **RH**) et *Enable training programs*.
-- Maturité : **Crawl** = soutien virtuel, formation au sein de chaque équipe à la demande ; **Walk** = équipe établie, modèle de décision formel, **programme de champions**, référentiel de terminologie ; **Run** = financement régulier, champions, formation **requise pour toutes les personas**, FinOps dans les **fiches de poste et l'onboarding**.
+- **Principe** : le FinOps est l'affaire de tous ; une petite équipe outille, forme et fait décider, chaque persona agit sur ce qu'elle possède.
+- **FinOps Practice Operations** construit et fait fonctionner la pratique : bâtir l'équipe, la piloter, faire collaborer et décider, faire adopter.
+- Équipe = terme **inclusif** (centrale, virtuelle, hub-and-spoke, CCoE…), aucune forme imposée ; rattachement au dirigeant qui rend la techno utile : **CTO/CIO** ou **CFO**.
+- **Modèle de décision** : documenter qui décide et qui conseille pour les prépaiements de réservations, les dépassements de budget et les anomalies.
+- **Education & Enablement** donne un langage commun ; Walk, champions et référentiel de termes ; Run, formation **requise pour toutes les personas**.
 
 ## Vue d'ensemble : la paire « Équipe »
+
 | | FinOps Practice Operations | FinOps Education & Enablement |
 |---|---|---|
 | Question | Qui fait le FinOps, où, comment décide-t-on ? | Comment chacun apprend-il à faire sa part ? |
@@ -17,6 +18,7 @@
 | Marqueur Run | Toute l'organisation a adopté le FinOps, champions, décision documentée | Formation requise pour toutes les personas, onboarding |
 
 ### Anciens noms
+
 | Ancien nom | Nom actuel |
 |---|---|
 | *Establishing FinOps Culture* | **FinOps Practice Operations** (fusion, lien « former page ») |
@@ -62,19 +64,34 @@ Le working group **Adopting FinOps** présente aujourd'hui **4 étapes** : **Res
 - Erreurs signalées par le working group : supposer que l'audience connaît le FinOps, **tout faire en même temps**, sur-concevoir les premières solutions, oublier les contrats, ne pas formuler de demande claire, laisser la proposition retomber après acceptation.
 - Examen : si la question cite « Plan, Socialize, Prepare », réponds avec ces noms ; si elle cite « Research, Propose, Prepare, Launch », c'est la version du working group. Le fond est le même : **préparer, obtenir le sponsor, préparer l'organisation, lancer et ancrer**.
 
-### Virtual, central, hub and spoke (formes d'équipe)
-| Forme | Description officielle | Atouts | Limites | Typique de |
-|---|---|---|---|---|
-| **Virtuelle** | Comité de personnes issues d'autres équipes, souvent **Finance + Engineering** | Démarrage rapide, coût faible | Temps partiel, capacité limitée | **Crawl** (*« virtual FinOps team support… rather than hiring »*) |
-| **Centrale** | Équipe FinOps dédiée | Expertise, cohérence, outillage commun | Risque d'être perçue comme une police des coûts éloignée des équipes | Walk (pratique courante) |
-| **Hub-and-spoke** | Équipe centrale + membres **intégrés aux équipes d'ingénierie** | Le centre outille, les relais agissent dans les équipes | Demande un programme de champions | **Run** (champions qui étendent la portée) |
-| **Autre nom** | *Technology Business Office*, fonction dans **Platform Engineering**, **Cloud Center of Excellence** (ou *Cloud Business Office*) | S'appuie sur l'existant | Le FinOps peut y être dilué | Selon l'organisation |
+### Les formes d'équipe et les trois structures
+La fiche de référence des modèles d'équipe est [07-team-models](../01-principes-scopes-personas/07-team-models.md). Ici, l'angle de la capability.
 
+**Formes citées par la page FinOps Practice Operations** (atouts et limites : pratique courante, livre *Cloud FinOps*) :
+
+| Forme | Description officielle | Atouts | Limites |
+|---|---|---|---|
+| **Virtuelle** | Comité de personnes issues d'autres équipes, souvent **Finance + Engineering** | Démarrage rapide, coût faible | Temps partiel, capacité limitée |
+| **Centrale** | Une seule équipe FinOps | Expertise, cohérence, outillage commun | Relations plus lentes à construire, risque d'être vue comme une police des coûts |
+| **Hub-and-spoke** | Équipe centrale + membres **intégrés aux équipes d'ingénierie** | Le centre outille, les relais agissent dans les équipes | Frontières hub/spokes à clarifier |
+| **Autre nom** | *Technology Business Office*, fonction dans **Platform Engineering**, **Cloud Center of Excellence** (ou *Cloud Business Office*) | S'appuie sur l'existant | Le FinOps peut y être dilué |
+
+**Tableau officiel des structures** (paper *Building FinOps Teams*) :
+
+| Structure | Taille d'organisation | Maturité | Complexité du Scope | Pour qui |
+|---|---|---|---|---|
+| **Centralized** | Any | **Any** | Any | Organisations qui construisent une pratique ou ont besoin d'une gouvernance forte |
+| **Distributed** | Large | Any | Complex | Équipes qui ont besoin de décisions rapides et de processus souples |
+| **Hub and Spoke** | Medium to large | **Medium to high** | Complex or growing | Équilibrer contrôle central et vitesse locale |
+
+- **Pas de progression officielle** « virtuel = Crawl, central = Walk, hub = Run » : une équipe centrale convient à **toute** maturité, le hub-and-spoke à une maturité **moyenne à élevée**.
+- Le hub-and-spoke est possible quand la maturité est *medium to high* ; rester **centralisé avec des champions** reste valable.
+- La maturité de la capability Practice Operations **ne définit pas** un modèle d'équipe. Elle cite seulement, en **Crawl**, un *« virtual FinOps team support… rather than hiring »* et, en **Run**, des **champions** et des *virtual extensions* qui étendent la portée de l'équipe.
+- **Distributed** : les practitioners sont intégrés aux équipes hôtes et **rapportent à elles**, sans hub. C'est un modèle officiel, distinct du hub-and-spoke.
 - La **taille** de l'équipe croît quand l'usage technologique se diversifie et que plus d'équipes s'engagent ; la construction est **incrémentale** et les compétences (leadership, communication, analyse, technique) évoluent.
 - Profil idéal du lead (critère Crawl) : expérience pratique de FinOps Practitioner, credential **FinOps Certified Professional**, influence interne, gestion de projets complexes ; le **FinOps Job Board** aide si personne n'est disponible en interne.
-- Les colonnes « Atouts / Limites / Typique de » viennent de la pratique courante (livre *Cloud FinOps*) et de la lecture des critères de maturité, pas d'un tableau officiel.
 
-### Report to CTO, CIO, CFO (rattachement)
+### À qui l'équipe rend compte
 - Règle officielle : l'équipe rend compte au dirigeant *« responsible for making technology selections and use successful »*.
   - Organisation orientée **transformation numérique** → souvent **CTO ou CIO**.
   - Organisation orientée **contrôle financier** → parfois **CFO**.
@@ -82,7 +99,7 @@ Le working group **Adopting FinOps** présente aujourd'hui **4 étapes** : **Res
 - Quel que soit le rattachement, l'équipe entretient une relation forte avec **tous les leaders de personas** et relie sa structure à la gouvernance existante pour clarifier lignes de reporting et responsabilités.
 - Cheat code : **« rattaché à qui rend la techno utile »**.
 
-### Decision model (modèle de décision)
+### Le modèle de décision
 - **Utiliser les mécanismes de gouvernance existants** quand c'est possible.
 - **Documenter** la structure de décision et de responsabilité : **qui décide** et **qui ne fait que conseiller**.
 - Décisions types citées par la page, et personas qui y contribuent :
@@ -104,14 +121,41 @@ Le working group **Adopting FinOps** présente aujourd'hui **4 étapes** : **Res
 
 - Lien ESA : Leadership **approuve** les droits de décision ([01-lead](01-lead.md)) ; Practice Operations les rend **opérationnels**.
 
-### Maturité Practice Operations
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | Premières évaluations → synthèse du périmètre FinOps pour chaque persona de direction ; **objectifs et KPIs génériques** suffisent ; liste des ressources nécessaires et budget ; **leads FinOps identifiés** ; **plan de staffing initial**, liste de ressources, budget proposé ; **soutien virtuel** plutôt que recrutements ; périmètre, objectifs et calendrier initiaux ; quelques décisions critiques identifiées, processus immatures |
-| **Walk** | Équipe **bien établie**, rôle compris par la plupart des personas ; travail à plusieurs niveaux hiérarchiques ; stratégie technologique claire et **stratégie FinOps** avec objectifs et KPIs convenus ; revue régulière des besoins, de la taille, des rôles, du positionnement ; **la plupart** de l'organisation a adopté le FinOps ; sessions de planification transverses **régulières mais peu fréquentes** ; OKR internes, processus d'*intake*, tri des demandes, suivi des tâches, points de statut ; **modèle de décision plus formel**, exercé régulièrement |
-| **Run** | Équipe plus grande, connue de **toutes** les personas et de tous les niveaux ; **FinOps champions** pour étendre la portée ; objectifs et KPIs qui peuvent varier selon les cas d'usage ; ajustement **continu** de l'équipe, extensions virtuelles pour les cas particuliers ; **source de financement régulière** ; **toute** l'organisation a adopté le FinOps comme modèle opérationnel et culture ; planification transverse **fréquente** ; processus FinOps intégrés aux activités ; **modèle de décision complet** |
+### Maturité de Practice Operations
 
-### Activités par persona (Practice Operations)
+Critères officiels (paraphrase) :
+
+- **Crawl** :
+  - Premières évaluations → synthèse du périmètre FinOps pour chaque persona de direction
+  - **Objectifs et KPIs génériques** suffisent
+  - Liste des ressources nécessaires et budget
+  - **Leads FinOps identifiés**
+  - **Plan de staffing initial**, liste de ressources, budget proposé
+  - **Soutien virtuel** plutôt que recrutements
+  - Périmètre, objectifs et calendrier initiaux
+  - Quelques décisions critiques identifiées, processus immatures
+- **Walk** :
+  - Équipe **bien établie**, rôle compris par la plupart des personas
+  - Travail à plusieurs niveaux hiérarchiques
+  - Stratégie technologique claire et **stratégie FinOps** avec objectifs et KPIs convenus
+  - Revue régulière des besoins, de la taille, des rôles, du positionnement
+  - **La plupart** de l'organisation a adopté le FinOps
+  - Sessions de planification transverses **régulières mais peu fréquentes**
+  - OKR internes, processus d'*intake*, tri des demandes, suivi des tâches, points de statut
+  - **Modèle de décision plus formel**, exercé régulièrement
+- **Run** :
+  - Équipe plus grande, connue de **toutes** les personas et de tous les niveaux
+  - **FinOps champions** pour étendre la portée
+  - Objectifs et KPIs qui peuvent varier selon les cas d'usage
+  - Ajustement **continu** de l'équipe, extensions virtuelles pour les cas particuliers
+  - **Source de financement régulière**
+  - **Toute** l'organisation a adopté le FinOps comme modèle opérationnel et culture
+  - Planification transverse **fréquente**
+  - Processus FinOps intégrés aux activités
+  - **Modèle de décision complet**
+
+### Activités par persona pour Practice Operations
+
 | Persona | Activités |
 |---|---|
 | **FinOps Practitioner** | Analyser objectifs, forces, faiblesses, opportunités et blocages ; exprimer les besoins de staffing (ETP, virtuels, placement, budget, objectifs) ; mener l'adoption auprès des dirigeants et des équipes concernées ; points réguliers ; **référentiel** de rapports accessible |
@@ -122,7 +166,7 @@ Le working group **Adopting FinOps** présente aujourd'hui **4 étapes** : **Res
 | **Leadership** | Orienter les objectifs ; soutenir l'équipe ; **revoir régulièrement son efficacité** et décider des changements de staffing, périmètre, taille, structure ; **fournir financement et ressources** |
 | **Allied Personas** | Comprendre les objectifs ; modèle de décision (**dépassements de budget**) |
 
-### KPIs et entrées/sorties (Practice Operations)
+### KPIs et entrées de Practice Operations
 - **Économies et coûts évités** générés par l'équipe (preuve de valeur) ; voir [06-savings-vs-avoidance](../04-quantify-business-value/06-savings-vs-avoidance.md).
 - **Notoriété** de l'équipe et **adoption** de la culture FinOps.
 - Accès de l'équipe à **tous les niveaux** et disciplines.
@@ -138,7 +182,8 @@ Le working group **Adopting FinOps** présente aujourd'hui **4 étapes** : **Res
 - Intégrer le coût aux rituels existants (sprint review, revue d'architecture).
 - **Éviter le blâme** : le FinOps maximise la **valeur**, il ne coupe pas tout.
 
-### Cadence (operating rhythm)
+### La cadence de la pratique (operating rhythm)
+
 | Fréquence | Rituel |
 |---|---|
 | Hebdomadaire | Revue des anomalies (pratique courante) |
@@ -159,14 +204,16 @@ Le working group **Adopting FinOps** présente aujourd'hui **4 étapes** : **Res
 
 - Socle : certifications FinOps Foundation (**Certified Practitioner, Engineer, Professional**) et cours par persona ; plus des compétences techniques et métier (fournisseurs, services, priorités, résultats).
 
-### Shared vocabulary (vocabulaire commun)
+### Le vocabulaire commun
 - But premier : que Finance, Engineering, Product, Procurement et Leadership donnent **le même sens** aux mêmes mots (amortized cost, commitment discount, showback…).
 - En **Crawl**, *« some common terms are defined, but many are poorly understood »* entre disciplines et silos.
 - En **Walk**, un **référentiel commun** de terminologie FinOps et sustainability est accessible à toutes les personas ; en **Run**, il est **utilisé** par toutes.
 - **FOCUS** fournit un vocabulaire normalisé pour les données de facturation (voir [02-focus](../03-understand-usage-cost/02-focus.md)) ; ESA le cite comme **langage commun** de direction.
+- Pourquoi chaque persona s'y intéresse, coût unitaire et FOCUS comme pont : section [Motivations et langage commun](#motivations-et-langage-commun).
 - Bibliothèque interne : documentation, **glossaires**, livrables (stratégie de tagging, politiques de gouvernance, playbooks d'optimisation).
 
-### Les 5 modes de diffusion
+### Les 5 modes de diffusion de la formation
+
 | Mode | Exemples officiels |
 |---|---|
 | Communications et événements internes | All-hands, rencontres ou **hackathons** FinOps, **brown-bag**, **FinOps Day** réunissant engineering, finance, leadership, product |
@@ -175,21 +222,47 @@ Le working group **Adopting FinOps** présente aujourd'hui **4 étapes** : **Res
 | Occasions d'appliquer | Défis internes, prises de parole, team building, associations (FinOps Foundation, CNCF, ITAM Forum, Green Software Foundation…) |
 | Exigences formelles et documentation | Certifications, compétences et fiches de rôle par persona ; FinOps dans l'**onboarding** et les **fiches de poste** avec les RH ; bibliothèque interne |
 
-### Champions program (programme de champions)
-- Un **FinOps Champion** est un relais volontaire ou désigné dans une équipe ou une BU, qui porte les pratiques FinOps localement (pratique courante ; la page renvoie à l'asset *What is a FinOps Champions Program?*).
-- Le programme de champions est un critère **Walk** d'Education & Enablement (*« FinOps Champion programs help build a FinOps culture »*) et un critère **Run** de Practice Operations (champions qui étendent la portée de l'équipe).
+### Le programme de champions
+- **Définition officielle** : un FinOps Champion est une personne de l'organisation qui occupe un rôle voisin du FinOps (Finance, Engineering, ITAM ou autre équipe) et qui a été sélectionnée pour participer à un programme formel de champions FinOps (*« selected to participate in a formal FinOps champion program »*). Ce n'est donc **pas** un volontaire informel. Définition de référence : [07-team-models](../01-principes-scopes-personas/07-team-models.md).
+- *« Having a champion program is beneficial no matter the FinOps maturity of an organization »* : utile à tout niveau de maturité.
+- Le programme de champions est un critère **Walk** d'Education & Enablement (*« FinOps Champion programs to support the development of a FinOps culture throughout the organization »*) et un critère **Run** de Practice Operations (champions qui étendent la portée de l'équipe).
 - Le Practitioner **identifie les champions par persona** et collabore avec eux sur les besoins de formation ; les futurs champions se repèrent dès l'étape **Research** de l'adoption.
 - En Run de FinOps Assessment, des **champions dédiés évaluent les BU** ([01-lead](01-lead.md)).
-- C'est le moteur du passage **central → hub-and-spoke**.
+- Variante officielle : *« Some centralized teams get a similar effect by using FinOps Champions as informal spokes »* ; une équipe centrale obtient ainsi un effet proche du hub-and-spoke.
 
-### Required for all personas (requis pour toutes les personas)
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | Formation **au sein de chaque équipe** selon ses besoins ; bases : métadonnées et organisation des comptes, allocation, ownership ; focus sur **usage optimization** et **rate optimization** ; les chefs d'équipe distribuent les responsabilités ; on se forme **quand on en voit le besoin** ; termes mal compris entre silos |
-| **Walk** | Formation **entre équipes** ; sujets élargis (**prévision, coûts partagés, budget, impact environnemental**) ; cible le domaine *Quantify Business Value* ; responsabilités transverses ; formation proposée **proactivement** aux parties prenantes clés ; formations externes recommandées pour certaines personas ; **programmes de champions** ; formation adaptée aux outils et rôles de l'organisation ; **référentiel commun** de terminologie |
-| **Run** | Enablement **à l'échelle de l'entreprise** ; toutes les pratiques, y compris **ESG** ; les **dirigeants** pilotent ; formation **requise pour toutes les personas** et planifiée **avant** le besoin ; accès aux formations des fournisseurs ; FinOps et notions de sustainability numérique dans les **exigences de poste et l'onboarding** (salariés et prestataires) ; événements internes durables ; référentiels utilisés par tous |
+### Maturité d'Education & Enablement : jusqu'à la formation requise pour tous
+
+Critères officiels (paraphrase) :
+
+- **Crawl** :
+  - Formation **au sein de chaque équipe** selon ses besoins
+  - Bases : métadonnées et organisation des comptes, allocation, ownership
+  - Focus sur **usage optimization** et **rate optimization**
+  - Les chefs d'équipe distribuent les responsabilités
+  - On se forme **quand on en voit le besoin**
+  - Termes mal compris entre silos
+- **Walk** :
+  - Formation **entre équipes**
+  - Sujets élargis (**prévision, coûts partagés, budget, impact environnemental**)
+  - Cible le domaine *Quantify Business Value*
+  - Responsabilités transverses
+  - Formation proposée **proactivement** aux parties prenantes clés
+  - Formations externes recommandées pour certaines personas
+  - **Programmes de champions**
+  - Formation adaptée aux outils et rôles de l'organisation
+  - **Référentiel commun** de terminologie
+- **Run** :
+  - Enablement **à l'échelle de l'entreprise**
+  - Toutes les pratiques, y compris **ESG**
+  - Les **dirigeants** pilotent
+  - Formation **requise pour toutes les personas** et planifiée **avant** le besoin
+  - Accès aux formations des fournisseurs
+  - FinOps et notions de sustainability numérique dans les **exigences de poste et l'onboarding** (salariés et prestataires)
+  - Événements internes durables
+  - Référentiels utilisés par tous
 
 ### Certifications recommandées par persona
+
 | Persona | Certification recommandée |
 |---|---|
 | **FinOps Practitioner** | FinOps Certified **Practitioner**, puis FinOps Certified **Professional**, plus les fondamentaux des grands fournisseurs |
@@ -202,7 +275,8 @@ Le working group **Adopting FinOps** présente aujourd'hui **4 étapes** : **Res
 
 Activités spécifiques : Product rend visibles les objectifs business par des concepts contextualisés (**unit economics** de ses produits) ; Engineering intègre et **priorise** les initiatives FinOps dans son travail quotidien ; Leadership soutient l'ajout du FinOps aux **fiches de poste** et en parle régulièrement ; le Practitioner travaille avec les **RH** sur exigences de poste, onboarding et parcours par persona et crée la **base de connaissances centrale**.
 
-### KPIs Education & Enablement
+### KPIs d'Education & Enablement
+
 | KPI | Formule / mesure |
 |---|---|
 | **% de personas formées ou certifiées** | (nombre certifié réel / cible de certification) × 100 ; sources : Credly, LinkedIn, enquêtes, registres de formation |
@@ -211,10 +285,11 @@ Activités spécifiques : Product rend visibles les objectifs business par des c
 | **Ratio de consultation** | Équipes ayant consulté wiki, Confluence ou supports ; à rapprocher des utilisateurs actifs mensuels (MAU) des outils de coût |
 
 - Exemple : cible 40 personnes certifiées Practitioner, 26 certifiées → 26 / 40 × 100 = **65 %**. Lunch-and-learn : 150 invités, 45 présents → **30 %**.
-- La fiche détaillée du KPI sur finops.org donne une autre écriture, (cible − réel) / cible × 100, qui mesure l'**écart restant** (ici 35 %) : retenir la version de la page de capability (à vérifier selon la formulation de la question).
+- La fiche détaillée du KPI sur finops.org écrit (cible − réel) / cible × 100 : cette formule mesure l'**écart restant** (ici 35 %). Le « % de personas formées » de la page de capability est (réel / cible) × 100 (ici 65 %) : c'est celle-ci qui répond à « quelle part est formée ? ».
 - **Entrées / sorties officielles** : formations ciblées ; données **RH** (besoins, participation, certifications) ; cours transverses ; *brown-bag / lunch-and-learn* ; **base de connaissances centrale** ; **stratégie de communication** des succès ; occasions régulières de poser des questions ; **forum central** de questions et de feedback.
 
 ### Mise en pratique : plan type pour une entreprise qui démarre
+
 | Période | Équipe (Practice Operations) | Formation (Education & Enablement) |
 |---|---|---|
 | Mois 1 | Sponsor, FinOps lead à temps plein, **comité virtuel** (contrôleur, architecte, acheteur, un représentant par BU) | Kick-off dirigeants et BU : pourquoi, principes, vocabulaire |
@@ -223,6 +298,7 @@ Activités spécifiques : Product rend visibles les objectifs business par des c
 | 12–18 mois | **Hub-and-spoke** avec un champion par BU | Module FinOps dans l'onboarding avec les RH (cible Run) |
 
 ### Personas : qui fait quoi dans le domaine (vue transverse)
+
 | Persona | Rôle typique dans Manage the FinOps Practice |
 |---|---|
 | **FinOps Practitioner** | Pilote la pratique, définit les politiques, mène les évaluations et les choix d'outils, forme, route et valide les factures |
@@ -235,7 +311,7 @@ Activités spécifiques : Product rend visibles les objectifs business par des c
 
 Personas détaillées : [05-core-personas](../01-principes-scopes-personas/05-core-personas.md) et [06-allied-personas](../01-principes-scopes-personas/06-allied-personas.md).
 
-### Exemple de charte d'équipe (illustratif)
+### Exemple illustratif de charte d'équipe (approfondissement)
 - **Mission** : permettre à chaque équipe de prendre des décisions technologiques fondées sur la valeur, avec des données de coût exactes et à temps.
 - **Sponsor** : CIO ; co-sponsor : CFO.
 - **Forme** : FinOps lead à temps plein + comité virtuel (Finance, architecture, Procurement, un représentant par BU) ; cible hub-and-spoke avec un champion par BU.
@@ -246,6 +322,7 @@ Personas détaillées : [05-core-personas](../01-principes-scopes-personas/05-co
 - **KPIs** : % de dépense allouée, économies et coûts évités, usage des dashboards, % de personas formées.
 
 ### Ce que fait concrètement un FinOps Champion
+
 | Activité | Effet |
 |---|---|
 | Relayer le showback dans son équipe et expliquer les écarts | Responsabilité locale (*Everyone takes ownership*) |
@@ -262,7 +339,32 @@ Personas détaillées : [05-core-personas](../01-principes-scopes-personas/05-co
 - Former seulement l'équipe FinOps : le vocabulaire reste incompris entre silos.
 - Décider au cas par cas les prépaiements ou dépassements, sans modèle documenté.
 
+## Motivations et langage commun
+Objectif du module de cours *Motivations & Common Language* : obtenir la collaboration en parlant à chaque persona **de ce qui la motive**, avec **des mots que tous comprennent**.
+
+### Pourquoi chaque persona s'intéresse au FinOps
+
+| Persona | Objectif officiel (*Primary Goal*) | Ce que le FinOps lui apporte |
+|---|---|---|
+| **FinOps Practitioner** | *« Drive a culture of accountability and data-backed decision making… »* | Un rôle de pont entre business, engineering et finance |
+| **Engineering** | *« Deliver technology solutions that balance cost, speed, and quality… »* | Des données de coût et d'usage normalisées, traitées comme la disponibilité ou la résilience |
+| **Finance** | *« Accurately budget, forecast, and report technology costs »* | Des prévisions fiables, une catégorisation cohérente, moins de dépense non allouée |
+| **Product** | *« Quickly bring new products and features to market with a predictable price point »* | Un coût unitaire et un *cost to serve* pour arbitrer ; Product fournit la valeur (le dénominateur) |
+| **Procurement** | *« Effective management of technology procurement creating value from partner and vendor interactions »* | Des prévisions par catégorie pour acheter au bon moment et vérifier prix et conditions |
+| **Leadership** | *« Ensure technology investments are aligned with business objectives to maximize business value »* | Le lien entre investissement et résultats, la prévisibilité, les arbitrages |
+
+- **Adapter le message** : à l'ingénieur, on parle performance et coût par unité, pas « réduire la facture » ; au CFO, prévisibilité et stabilité du coût unitaire ; au dirigeant, valeur et vitesse.
+- Objectifs, frustrations et KPIs de chaque persona : [05-core-personas](../01-principes-scopes-personas/05-core-personas.md).
+
+### Un langage commun
+- **Pourquoi** : sans définitions partagées, Finance et Engineering parlent de « coût » sans parler du même chiffre (prix catalogue, montant facturé, coût amorti après remise). En Crawl d'Education & Enablement, *« some common terms are defined, but many are poorly understood »*.
+- **Coût unitaire** (*unit cost*) = coût ÷ unité de valeur business (client, commande, transaction, token). C'est le pont entre personas : Engineering agit sur le numérateur, Product fournit le dénominateur, Finance et Leadership lisent la valeur. Voir [05-unit-economics](../04-quantify-business-value/05-unit-economics.md).
+- **Glossaire partagé** : référentiel de terminologie FinOps et sustainability accessible à toutes les personas (Walk), utilisé par tous (Run), bâti sur la terminologie de la FinOps Foundation (voir le [glossaire](../../glossaire.md)).
+- **FOCUS** : spécification ouverte qui normalise les données de facturation de tous les fournisseurs (mêmes colonnes, par exemple *ListCost*, *BilledCost*, *EffectiveCost*). ESA le cite comme **langage commun** de direction, Intersecting Disciplines comme terminologie partagée entre disciplines. Voir [02-focus](../03-understand-usage-cost/02-focus.md).
+- **Exemple** : l'ingénieur annonce 120 k€ (prix catalogue), la Finance 95 k€ (coût après remise d'engagement amortie). On convient d'une colonne FOCUS de référence (*EffectiveCost* pour le showback) et chacun lit le même chiffre.
+
 ## Tableaux de comparaison / de décision
+
 | Indice dans la question | Capability |
 |---|---|
 | Culture, structure d'équipe, rattachement, staffing, financement de l'équipe | **FinOps Practice Operations** |
@@ -282,6 +384,9 @@ Personas détaillées : [05-core-personas](../01-principes-scopes-personas/05-co
 
 ## Pièges d'examen
 - « Il faut une grande équipe centrale dès le départ » → **faux** : en Crawl, soutien **virtuel**, plusieurs formes valides.
+- « Virtuel = Crawl, central = Walk, hub-and-spoke = Run » → **faux** : aucune progression officielle ; Centralized convient à **toute** maturité, Hub and Spoke à une maturité **moyenne à élevée**.
+- « Les champions sont des volontaires informels » → **faux** : personnes aux rôles voisins **sélectionnées** dans un **programme formel**, utile à toute maturité.
+- « Distributed = hub-and-spoke » → **faux** : en Distributed, pas de hub ; les practitioners rapportent aux équipes hôtes.
 - « L'équipe FinOps doit s'appeler FinOps team » → **faux** : CCoE, Cloud Business Office, Technology Business Office sont des formes acceptées.
 - « L'équipe FinOps est toujours rattachée au CFO » → **faux** : au dirigeant qui rend la technologie utile, souvent **CTO/CIO**, parfois CFO.
 - « L'équipe FinOps réduit elle-même la dépense de chaque équipe » → **faux** : *enabled centrally*, mais chaque équipe **possède son usage**.
@@ -361,3 +466,6 @@ Contenu FinOps Foundation sous licence CC BY 4.0, paraphrasé.
 - https://www.finops.org/framework/capabilities/executive-strategy-alignment/ — corrélation rattachement CTO/CIO et alignement stratégique
 - https://www.finops.org/assets/terminology/ — CCoE et Cloud Business Office comme autres noms de l'équipe FinOps
 - https://www.finops.org/framework/domains/manage-finops-practice/ — objectifs et principes du domaine
+- https://www.finops.org/wg/building-finops-teams-roles-structures-career-paths/ — tableau officiel des structures (Centralized, Distributed, Hub and Spoke), champions comme spokes informels
+- https://www.finops.org/wg/what-is-a-finops-champions-program/ — définition formelle des champions, utiles à toute maturité
+- https://www.finops.org/framework/personas/ — Primary Goals des personas (motivations)

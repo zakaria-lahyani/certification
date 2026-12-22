@@ -2,18 +2,18 @@
 > Fiche détaillée du sujet « Definition » de la mind map de [01 — Définition, principes, scopes et personas](../01-principes-scopes-personas.md). Domaine officiel : **Définition et principes** (programme du [README](../../README.md) ; l'examen blanc l'estime à environ 8 questions sur 50 sous « Principes, définition et culture », car la FinOps Foundation ne publie pas de pondération officielle).
 
 ## L'essentiel en 5 lignes
-- Définition actuelle, mot pour mot : *"FinOps is an operational framework and cultural practice which maximizes the business value of technology, enables timely data-driven decision making, and creates financial accountability through collaboration between engineering, finance, and business teams."*
-- Elle date du **Framework 2026** (publié le 19 mars 2026), alignée sur la nouvelle mission de la Foundation : *"Advancing the People who manage the Value of Technology"*. La page *What is FinOps?* porte la mention « Updated: December 2026 ».
-- Trois verbes à retenir : **maximizes** (la business value), **enables** (des décisions timely et data-driven), **creates** (la financial accountability). Le moyen est la **collaboration** engineering + finance + business.
-- Le mot « cost » n'apparaît pas : **le but n'est pas de réduire la facture**, mais de tirer le plus de valeur de la technologie (*"If it seems that FinOps is about saving money, think again"*).
-- Historique : 2021 *"cloud financial management discipline"* → déc. 2023 *"business value of cloud"* → 2025 ajout de *"and technology"* → 2026 *"business value of technology"*.
+- Principe : le FinOps cherche la **valeur** de la technologie, pas la baisse de la facture ; dépenser plus peut être la bonne décision.
+- Définition actuelle : un *operational framework* et une *cultural practice* qui **maximise** la valeur, **permet** des décisions *timely* et **crée** l'accountability.
+- Le moyen est la **collaboration** entre engineering, finance et business teams ; le mot « cost » n'apparaît pas dans la définition.
+- Pourquoi le FinOps existe : le cloud a **décentralisé les achats**, rendu le coût **variable**, accéléré la livraison et confié la dépense aux **ingénieurs**.
+- Historique : 2021 *discipline* de CFM → déc. 2023 *value of cloud* → 2025 ajout de *and technology* → mars 2026 *value of technology*.
 
 ## Le texte officiel et son découpage
 
 ### La phrase complète
 > *"FinOps is an operational framework and cultural practice which maximizes the business value of technology, enables timely data-driven decision making, and creates financial accountability through collaboration between engineering, finance, and business teams."*
 
-Source : finops.org/framework (bandeau d'accueil) et finops.org/introduction/what-is-finops (attribuée au *FinOps Foundation Technical Advisory Council*).
+Source : finops.org/framework (bandeau d'accueil) et finops.org/introduction/what-is-finops (attribuée au *FinOps Foundation Technical Advisory Council* ; page mise à jour en décembre 2026). Cette version vient du **Framework 2026** (publié le 19 mars 2026), alignée sur la nouvelle mission de la Foundation : *"Advancing the People who manage the Value of Technology"*.
 
 ### Découpage pour la mémoire
 
@@ -26,7 +26,7 @@ Source : finops.org/framework (bandeau d'accueil) et finops.org/introduction/wha
 | *creates financial accountability* | **Résultat** | Chacun répond de sa consommation |
 | *through collaboration between engineering, finance, and business teams* | **Moyen** | Trois familles d'acteurs, ensemble |
 
-- Moyen mnémotechnique de la fiche parente : **O-C-V-T-A-C** → **O**perational framework, **C**ultural practice, **V**alue, **T**imely decisions, **A**ccountability, **C**ollaboration.
+- Trois verbes portent la phrase : **maximizes** (la business value), **enables** (des décisions timely et data-driven), **creates** (la financial accountability).
 - Les trois familles citées (engineering, finance, business) annoncent les **personas** : Engineering, Finance, et côté business Product, Procurement, Leadership. Voir [05 — Core personas](05-core-personas.md).
 
 ### Ce que dit le reste de la page « What is FinOps? »
@@ -38,10 +38,27 @@ Source : finops.org/framework (bandeau d'accueil) et finops.org/introduction/wha
 - Objectif résumé par la page : *"identify, communicate, and optimize the value behind technology decisions to support business and technology objectives"*.
 - Arbitrages : les équipes distribuées arbitrent entre **speed, cost, and quality** dans leurs décisions d'architecture et d'investissement.
 
-## Maximize business value
+## Ce que le cloud a changé dans l'IT
+Le FinOps est né parce que le cloud a cassé le modèle d'achat et de pilotage de l'IT classique. Textes de la Foundation :
+- *"The cloud has fundamentally changed the way businesses approach IT development and operations."*
+- *"Now empowered with resource procurement, engineering teams spend more than needed without understanding cost efficiency."*
+- *"Surrounded by hundreds of new cost drivers, finance teams can't keep up with what teams are spending."*
+- *"Cloud spend is variable which is inherently difficult to predict"* : *"engineers can start workloads at any time typically without having to go through a procurement process."*
+
+| Dimension | Avant (data center) | Avec le cloud | Réponse FinOps |
+|---|---|---|---|
+| **Achats** | Centralisés : Procurement, bons de commande, cycles longs | **Décentralisés** : un ingénieur lance une ressource sans passer par Procurement | Accountability des équipes (principe 3), engagements centralisés (principe 5) |
+| **Modèle de coût** | Fixe, CAPEX amorti, connu à l'avance | **Variable**, à la consommation, constaté après coup | Données rapides (principe 4), décisions selon le modèle de coût (principe 6) |
+| **Vitesse** | Semaines ou mois pour obtenir du matériel | Minutes ; innovation rapide, droit à l'erreur (*fail fast*) | Décisions *timely* ; le FinOps suit le rythme de l'ingénierie |
+| **Qui engage la dépense** | Finance et Procurement, avant l'achat | Les **ingénieurs**, au moment de l'architecture et du déploiement | Coût = *first-class metric* ; collaboration Finance + Engineering (principe 1) |
+
+- Conséquence : la Finance ne peut plus contrôler seule la dépense en amont ; il faut **donner la visibilité aux ingénieurs** et **décider ensemble**, ce que résume la définition.
+- Ces mêmes changements touchent maintenant le SaaS (achats par carte d'entreprise), les data platforms et l'IA ([04 — Technology Categories](04-technology-categories.md)).
+
+## Maximiser la valeur business
 
 ### Valeur, pas économies
-- La page officielle l'écrit explicitement : *"FinOps is about getting the most value out of technology to drive efficient growth."*
+- La page officielle l'écrit explicitement : *"FinOps is about getting the most value out of technology to drive efficient growth."* Et met en garde : *"If it seems that FinOps is about saving money, think again."*
 - *"Sometimes a business will decide to tighten the belt; sometimes it'll decide to invest more."* : **dépenser plus** peut être la bonne décision FinOps si la valeur suit.
 - Exemples de valeur cités : plus de revenu, croissance de la base clients, vitesse de livraison des features, simplification du parc IT.
 - L'ajout de *"maximizes the business value"* (déc. 2023) traduisait le passage *"from a focus on cost to a focus on value"*, jusqu'à la direction générale qui demande *"bigger margins instead of smaller cloud bills"*.
@@ -66,7 +83,7 @@ Ce raisonnement (coût rapporté à une unité de valeur) est la **Unit Economic
 - Le FinOps garde un fort héritage cloud, mais la pratique couvre désormais *"all types of technology categories, such as SaaS, Licensing, Data Center, Data Cloud Platforms, and more"*.
 - D'où le remplacement de *cloud* par *technology* dans la définition, dans quatre principes et dans deux noms de domaines. Voir [04 — Technology Categories](04-technology-categories.md).
 
-## Timely data-driven decisions
+## Des décisions rapides fondées sur les données
 
 ### Ce que recouvre « timely »
 - La version 2021 disait *"data-driven spending decisions"* ; la version de déc. 2023 a ajouté **timely** et **decision making**.
@@ -85,7 +102,7 @@ Ces mêmes problèmes touchent désormais le private cloud, le PaaS, les produit
 - Un rapport mensuel exact mais arrivé six semaines trop tard ne permet aucune décision : il viole l'esprit *timely*.
 - Les données servent à **décider** (go/no-go d'une feature, achat d'engagement, choix d'architecture), pas seulement à constater.
 
-## Financial accountability
+## La responsabilité financière (accountability)
 
 ### Responsabilité partagée
 - *"creates financial accountability"* : le FinOps fait porter le coût par ceux qui le génèrent (principe 3, *Everyone takes ownership for their technology usage*).
@@ -110,13 +127,13 @@ Le site officiel présente le FinOps Framework en trois blocs :
 - Éléments affichés sur la page d'accueil, de haut en bas : définition → 6 principes → *Business Strategy / Technology Strategy* → scopes (Custom Scope, Product, Cost Center, +) → 7 technology categories (+) → 6 core personas → 5 allied personas → 4 domaines et 22 capabilities.
 - Phases : *"The FinOps journey consists of Inform, Optimize and Operate."* Maturité : *Crawl, Walk, Run*. Voir [Maturity model](../02-phases-maturite/05-maturity-model.md).
 
-## Historique de la définition
+## Historique de la définition (approfondissement)
 
 | Date | Texte (extrait clé) | Changement |
 |---|---|---|
 | Nov. 2021 (TAC) | *"FinOps is an evolving cloud financial management discipline and cultural practice that enables organizations to get maximum business value by helping engineering, finance, technology and business teams to collaborate on data-driven spending decisions."* | Première définition officielle, adossée au terme CFM |
 | 12 déc. 2023 (vote TAC) | *"…operational framework and cultural practice which maximizes the business value of cloud, enables timely data-driven decision making, and creates financial accountability through collaboration between engineering, finance, and business teams."* | *discipline* → **operational framework** ; retrait de *cloud financial management* ; ajout de *maximizes the business value*, *timely*, *collaboration* |
-| Mars 2025 (Framework 2025) | Ajout des mots *"and technology"* (« business value of cloud and technology », formulation exacte à vérifier) | Ère *Cloud+* ; introduction des scopes |
+| Mars 2025 (Framework 2025) | Ajout des mots *"and technology"* (texte publié en image sur finops.org ; Microsoft Learn le paraphrase en « business value of cloud and technology ») | Ère *Cloud+* ; introduction des scopes |
 | 19 mars 2026 (Framework 2026) | *"…maximizes the business value of technology…"* | Alignement sur la mission *"Advancing the People who manage the Value of Technology"* |
 
 Raisons officielles des changements de 2023 :
@@ -142,6 +159,7 @@ Chaque fragment de la définition renvoie à un élément du Framework, ce qui a
 | *of technology* (et non plus *of cloud*) | 6 · Take advantage of the variable cost model of the cloud | Technology Categories | [04](04-technology-categories.md) |
 
 ### Scénarios : la définition est-elle respectée ?
+
 | Scénario | Verdict | Fragment en cause |
 |---|---|---|
 | Le CFO fixe un objectif « −15 % sur la facture cloud » sans regarder le revenu | Non conforme | *maximizes the business value* |
@@ -155,6 +173,7 @@ Chaque fragment de la définition renvoie à un élément du Framework, ce qui a
 ## Tableaux de comparaison / de décision
 
 ### Définition vs idées reçues
+
 | Affirmation | Vrai / faux | Fragment officiel qui tranche |
 |---|---|---|
 | Le FinOps vise à réduire la facture cloud | Faux | *maximizes the business value* |
@@ -166,6 +185,7 @@ Chaque fragment de la définition renvoie à un élément du Framework, ce qui a
 | Dépenser plus peut être une bonne décision FinOps | Vrai | *"sometimes it'll decide to invest more"* |
 
 ### Reconnaître une « bonne » réponse
+
 | Mots qui signalent la bonne option | Mots qui signalent un distracteur |
 |---|---|
 | business value, collaboration, accountability, timely, data-driven, trade-offs | cut costs, minimize spend, Finance owns, monthly invoice review, tool |
@@ -178,6 +198,7 @@ Chaque fragment de la définition renvoie à un élément du Framework, ce qui a
 - Penser que seules engineering et finance collaborent : la définition cite aussi les **business teams**.
 - Croire que la définition dit encore *cloud* : la version actuelle dit **technology** (2026). *Cloud* reste juste dans une vieille question.
 - Associer *timely* à « en temps réel obligatoire » : *timely* veut dire assez tôt pour décider.
+- « Le cloud a simplifié le contrôle des dépenses » : faux ; il a **décentralisé** les achats vers les ingénieurs et rendu le coût **variable**, d'où le besoin du FinOps.
 - Croire que le Framework est prescriptif : il est ***flexible and non-prescriptive***, on choisit ses briques.
 
 ## Questions flash
@@ -241,11 +262,19 @@ Non : *"flexible and non-prescriptive"* ; on part du besoin le plus fort et on g
 La ***Technology Value Management***, avec l'AI Tokenomics et l'ITAM.
 </details>
 
+11. Citez quatre changements que le cloud a apportés à l'IT.
+<details><summary>Réponse</summary>
+
+Achats **décentralisés** (les ingénieurs dépensent sans Procurement), coût **variable** constaté après coup, **vitesse** de mise à disposition, **responsabilité de la dépense** passée aux ingénieurs.
+</details>
+
 ## Sources
 - https://www.finops.org/framework/ — définition actuelle, éléments de la page d'accueil (scopes, catégories, personas, domaines), blocs What it is / How to use it / Where it comes from
 - https://www.finops.org/introduction/what-is-finops/ — définition (« Updated: December 2026 »), portmanteau Finance + DevOps, autres noms, *Cloud Financial Operations* incorrect, Technology Value Management, valeur plutôt qu'économies
 - https://www.finops.org/insights/2026-finops-framework/ — définition 2026 et mission *"Advancing the People who manage the Value of Technology"*
 - https://www.finops.org/insights/2025-finops-framework/ — ajout des mots *"and technology"* en 2025, ère Cloud+
 - https://www.finops.org/insights/changes-to-finops-definition/ — définitions 2021 et déc. 2023, raisons de chaque changement, trois problèmes du cloud de 2019
+- https://www.finops.org/community/finops-book/ — le cloud change l'IT : ingénieurs qui achètent eux-mêmes, Finance qui ne suit plus
+- https://www.finops.org/wg/forecasting-cloud-costs/ — dépense cloud variable, workloads lancés sans processus d'achat
 - https://learn.microsoft.com/cloud-computing/finops/overview — paraphrase « cloud and technology » de la définition 2025 (source secondaire)
 - Contenu FinOps Foundation sous licence CC BY 4.0, cité et paraphrasé.

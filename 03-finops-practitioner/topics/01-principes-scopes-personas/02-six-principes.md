@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Six Principles » de la mind map de [01 — Définition, principes, scopes et personas](../01-principes-scopes-personas.md). Domaine officiel : **Définition et principes** (programme du [README](../../README.md) ; l'examen blanc l'estime à environ 8 questions sur 50 sous « Principes, définition et culture », car la FinOps Foundation ne publie pas de pondération officielle).
 
 ## L'essentiel en 5 lignes
-- Les 6 principes, mot pour mot : **Teams need to collaborate** · **Business value drives technology decisions** · **Everyone takes ownership for their technology usage** · **FinOps data should be accessible, timely, and accurate** · **FinOps should be enabled centrally** · **Take advantage of the variable cost model of the cloud**.
-- *"These principles are in no particular order"* : aucun classement officiel ; ils agissent comme une *north star* et doivent tous être pratiqués.
-- Tension clé : principe 3 (usage **décentralisé**) + principe 5 (enablement **centralisé**). Le central gère les **taux** (*rate, commitment, and discount optimization*) ; les équipes gèrent leur **usage**.
-- Le Framework 2025 a modifié **4 principes** pour la première fois depuis leur création en **2019** ; les principes 1 et 6 sont inchangés.
-- Le principe 6 est le seul qui garde le mot *cloud* ; il ne veut pas dire « tout en à la demande », mais **décider selon le modèle de coût** (just-in-time, planification agile, ajustements continus).
+- Principe : six règles **sans ordre ni hiérarchie** (*in no particular order*), une *north star* à pratiquer toutes ensemble.
+- Les six : collaborer, la valeur guide, chacun possède son usage, données fiables et rapides, enablement central, coût variable.
+- Tension clé : l'**usage** est décentralisé (principe 3), les **taux** (engagements, remises) sont centralisés (principe 5) pour les économies d'échelle.
+- Framework 2025 : **4 principes** reformulés, première modification depuis **2019** ; les principes 1 et 6 sont inchangés.
+- Le principe 6 garde seul le mot *cloud* : il demande de **décider selon le modèle de coût**, pas de tout passer à la demande.
 
 ## Vue d'ensemble
 
@@ -19,10 +19,10 @@
 | 5 | **FinOps should be enabled centrally** | Une fonction centrale facilite et achète en gros | *"Rate, commitment, and discount optimization are best centralized…"* |
 | 6 | **Take advantage of the variable cost model of the cloud** | Choisir selon le modèle de coût, planifier en continu | *"Embrace just-in-time prediction, planning, and purchasing of capacity…"* |
 
-- Phrase d'introduction officielle : *"FinOps Principles act as a north star, guiding the activities of our FinOps practice."*
-- Mnémo de la fiche parente : **« Ces Bons Outils Donnent Ces Valeurs »** → Collaborate · Business value · Ownership · Data · Centrally · Variable.
+- Phrase d'introduction officielle : *"FinOps Principles act as a north star, guiding the activities of our FinOps practice."* Et : *"These principles are in no particular order"* ; tous doivent être pratiqués.
+- Moyen mnémotechnique : **« Ces Bons Outils Donnent Ces Valeurs »** → Collaborate · Business value · Ownership · Data · Centrally · Variable.
 
-## Teams collaborate (principe 1)
+## Principe 1 : les équipes collaborent
 
 ### Texte officiel
 - *"Finance, technology, product, and leaders work together to manage each technology category at the speed and granularity each requires."*
@@ -40,7 +40,7 @@
 - Procurement renouvelle un contrat sans consulter FinOps ni ITAM.
 - Chaque équipe travaille en silo avec ses propres chiffres.
 
-## Business value drives (principe 2)
+## Principe 2 : la valeur business guide les décisions
 
 ### Texte officiel
 - *"Unit economics and value-based metrics demonstrate business impact better than just aggregate or categorized technology spend."*
@@ -60,7 +60,7 @@
 - On pilote uniquement la dépense totale, sans unit cost.
 - On refuse un investissement qui ferait baisser le coût par transaction parce que la facture monterait.
 
-## Everyone takes ownership (principe 3)
+## Principe 3 : chacun possède son usage
 
 ### Texte officiel
 - *"Accountability of usage and cost is pushed to the edge, with engineers taking ownership of costs from architecture design to ongoing operations."*
@@ -80,7 +80,7 @@
 - Les ingénieurs ne regardent le coût qu'à réception de la facture.
 - L'équipe centrale doit approuver chaque déploiement (goulot d'étranglement et déresponsabilisation).
 
-## Data accessible, timely, accurate (principe 4)
+## Principe 4 : des données accessibles, rapides et exactes
 
 ### Texte officiel
 - *"Process and share cost data as soon as it becomes available."*
@@ -93,6 +93,7 @@
 - *"Use FOCUS and other methods to continuously improve normalization, accuracy and consistency in data across technology categories."*
 
 ### Les trois adjectifs
+
 | Adjectif | Phrases officielles qui le portent | Contraire à reconnaître |
 |---|---|---|
 | **Accessible** | *Consistent visibility… to all levels of the organization* | Rapport réservé au CFO |
@@ -110,7 +111,7 @@
 - Deux outils donnent deux totaux différents ; personne ne sait lequel croire.
 - Aucune analyse de variance entre forecast et réel.
 
-## Enabled centrally (principe 5)
+## Principe 5 : une fonction centrale rend le FinOps possible
 
 ### Texte officiel
 - *"A centralized FinOps function encourages, evangelizes, and enables best practices in a shared accountability model."*
@@ -121,7 +122,7 @@
 - Trois rôles de la fonction centrale :
   1. **diffuser les bonnes pratiques** (*encourages, evangelizes, and enables*) dans un modèle de responsabilité **partagée** ;
   2. **parler à la direction** et aligner stratégies business et technologique ;
-  3. **centraliser les taux** : réservations, savings plans, committed use discounts, remises négociées.
+  3. **centraliser les taux** : réservations, savings plans, committed use discounts, remises négociées. Le FinOps central (l'équipe FinOps) mène ces achats, avec Procurement (programmes négociés) et Leadership (soutien à l'achat central).
 - Pourquoi centraliser les taux : **économies d'échelle** (un portefeuille d'engagements couvre l'ensemble de l'organisation) et **division du travail** (les ingénieurs se concentrent sur l'usage). Voir [Rate Optimization](../05-optimize-usage-cost/03-rate-optimization.md).
 - Ancien nom : *"A centralized team drives FinOps"*. Le nouveau verbe **enabled** décrit mieux *"the bottoms-up approach that FinOps employs"* : le centre facilite, il ne pilote pas tout.
 - « Centralement » ne veut pas dire « une équipe centrale obligatoire » : une fonction centrale peut être un comité virtuel ou un hub ([07](07-team-models.md)).
@@ -146,7 +147,7 @@ Ces chiffres sont **illustratifs** (exemple pédagogique, pas une donnée du Fra
 - Chaque équipe achète ses propres réservations, avec chevauchements et engagements inutilisés.
 - Aucune fonction ne diffuse les bonnes pratiques ni ne parle à la direction.
 
-## Variable cost model (principe 6)
+## Principe 6 : tirer parti du modèle de coût variable
 
 ### Texte officiel
 - *"Each technology category — public cloud, data center, SaaS, Licenses, Data Cloud Platforms, etc. — entails cost models that have pros and cons for any business."*
@@ -195,6 +196,7 @@ Exemple illustratif : en pratique, le tarif à la demande est plus élevé que l
 ## Tableaux de comparaison / de décision
 
 ### Quel principe est en jeu ?
+
 | Mot-clé dans l'énoncé | Principe |
 |---|---|
 | silos, coordination, travailler ensemble, *each technology category at its speed* | 1 · Collaborate |
@@ -205,10 +207,11 @@ Exemple illustratif : en pratique, le tarif à la demande est plus élevé que l
 | just-in-time, agile planning, modèle de coût fixe vs variable, continuous adjustments | 6 · Variable cost model |
 
 ### Central ou local ?
+
 | Décision | Qui | Principe |
 |---|---|---|
 | Rightsizing, extinction, choix d'architecture | Équipes (Engineering) | 3 |
-| Achat de réservations, savings plans, remises | Fonction centrale | 5 |
+| Achat de réservations, savings plans, remises | Le FinOps central (l'équipe FinOps) mène, avec Procurement et Leadership | 5 |
 | Bonnes pratiques, formation, reporting commun | Fonction centrale | 5 (et 4) |
 | Budget de l'équipe | Co-construit (*budgets they help control*) | 3 |
 
@@ -289,6 +292,7 @@ Diffuser les bonnes pratiques et ***celebrate wins***.
 - https://www.finops.org/framework/ — libellés officiels affichés sur la page d'accueil
 - https://www.finops.org/insights/2025-finops-framework/ — quatre principes reformulés en 2025, premier changement depuis 2019, raisons (*accurate*, *bottoms-up*)
 - https://www.finops.org/insights/2026-finops-framework/ — Executive Strategy Alignment comme structure opérationnelle du principe 2
+- https://www.finops.org/framework/capabilities/rate-optimization/ — achats de remises pilotés par le FinOps central, avec Procurement et Leadership
 - https://www.finops.org/wg/what-is-a-finops-champions-program/ — piège *Communication Silos* rattaché à *Teams need to collaborate*
 - Livre *Cloud FinOps*, 1re éd. (O'Reilly) — ancien libellé *Reports should be accessible and timely* (source secondaire)
 - Contenu FinOps Foundation sous licence CC BY 4.0, cité et paraphrasé.

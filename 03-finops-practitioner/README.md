@@ -16,7 +16,29 @@
 | Prérequis | Aucun |
 | Validité | 2 ans (recertification à prix réduit) |
 
-⚠️ Ces chiffres viennent de sources secondaires : learn.finops.org refuse les accès automatisés. **Première tâche : copier ici la page officielle de l'examen** (objectifs, format, prix).
+⚠️ Ces chiffres viennent de sources secondaires : learn.finops.org refuse les accès automatisés. **Première tâche : vérifier sur la page officielle de l'examen** (objectifs, format, prix) et corriger ce tableau si besoin.
+
+### Les 13 modules du cours FOCP (liste reconstituée)
+
+> **Liste reconstituée**, à vérifier une fois connecté : learn.finops.org et la page de certification de finops.org n'étaient pas accessibles (déc. 2026). Titres repris du plan du cours officiel publié par un revendeur (Global Knowledge, réf. FOCP-EL) ; ils recoupent les titres que les moteurs de recherche indexent pour learn.finops.org (*Personas & Motivations*, *Anatomy of the Cloud Bill*, *Data in the Path*, *Adopting & Maturing FinOps*). Des versions plus anciennes du cours utilisaient *Cloud Changes IT* et *Motivations & Common Language*.
+
+| # | Module | Où le travailler |
+|---|---|---|
+| 1 | Introduction | [Topic 01](topics/01-principes-scopes-personas.md) |
+| 2 | What is FinOps? (ancien *Cloud Changes IT*) | [01-definition](topics/01-principes-scopes-personas/01-definition.md), [02-six-principes](topics/01-principes-scopes-personas/02-six-principes.md) |
+| 3 | FinOps Framework | Topics [01](topics/01-principes-scopes-personas.md) et [02](topics/02-phases-maturite.md) |
+| 4 | FinOps Teams & Culture | [07-team-models](topics/01-principes-scopes-personas/07-team-models.md), [02-team](topics/06-manage-finops-practice/02-team.md) |
+| 5 | Personas & Motivations (ancien *Motivations & Common Language*) | [05-core-personas](topics/01-principes-scopes-personas/05-core-personas.md), [06-allied-personas](topics/01-principes-scopes-personas/06-allied-personas.md), [Motivations et langage commun](topics/06-manage-finops-practice/02-team.md#motivations-et-langage-commun) |
+| 6 | FinOps Domains & Capabilities | Topics [03](topics/03-understand-usage-cost.md) à [06](topics/06-manage-finops-practice.md) |
+| 7 | Anatomy of the Cloud Bill | [Anatomie d'une facture cloud](topics/03-understand-usage-cost.md#anatomie-dune-facture-cloud) |
+| 8 | Data in the Path | [01-data-ingestion](topics/03-understand-usage-cost/01-data-ingestion.md), [02-focus](topics/03-understand-usage-cost/02-focus.md) |
+| 9 | Inform Phase | [01-inform](topics/02-phases-maturite/01-inform.md), topics [03](topics/03-understand-usage-cost.md) et [04](topics/04-quantify-business-value.md) |
+| 10 | Optimize Phase | [02-optimize](topics/02-phases-maturite/02-optimize.md), [topic 05](topics/05-optimize-usage-cost.md) |
+| 11 | Operate Phase | [03-operate](topics/02-phases-maturite/03-operate.md), [topic 06](topics/06-manage-finops-practice.md) |
+| 12 | Adopting & Maturing FinOps | [05-maturity-model](topics/02-phases-maturite/05-maturity-model.md), [06-target-maturity](topics/02-phases-maturite/06-target-maturity.md), [07-assessment](topics/02-phases-maturite/07-assessment.md) |
+| 13 | Resources & Review | [Fiche de synthèse](fiche-synthese.md), [examen blanc](examen-blanc.md) |
+
+Le plan se termine par l'examen de certification (hors modules).
 
 ## Programme — ce que je dois préparer
 
@@ -52,10 +74,11 @@
 - [ ] **Quantify Business Value** : Planning & Estimating · Forecasting · Budgeting · KPIs & Benchmarking · Unit Economics
 - [ ] **Optimize Usage & Cost** : Architecting & Workload Placement · Usage Optimization · Rate Optimization · Licensing & SaaS · Sustainability
 - [ ] **Manage the FinOps Practice** : Executive Strategy Alignment · FinOps Practice Operations · Governance, Policy & Risk · FinOps Education & Enablement · Invoicing & Chargeback · FinOps Assessment · Automation, Tools & Services · Intersecting Disciplines
+- [ ] Capabilities **retirées** ou renommées (ex. *Onboarding Workloads*, retirée) : table [Retraits et renommages](fiche-synthese.md#retraits-et-renommages)
 
 ### Concepts transverses à maîtriser
 - [ ] **Showback vs chargeback**
-- [ ] Coûts partagés et répartition (proportionnelle, fixe, égale)
+- [ ] Coûts partagés et répartition (égale, proportionnelle, fixe, par proxy) ou financement central explicite (*informed ignore*)
 - [ ] Tagging, hiérarchie de comptes et d'abonnements, coûts non allouables
 - [ ] Engagements : réservations, savings plans, spot ; taux de couverture et d'utilisation
 - [ ] Unit economics : coût par unité de valeur (par client, par transaction…)
@@ -70,8 +93,10 @@
 - Les réponses « justes en pratique » mais formulées hors framework sont souvent fausses : **réponds avec le vocabulaire du framework**.
 - Le FinOps ne vise pas à réduire les coûts à tout prix, mais à **maximiser la valeur**. Méfie-toi des réponses « coupez tout ».
 - Le FinOps est **centralisé (enablement)**, mais la responsabilité de l'usage est **décentralisée** (chacun est responsable de sa consommation).
-- La banque de questions peut utiliser les **noms d'avant 2024–2026** (Executive, Cost Allocation, Managing Commitment Based Discounts, Chargeback & Finance Integration…). La correspondance est dans la section 5 de la [fiche de synthèse](fiche-synthese.md).
+- La banque de questions peut utiliser les **noms d'avant 2024–2026** (Executive, Cost Allocation, Managing Commitment Based Discounts, Chargeback & Finance Integration…). La correspondance est dans la table [Retraits et renommages](fiche-synthese.md#retraits-et-renommages) de la fiche de synthèse.
 - Le chargeback n'est **pas** plus mature que le showback, qui est toujours requis.
+- Aucun modèle d'équipe (centralisé, distribué, hub and spoke) ne correspond officiellement à Crawl, Walk ou Run.
+- Rate Optimization : le FinOps central mène, avec Procurement et Leadership (pas Procurement seul).
 
 ## Ressources
 - Framework : https://www.finops.org/framework/ (pages domaines, capabilities, personas, phases, maturité)
@@ -81,6 +106,8 @@
 
 ## Fiches par topic
 > Chaque fiche a été validée contre le framework officiel (finops.org, déc. 2026). Elle contient : ce qu'il faut maîtriser, une table « ancien nom → nom actuel », une mind map, des cheat codes, les pièges, un **exercice pratique** corrigé (calculs ou scénario), 10 à 12 QCM en anglais avec explications, un auto-test et les sources.
+
+**Organisation des fiches** : chaque topic commence par **« Le principe »** (une phrase, une image, la question à se poser et un arbre de décision), puis donne ses **« Chiffres à connaître »** dans un tableau. Les sections marquées **« (approfondissement) »** sont à sauter en révision de dernière minute.
 
 **Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/03-understand-usage-cost/02-focus.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (définitions officielles, KPIs avec formule, calculs chiffrés pas à pas, niveaux Crawl/Walk/Run), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 35 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
 
@@ -95,5 +122,5 @@
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 50 questions en anglais selon une répartition estimée, avec corrigé et explications sourcées (finops.org)
-- [Fiche de synthèse](fiche-synthese.md) : les réflexes, les chiffres, les formules, les anciens noms et les pièges, à relire à J-2
+- [Fiche de synthèse](fiche-synthese.md) : les principes en une page, les réflexes, les formules, la carte des chiffres, la table des retraits et renommages et les pièges, à relire à J-2
 - [Glossaire](glossaire.md) : les termes officiels du framework et de FOCUS

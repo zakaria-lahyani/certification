@@ -1,6 +1,47 @@
 # Domaine 1 : Understand Usage & Cost
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** avant d'optimiser, il faut voir : collecter et normaliser les coûts, les rattacher à un propriétaire, les rendre lisibles, repérer l'inattendu.
+- **L'image à retenir :** les comptes d'une colocation. On rassemble les relevés de toutes les banques (ingestion), on les met au même format (FOCUS), on attribue chaque dépense à un colocataire (allocation), on affiche le tableau sur le frigo (reporting), et l'alarme sonne si la facture d'électricité triple (anomalie).
+- **La question à se poser à l'examen :** cette donnée sert-elle à **payer la facture** (BilledCost) ou à **responsabiliser une équipe** (coût amorti, EffectiveCost) ? Et la réponse est-elle proportionnée à la **maturité actuelle** ?
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Rapprocher avec la facture, montant payable | **BilledCost** (seule base égale à la facture) |
+| Allouer aux équipes, showback, forecast, unit economics | **EffectiveCost**, vision amortie (pas de pic d'achat) |
+| Normaliser plusieurs fournisseurs (cloud, SaaS, data platform) | **Data Ingestion + FOCUS** en priorité |
+| Tout ingérer, au grain le plus fin, en temps réel, dès le départ | **Faux** : la donnée utile à la maturité actuelle |
+| Montrer les coûts, sans écriture comptable | **Showback** (toujours requis) |
+| Imputer la dépense aux budgets P&L | **Chargeback**, capability *Invoicing & Chargeback*, si la compta l'exige |
+| Coût partagé gardé au central, par décision explicite | **Informed ignore** |
+| Équipes de tailles très différentes | **Proportional** (pas even split) |
+| Plateforme partagée mesurable (vCPU, requêtes, Go) | **Proxy-based** |
+| Des ressources sans tag chaque mois | **Shift left** (Run : création bloquée sans tags) |
+| Ligne qui corrige une période déjà close | **ChargeClass = Correction** |
+| Pic de coût dû à un lancement prévu | **Documenter et ajuster le coût attendu** ; Engineering prévient |
+| Alertes budget mensuelles comme seule détection | Marque **Crawl** d'Anomaly Management |
+| Ancien nom *Data Analysis and Showback* | **Reporting & Analytics** |
+
+## Anatomie d'une facture cloud
+Module du cours « Anatomy of a Cloud Bill » : ce qu'on trouve dans les données de facturation, avant de les ingérer et de les allouer.
+
+| Composant | Ce que c'est | Où le retrouver en FOCUS |
+|---|---|---|
+| **Usage × taux** | Dépense = quantité consommée × prix unitaire. Deux leviers : consommer moins (**usage**) ou payer moins par unité (**taux**) | `ConsumedQuantity`, `PricingQuantity`, prix unitaires |
+| **Prix de liste / on-demand** | Prix public par unité, sans remise ni engagement | `ListUnitPrice`, **ListCost** |
+| **Remises** | Négociées (contrat), d'engagement (réservations, savings plans), paliers de volume | **ContractedCost**, `CommitmentDiscount*` |
+| **Crédits** | Accordés par le fournisseur : promotion, violation de SLA, programme de migration | ChargeCategory **Credit** |
+| **Amortissement** | Un achat payé d'avance, étalé sur la durée d'usage | **EffectiveCost** (l'achat vaut 0, l'usage couvert porte sa part) |
+| **Taxes** | TVA et autres taxes des autorités | ChargeCategory **Tax** |
+| **Granularité** | Une ligne par ressource, période (heure, parfois seconde), SKU et taux : des millions de lignes. Une même ressource peut avoir une ligne réservée et une ligne on-demand | `ChargePeriodStart/End`, `ResourceId`, `SkuId` |
+
+- **Facture** (*invoice*) : document mensuel agrégé, montant payable. **Données de facturation** (*billing data*, ex. AWS CUR, exports Azure, FOCUS) : le détail ligne à ligne de ces coûts, mis à jour en cours de mois (cible FinOps : au moins une fois par jour). **Données d'usage** : les quantités consommées ; les métriques d'**utilisation** (CPU, mémoire) viennent du monitoring, pas de la facture.
+- **Qui agit sur quel levier** : le **taux** se gère au **central** (l'équipe FinOps mène, avec Procurement et Leadership) ; l'**usage** se gère de façon **décentralisée** (Engineering, au plus près des ressources).
+- Détail des colonnes : [FOCUS](03-understand-usage-cost/02-focus.md) ; blended vs unblended : plus bas, section *Billing data*.
+
 ## Fiches détaillées par sujet
 - [Data Ingestion](03-understand-usage-cost/01-data-ingestion.md) — définition, 3 blocs, données obligatoires vs optionnelles, dimensionnement, KPIs de fraîcheur (Cost Visibility Delay, ETL), source unique de vérité
 - [FOCUS](03-understand-usage-cost/02-focus.md) — spec ouverte v1.5, datasets, 4 colonnes de coût, billed vs amorti, règles EffectiveCost, ChargeCategory, ChargeClass, fournisseurs
@@ -11,22 +52,27 @@
 
 ## Ce qu'il faut maîtriser
 
-**Le domaine** a pour résultat de mieux comprendre comment l'organisation utilise la technologie, et ce dans **tous les FinOps Scopes**. Concrètement : collecter coûts, usage et métriques associées (utilisation, carbone), les **normaliser** entre sources (**FOCUS en priorité**), définir comment les **allouer** aux cost centers et aux utilisateurs internes, puis mettre en place un **reporting** utilisable par toutes les personas. Ses sorties **alimentent les autres domaines** et doivent être **adaptées à la maturité actuelle**.
-4 capabilities : **Data Ingestion · Allocation · Reporting & Analytics · Anomaly Management**.
+**Le domaine** a pour résultat de mieux comprendre comment l'organisation utilise la technologie, et ce dans **tous les FinOps Scopes**. Concrètement :
+- collecter coûts, usage et métriques associées (utilisation, carbone) ;
+- les **normaliser** entre sources (**FOCUS en priorité**) ;
+- définir comment les **allouer** aux cost centers et aux utilisateurs internes ;
+- mettre en place un **reporting** utilisable par toutes les personas.
+
+Ses sorties **alimentent les autres domaines** et doivent être **adaptées à la maturité actuelle**.
+4 capabilities, dans l'ordre logique : **Data Ingestion → Allocation → Reporting & Analytics → Anomaly Management**.
 
 ### Ancien nom → nom actuel (la banque de questions peut utiliser les anciens)
 
 | Ancien nom (framework avant 2024-2025) | Nom actuel | Statut |
 |---|---|---|
-| Understand Cloud Usage & Cost (domaine) | **Understand Usage & Cost** | Confirmé : ancien slug `understand-cloud-usage-cost` redirige vers le domaine actuel ; date exacte du renommage (à vérifier) |
+| Understand Cloud Usage & Cost (domaine) | **Understand Usage & Cost** | Confirmé : l'ancien slug `understand-cloud-usage-cost` redirige vers le domaine actuel |
 | Data Ingestion & Normalization | **Data Ingestion** | Confirmé (lien « former page » sur finops.org) |
 | Cost Allocation (Metadata & Hierarchy) | **Allocation** | Confirmé |
 | Managing Shared Cost | fusionné dans **Allocation** (shared cost strategy) | Confirmé |
 | Data Analysis and Showback | **Reporting & Analytics** | Confirmé |
 | Managing Anomalies | **Anomaly Management** | Confirmé |
 | Chargeback & Finance Integration | **Invoicing & Chargeback**, domaine *Manage the FinOps Practice* | Confirmé |
-| Measuring Unit Costs | **Unit Economics**, domaine *Quantify Business Value* | Confirmé (son domaine d'origine : à vérifier) |
-| Forecasting, listé dans ce domaine dans certaines anciennes versions | **Forecasting**, domaine *Quantify Business Value* | À vérifier (vu seulement sur une page Microsoft ancienne) |
+| Measuring Unit Costs | **Unit Economics**, domaine *Quantify Business Value* | Confirmé |
 
 > Conséquence : **chargeback n'est plus une capability de ce domaine**. L'Allocation *prépare* le showback et le chargeback, mais la capability qui imputera formellement les coûts au système financier s'appelle **Invoicing & Chargeback** (*Manage the FinOps Practice*).
 
@@ -41,7 +87,8 @@
 
 | Crawl | Walk | Run |
 |---|---|---|
-| Outils natifs du fournisseur, chaque source analysée séparément, transformations manuelles en plusieurs étapes | Plusieurs fournisseurs ingérés au niveau ressource, métriques **normalisées** (outil tiers ou FOCUS), ajout de l'utilisation et du carbone, contrôles de complétude | Dépôt unifié (usage, coût, performance, durabilité), dimensions normalisées sur **toutes** les sources, tout l'historique, contrôles qualité automatisés |
+| Outils natifs du fournisseur, chaque source analysée séparément | Plusieurs fournisseurs ingérés au niveau ressource, métriques **normalisées** (outil tiers ou FOCUS) | Dépôt unifié (usage, coût, performance, durabilité), dimensions normalisées sur **toutes** les sources |
+| Transformations manuelles en plusieurs étapes | Ajout de l'utilisation et du carbone, contrôles de complétude | Tout l'historique, contrôles qualité automatisés |
 
 - **KPIs** :
   - données fournisseurs reçues **au moins une fois par jour** (exports AWS CUR, Azure, Google Cloud) ;
@@ -71,13 +118,8 @@
 
 ### Billing data : billed vs amortized (facturé vs amorti)
 - **Billed** : ce qui est facturé sur la période. Un engagement payé d'avance (*upfront*) tombe **en une seule fois** sur la facture du mois d'achat.
-- **Amortized** : la terminologie FinOps définit l'amortissement comme le fait d'étaler un paiement **dans le temps, au rythme des bénéfices qu'il procure**. Le coût amorti d'une ressource **répartit le paiement initial selon l'usage**. En FOCUS, c'est ce que porte **EffectiveCost**.
-- Ce que disent les sources :
-  - Forecasting : *« Forecast models leverage discount-adjusted, amortized usage data »* ;
-  - l'ancienne page Managing Shared Cost cite en entrée des données *« adjusted and amortized »* ;
-  - FOCUS : savings en *billed basis* vs *accrual basis* ;
-  - Reporting : les rapports doivent indiquer leur **cost basis**.
-- **Règle de travail (synthèse personnelle cohérente avec ces sources, pas une phrase officielle)** :
+- **Amortized** : la terminologie FinOps définit l'amortissement comme le fait d'étaler un paiement **dans le temps, au rythme des bénéfices qu'il procure** (l'ancienne page *Managing Shared Cost* citait déjà en entrée des données *« adjusted and amortized »*). Le coût amorti d'une ressource **répartit le paiement initial selon l'usage**. En FOCUS, c'est ce que porte **EffectiveCost**.
+- **Règle de travail** (synthèse cohérente avec Forecasting, *« discount-adjusted, amortized usage data »*, avec FOCUS, *billed basis* vs *accrual basis*, et avec Reporting, qui exige d'afficher la *cost basis* ; pas une phrase officielle, sources détaillées dans [FOCUS](03-understand-usage-cost/02-focus.md)) :
 
 | Besoin | Base de coût | Pourquoi |
 |---|---|---|
@@ -109,7 +151,9 @@
 
 | Crawl | Walk | Run |
 |---|---|---|
-| Comptes, projets ou abonnements rattachés aux BU ; nommage existant mais peu respecté ; métadonnées ajoutées à la main après déploiement ; coûts partagés au central, sans chargeback | Stratégie documentée à plusieurs mécanismes ; conformité bonne sur les zones clés ; coûts partagés répartis par des modèles définis (**proportionnel, fixe, égal**), remises réparties au prorata ; conformité vérifiée périodiquement ; allocation possible par application | Allocation à **n'importe quelle granularité** ; métadonnées **préalables au provisioning** ; quasi temps réel avec correction automatique ; récupération des coûts partagés **intégrant les remises** ; coûts partagés distingués des coûts dédiés ; KPIs automatisés |
+| Comptes, projets ou abonnements rattachés aux BU | Stratégie documentée à plusieurs mécanismes ; conformité bonne sur les zones clés | Allocation à **n'importe quelle granularité** |
+| Nommage existant mais peu respecté ; métadonnées ajoutées à la main après déploiement | Conformité vérifiée périodiquement ; allocation possible par application | Métadonnées **préalables au provisioning** ; quasi temps réel avec correction automatique ; KPIs automatisés |
+| Coûts partagés au central, sans chargeback | Coûts partagés répartis par des modèles définis (**proportionnel, fixe, égal**) ; remises réparties au prorata | Récupération des coûts partagés **intégrant les remises** ; coûts partagés distingués des coûts dédiés |
 
 - **KPIs** : % de coûts alloués directement · % non catégorisables · % avec métadonnées correctes · délai moyen de résolution des coûts non alloués · % de déploiements sans métadonnées · **Allocation Accuracy Index** = coûts attribués directement / coût total × 100 · validation : coûts partagés répartis / coûts partagés totaux = **100 %**.
 
@@ -134,18 +178,10 @@
 
 > Pratique courante : on combine les deux, la hiérarchie pour la structure et les tags pour le détail.
 
-### Showback vs chargeback (capability *Invoicing & Chargeback*)
-- Terminologie : les deux sont des **allocation strategies**. Le **showback** produit des rapports de **consommation réelle**. Le **chargeback** produit des rapports qui **imputent** cette dépense aux budgets ; on les appelle parfois « factures » en interne.
-- *« The primary difference … is the formality »* : le chargeback passe par une écriture formelle dans les budgets comptables officiels.
-
-| | **Showback** | **Chargeback** |
-|---|---|---|
-| Action | **Montrer** les coûts aux équipes | **Imputer** la dépense aux budgets et au P&L |
-| Écriture comptable | Non | Oui, intégration avec la finance |
-| Obligatoire ? | **Toujours requis** dans toute pratique FinOps | Seulement si la **politique comptable** l'exige |
-| Granularité | Toute granularité | Celle des unités budgétaires |
-| Maturité | **Aucun n'est plus mature que l'autre** | idem |
-| Capability | Allocation + Reporting & Analytics | **Invoicing & Chargeback** (*Manage the FinOps Practice*) |
+### Showback vs chargeback
+- **Règle :** le showback **montre** la consommation réelle (toujours requis) ; le chargeback l'**impute** aux budgets P&L (seulement si la politique comptable l'exige). La différence officielle est la **formalité**, et **aucun n'est plus mature** que l'autre.
+- Le showback vient d'Allocation + Reporting & Analytics ; le chargeback relève d'**Invoicing & Chargeback** (*Manage the FinOps Practice*).
+- Fiche de référence (définitions, personas, maturité, KPIs, exemple de bout en bout) : [Showback vs Chargeback](03-understand-usage-cost/04-showback-chargeback.md).
 
 ### Reporting & Analytics
 - **Définition** : *the ability to gain insights into data by creating reporting mechanisms* pour les personas, via rapports, **dashboards, flux de données personnalisés ou API**. C'est l'une des capabilities **les plus critiques**, car presque toutes les autres en dépendent.
@@ -157,7 +193,9 @@
 
 | Crawl | Walk | Run |
 |---|---|---|
-| Dépense **réelle et tendance** seulement ; rapports standards, filtres basiques ; forte dépendance à l'équipe centrale | Vue **estimé vs réel** ; vues sur mesure, showback granulaire, enrichissement (tags synthétiques), forecasts, détection d'anomalies ; début de self-service | Écart estimé vs réel remonté **automatiquement** dès qu'un seuil est franchi ; données combinées (FOCUS) ; analyses intégrées aux outils d'Engineering (*data in the path*) ; **self-service** pour la plupart des équipes |
+| Dépense **réelle et tendance** seulement | Vue **estimé vs réel** | Écart estimé vs réel remonté **automatiquement** dès qu'un seuil est franchi |
+| Rapports standards, filtres basiques | Vues sur mesure, showback granulaire, enrichissement (tags synthétiques), forecasts, détection d'anomalies | Données combinées (FOCUS) ; analyses intégrées aux outils d'Engineering (*data in the path*) |
+| Forte dépendance à l'équipe centrale | Début de self-service | **Self-service** pour la plupart des équipes |
 
 - **KPIs** :
   - **Overall Tagging Compliance > 90 %** ;
@@ -187,7 +225,9 @@
 
 | Crawl | Walk | Run |
 |---|---|---|
-| Vérifs manuelles, réaction souvent **après plus d'une semaine** ; **alertes budget** au lieu d'un service de détection ; niveau compte ou projet ; équipe centrale qui route à la main | Détection automatisée pour la plupart des équipes ; seuils contextuels (%, plafond, dépassement de forecast) ; **routage automatique** grâce aux métadonnées ; KPIs suivis | Détection intégrée partout, automatisation (détecte, suggère, résout) ; **ticketing** ; seuils par composant de service et par persona ; **post-mortems** ; les résolutions passées améliorent les alertes |
+| Vérifs manuelles, réaction souvent **après plus d'une semaine** | Détection automatisée pour la plupart des équipes | Détection intégrée partout, automatisation (détecte, suggère, résout) |
+| **Alertes budget** au lieu d'un service de détection ; niveau compte ou projet | Seuils contextuels (%, plafond, dépassement de forecast) | **Ticketing** ; seuils par composant de service et par persona |
+| Équipe centrale qui route à la main | **Routage automatique** grâce aux métadonnées ; KPIs suivis | **Post-mortems** ; les résolutions passées améliorent les alertes |
 
 - **KPIs** : nombre d'anomalies · précision (manquées, faux positifs) · coût concerné · **MTTD** · délai de notification du propriétaire · durée de résolution · coût évité **avant l'arrivée de la facture** · nombre d'alertes **suspendues** (repère les équipes non conformes) · anomalies *non actionnables* justifiées (nouveau service, test de charge, pic client) · taux d'automatisation · % d'équipes formées.
 
@@ -196,61 +236,83 @@
 mindmap
   root((Understand Usage and Cost))
     Data Ingestion
-      Collect store normalize
-      Provider data required
-      At least daily
+      Collecter stocker normaliser
+      Données fournisseurs obligatoires
+      Livraison au moins quotidienne
       Cost Visibility Delay
-      Single source of truth
+      Source unique de vérité
     FOCUS
-      Open spec not tool
-      Billed for invoice
-      Effective is amortized
-      Five ChargeCategory values
-      Correction ChargeClass
+      Spec ouverte pas un outil
+      BilledCost pour la facture
+      EffectiveCost vision amortie
+      Usage Purchase Tax Credit Adjustment
+      Correction si période close
     Allocation
-      Three strategies
-      Hierarchy plus tags
-      Shared cost methods
-        Proportional
-        Even split
-        Fixed
-        Informed ignore
-      Unallocatable costs
-      Shift left metadata
+      Trois stratégies plus contrôle
+      Hiérarchie structure tags détail
+      Répartir le partagé
+        Proportional au prorata
+        Even split parts égales
+        Fixed clé convenue
+        Proxy métrique mesurée
+        Informed ignore budget central
+      Non allouable visible
+      Shift left dès la création
     Showback vs Chargeback
-      Showback always required
-      Chargeback per accounting policy
-      Neither more mature
+      Showback toujours requis
+      Chargeback si la compta l'exige
+      Aucun plus mature
     Reporting and Analytics
-      Common taxonomy
-      Projected vs actual
-      Self service
-      Tag compliance over 90
+      Taxonomie commune
+      Projeté vs réel
+      Self service en Run
+      Tags conformes plus de 90 pour cent
     Anomaly Management
       Detect Enable Manage
-      Fix or adjust expectation
-      Engineering investigates
-      MTTD and cost avoided
+      Corriger ou ajuster l'attendu
+      Engineering enquête et prévient
+      MTTD et coût évité
 ```
 
 ## Cheat codes
-- **« Ingérer → Allouer → Rapporter → Alerter »** → les 4 capabilities dans l'ordre logique (I-A-R-A).
-- **« LCBE : Le Contrat Bat l'Effectif »** → **L**istCost (prix public) → **C**ontractedCost (négocié) → **B**illedCost (facturé) → **E**ffectiveCost (amorti, après engagements).
-- **« Un Petit Taxi Coûte Assez »** → ChargeCategory : **U**sage, **P**urchase, **T**ax, **C**redit, **A**djustment. Et **ChargeClass = Correction** si la ligne corrige une période close.
-- **« Achat = 0 en Effective, Usage couvert = 0 en Billed »** → les deux lignes miroir d'un engagement.
-- **« Facture → Billed ; Équipe, Forecast → Amorti »** → résumé de travail, pas une citation.
-- **« Show = montrer, Charge = imputer »** → la différence, c'est la **formalité**. Showback toujours ; chargeback si la compta l'exige ; aucun n'est plus mature.
-- **« 3 S de l'allocation »** → **S**tratégie d'allocation, **S**tratégie de tagging, **S**tratégie des coûts partagés.
-- **« P-E-F + Central »** → Proportional, Even split, Fixed, ou financement central (*informed ignore*).
+- **« Étiquette → Contrat → Facture → Réalité »** → les 4 colonnes de coût FOCUS dans l'ordre.
+  Prix de l'étiquette (**ListCost**), prix du contrat négocié (**ContractedCost**), ce que dit la facture (**BilledCost**), ce que l'usage a vraiment coûté, engagements étalés (**EffectiveCost**).
+- **« Le miroir de l'engagement : l'achat vaut 0 en Effective, l'usage couvert vaut 0 en Billed »**.
+  Le montant passe d'une ligne à l'autre selon la vue : la facture le met sur l'achat, la vision amortie sur l'usage.
+- **« Un Petit Taxi Coûte Assez »** → ChargeCategory : **U**sage, **P**urchase, **T**ax, **C**redit, **A**djustment.
+  L'ordre suit la spec FOCUS. Et **ChargeClass = Correction** seulement si la ligne corrige une période close.
+- **« Show montre, Charge impute »**.
+  La différence est la **formalité** (écriture dans les budgets) : showback toujours, chargeback si la compta l'exige, aucun n'est plus mature.
 - **« Hiérarchie = squelette, Tags = détails »**.
-- **« D-E-M : Détecter, Équiper (Enable), Manager »** → les 3 blocs d'Anomaly Management.
-- **« Anomalie = inattendu, pas forcément mauvais »** → on peut **ajuster le coût attendu**.
-- Si la question parle de **« normaliser plusieurs fournisseurs »** → **FOCUS / Data Ingestion**.
-- Si elle parle de **« tags manquants à la création »** → **shift left**, métadonnées obligatoires au provisioning (Run).
-- Si elle parle d'**alertes budget** au lieu de détection → **Crawl**.
-- **« Blended = moyenne lissée, Unblended = vrai prix »** → pour allouer et comparer les équipes, le blended masque les écarts.
-- **« Budget au mois, anomalie au jour »** → *timescale* : c'est pour ça qu'une alerte budget ne suffit pas.
-- **« Severity : L-M-H-C, réglée par le métier »**.
+  Les comptes donnent la structure et couvrent les ressources non taggables ; les tags donnent la granularité. On combine les deux.
+- **« Le gâteau partagé »** → parts égales (**even split**), selon la taille de chacun (**proportional**), selon un barème convenu (**fixed**), selon ce que chacun a mangé, mesuré (**proxy**), ou la maison paie (**informed ignore**).
+  Les 5 façons de traiter un coût partagé ; informed ignore est légitime s'il est explicite.
+- **« Budget au mois, anomalie au jour »**.
+  C'est la notion de *timescale* : une alerte budget mensuelle arrive trop tard et ne remplace pas la détection (marque Crawl).
+- **« Anomalie = inattendu, pas forcément mauvais »**.
+  D'où les issues possibles : corriger l'environnement, **ajuster le coût attendu**, ou reconnaître et documenter.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 4 | Capabilities du domaine : Data Ingestion, Allocation, Reporting & Analytics, Anomaly Management | Ingérer → Allouer → Rapporter → Alerter |
+| 3 + 1 | Stratégies d'Allocation (allocation, tagging, coûts partagés) + activité *Validate allocation compliance* | Trois stratégies, un contrôle |
+| 3 | Blocs d'activités de Data Ingestion, de Reporting & Analytics et d'Anomaly Management (Detect, Enable, Manage) | — |
+| 1 / jour | Livraison minimale des données fournisseurs (AWS CUR, exports Azure et Google Cloud) | — |
+| 1 et 3 jours ouvrés | Incident de données analysé sous 1, résolu sous 3 ; changement de source repéré sous 1, intégré sous 3 | — |
+| ≈ 1 mois | Cost Visibility Delay en Crawl (la donnée arrive avec la facture) ; Run = au rythme du fournisseur | — |
+| > 90 % | Overall Tagging Compliance (KPI de Reporting & Analytics) | Pas 100 % |
+| 100 % | Validation de la répartition : coûts partagés répartis / coûts partagés totaux | Tout le partagé est réparti |
+| × 100 | Allocation Accuracy Index = coûts attribués directement / coût total × 100 | — |
+| 4 | Colonnes de coût FOCUS : List, Contracted, Billed, Effective | Étiquette → Réalité |
+| 5 | Valeurs de ChargeCategory | Un Petit Taxi Coûte Assez |
+| 1 | Valeur possible de ChargeClass : Correction (sinon null) | — |
+| 1.5 | Version FOCUS publiée la plus récente (ratifiée le 3 décembre 2026) | — |
+| 1.3 | Version où ServiceProviderName remplace ProviderName | — |
+| 4 | Niveaux de sévérité d'une anomalie : low, medium, high, critical | — |
+| > 1 semaine | Délai de réaction aux anomalies en Crawl (on attend la facture) | — |
+| < 2 / 2–7 / > 7 % | Anomaly Detection Rate (dépense IA) : vert, jaune, rouge | Voir la fiche Anomaly Management |
 
 ## Pièges d'examen
 - « Le chargeback est plus mature que le showback » → **faux**. Le showback est **toujours requis**, le chargeback dépend de la politique comptable.
@@ -267,6 +329,8 @@ mindmap
 - « ProviderName » dans une question récente → en FOCUS 1.3+, la colonne est **ServiceProviderName**.
 - « Le blended rate est le coût réel de chaque ressource » → **faux** : c'est une **moyenne** sur un groupe de ressources ; le coût réellement facturé à la ressource est l'**unblended**.
 - « Allocation = 3 stratégies, point final » → il existe aussi une activité de contrôle, **Validate allocation compliance**.
+- « Une campagne mensuelle de nettoyage des tags = Run » → **non** : Run = **shift left**, métadonnées obligatoires au provisioning, création bloquée sinon.
+- « Le framework fixe les montants de chaque niveau de sévérité » → **non** : il nomme 4 niveaux (**low, medium, high, critical**) ; il est préférable que les **utilisateurs métier** aient une part de contrôle sur ce classement.
 
 ## Exercice pratique
 **Durée : 45 min.** Facture fictive de **mars** (EUR) pour 3 équipes : **web**, **data**, **ml**. Le 1er mars, l'équipe centrale a acheté une **réservation 1 an payée d'avance (12 000 €)** qui couvre les VM de l'équipe web, avec une **utilisation de 100 %**. Historique des GPU de ml : **≈ 1 200 €/mois**.
@@ -474,6 +538,9 @@ Les garder **visibles** comme « non alloué » dans les rapports, et suivre le 
 5. Quels sont les blocs d'activités d'Anomaly Management et les issues possibles d'une anomalie ?
 <details><summary>Réponse</summary>Detect, Enable, Manage (analyser, catégoriser, faux positifs, enquêter, documenter). Issues : corriger l'environnement, ajuster le coût attendu, ou reconnaître l'anomalie et documenter sa cause.</details>
 
+## Points non confirmés
+- Certaines anciennes versions du framework auraient placé **Forecasting** dans ce domaine (vu seulement sur une ancienne page Microsoft, absent de la page Microsoft Learn actuelle). Aujourd'hui, Forecasting est dans *Quantify Business Value*.
+
 ## Sources
 - Domaine : https://www.finops.org/framework/domains/understand-usage-cost/
 - Data Ingestion : https://www.finops.org/framework/capabilities/data-ingestion/
@@ -489,4 +556,5 @@ Les garder **visibles** comme « non alloué » dans les rapports, et suivre le 
 - Terminologie (blended / unblended, credit, severity, timescale, re-allocation, false positive / negative) : https://www.finops.org/assets/terminology/
 - FOCUS : https://focus.finops.org/ · spec v1.5 : https://focus.finops.org/docs/specification/v1-5/
 - Colonnes FOCUS v1.5 : `billed-cost`, `effective-cost`, `list-cost`, `contracted-cost`, `charge-category`, `charge-class`, `service-provider-name` sous https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/
+- Anatomie d'une facture (dépense = usage × taux, taux centralisé, usage décentralisé) : *Cloud FinOps*, 2e éd., chap. 5 « Anatomy of the Cloud Bill » (https://www.oreilly.com/library/view/cloud-finops-2nd/9781492098348/ch05.html) ; terminologie FinOps (*Cost & Usage Data*, *Amortization*, *Credit*)
 - Contenu FinOps Foundation sous licence CC BY 4.0, paraphrasé en français.

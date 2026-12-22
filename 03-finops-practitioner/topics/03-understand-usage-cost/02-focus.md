@@ -2,14 +2,13 @@
 > Fiche détaillée du sujet « FOCUS » de la mind map de [03 — Understand Usage & Cost](../03-understand-usage-cost.md). Domaine officiel : **Understand Usage & Cost** (capability *Data Ingestion*, normalisation « FOCUS en priorité »).
 
 ## L'essentiel en 5 lignes
-- **FOCUS** (*FinOps Open Cost & Usage Specification*, spécification ouverte FinOps des coûts et de l'usage) : *« an open specification that normalizes billing datasets across AI, cloud, SaaS »*, data center et autres fournisseurs. **Ni un outil, ni un produit**. Version publiée actuelle : **1.5**, ratifiée le **3 décembre 2026**.
-- 4 colonnes de coût : **ListCost** (prix public suggéré) → **ContractedCost** (prix négocié, avant engagements ; = ListCost sans négociation) → **BilledCost** (tel que facturé ; somme par facture = **montant payable**) → **EffectiveCost** (après engagements, vision **amortie**).
-- Engagement prépayé : ligne **Purchase** → **EffectiveCost = 0** ; usage couvert → **BilledCost = 0** et EffectiveCost = sa part de l'achat. *Tax* et *Credit* : EffectiveCost = BilledCost.
-- **ChargeCategory** = 5 valeurs : **Usage, Purchase, Tax, Credit, Adjustment**. **ChargeClass** = null, ou **Correction** si la ligne corrige une période de facturation **déjà close**.
-- **ServiceProviderName** (qui vend le service, depuis 1.3, remplace **ProviderName**) · **HostProviderName** (qui fournit l'infrastructure sous-jacente) · **InvoiceIssuerName** (qui facture).
+- **Principe** : FOCUS est une **spécification ouverte** qui met les données de facturation de tous les fournisseurs au même format ; ni outil ni produit.
+- **4 colonnes de coût** : **ListCost** (prix public) → **ContractedCost** (négocié) → **BilledCost** (facturé, montant payable) → **EffectiveCost** (amorti).
+- **Engagement prépayé** : ligne Purchase à **EffectiveCost = 0**, usage couvert à **BilledCost = 0** ; pour Tax et Credit, EffectiveCost = BilledCost.
+- **ChargeCategory** : Usage, Purchase, Tax, Credit, Adjustment. **ChargeClass** : null, ou **Correction** si la ligne corrige une période déjà close.
+- **Qui** : **ServiceProviderName** vend (remplace ProviderName depuis 1.3), **HostProviderName** héberge, **InvoiceIssuerName** facture. Version actuelle : **1.5**.
 
-## Open spec not tool
-### Ce qu'est FOCUS
+## Une spécification ouverte, pas un outil
 - Projet de la FinOps Foundation (Linux Foundation) qui définit des **termes et jeux de données standard** de coût et d'usage. Slogan du site : *« The Unifying Language for Technology Value »*.
 - Objectif : réduire la complexité pour les praticiens qui consomment des données de facturation de **plusieurs fournisseurs** (cloud, SaaS, data platform, IA, data center).
 - Deux publics :
@@ -18,41 +17,9 @@
 - Ce n'est **pas** un outil : il existe des **convertisseurs** (`finopsfoundation/focus_converters`, pour AWS, Azure, Google Cloud, Oracle) et un **FOCUS validator**, mais la spec elle-même n'est qu'un ensemble de règles (MUST / MAY).
 - Dans le Framework, la page du domaine demande de *« normalize data across sources, using FOCUS datasets as a priority »* et la capability Data Ingestion cite FOCUS comme l'approche qui *« shines »* pour normaliser. Voir [01 — Data Ingestion](01-data-ingestion.md).
 
-### Versions
-| Version | Repère |
-|---|---|
-| 1.0 | Première version GA, soutenue par AWS, Google Cloud, Microsoft, Oracle |
-| 1.2 | Extension SaaS / PaaS |
-| 1.3 | Ajout de **ServiceProviderName** et **HostProviderName** ; *ProviderName* et *PublisherName* passent **DEPRECATED** ; colonnes d'**allocation** (split cost allocation) ; premières colonnes **Contract Commitment** |
-| 1.4 | Datasets **Billing Period** et **Invoice Detail** ; *Provider* et *Publisher* **retirées** ; ratifiée en juin 2026 (date exacte à vérifier) |
-| **1.5** | **Version publiée actuelle** : ratifiée le **3 décembre 2026**, annoncée le **10 décembre 2026** |
-
-Nouveautés 1.5 (page d'annonce focus.finops.org) :
-- libellés communs pour la **facturation des tokens IA** (`ModelDeveloper`, `ModelFamily`, `ModelId`, `ModelVersion`, `TokenCacheAction`, `TokenDirection` dans `SkuPriceDetails`) ;
-- dataset **SKU Price** (prix publiés séparément de la consommation), en **preview** : peut changer sans préavis de dépréciation, non évalué pour la conformité ;
-- attribution d'une charge à un **principal** et une **credential** : colonnes conditionnelles `PrincipalId`, `CredentialId`, `RequesterDetails` ;
-- **AllocatedServiceName** pour nommer le service dans les coûts répartis ;
-- définitions **resserrées** de ListCost et ContractedCost ; catégories de service qui ne supposent plus le cloud ;
-- **aucune colonne renommée ni supprimée** en 1.5 ; certaines valeurs s'écrivent autrement (durées de contrat en « 1 Year » plutôt que « 12 Months »).
-- Hors 1.5 : le dataset **Recommendation** est reporté à la version suivante.
-
-### Les datasets de la spec 1.5
-| Dataset | Colonnes | Rôle |
-|---|---|---|
-| **Cost and Usage** | 69 | Le jeu principal : une ligne par charge |
-| Billing Period | 6 | Statut et dates des périodes de facturation |
-| Contract Commitment | 30 | Engagements contractuels (montant, durée, paiement) |
-| Invoice Detail | 22 | Lignes de facture, échéances, rapprochement |
-| SKU Price (preview) | 23 | Prix catalogue et négociés, paliers |
-
-### Qui publie au format FOCUS (page d'accueil, version FOCUS de chaque fournisseur)
-- **1.4** : Pinecone. **1.3** : Databricks, Snowflake, MongoDB, Oracle Cloud, OVHcloud, Vercel.
-- **1.2** : AWS, Microsoft (Azure), Google Cloud, IBM Cloud, Grafana Cloud, Redis, Nebius, STACKIT.
-- **1.0** : Alibaba Cloud, Tencent Cloud, Huawei Cloud, Cloudflare, CoreWeave, Magalu Cloud.
-- À l'examen : retenir que **cloud, SaaS et data platforms** publient déjà du FOCUS, pas la version de chacun.
-
-## Billed for invoice
+## BilledCost : la colonne de la facture
 ### Les 4 colonnes de coût (définitions FOCUS 1.5)
+
 | Colonne | Définition | Règles clés | Usage typique |
 |---|---|---|---|
 | **ListCost** | *Cost of a charge based on the service-provider-suggested pricing* | Avant conditions négociées et engagements ; = `ListUnitPrice × PricingQuantity` ; = BilledCost pour un *Credit* | Base des économies totales |
@@ -81,9 +48,9 @@ Toutes les 4 : **Mandatory**, type Decimal, **jamais null**, exprimées dans la 
 | Forecast et budget | **Amortized** (*discount-adjusted*) | Cité par la page Forecasting |
 | Mesurer les économies | List ou Contracted vs Effective | Écart entre prix public ou négocié et coût réel |
 
-> Ce tableau est une **synthèse de travail** cohérente avec les sources (Forecasting, Reporting : les rapports indiquent leur *cost basis*), pas une phrase officielle.
+> Ce tableau est une **synthèse de travail** cohérente avec les sources (Forecasting : *« Forecast models leverage discount-adjusted, amortized usage data »* ; ancienne page Managing Shared Cost : données *« adjusted and amortized »* ; Reporting : les rapports indiquent leur *cost basis*), pas une phrase officielle.
 
-## Effective is amortized
+## EffectiveCost : la vision amortie
 ### Les règles normatives d'EffectiveCost (FOCUS 1.5)
 - *« EffectiveCost MUST reflect all applicable pricing adjustments, including but not limited to negotiated discounts »*.
 - **Usage non couvert** : EffectiveCost = BilledCost.
@@ -99,6 +66,7 @@ Toutes les 4 : **Mandatory**, type Decimal, **jamais null**, exprimées dans la 
 Achat le 1er mars : **12 000 €** upfront, couvre des VM. Amortissement mensuel = 12 000 / 12 = **1 000 €**. Les mêmes VM coûteraient **1 500 €/mois** au prix public, **1 350 €** au prix négocié (−10 %).
 
 **Cas 1 : utilisation 100 % en mars**
+
 | Ligne | ChargeCategory | CommitmentDiscountStatus | ListCost | ContractedCost | BilledCost | EffectiveCost |
 |---|---|---|---|---|---|---|
 | Achat de la réservation | Purchase | — | (prix de l'achat) | — | **12 000** | **0** |
@@ -108,6 +76,7 @@ Achat le 1er mars : **12 000 €** upfront, couvre des VM. Amortissement mensuel
 - Sur 12 mois : Billed = 12 000 (mars) ; Effective = 12 × 1 000 = 12 000 → l'égalité est respectée sur la durée.
 
 **Cas 2 : utilisation 90 % en avril**
+
 | Ligne | ChargeCategory | CommitmentDiscountStatus | BilledCost | EffectiveCost |
 |---|---|---|---|---|
 | VM couvertes | Usage | **Used** | 0 | 900 |
@@ -122,6 +91,7 @@ Sur la ligne « VM couvertes » du cas 1 :
 3. Économie **totale** = ListCost − EffectiveCost = 1 500 − 1 000 = **500 €**, soit 500 / 1 500 = **33,3 %** (proche de l'*Effective Savings Rate* : voir [Rate Optimization](../05-optimize-usage-cost/03-rate-optimization.md)).
 
 ### Autres colonnes de prix et d'engagement à reconnaître
+
 | Colonne | Valeurs / rôle |
 |---|---|
 | **PricingCategory** | **Standard** (tarif convenu, remises négociées incluses) · **Dynamic** (prix variable fixé par le fournisseur, ex. spot) · **Committed** (prix réduit par un engagement) · **Other** |
@@ -135,7 +105,8 @@ Sur la ligne « VM couvertes » du cas 1 :
 | `ChargePeriodStart/End`, `BillingPeriodStart/End` | Période de la charge vs période de facturation |
 | `BillingCurrency`, `PricingCurrency` | Devise de facturation vs devise de tarification |
 
-## Five ChargeCategory values
+## Les 5 valeurs de ChargeCategory
+
 | Valeur | Définition FOCUS | Exemple |
 |---|---|---|
 | **Usage** | Charges positives ou négatives fondées sur la **quantité consommée**, **remboursements inclus** | Heures de VM, Go stockés |
@@ -148,7 +119,7 @@ Sur la ligne « VM couvertes » du cas 1 :
 - Terminologie FinOps : un **Credit** vient du fournisseur, intentionnel (programme de migration comme AWS MAP) ou non (erreur de facturation, violation de SLA) ; il exige en général un processus formel côté fournisseur.
 - Un **refund** (remboursement) n'est pas une catégorie : il apparaît en montant **négatif** dans la catégorie concernée (Usage, Purchase, Tax).
 
-## Correction ChargeClass
+## ChargeClass : corriger une période close
 - **ChargeClass** : *« Indicates whether a charge represents a correction to a previously closed billing period »*.
 - Une seule valeur autorisée : **Correction** (*« e.g., refunds and credit modifications »*). Sinon **null** — y compris pour les corrections d'une période **encore ouverte**.
 - Conséquence reporting : une correction sur une période close modifie un mois déjà communiqué. Il faut la **rapprocher** du reporting et du chargeback déjà publiés (ajustements, *true-up*).
@@ -162,6 +133,7 @@ Sur la ligne « VM couvertes » du cas 1 :
 | TVA du mois | Tax | null |
 
 ## Qui vend, qui héberge, qui facture
+
 | Colonne | Définition FOCUS | Depuis |
 |---|---|---|
 | **ServiceProviderName** | *Entity that provides the resources or services available for usage or purchase* ; en **marketplace**, c'est le **vendeur**, pas l'opérateur de la marketplace ; un revendeur en marque blanche est Service Provider | **1.3**, *« replacement for the removed ProviderName column »* |
@@ -177,6 +149,7 @@ Exemple : une base de données SaaS achetée via la marketplace d'un cloud, tour
 - **Allocated*** (depuis 1.3, *Data Generator-Calculated Split Cost Allocation*) : `AllocatedMethodId`, `AllocatedMethodDetails`, `AllocatedResourceId/Name`, `AllocatedTags`, `AllocatedServiceName` (1.5) → le **fournisseur** répartit lui-même un coût partagé (ex. un cluster) et documente sa méthode. Voir [03 — Allocation](03-allocation.md).
 
 ## Blended vs unblended (terminologie)
+
 | Terme | Définition FinOps | Usage |
 |---|---|---|
 | **Blended rate** | Taux de facture **AWS** qui fait la **moyenne** de l'usage remisé et non remisé de ressources similaires, pour lisser l'effet des réservations entre comptes liés | Vision moyenne, **masque** les écarts entre équipes |
@@ -184,7 +157,46 @@ Exemple : une base de données SaaS achetée via la marketplace d'un cloud, tour
 
 Pour allouer aux équipes, partir de l'**unblended** ou de l'**amorti (EffectiveCost)**, pas du blended (synthèse personnelle).
 
+## Versions, datasets et fournisseurs (approfondissement)
+À retenir pour l'examen : **1.5** est la version publiée la plus récente, et **ServiceProviderName** remplace ProviderName depuis la **1.3**. Le reste de cette section est du contexte.
+
+### Versions
+
+| Version | Repère |
+|---|---|
+| 1.0 | Première version GA, soutenue par AWS, Google Cloud, Microsoft, Oracle |
+| 1.2 | Extension SaaS / PaaS |
+| 1.3 | Ajout de **ServiceProviderName** et **HostProviderName** ; *ProviderName* et *PublisherName* passent **DEPRECATED** ; colonnes d'**allocation** (split cost allocation) ; premières colonnes **Contract Commitment** |
+| 1.4 | Datasets **Billing Period** et **Invoice Detail** ; *Provider* et *Publisher* **retirées** ; ratifiée le **4 juin 2026**, annoncée le 10 juin 2026 |
+| **1.5** | **Version publiée actuelle** : ratifiée le **3 décembre 2026**, annoncée le **10 décembre 2026** |
+
+Nouveautés 1.5 (page d'annonce focus.finops.org) :
+- libellés communs pour la **facturation des tokens IA** (`ModelDeveloper`, `ModelFamily`, `ModelId`, `ModelVersion`, `TokenCacheAction`, `TokenDirection` dans `SkuPriceDetails`) ;
+- dataset **SKU Price** (prix publiés séparément de la consommation), en **preview** : peut changer sans préavis de dépréciation, non évalué pour la conformité ;
+- attribution d'une charge à un **principal** et une **credential** : colonnes conditionnelles `PrincipalId`, `CredentialId`, `RequesterDetails` ;
+- **AllocatedServiceName** pour nommer le service dans les coûts répartis ;
+- définitions **resserrées** de ListCost et ContractedCost ; catégories de service qui ne supposent plus le cloud ;
+- **aucune colonne renommée ni supprimée** en 1.5 ; certaines valeurs s'écrivent autrement (durées de contrat en « 1 Year » plutôt que « 12 Months »).
+- Hors 1.5 : le dataset **Recommendation** est reporté à la version suivante.
+
+### Les datasets de la spec 1.5
+
+| Dataset | Colonnes | Rôle |
+|---|---|---|
+| **Cost and Usage** | 69 | Le jeu principal : une ligne par charge |
+| Billing Period | 6 | Statut et dates des périodes de facturation |
+| Contract Commitment | 30 | Engagements contractuels (montant, durée, paiement) |
+| Invoice Detail | 22 | Lignes de facture, échéances, rapprochement |
+| SKU Price (preview) | 23 | Prix catalogue et négociés, paliers |
+
+### Qui publie au format FOCUS (page d'accueil, version FOCUS de chaque fournisseur)
+- **1.4** : Pinecone. **1.3** : Databricks, Snowflake, MongoDB, Oracle Cloud, OVHcloud, Vercel.
+- **1.2** : AWS, Microsoft (Azure), Google Cloud, IBM Cloud, Grafana Cloud, Redis, Nebius, STACKIT.
+- **1.0** : Alibaba Cloud, Tencent Cloud, Huawei Cloud, Cloudflare, CoreWeave, Magalu Cloud.
+- À l'examen : retenir que **cloud, SaaS et data platforms** publient déjà du FOCUS, pas la version de chacun.
+
 ## Tableaux de comparaison / de décision
+
 | Question posée | Colonne FOCUS |
 |---|---|
 | Combien vais-je payer sur cette facture ? | **BilledCost** (somme par InvoiceId) |
@@ -274,6 +286,7 @@ Quand la ligne corrige une période de facturation **déjà close** (refund, mod
 - https://focus.finops.org/ — définition, slogan, liste des fournisseurs et de leur version FOCUS, lien vers la spec 1.5
 - https://focus.finops.org/?p=19885 — annonce FOCUS 1.5 : ratification 3 déc. 2026, annonce 10 déc. 2026, nouveautés, SKU Price en preview, aucune colonne renommée ou supprimée
 - https://focus.finops.org/docs/specification/v1-5/ — datasets (Cost and Usage 69 colonnes, Billing Period, Contract Commitment, Invoice Detail, SKU Price) et liste des colonnes
+- https://www.finops.org/insights/introducing-focus-1-4/ — FOCUS 1.4 ratifiée le 4 juin 2026, annonce du 10 juin 2026, datasets Invoice Detail et Billing Period
 - https://focus.finops.org/docs/specification/v1-3/changelog/ — 1.3 : ajout ServiceProviderName, HostProviderName, colonnes Allocated*, Provider / Publisher dépréciées
 - https://focus.finops.org/docs/specification/v1-4/changelog/ — Provider / Publisher retirés, ServiceProviderName introduit en 1.3 en remplacement de ProviderName
 - https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/billed-cost/ — BilledCost, montant payable, charges couvertes = 0

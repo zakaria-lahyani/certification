@@ -1,8 +1,32 @@
 # Définition, principes, scopes et personas
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** le FinOps maximise la valeur de la technologie : chaque équipe possède son usage, une fonction centrale outille et négocie les taux, tous décident ensemble.
+- **L'image à retenir :** une copropriété. Chaque locataire règle son chauffage (l'usage), le syndic négocie le contrat de gaz pour tout l'immeuble (les taux), l'assemblée vote les travaux selon ce qu'ils rapportent (la valeur).
+- **La question à se poser à l'examen :** « Qui consomme, qui achète, qui décide ? » puis « Cette réponse vise-t-elle la valeur, ou seulement une facture plus basse ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| « Le but est de réduire la facture » | Faux : **maximiser la valeur business** (la définition ne parle pas de coût) |
+| Les ingénieurs ne voient le coût qu'après la mise en production | Principe 3 **Everyone takes ownership** (coût = *first-class metric*) |
+| Rapports à M+6 semaines, réservés au CFO, chiffres discordants | Principe 4 **Data accessible, timely, accurate** |
+| Chaque équipe achète ses réservations, économies d'échelle perdues | Principe 5 **Enabled centrally** : le FinOps central mène, avec Procurement et Leadership |
+| VM la moins chère partout, latence et conversion dégradées | Principe 2 **Business value** (arbitrage coût, qualité, vitesse) |
+| Capacité figée sur le pic, budget annuel jamais révisé | Principe 6 **Variable cost model** (just-in-time, planification agile) |
+| Finance et ingénieurs en silos | Principe 1 **Teams need to collaborate** |
+| « Combien dépense-t-on en IA ? » | **Five whys** d'abord, puis éventuellement un scope (la décision avant le rapport) |
+| Découpage par compte, abonnement ou fournisseur | Pas un scope : un scope suit une **décision business** |
+| Rightsizing, extinction, anomalie à investiguer | **Engineering** (propriétaire de l'usage) |
+| Négocier un contrat ; auditer des licences | **Procurement** (contrat) ; **ITAM** (inventaire, conformité) |
+| Fournir le côté valeur des unit economics | **Product** |
+| Petite équipe centrale, des dizaines d'équipes réticentes | Programme **FinOps Champions** (spokes informels) |
+| Démarrage avec besoin de gouvernance ; standards + vitesse locale | **Centralized** (toute taille, toute maturité) ; **Hub and spoke** (maturité *medium to high*) |
+
 ## Fiches détaillées par sujet
-- [Définition officielle du FinOps](01-principes-scopes-personas/01-definition.md) — texte actuel (2026), découpage, valeur plutôt qu'économies, historique 2021 → 2026
+- [Définition officielle du FinOps](01-principes-scopes-personas/01-definition.md) — texte actuel (2026), ce que le cloud a changé dans l'IT, valeur plutôt qu'économies, historique 2021 → 2026
 - [Les six FinOps Principles](01-principes-scopes-personas/02-six-principes.md) — chaque principe mot pour mot avec toutes ses puces, symptômes de violation, renommages 2025, calculs
 - [FinOps Scopes](01-principes-scopes-personas/03-scopes.md) — définition 2026, decision context, Five whys, exemple de scope IA, chevauchement et cycle de vie
 - [Technology Categories](01-principes-scopes-personas/04-technology-categories.md) — les 7 catégories, les 5 pages dédiées, considérations et KPIs chiffrés, FOCUS et virtual currencies
@@ -14,106 +38,51 @@
 
 ### Définition officielle (version actuelle)
 - *"FinOps is an operational framework and cultural practice which maximizes the business value of technology, enables timely data-driven decision making, and creates financial accountability through collaboration between engineering, finance, and business teams."*
-- Découpage pour la mémoire :
-  - **quoi** : un *operational framework* + une *cultural practice* ;
-  - **but** : maximiser la **business value** de la technologie ;
-  - **comment** : décisions **timely** et **data-driven** ;
-  - **résultat** : **financial accountability** ;
-  - **moyen** : **collaboration** engineering + finance + business.
-- Mots-clés à repérer dans une bonne réponse : **business value**, **collaboration**, **accountability**, **timely**. « Réduire les coûts » n'apparaît pas dans la définition.
+- Découpage : **quoi** = *operational framework* + *cultural practice* · **but** = la **business value** · **comment** = décisions **timely** et **data-driven** · **résultat** = **financial accountability** · **moyen** = **collaboration** engineering + finance + business.
+- « Réduire les coûts » n'apparaît pas : une bonne réponse parle de **valeur**, de **collaboration**, d'**accountability**.
+- Pourquoi le FinOps existe : **le cloud a changé l'IT**. Les achats se sont **décentralisés** (un ingénieur lance une ressource sans passer par Procurement), le coût est devenu **variable** et constaté après coup, tout va **plus vite**, et les **ingénieurs** engagent désormais l'argent de l'entreprise. Détail : [Définition](01-principes-scopes-personas/01-definition.md).
 
-### Les 6 principes (Principles), mot pour mot
-> Le framework précise que les principes ne sont **pas classés** : ils forment un tout. Le numéro ci-dessous suit simplement l'ordre d'affichage.
+### Les 6 principes (Principles)
+Les principes ne sont **pas classés** (*in no particular order*) : le numéro suit l'ordre d'affichage. Texte intégral, puces officielles et calculs : [Six principes](01-principes-scopes-personas/02-six-principes.md).
 
-| # | Principe (EN officiel) | Idée clé (paraphrase) | Phrases du framework à reconnaître |
+| # | Principe (EN officiel) | Idée clé | Indice dans l'énoncé (violation) |
 |---|---|---|---|
-| 1 | **Teams need to collaborate** | Finance, tech, produit et dirigeants gèrent ensemble chaque catégorie technologique, au rythme et au niveau de détail qu'elle demande | *"Teams work together to continuously improve for efficiency and innovation"* |
-| 2 | **Business value drives technology decisions** | Les unit economics et les métriques de valeur montrent mieux l'impact que la dépense agrégée | *"Make conscious trade-off decisions among cost, quality, and speed"* · *"Differentiate with FinOps Scopes…"* |
-| 3 | **Everyone takes ownership for their technology usage** | La responsabilité de l'usage et du coût descend vers les équipes (*to the edge*) ; les ingénieurs possèdent le coût de la conception à l'exploitation ; les équipes gèrent leur mix techno dans des budgets qu'elles aident à fixer | *"Decentralize the decision-making around cost-effective architecture, resource usage, and optimization"* · *"cost as a first-class metric from the beginning of the software development lifecycle"* |
-| 4 | **FinOps data should be accessible, timely, and accurate** | Données partagées dès qu'elles existent ; visibilité temps réel ; FOCUS pour normaliser entre catégories | *"Fast feedback loops result in more efficient behavior"* · *"Internal team benchmarking drives best practices and celebrates wins"* · *"Trending and variance analysis…"* |
-| 5 | **FinOps should be enabled centrally** | Une fonction centrale facilite la communication avec la direction et centralise rate, commitment et discount optimization (économies d'échelle) | *"A centralized FinOps function encourages, evangelizes, and enables best practices in a shared accountability model"* |
-| 6 | **Take advantage of the variable cost model of the cloud** | Chaque catégorie (cloud, data center, SaaS, licences, data platforms…) a son modèle de coût et ses compromis ; de plus en plus de catégories deviennent variables | *"just-in-time prediction, planning, and purchasing of capacity"* · *"Agile iterative planning is preferred over static long-term planning"* · *"continuous adjustments over infrequent reactive cleanups"* |
+| 1 | **Teams need to collaborate** | Finance, tech, produit et dirigeants gèrent ensemble chaque catégorie, à son rythme | Silos ; Finance découvre la facture sans parler aux ingénieurs |
+| 2 | **Business value drives technology decisions** | Unit economics plutôt que dépense agrégée ; arbitrage coût / qualité / vitesse ; scopes | « Plus petite VM partout » et la conversion baisse ; pilotage de la seule dépense totale |
+| 3 | **Everyone takes ownership for their technology usage** | Responsabilité *pushed to the edge* ; coût = *first-class metric* dès le SDLC | « Le coût, c'est le problème de la Finance » ; coût vu après la mise en production |
+| 4 | **FinOps data should be accessible, timely, and accurate** | Données partagées dès qu'elles existent, feedback rapide, FOCUS, benchmark qui *celebrates wins* | Rapports tardifs, réservés à la direction, chiffres discordants |
+| 5 | **FinOps should be enabled centrally** | Une fonction centrale diffuse les bonnes pratiques, parle à la direction et centralise rate, commitment et discount optimization | Chacun achète ses réservations ; personne ne diffuse les bonnes pratiques |
+| 6 | **Take advantage of the variable cost model of the cloud** | Décider selon le modèle de coût de chaque catégorie : just-in-time, planification agile, ajustements continus | Capacité figée pour le pic ; budget statique ; grands nettoyages ponctuels |
 
 > Tension clé : **principe 3** (usage décentralisé) **+ principe 5** (enablement centralisé). Le central gère les *taux* (rates, commitments, remises), les équipes gèrent leur *usage*.
 
-### Appliquer les principes : « quel principe est violé quand… »
-
-| Symptôme dans l'énoncé | Principe violé |
-|---|---|
-| Finance découvre la facture en fin de mois, sans parler aux ingénieurs ; chaque équipe travaille en silo | 1 · Teams need to collaborate |
-| On choisit l'option la moins chère alors que la latence dégrade l'expérience client ; on pilote uniquement la dépense totale, sans unit economics | 2 · Business value drives technology decisions |
-| « Le coût, c'est le problème de l'équipe FinOps » ; les ingénieurs ne regardent le coût qu'après la mise en production | 3 · Everyone takes ownership for their technology usage |
-| Les rapports arrivent avec 6 semaines de retard ; seule la direction y a accès ; les chiffres ne concordent pas entre outils | 4 · FinOps data should be accessible, timely, and accurate |
-| Chaque équipe achète ses propres réservations sans coordination ; pas de fonction centrale pour diffuser les bonnes pratiques | 5 · FinOps should be enabled centrally |
-| Capacité cloud achetée pour le pic annuel et figée 12 mois ; budget annuel statique jamais révisé ; grands « nettoyages » ponctuels au lieu d'ajustements continus | 6 · Take advantage of the variable cost model |
-
-### FinOps Scopes
-- **Définition** : *"a defined segment of spending across technology categories, aligned to business constructs"*.
-- Un scope fixe le **contexte de décision** : quelles **personas** sont engagées (ou exclues), quelles **capabilities** s'appliquent (et comment on les priorise), quels **domains** définissent le succès.
-- Un scope peut couvrir plusieurs catégories technologiques et *"is rarely about the technology itself"* : il reflète le contexte de décision, pas les frontières de l'infrastructure.
-- Il peut couvrir **plusieurs produits, cost centers ou environnements**.
-- La page d'accueil du framework illustre les scopes par trois types : **Custom**, **Product**, **Cost Center**.
-- Exemples officiels : portefeuille produit clé ; initiative d'innovation ; nouvelle appli pour un nouveau marché ; conformité SOC 2 ou FedRAMP ; Kubernetes hybride (public cloud + data center) ; dépense IA agentique pour la productivité des développeurs.
-- Les scopes ne sont **pas forcément exclusifs** : un même usage peut appartenir à plusieurs scopes. On choisit alors soit de l'exclure d'un scope, soit de le garder en documentant son effet sur la variance du forecast.
-- Bonnes pratiques :
-  - partir d'une **question de la direction** (« combien dépense-t-on en IA ? ») et creuser la décision derrière (*Five whys*) ;
-  - créer un scope **avec parcimonie** (*few, simple, and purposeful*) : chaque scope ajoute de la charge ;
-  - même socle de capabilities partout, mais **inputs, KPIs et cibles de maturité adaptés** à chaque scope ;
-  - les scopes sont **situationnels** : leur durée et leur intensité varient ; on les simplifie ou on les ferme quand l'objectif est atteint.
-
-### Technology Categories (catégories technologiques)
-- *"types of technology through which organizations consume and spend on IT resources"* ; chacune a ses propres *procurement models, pricing, cost visibility, operational dynamics*.
-- La page d'accueil du framework en liste **7** (plus un « + » : la liste est ouverte).
-
-| Famille (moyen mnémo) | Catégories | Particularité (page officielle) |
-|---|---|---|
-| Infra | **Public Cloud**, **Private Cloud**, **Data Center** | Public Cloud : efficacité, scalabilité, vitesse de livraison · Data Center : aligner capacité et consommation sur la demande business |
-| Logiciel | **SaaS**, **Licenses** | SaaS : visibilité et accountability sur des achats décentralisés |
-| Data / IA | **Data Platform** (page : *Data Cloud Platforms*), **AI** | Data : télémétrie de workloads (requêtes, jobs, pipelines) · AI : coûts complexes, évolution rapide, dépense imprévisible |
-
-- La page « Technology Categories » ne détaille que 5 pages dédiées (AI, SaaS, Data Cloud Platforms, Data Center, Public Cloud) ; Private Cloud et Licenses sont listées sur l'accueil sans page propre.
-- **Scope ≠ catégorie** : la catégorie décrit *la technologie* ; le scope décrit *la décision business* et peut traverser plusieurs catégories.
+### FinOps Scopes et Technology Categories
+- **Scope** : *"a defined segment of spending across technology categories, aligned to business constructs"* (produit, cost center, environnement). Il fixe le **contexte de décision** : quelles **personas**, quelles **capabilities**, quels **domains** définissent le succès.
+- Un scope naît d'une **question de Leadership** creusée avec les ***Five whys***. Il reste ***few, simple, and purposeful***, il est **situationnel** (il s'éteint quand l'objectif est atteint) et **pas forcément exclusif** : un usage partagé est exclu d'un scope, ou gardé en documentant son effet sur la variance du forecast. Détail : [Scopes](01-principes-scopes-personas/03-scopes.md).
+- **Technology categories** : *"types of technology through which organizations consume and spend on IT resources"*. La page d'accueil en affiche **7** (liste ouverte) : Public Cloud, Private Cloud, Data Center, SaaS, Licenses, Data Platform, AI ; **5** ont une page dédiée (pas Private Cloud ni Licenses). Détail : [Technology Categories](01-principes-scopes-personas/04-technology-categories.md).
+- **Scope ≠ catégorie** : la catégorie est le *what* (la technologie), le scope le *why* (la décision business). Public Cloud, SaaS et Data Center étaient les premiers « scopes » en 2025 ; ce sont aujourd'hui des catégories.
 
 ### Personas
-- **Groupes de parties prenantes qui doivent collaborer**, pas des individus. Une persona couvre plusieurs rôles ; dans une petite organisation, une personne peut endosser plusieurs personas.
-- Le FinOps **n'est pas fait que par l'équipe FinOps** : toutes les personas y participent.
-- **Core Personas** : *"will always be involved in the practice of FinOps"*. **Allied Personas** : rôles *"not directly involved in the practice of FinOps"*, issus de disciplines voisines qui *"may need to coordinate with FinOps Practitioners"*.
+- Une persona est un **groupe de parties prenantes**, pas un poste ; une personne peut en cumuler plusieurs. Toutes pratiquent le FinOps, pas seulement l'équipe FinOps.
+- **Core** (*"always be involved"*) : les 6 ci-dessous. Détail (objectifs, challenges, KPIs, exécutifs) : [Core Personas](01-principes-scopes-personas/05-core-personas.md).
 
-#### Core personas : objectif, motivations, besoins
+| Persona | Primary goal (résumé) | Signe distinctif à l'examen |
+|---|---|---|
+| **FinOps Practitioner** | Culture d'accountability et décisions fondées sur les données | Fait le pont, éduque, mène les fonctions centrales |
+| **Engineering** | Équilibrer coût, vitesse et qualité | Possède l'usage : rightsizing, extinction, anomalies |
+| **Finance** | Budgéter, prévoir et rapporter avec précision | Budget, forecast, showback/chargeback, factures, *unallocated spend* |
+| **Product** | Mettre vite sur le marché à un prix prévisible | Côté **valeur** des unit economics ; go/no-go |
+| **Procurement** | Créer de la valeur dans les relations fournisseurs | Contrats, programmes de remises et de volume, suivi des licences |
+| **Leadership** | Aligner les investissements technologiques sur les objectifs | Fixe les objectifs, arbitre, sponsorise et finance l'équipe FinOps |
 
-| Persona | Primary goal (officiel) | Responsabilités clés | KPIs typiques | Ce que le FinOps lui apporte |
-|---|---|---|---|---|
-| **FinOps Practitioner** | *"Drive a culture of accountability and data-backed decision making… through best practices, education, and value realization"* | Fait le pont business / engineering / finance ; met en place la pratique ; anime les fonctions centrales ; éduque ; améliore la transparence | Lien clair valeur ↔ dépense ; forecasts précis, faible variance budgétaire ; données cohérentes entre catégories | Vue centrale du coût et de l'usage ; confiance dans les données |
-| **Engineering** | *"Deliver technology solutions that balance cost, speed, and quality"* | Choisir l'emplacement des ressources ; rightsizing ; n'allumer que si besoin ; supprimer l'inutilisé ; surveiller les anomalies ; concevoir efficace | Revenu par unité de coût d'infra ; coût par service déployé ; taux d'utilisation | Données normalisées quasi temps réel ; lien coût ↔ valeur ; achats et remises **gérés au central** |
-| **Finance** | *"Accurately budget, forecast, and report technology costs"* | Budget, forecast, plan financier ; showback/chargeback ; participe aux achats d'engagements et à la gestion des factures ; fait l'ITFM s'il n'existe pas | Marges produit ; COGS et unit costs ; précision budget/forecast ; conformité | Catégorisation cohérente ; identification de l'**unallocated spend** ; meilleure précision des forecasts |
-| **Product** | *"Quickly bring new products and features to market with a predictable price point"* | Décisions techno avec Engineering ; fournit le **côté valeur des unit economics** (coût par client, transaction, vente) | Revenu ; marges ; COGS ; coût par client ou par feature | Visibilité rapide des coûts → décisions go/no-go plus tôt ; forecast de l'impact infra sur le prix |
-| **Procurement** | *"Effective management of technology procurement creating value from partner and vendor interactions"* | Négociation et gestion des contrats ; relations fournisseurs ; programmes de remises et engagements de volume ; suivi des licences | Respect des engagements et des contrats ; coût par licence ; utilisation des licences ; dépense par fournisseur | Usage actuel **et prévu** par catégorie ; coût par licence et par contrat |
-| **Leadership** | *"Ensure technology investments are aligned with business objectives to maximize business value"* | Fixe les objectifs ; autorité de priorisation ; tient les équipes responsables de leurs budgets ; **sponsor** et finance l'équipe FinOps | Croissance du revenu ; marges ; COGS ; efficacité des investissements | Lien décisions d'ingénierie ↔ résultats business ; prévision de la dépense ; gestion des risques |
-
-- Leadership regroupe CEO, CFO, CTO/CIO, mais aussi les directeurs et managers techniques qui traduisent les objectifs en actions.
-- Frustrations à reconnaître :
-  - **Engineering** : incitations contradictoires (livrer vite vs optimiser), mauvaise visibilité des coûts, propriété des services floue ;
-  - **Finance** : dépense à la consommation moins prévisible, modèles CapEx/OpEx hérités, perte de contrôle quand achats et usage sont distribués ;
-  - **Procurement** : perçu comme un frein à l'innovation, pas de processus centralisé d'achat techno ;
-  - **Product** : pas de coût granulaire par feature ou par service ;
-  - **Practitioner** : accès et cohérence des données, adoption culturelle à l'échelle.
-
-#### Allied personas
-
-| Persona | Rôle avec le FinOps |
-|---|---|
-| **ITAM** (IT Asset Management) | Inventaire et découverte des actifs, audit et conformité, **gestion des licences** ; équilibre les achats avec FinOps, Finance et Procurement |
-| **ITFM** (IT Financial Management) | Quand elle est distincte de la Finance : *"collect, categorize, and report upon"* la dépense IT et la relier à une valeur mesurable (TCO, ROI) |
-| **ITSM / ITIL** (IT Service Management) | Standardiser les opérations de service IT ; équilibrer **niveaux de service (SLA) et coût** ; change management |
-| **Security** | Surveillance et investigation des **anomalies**, IAM, politiques ; optimiser la dépense sécurité et la posture |
-| **Sustainability** | Optimiser l'**impact environnemental**, réduire le gaspillage, objectifs de durabilité |
+- **Allied** (*"not directly involved"*, présentes seulement si la discipline existe, coordonnées par la capability **Intersecting Disciplines**) : **ITAM** (inventaire, licences), **ITFM** (catégoriser la dépense IT, TCO, ROI ; sinon la Finance le fait), **ITSM/ITIL** (SLA vs coût), **Security** (anomalies, IAM), **Sustainability** (impact environnemental). Détail : [Allied Personas](01-principes-scopes-personas/06-allied-personas.md).
 
 ### Qui possède quoi ? (table de décision pour les scénarios)
 
 | Situation | Persona responsable (R) | Contribuent / consultés |
 |---|---|---|
 | Rightsizing, extinction des ressources inutilisées, choix d'architecture | **Engineering** | FinOps Practitioner (recommandations) |
-| Achat centralisé de réservations / savings plans (rate optimization) | **FinOps Practitioner** (fonction centrale) | Finance (budget, amortissement), Procurement (contrat), Engineering (prévision d'usage) |
+| Achat centralisé de réservations / savings plans (rate optimization) | **Le FinOps central (l'équipe FinOps) mène, avec Procurement et Leadership** | Finance (prépaiement, budget, amortissement), Engineering (prévision d'usage) |
 | Négociation d'un accord d'entreprise ou d'un contrat SaaS | **Procurement** | FinOps (données d'usage prévu), Finance |
 | Budget, forecast, rapprochement des factures, CapEx/OpEx | **Finance** | FinOps Practitioner |
 | Définir la métrique de valeur d'un unit cost (par client, par commande) | **Product** | Engineering (coût), Finance |
@@ -124,38 +93,28 @@
 | Arbitrer SLA vs coût d'un service IT | **ITSM** | Engineering, Product |
 | Mesurer les émissions carbone du cloud | **Sustainability** | FinOps, Engineering |
 
-> Réflexe : **« qui consomme ? » → Engineering** · **« qui achète ? » → Procurement** (contrat) ou **central FinOps** (engagements) · **« qui prévoit et compte ? » → Finance** · **« qui définit la valeur ? » → Product** · **« qui décide et finance ? » → Leadership** · **« qui fait le lien et éduque ? » → Practitioner**.
+> Réflexe : **« qui consomme ? » → Engineering** · **« qui achète ? » → Procurement** (contrat) ou **le FinOps central, avec Procurement et Leadership** (engagements) · **« qui prévoit et compte ? » → Finance** · **« qui définit la valeur ? » → Product** · **« qui décide et finance ? » → Leadership** · **« qui fait le lien et éduque ? » → Practitioner**.
 
-### Équipe FinOps : modèles et culture
-- Officiellement, l'équipe peut être une équipe centrale unique, un **comité virtuel** (souvent Finance + Engineering) ou un modèle **hub and spoke**. Elle peut s'appeler *Cloud Center of Excellence (CCoE)*, *Cloud/Technology Business Office* ou *Platform Engineering*.
+### Équipe FinOps : modèles, champions, culture
+- « FinOps team » est un terme **inclusif** : équipe centrale unique, équipe **entièrement virtuelle** (comité souvent Finance + Engineering), **hub and spoke**, ou équipe nommée *Cloud Center of Excellence*, *Technology Business Office*, *Platform Engineering*.
+- Tableau officiel (*Building FinOps Teams*), présenté comme une *guidance*, pas un modèle prescriptif :
 
-| Modèle | Définition | Atouts | Limites | Quand ? |
-|---|---|---|---|---|
-| **Centralized** | Toute l'équipe dans une seule fonction | Gouvernance forte, processus et reporting standards | Plus lent à créer des relations avec les équipes | Démarrage d'une pratique ; besoin de gouvernance |
-| **Distributed** (décentralisé) | Practitioners intégrés dans finance, produit, engineering, et rattachés à ces équipes | Décisions rapides, expertise locale | Visibilité consolidée difficile, outils dupliqués | Grandes organisations déjà responsabilisées |
-| **Hub and spoke** | Équipe centrale + membres intégrés avec une **ligne pointillée** vers le hub | Standards + vitesse locale | Frontières hub/spokes à clarifier | Organisations moyennes à grandes, maturité moyenne à élevée |
+| Modèle | Où sont les practitioners ? | Taille | Maturité | Complexité | *Best for* |
+|---|---|---|---|---|---|
+| **Centralized** | Toute l'équipe dans une seule fonction | Any | Any | Any | Construire une pratique, gouvernance forte |
+| **Distributed** | Intégrés dans finance, produit, engineering, et rattachés à ces équipes | Large | Any | Complex | Décisions rapides, processus flexibles |
+| **Hub and spoke** | Hub central + practitioners intégrés, en **ligne pointillée** vers le hub | Medium to large | Medium to high | Complex or growing | Équilibrer contrôle central et vitesse locale |
 
-- State of FinOps 2026 (cité par la FinOps Foundation) : **60 %** des pratiques ont une *centralized enablement team*, **21 %** un hub and spoke.
-- **Rattachement** : à l'exécutif responsable de l'**investissement technologique**. 78 % sont rattachées au CTO/CIO, 8 % au CFO. Quel que soit le rattachement, l'équipe doit entretenir des relations fortes avec toutes les personas.
-- **Sponsor exécutif** indispensable : Leadership fixe les objectifs, finance l'équipe et revoit son efficacité. Un sponsor désengagé donne de mauvais résultats.
-- **FinOps Champions** : relais à temps partiel dans les équipes (ligne pointillée vers le FinOps), choisis formellement. Ils diffusent la culture, accompagnent la résistance au changement et défendent les ingénieurs quand une recommandation heurte une contrainte technique. C'est un « spoke » informel pour une équipe centralisée.
-- **Rôles dans l'équipe** : FinOps Lead, Analyst, Engineer/Architect (automatisation), Data Analyst, Financial Analyst, Educator.
-- **Culture** :
-  - *accountability* partagée, pas de chasse aux coupables ;
-  - données ouvertes à tous ;
-  - benchmarking interne qui **célèbre les réussites** ;
-  - éducation continue ;
-  - le coût est une métrique d'ingénierie comme la performance.
-- **Maturité de l'équipe** (capability *FinOps Practice Operations*) :
-  - **Crawl** : un lead identifié, appui virtuel ;
-  - **Walk** : équipe établie, modèle de décision formel ;
-  - **Run** : équipe large, financement régulier, le FinOps est le modèle opérationnel de toute l'organisation.
+- Le Framework ne décrit **aucune progression officielle** entre ces modèles (pas de « virtuel = Crawl, central = Walk, hub = Run ») : on choisit selon la taille, la maturité et la complexité.
+- State of FinOps 2026 : **60 %** de *centralized enablement teams*, **21 %** de hub and spoke ; **78 %** des pratiques rattachées au CTO/CIO, **8 %** au CFO. Règle : rattacher à l'exécutif responsable de l'**investissement technologique**, avec un **sponsor exécutif** engagé.
+- **FinOps Champions** (définition formelle, finops.org) : des personnes de l'organisation qui occupent des **rôles voisins du FinOps** (Finance, Engineering, ITAM ou autres équipes) et qui ont été **sélectionnées pour participer à un programme formel** de champions. Le rôle s'ajoute à leur poste (extension logique, pas un temps plein) ; ils étendent la portée d'une équipe centrale comme **spokes informels** et sont utiles **à toute maturité**.
+- Culture : accountability partagée sans chasse aux coupables, données ouvertes, benchmark interne qui célèbre les réussites, éducation continue. Rôles, maturité de *FinOps Practice Operations* et exemples réels : [Modèles d'équipe](01-principes-scopes-personas/07-team-models.md).
 
 ### Ancien terme → terme actuel (l'examen peut utiliser les deux)
 
 | Ancien terme | Terme actuel | Quand / statut |
 |---|---|---|
-| *"…cloud financial management discipline…"* (définition 2021) puis *"…maximizes the business value of **cloud**…"* (déc. 2023) puis ajout de *"and technology"* (2025) | *"…maximizes the business value of **technology**…"* | 2026 (Framework 2026, mars 2026) |
+| *"…cloud financial management discipline…"* (2021) puis *"…business value of **cloud**…"* (déc. 2023) puis ajout de *"and technology"* (2025) | *"…maximizes the business value of **technology**…"* | 2026 (Framework 2026, mars 2026) |
 | Reports should be accessible and timely | FinOps data should be accessible and timely → **FinOps data should be accessible, timely, and accurate** | 1re forme : livre *Cloud FinOps* 1re éd. (source secondaire) ; « accurate » ajouté en 2025 |
 | A centralized team drives FinOps | **FinOps should be enabled centrally** | 2025 |
 | Decisions are driven by business value of cloud | **Business value drives technology decisions** | 2025 |
@@ -165,12 +124,12 @@
 | Engineering & Operations | **Engineering** | 2024 |
 | Business/Product Owner(s) | **Product** | 2024 |
 | Finance, Procurement, FinOps Practitioner | inchangés | 2024 |
-| (pas d'allied ITSM, ITFM, Security) | Allied : **ITSM, ITFM, Security** ajoutées ; ITAM et Sustainability déjà présentes (à vérifier) | 2024 |
-| Scopes 2025 = **Public Cloud, SaaS, Data Center** (« segment of technology-related spending ») | Ce sont désormais des **Technology Categories** ; un scope = un segment aligné sur une **construction business** | 2025 → restructuration 2025-2026 |
+| (personas sans regroupement) | **Core** et **Allied** ; Allied = Sustainability, ITAM, Security, ITFM/TBM, ITSM/ITIL | 2024 |
+| Scopes 2025 = **Public Cloud, SaaS, Data Center** (« segment of technology-related spending ») | Ce sont désormais des **Technology Categories** ; un scope = un segment aligné sur une **construction business** | 2025 → restructuration 2026 |
 | Understand **Cloud** Usage & Cost · Optimize **Cloud** Usage & Cost | **Understand Usage & Cost** · **Optimize Usage & Cost** | 2025 |
 | Organizational Alignment | **Manage the FinOps Practice** | 2024 |
-| Cloud Policy & Governance → Policy & Governance | **Governance, Policy & Risk** | 2025 → actuel (nom affiché sur l'accueil) |
-| Decision & Accountability Structure ; Establish FinOps Culture | Intégrés dans **FinOps Practice Operations** / **FinOps Education & Enablement** (à vérifier) | 2024 |
+| Cloud Policy & Governance → Policy & Governance | **Governance, Policy & Risk** | 2025 → 2026 |
+| Establishing a FinOps Decision & Accountability Structure ; Establishing FinOps Culture | Remplacées par **FinOps Practice Operations** (la page actuelle renvoie aux deux anciennes pages) | Framework actuel |
 | Cloud Center of Excellence, Cloud Business Office | toujours employés comme noms d'équipe FinOps | — |
 
 ## Mind map
@@ -181,6 +140,7 @@ mindmap
       Maximize business value
       Timely data driven decisions
       Financial accountability
+      Cloud changed IT
     Six Principles
       Teams collaborate
       Business value drives
@@ -189,7 +149,8 @@ mindmap
       Enabled centrally
       Variable cost model
     Scopes
-      Business construct segment
+      Business decision not infra
+      Five whys first
       Few simple purposeful
       Can overlap or retire
     Technology Categories
@@ -202,48 +163,62 @@ mindmap
       Engineering owns usage
       Finance forecasts budgets
       Product defines value
-      Procurement buys contracts
+      Procurement negotiates contracts
       Leadership sets goals
     Allied Personas
-      ITAM ITFM ITSM
+      ITAM licenses
+      ITFM IT spend categories
+      ITSM service levels
       Security anomalies
       Sustainability carbon
     Team Models
-      Centralized enablement
-      Distributed
-      Hub and spoke
-      FinOps Champions
+      Centralized any size
+      Distributed large complex
+      Hub and spoke medium to high
+      Champions formal program
 ```
 
 ## Cheat codes
 - **« Ces Bons Outils Donnent Ces Valeurs »** → **C**ollaborate · **B**usiness value · **O**wnership · **D**ata accessible · **C**entrally enabled · **V**ariable cost model.
   Les 6 principes dans l'ordre d'affichage (pas de hiérarchie officielle).
-- **Définition = « O-C-V-T-A-C »** → **O**perational framework, **C**ultural practice, **V**alue, **T**imely decisions, **A**ccountability, **C**ollaboration.
 - **« 3P qui FÊLent »** → **P**ractitioner, **P**roduct, **P**rocurement + **F**inance, **E**ngineering, **L**eadership.
   Les 6 core personas.
 - **« 3 IT + 2 S »** → ITAM, ITFM, ITSM + Security, Sustainability.
   Les 5 allied personas : tout ce qui commence par « IT » ou « S » est *allied*.
-- **« Central = taux, local = usage »** → le centre achète les engagements et diffuse les bonnes pratiques ; les équipes possèdent leur consommation.
-  Réconcilie les principes 3 et 5.
-- **« Infra 3 · Logiciel 2 · Data-IA 2 »** → Public/Private Cloud + Data Center · SaaS + Licenses · Data Platform + AI.
-  Les 7 catégories technologiques.
-- **« Scope = question business, pas techno »** → si la réponse découpe par fournisseur, compte ou abonnement, elle est suspecte.
-- **« C-D-H »** → Centralized (démarrer, gouverner) · Distributed (vitesse, orgs déjà responsables) · Hub and spoke (les deux, ligne pointillée).
+- **« Le syndic négocie le gaz, chaque locataire règle son chauffage »** → central = taux, local = usage.
+  Réconcilie les principes 3 (ownership) et 5 (enabled centrally).
+- **« La catégorie dit quoi, le scope dit pourquoi »** → si la réponse découpe par fournisseur, compte ou abonnement, ce n'est pas un scope.
+  Un scope suit une décision business et peut traverser plusieurs catégories.
+- **« Là où ça tourne, ce qu'on loue, ce qui calcule »** → Public Cloud, Private Cloud, Data Center · SaaS, Licenses · Data Platform, AI.
+  Les 7 catégories technologiques en trois familles.
+- **« Le château, les colons, la roue de vélo »** → Centralized (tout sous un toit) · Distributed (chacun chez son hôte, sans hub) · Hub and spoke (un moyeu et des rayons en pointillé).
+  Les trois structures d'équipe ; les champions sont des rayons « informels » ajoutés au château.
 - **« Le cloud de 2025 a perdu son nuage »** → dans les principes et les domaines, « cloud » est devenu « technology » ou a disparu, sauf dans le principe 6.
-- Si la question dit…
-  - **« qui fait le pont entre finance et ingénierie ? »** → **FinOps Practitioner** ;
-  - **« coût vs qualité vs vitesse »** → principe 2, **Business value drives technology decisions** ;
-  - **« données en temps réel, boucle de feedback »** ou **« benchmark interne entre équipes »** → principe 4 ;
-  - **« first-class metric, SDLC »** ou **« décentraliser les décisions »** → principe 3 ;
-  - **« just-in-time, planification agile »** → principe 6 ;
-  - **« économies d'échelle sur les remises »** → principe 5 ;
-  - **« côté valeur des unit economics »** → Product ;
-  - **« audit de licences »** → ITAM.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 6 | Principes, sans ordre d'importance | « Ces Bons Outils Donnent Ces Valeurs » |
+| 2019 → 2025 | Création des principes → première reformulation (4 principes sur 6) | Les principes 1 et 6 n'ont jamais changé |
+| 2021 · déc. 2023 · 2025 · mars 2026 | Versions de la définition : *discipline* → *value of cloud* → *and technology* → *value of technology* | Le nuage disparaît pas à pas |
+| 6 | Core personas | « 3P qui FÊLent » |
+| 5 | Allied personas | « 3 IT + 2 S » |
+| 2024 | Renommage des personas (Executive → Leadership…) et regroupement Core / Allied | — |
+| 7 (+) | Technology categories de la page d'accueil, liste ouverte | Trois familles 3 + 2 + 2 |
+| 5 | Catégories avec une page dédiée (pas Private Cloud ni Licenses) | — |
+| 3 (+) | Exemples de scopes de la page d'accueil : Custom, Product, Cost Center | — |
+| 4 · 22 | Domaines et capabilities du Framework | — |
+| 60 % · 21 % | *Centralized enablement teams* · hub and spoke (State of FinOps 2026) | Le centralisé domine |
+| 78 % · 8 % | Pratiques rattachées au CTO/CIO · au CFO | Rattacher à l'investissement technologique |
+| 8 à 10 | Practitioners en moyenne pour 100 M$ ou plus de dépense gérée (+ 3 à 10 prestataires) | — |
+| 3 | Structures d'équipe : Centralized, Distributed, Hub and spoke | Château, colons, roue de vélo |
 
 ## Pièges d'examen
 - « Le but du FinOps est de réduire la facture cloud » → **faux** : le but est de **maximiser la valeur business**. Réduire est un moyen parmi d'autres.
 - « L'équipe FinOps est responsable des coûts de chaque équipe » → **faux** : *everyone takes ownership* ; le central **enable**, il ne possède pas l'usage.
-- « Enabled centrally = toutes les décisions sont prises par l'équipe centrale » → **faux** : seules les fonctions à économies d'échelle (rate, commitments, remises) sont centralisées ; les décisions d'architecture et d'usage sont **décentralisées**.
+- « Enabled centrally = toutes les décisions sont prises par l'équipe centrale » → **faux** : seules les fonctions à économies d'échelle (rate, commitments, remises) sont centralisées, et le FinOps central les mène avec Procurement et Leadership ; les décisions d'architecture et d'usage sont **décentralisées**.
+- « Le cloud a simplifié le contrôle des achats » → **faux** : il les a **décentralisés** (un ingénieur dépense sans bon de commande), d'où le besoin d'accountability.
 - « Le FinOps ne concerne que le public cloud » → **faux** : SaaS, AI, Data Platform, licences, private cloud et data center sont couverts.
 - « Un scope = un compte, un abonnement ou un fournisseur » → **faux** : un scope suit un **besoin de décision business** et peut traverser plusieurs catégories.
 - « Les scopes sont mutuellement exclusifs » → **faux** : un usage peut appartenir à plusieurs scopes.
@@ -253,6 +228,8 @@ mindmap
 - « Les principes sont classés par ordre d'importance » → **faux** : ils se lisent comme un tout.
 - Principe 6 « variable cost model » ≠ « tout passer en à la demande » : il s'agit de **décider en fonction du modèle de coût** (just-in-time, planification agile, ajustements continus). Acheter des engagements reste compatible.
 - « Le FinOps doit être rattaché au CFO » → **pas de règle** : il est rattaché à l'exécutif responsable de l'investissement technologique, le plus souvent CTO/CIO.
+- « Une équipe virtuelle, c'est le niveau Crawl ; le hub and spoke, le niveau Run » → **faux** : aucune progression officielle. Le tableau officiel donne Centralized pour **toute** maturité et Hub and spoke pour une maturité **medium to high**.
+- « Les champions sont des volontaires informels » → **faux** : ils sont **sélectionnés** dans un **programme formel**, en plus de leur poste.
 - « Best first step » : avant d'acheter un outil ou de lancer des optimisations, il faut souvent **un sponsor exécutif**, **comprendre la question business** ou **donner de la visibilité**. Les réponses « couper immédiatement » sont rarement justes.
 
 ## Exercice pratique
@@ -289,14 +266,14 @@ mindmap
 | 7 | **1** collaborate (et **4** data) | Procurement a agi sans les données d'usage du FinOps ni d'ITAM |
 
 **Q2 — Personas**
-- **Symptôme 2** : FinOps Practitioner (R, achat centralisé), Finance (budget, amortissement), Engineering Data (prévision d'usage), Procurement (contrat).
+- **Symptôme 2** : le FinOps central (l'équipe FinOps) mène l'achat centralisé, avec Procurement (contrat) et Leadership (soutien à l'achat central) ; Finance (prépaiement, amortissement) et Engineering Data (prévision d'usage) contribuent.
 - **Symptôme 4** : Leadership (CTO, arbitrage), Product (valeur : conversion), Engineering (R, rightsizing raisonné), FinOps Practitioner (données, unit cost par commande).
 - **Symptôme 6** : Leadership (pose la question), FinOps Practitioner (R, définit le scope), Product et Engineering IA, Finance.
 - **Symptôme 7** : Procurement (R, contrat), **ITAM** (allied, inventaire et usage des licences), FinOps Practitioner (données SaaS), Finance.
 
 **Q3 — Modèle d'équipe**
-- **À 6 mois** : équipe **centralized enablement** (lead + 1–2 analystes, appui virtuel Finance et Engineering), rattachée au **CTO**, plus un **programme FinOps Champions** (1 champion pour 2–3 équipes produit). C'est le modèle conseillé pour démarrer et installer la gouvernance.
-- **À 18 mois** : passage au **hub and spoke** (practitioners intégrés dans le domaine Data et le domaine e-commerce, ligne pointillée vers le hub) quand la maturité monte.
+- **À 6 mois** : équipe **centralized enablement** (lead + 1–2 analystes, appui virtuel Finance et Engineering), rattachée au **CTO**, plus un **programme FinOps Champions** (1 champion pour 2–3 équipes produit, choix de l'organisation). Le tableau officiel le donne pour toute taille et toute maturité, et *best for* les organisations qui construisent une pratique ou ont besoin de gouvernance.
+- **À 18 mois** : **hub and spoke** (practitioners intégrés dans le domaine Data et le domaine e-commerce, ligne pointillée vers le hub) **si** la maturité atteint le niveau *medium to high* et que la complexité grandit. Ce n'est pas une étape obligée : rester centralisé avec des champions reste valable.
 
 **Q4 — Premier pas et scope**
 - **Premier pas** : obtenir un **sponsor exécutif** formel (CTO) et nommer un **FinOps lead** (symptôme 8). Sans sponsor ni responsable, aucune autre action ne tient. Ensuite seulement : visibilité partagée (symptôme 1).
@@ -502,13 +479,15 @@ mindmap
 - https://www.finops.org/framework/persona/product/
 - https://www.finops.org/framework/persona/procurement/
 - https://www.finops.org/framework/persona/leadership/
-- https://www.finops.org/framework/capabilities/finops-practice-operations/
+- https://www.finops.org/framework/capabilities/finops-practice-operations/ (liens vers les anciennes pages *Decision & Accountability Structure* et *FinOps Culture*)
+- https://www.finops.org/framework/capabilities/rate-optimization/ (le FinOps central pilote les achats de remises ; Procurement gère les programmes négociés ; Leadership soutient l'achat central)
+- https://www.finops.org/community/finops-book/ et https://www.finops.org/wg/forecasting-cloud-costs/ (ce que le cloud a changé : achats par les ingénieurs, dépense variable)
 - https://www.finops.org/wg/building-finops-teams-roles-structures-career-paths/
 - https://www.finops.org/wg/what-is-a-finops-champions-program/
 - https://www.finops.org/assets/terminology/
 - https://www.finops.org/insights/2025-finops-framework/ (changements 2025 : principes, scopes, domaines)
 - https://www.finops.org/insights/2024-finops-framework/ (changements 2024 : personas, domaines)
 - https://www.finops.org/insights/changes-to-finops-definition/ (définitions 2021 et 2023)
-- https://techcommunity.microsoft.com/discussions/finops/key-2024-changes-to-the-finops-framework/4093916 (ajout des allied ITSM, ITFM, Security)
+- https://techcommunity.microsoft.com/discussions/finops/key-2024-changes-to-the-finops-framework/4093916 (source secondaire sur les allied personas 2024 : voir « Points non confirmés » de la fiche [Allied Personas](01-principes-scopes-personas/06-allied-personas.md))
 - Livre *Cloud FinOps*, 1re éd. (O'Reilly, ch. 6) via résultats de recherche : ancienne forme « Reports should be accessible and timely » (source secondaire)
 - Contenu FinOps Foundation sous licence CC BY 4.0, paraphrasé.

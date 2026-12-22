@@ -2,23 +2,27 @@
 > Fiche détaillée du sujet « Showback vs Chargeback » de la mind map de [03 — Understand Usage & Cost](../03-understand-usage-cost.md). Domaine officiel : **Understand Usage & Cost** (Allocation, Reporting & Analytics, qui produisent le showback) et **Manage the FinOps Practice** (capability *Invoicing & Chargeback*).
 
 ## L'essentiel en 5 lignes
-- **Showback** : rapports de **consommation réelle**, pour la **sensibilisation et la visibilité** (*awareness and visibility*), **sans** imputer les P&L. **Chargeback** : imputer la dépense de consommation réelle aux **budgets P&L** des business units.
-- *« The primary difference … is the formality »* : le chargeback passe par une **écriture formelle** dans les budgets comptables officiels.
-- *« Showback is always required in any FinOps practice, but chargeback is dependent on organizational accounting policies. »*
-- *« Neither type of reporting should be considered more mature than the other. »*
-- Le chargeback relève de la capability **Invoicing & Chargeback** (domaine **Manage the FinOps Practice**) ; l'ancienne *Chargeback & Finance Integration* y correspond. Le showback est produit par **Allocation** + **Reporting & Analytics** (ex-*Data Analysis and Showback*).
+- **Principe** : le showback **montre** la consommation réelle ; le chargeback l'**impute** aux budgets P&L. La différence officielle : la **formalité**.
+- **Showback toujours requis** dans toute pratique FinOps ; **chargeback** seulement si la politique comptable de l'organisation l'exige.
+- **Aucun n'est plus mature** que l'autre ; chaque capability a sa propre échelle Crawl, Walk, Run.
+- Le chargeback relève d'**Invoicing & Chargeback** (*Manage the FinOps Practice*) ; le showback, d'Allocation et de Reporting & Analytics.
+- Showback en coût **amorti** ; rapprochement de facture en **BilledCost** ; une ligne Correction sur période close déclenche un **ajustement** (true-up).
 
 ## Définitions officielles
+
 | Terme | Terminologie FinOps | En pratique |
 |---|---|---|
 | **Showback** | Rapport sur la consommation IT réelle ; *« is used for awareness and visibility across the organization »* | Dashboard ou rapport par équipe, produit, environnement |
 | **Chargeback** | *« charges actual consumption spend of IT services to P&L budgets »* | Écriture comptable vers les cost centers ; rapports parfois appelés **« invoices »** en interne |
 | Point commun | Les deux sont des **stratégies d'allocation** et s'appuient sur la **même allocation** | Sans allocation fiable, ni l'un ni l'autre ne tient |
 
+- Phrases officielles (page Invoicing & Chargeback) :
+  - *« The primary difference … is the formality »* : le chargeback passe par une **écriture formelle** dans les budgets comptables officiels ;
+  - *« Showback is always required in any FinOps practice, but chargeback is dependent on organizational accounting policies. »*
 - Le **showback** est cité comme cas d'usage de *Reporting & Analytics* (*« Showback reporting »*), et la maturité Walk de cette capability parle de *« granular reporting supports KPI tracking and showback »*. Voir [05 — Reporting & Analytics](05-reporting-analytics.md).
 - L'**Allocation strategy** décrit comment les coûts sont rattachés à l'organisation : showback aux équipes, chargeback à la finance, cost centers. Voir [03 — Allocation](03-allocation.md).
 
-## Showback always required
+## Le showback, toujours requis
 ### Pourquoi le showback est toujours requis
 - Il met en œuvre deux principes : **« Everyone takes ownership for their technology usage »** (on ne peut pas être responsable de ce qu'on ne voit pas) et **« FinOps data should be accessible, timely, and accurate »**.
 - Il est possible **à toute granularité** (équipe, application, environnement, ressource), indépendamment des unités budgétaires.
@@ -31,7 +35,7 @@
 - Ligne **non alloué** visible.
 - Métadonnées du rapport (KPI de Reporting & Analytics) : **périmètre, devise, base de coût, dernier rafraîchissement réussi**, distinction **réel / estimé / prévision**, périodes **périmées ou incomplètes** signalées.
 
-## Chargeback per accounting policy
+## Le chargeback, selon la politique comptable
 ### Quand faire du chargeback
 - Seulement si la **politique comptable** de l'organisation l'exige (ex. chaque BU porte ses coûts IT dans son P&L).
 - Granularité limitée à celle des **unités budgétaires** (cost centers) et du **plan comptable** (codes GL).
@@ -45,6 +49,7 @@
 - Détails côté pratique (délais de facture, estimations puis *true-up*) : [Manage the FinOps Practice — Rules and Money](../06-manage-finops-practice/03-rules-and-money.md).
 
 ### Personas d'Invoicing & Chargeback
+
 | Persona | Responsabilités |
 |---|---|
 | **FinOps Practitioner** | Reçoit et route les factures, les **valide chaque mois avec la Finance**, maintient la source de données d'allocation, fournit les données de **true-up** pour la clôture |
@@ -55,6 +60,7 @@
 | **Leadership** | Revoit les dépenses dont il est responsable, fixe les **métriques de succès** du chargeback |
 
 ### Maturité d'Invoicing & Chargeback
+
 | Crawl | Walk | Run |
 |---|---|---|
 | Chargeback via **tableurs** et **écritures manuelles** | **Conversion de devise** intégrée au fichier de chargeback mensuel | Chargeback **entièrement automatisé** chaque mois dans le système financier |
@@ -62,6 +68,7 @@
 | Fichier de chargeback **haut niveau**, sans détail des coûts partagés | Hiérarchie de cost centers plus **granulaire** ; factures validées **à la main** | La Finance rapproche et répond aux questions **sans** l'équipe FinOps centrale |
 
 ### KPIs d'Invoicing & Chargeback
+
 | KPI | Ce qu'il mesure |
 |---|---|
 | **Chargeback Processing Time** | Efficacité entre coût engagé et allocation |
@@ -77,7 +84,7 @@ Dépense du mois dans l'outil FinOps : **500 000 €**. Imputé au grand livre :
 3. Variance estimation vs réel = (485 000 − 470 000) / 485 000 ≈ **3,1 %**.
 Les formules exactes ne sont pas données par la page : ce sont des calculs de travail.
 
-## Neither more mature
+## Aucun n'est plus mature que l'autre
 - Phrase officielle : *« Neither type of reporting should be considered more mature than the other »*.
 - Une organisation **Run** peut rester en **showback seul** si sa politique comptable ne demande pas de chargeback ; une organisation **Crawl** peut faire du chargeback (à la main, au tableur).
 - La maturité se lit **dans la capability** : chargeback manuel (Crawl) → automatisé (Run) ; showback haut niveau (Crawl) → self-service granulaire (Run).
@@ -87,6 +94,7 @@ Les formules exactes ne sont pas données par la page : ce sont des calculs de t
 Mois de mars (EUR). Données FOCUS : BilledCost total **26 300**, EffectiveCost total **15 300** (écart = réservation 1 an de 12 000 € payée d'avance, dont 1 000 € amortis en mars).
 
 ### Étape 1 : rapport de showback (base amortie)
+
 | Équipe | Coût direct | Part du support (proportional) | Total montré |
 |---|---|---|---|
 | web | 3 000 | 432 | **3 432** |
@@ -113,6 +121,7 @@ En-tête du rapport : *périmètre* = comptes cloud de production et hors produc
 - Chargeback : écriture d'**ajustement** (true-up) sur le cost center de data ; la page cite *« handle adjustments and corrections »* parmi les activités.
 
 ## Passer du showback seul au chargeback : points d'attention
+
 | Point | Pourquoi | Qui |
 |---|---|---|
 | Allocation fiable et acceptée | Une erreur d'allocation devient une **erreur comptable** | Practitioner, Engineering |
@@ -124,6 +133,7 @@ En-tête du rapport : *périmètre* = comptes cloud de production et hors produc
 | Processus de contestation et de correction | Ajustements, true-up | Finance, Practitioner |
 
 ## Anciens noms et correspondances
+
 | Ancien nom (banque de questions) | Nom actuel | Domaine actuel |
 |---|---|---|
 | Data Analysis and Showback | **Reporting & Analytics** | Understand Usage & Cost |
@@ -138,6 +148,7 @@ En-tête du rapport : *périmètre* = comptes cloud de production et hors produc
 - Signal d'alerte : un chargeback sans showback préalable fait payer des équipes qui n'ont **jamais vu** leurs coûts ; elles contestent au lieu d'optimiser.
 
 ## Comparaison détaillée
+
 | | **Showback** | **Chargeback** |
 |---|---|---|
 | Action | **Montrer** les coûts | **Imputer** la dépense aux budgets et au P&L |
@@ -158,6 +169,7 @@ En-tête du rapport : *périmètre* = comptes cloud de production et hors produc
 5. **Corrections** : une ligne `ChargeClass = Correction` (période close) déclenche un **ajustement** du chargeback déjà passé.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse |
 |---|---|
 | L'entreprise veut responsabiliser les équipes, sans changer la comptabilité | **Showback** |

@@ -2,15 +2,18 @@
 > Fiche détaillée du sujet « Scopes » de la mind map de [01 — Définition, principes, scopes et personas](../01-principes-scopes-personas.md). Domaine officiel : **Scopes et catégories technologiques** (programme du [README](../../README.md) ; l'examen blanc l'estime dans « Phases, maturité et scopes », environ 6 questions sur 50, car la FinOps Foundation ne publie pas de pondération officielle).
 
 ## L'essentiel en 5 lignes
-- Définition actuelle (Framework 2026) : *"A FinOps Scope is a defined segment of spending across technology categories, aligned to business constructs–such as product, cost center, or environment–that guide the application of FinOps to maximize technology value."*
-- Un scope fixe le **contexte de décision** : quelles **Personas** sont engagées, quelles **Capabilities** s'appliquent, quels **Domains** définissent le succès. *"The Technology Category is the 'what.' The Scope is the 'why.'"*
-- On ne crée un scope que s'il **améliore les décisions** ; ils doivent rester ***few, simple, and purposeful***, car chacun ajoute de la charge.
-- Un scope naît d'une **question de Leadership** ; on creuse la décision visée avec les ***Five whys*** avant de le définir.
-- Les scopes sont **situationnels** (durée et intensité variables, ils s'éteignent quand l'objectif est atteint) et **pas toujours mutuellement exclusifs** (un usage peut appartenir à plusieurs scopes).
+- Principe : un scope découpe la dépense selon une **décision business** (produit, cost center, environnement), pas selon l'infrastructure.
+- Il fixe le **contexte de décision** : Personas engagées, Capabilities appliquées, Domains de succès. La catégorie est le *what*, le scope le *why*.
+- On ne crée un scope que s'il améliore les décisions : ***few, simple, and purposeful***, car chacun ajoute de la charge.
+- Il naît d'une **question de Leadership**, creusée avec les ***Five whys*** avant toute définition.
+- Les scopes sont **situationnels** (ils s'éteignent une fois l'objectif atteint) et **pas toujours exclusifs** : exclure l'usage ou documenter son effet.
 
-## Business construct segment
+## Un segment aligné sur une construction business
+
+Définition actuelle (Framework 2026) : *"A FinOps Scope is a defined segment of spending across technology categories, aligned to business constructs–such as product, cost center, or environment–that guide the application of FinOps to maximize technology value."*
 
 ### Le texte de la définition, fragment par fragment
+
 | Fragment | Sens |
 |---|---|
 | *a defined segment of spending* | Un sous-ensemble délimité de la dépense |
@@ -23,6 +26,7 @@
 - Au-dessus des scopes, la page d'accueil place **Business Strategy** et **Technology Strategy** : ce sont elles qui façonnent les scopes.
 
 ### Decision context et practice profile
+- *"The Technology Category is the 'what.' The Scope is the 'why.'"*
 - *"FinOps Scopes establish the decision context and a shared reference to align stakeholders, activities, and outcomes within a FinOps practice."*
 - Ce contexte permet de construire des ***practice profiles*** : quelles Personas, quelles Capabilities, quels Domains.
 - Une pratique FinOps définit généralement **plusieurs scopes**. Pour chacun, on décide notamment :
@@ -44,6 +48,7 @@
 - Un scope n'est **pas** un compte, un abonnement, un fournisseur ou une source de données. La FAQ 2025 le dit : *"Scopes are not simply a data source or type of infrastructure."*
 
 ### Scope vs Capability vs Technology Category
+
 | Élément | Question à laquelle il répond | Exemple |
 |---|---|---|
 | **Technology Category** | *Quoi* : quelle technologie consomme-t-on ? | Public Cloud, SaaS, AI |
@@ -53,7 +58,7 @@
 
 - FAQ 2025 : une capability décrit comment atteindre un résultat ; un scope est *"a collection of Capabilities for a specific context"*.
 
-## Few simple purposeful
+## Peu de scopes, simples et utiles
 
 ### Quand créer un scope
 - *"Only Create a New Scope When It Enables Better Decisions."*
@@ -67,6 +72,7 @@
 - La question initiale suffit rarement : le practitioner doit comprendre **pourquoi** elle est posée et **quel résultat** est visé.
 
 ### La méthode Five whys (exemple officiel)
+
 | Tour | Leadership répond |
 |---|---|
 | Question | *"What are we spending on AI?"* |
@@ -94,7 +100,7 @@ Le Framework 2026 décrit un scope « IA » axé sur **la vitesse et la qualité
 
 À retenir : un même scope peut viser **Run** sur une capability et **Crawl** sur une autre. La maturité cible dépend du scope ([Target maturity](../02-phases-maturite/06-target-maturity.md)).
 
-## Can overlap or retire
+## Chevauchement et cycle de vie
 
 ### Les scopes évoluent
 - Beaucoup de pratiques démarrent avec un **scope par défaut aligné sur le cloud** (« Cloud FinOps »). Même ce scope *"is rarely about the technology itself"* : il reflète les objectifs de l'adoption du cloud (efficacité, modernisation, vitesse).
@@ -160,6 +166,7 @@ Calcul du KPI à la fin du premier trimestre : coût du scope 54 000 $ ; 36 000 
 ## Tableaux de comparaison / de décision
 
 ### Faut-il créer un nouveau scope ?
+
 | Situation | Décision |
 |---|---|
 | Un analyste trouve un poste de dépense « intéressant » | Non : pas d'attente business explicite |
@@ -169,6 +176,7 @@ Calcul du KPI à la fin du premier trimestre : coût du scope 54 000 $ ; 36 000 
 | Un usage déjà couvert par le scope cloud mais avec d'autres attentes | Scope distinct possible : exclure ou documenter l'effet sur la variance |
 
 ### Bon et mauvais découpage
+
 | Mauvais (infrastructure) | Bon (business) |
 |---|---|
 | Un scope par abonnement Azure | Un scope « lancement au Brésil » traversant cloud et SaaS |

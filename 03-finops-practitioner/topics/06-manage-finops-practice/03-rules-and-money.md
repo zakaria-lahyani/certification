@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Rules and Money » de la mind map de [06 — Manage the FinOps Practice](../06-manage-finops-practice.md). Domaine officiel : **Manage the FinOps Practice** (capabilities **Governance, Policy & Risk** et **Invoicing & Chargeback**).
 
 ## L'essentiel en 5 lignes
-- **Governance, Policy & Risk** (ex-*Cloud Policy & Governance*, puis *Policy & Governance*) : politiques, contrôles et gouvernance pour que l'usage technologique **s'aligne sur les objectifs business**, **respecte la réglementation** et reste dans les **tolérances de risque** financier et opérationnel, sur **tous les Scopes**.
-- La gouvernance met en œuvre la politique par **3 mécanismes** : **guidelines** (conseil, quand le contexte varie), **guardrails** (chemins obligatoires qui réduisent le jugement humain), **automation** (policy-as-code, part qui **croît avec la maturité**).
-- Risque : risques documentés avec un **propriétaire**, **seuils et tolérances** fixés avec Finance et Leadership, **surveillance continue** ; 11 catégories (financier, prévision, contrôle, conformité, contractuel…) ; FinOps **participe**, ne possède pas seul.
-- **Invoicing & Chargeback** (ex-*Chargeback & Finance Integration*) : rapprochement des **factures** fournisseurs et **chargeback** dans les systèmes financiers avec Finance et Accounting ; factures reçues **3 à 12 jours** après la fin du mois → **estimations** puis écritures de **true-up**.
-- *« Showback is always required in any FinOps practice »* ; le chargeback dépend de la **politique comptable** ; *« Neither type of reporting should be considered more mature than the other »* ; coûts partagés gardés au central ou répartis à la consommation, décidé par **Finance + FinOps**.
+- **Principe** : des règles proportionnées au risque font respecter la stratégie ; l'argent suit la consommation réelle, de la facture jusqu'au budget de chaque équipe.
+- **Governance, Policy & Risk** : politiques et contrôles qui alignent l'usage sur les objectifs, la réglementation et les tolérances de risque, sur **tous les Scopes**.
+- **3 mécanismes** : **guidelines** (conseil, contexte variable), **guardrails** (obligatoires, décisions à faible valeur), **automation** (policy-as-code, croît avec la maturité).
+- **Invoicing & Chargeback** : la facture arrive **3 à 12 jours** après la fin du mois, donc on impute une **estimation**, puis un **true-up**.
+- Showback **toujours requis**, chargeback selon la **politique comptable**, aucun plus mature ; coûts partagés au central ou à la consommation, décidé **FinOps + Finance**.
 
 ## Vue d'ensemble : la paire « Règles et argent »
+
 | | Governance, Policy & Risk | Invoicing & Chargeback |
 |---|---|---|
 | Question | Quelles règles, comment les faire respecter, quels risques accepter ? | Comment payer les fournisseurs et imputer les coûts aux budgets ? |
@@ -20,10 +21,11 @@
 |---|---|
 | *Cloud Policy & Governance* (2024) → *Policy & Governance* (2025) | **Governance, Policy & Risk** (2026) |
 | *Chargeback & Finance Integration* | **Invoicing & Chargeback** |
+| *Onboarding Workloads* (2024) | Capability **retirée** du Framework ; détail dans [01-lead](01-lead.md#ancienne-capability--onboarding-workloads) |
 
 ## Governance, Policy & Risk
 
-### Définition et pourquoi
+### Définition et raison d'être
 - **Définition (paraphrase)** : établir et faire évoluer les politiques, contrôles et mécanismes de gouvernance pour que l'usage technologique s'aligne sur les objectifs, respecte les exigences réglementaires et reste dans les tolérances de risque financier et opérationnel. S'applique à **tous les Scopes** : cloud, SaaS, on-premises, IA/ML, hybride.
 - Son importance croît avec la maturité, quand le FinOps s'étend :
   - vers la planification ingénierie et produit (**shift left**) ;
@@ -33,6 +35,7 @@
 - **Sans** cette capability : dépense incontrôlée, **shadow IT**, pratiques incohérentes, exposition réglementaire, **lock-in**, prévisions peu fiables. **Avec** : décisions alignées, options à faible valeur retirées, conformité automatisée, transparence, risque traité avant l'incident.
 
 ### Gouvernance, politique, risque : trois notions distinctes
+
 | Notion | Définition (paraphrase) |
 |---|---|
 | **Governance** | Les mécanismes (instances, processus, responsabilités, contrôles) pour fixer la direction et surveiller la conformité ; la page cite **COBIT** et en fait une responsabilité du **conseil d'administration** |
@@ -41,7 +44,8 @@
 
 Exemples de politiques donnés par la page : cible de **couverture** par les engagements ; **décommissionnement** des ressources à utilisation nulle sauf justification ; **revue d'architecture** pour tout service hors catalogue approuvé.
 
-### Guidelines, guardrails, automation
+### Les trois mécanismes : guidelines, guardrails, automation
+
 | Mécanisme | Nature | Exemples | Quand |
 |---|---|---|---|
 | **Guidelines** | Bonnes pratiques **recommandées** (*advisory*), non obligatoires | Méthode conseillée de dimensionnement des environnements hors production | Quand la bonne approche **dépend du contexte** |
@@ -57,6 +61,7 @@ Exemples de politiques donnés par la page : cible de **couverture** par les eng
 - Cheat code : **« Guide, Garde-fou, Code »**.
 
 ### Shift left de la politique
+
 | Niveau | Où s'applique la politique |
 |---|---|
 | **Crawl** | Contrôle **manuel**, par exemple un standard de tagging vérifié en **revue de conception** |
@@ -67,13 +72,25 @@ Exemples de politiques donnés par la page : cible de **couverture** par les eng
 - Nuance : les critères de maturité de la page placent encore en Walk une **checklist** de revue de conception avec contrôle manuel, et réservent l'application **avant merge ou déploiement** au Run. Retenir la direction : manuel → outillé → automatique au plus tôt.
 
 ### Les 3 volets officiels
-| Volet | Activités |
-|---|---|
-| **Establish Technology Policy** | Services **préférés, requis ou interdits** pour tous les Scopes, communiqués à toutes les personas ; cycle de vie et **rétention des données** (coût, performance, conformité, sustainability) ; **modernisation** et **décommissionnement** ; politiques d'**engagements** (garde-fous pour engager et évaluer les investissements) |
-| **Establish Technology Governance** | Exigences d'**outils et d'automatisation** de gouvernance ; procédures de responsabilité, **escalade** et décision sur la dépense et l'usage ; **cadences** et reporting de conformité vers Leadership |
-| **Identify and Manage Technology Risk** | Risques financiers et opérationnels **documentés, visibles, avec propriétaire** ; **seuils et tolérances** fixés avec Finance, Leadership et les autres personas (critères d'escalade, de remédiation ou d'**acceptation**) ; **surveillance continue** (risques émergents, efficacité des contrôles, obligations réglementaires) |
 
-### Risk thresholds (seuils de risque) et catégories
+Activités :
+
+- **Establish Technology Policy** :
+  - Services **préférés, requis ou interdits** pour tous les Scopes, communiqués à toutes les personas
+  - Cycle de vie et **rétention des données** (coût, performance, conformité, sustainability)
+  - **Modernisation** et **décommissionnement**
+  - Politiques d'**engagements** (garde-fous pour engager et évaluer les investissements)
+- **Establish Technology Governance** :
+  - Exigences d'**outils et d'automatisation** de gouvernance
+  - Procédures de responsabilité, **escalade** et décision sur la dépense et l'usage
+  - **Cadences** et reporting de conformité vers Leadership
+- **Identify and Manage Technology Risk** :
+  - Risques financiers et opérationnels **documentés, visibles, avec propriétaire**
+  - **Seuils et tolérances** fixés avec Finance, Leadership et les autres personas (critères d'escalade, de remédiation ou d'**acceptation**)
+  - **Surveillance continue** (risques émergents, efficacité des contrôles, obligations réglementaires)
+
+### Catégories et seuils de risque (approfondissement)
+
 | # | Catégorie | Exemple de risque |
 |---|---|---|
 | 1 | **Financial** | Dépense imprévue qui dépasse une autorité ou crée une exposition matérielle |
@@ -92,14 +109,40 @@ Exemples de politiques donnés par la page : cible de **couverture** par les eng
 - **Exemple de seuils** (illustratif) : budget mensuel de 100 k€ ; tolérance ±5 % acceptée par le propriétaire ; écart de 5 à 15 % → escalade au directeur de BU ; > 15 % → escalade au sponsor et plan de remédiation sous 5 jours ouvrés. Un dépassement de 112 k€ (+12 %) part donc vers le directeur de BU.
 - En Run, les risques FinOps alimentent les **registres de risques de l'entreprise** et le reporting de direction.
 
-### Maturité Governance, Policy & Risk
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | Politiques et gouvernance **réactives et manuelles** ; centrées sur les risques les plus visibles (**dépassements de coûts**, quelques obligations de conformité) ; création ad hoc ; gouvernance **informelle**, sans cadence ; risque reconnu mais non géré systématiquement ; documentation **statique** ; FinOps connaît les structures de gouvernance sans y être intégré ; conformité vérifiée **à la main en revue de conception** |
-| **Walk** | Politiques **élargies et standardisées** entre catégories ; **cadence de revue** régulière ; conception **proactive** ; collaboration Finance, Engineering, Procurement, Security, Risk ; formation aux politiques dans l'**onboarding** ; outils tiers pour automatiser le monitoring là où c'est possible ; catégories de risque documentées et suivies ; **checklist** de revue de conception, contrôle encore manuel |
-| **Run** | Intégration complète à la stratégie technologique ; tous les niveaux opèrent selon la gouvernance ; conformité surveillée **automatiquement** avec analyse de tendance ; frameworks reconnus reliant FinOps à la gouvernance IT du conseil ; risques FinOps dans les **registres de risques** d'entreprise ; guardrails et automation couvrent **la plupart des décisions de routine** ; FinOps reconnu dans la GRC ; politique **dans les outils de build et de déploiement** (avant merge ou deploy), exceptions réinjectées |
+### Maturité de Governance, Policy & Risk
 
-### Activités par persona (Governance)
+Critères officiels (paraphrase) :
+
+- **Crawl** :
+  - Politiques et gouvernance **réactives et manuelles**
+  - Centrées sur les risques les plus visibles (**dépassements de coûts**, quelques obligations de conformité)
+  - Création ad hoc
+  - Gouvernance **informelle**, sans cadence
+  - Risque reconnu mais non géré systématiquement
+  - Documentation **statique**
+  - FinOps connaît les structures de gouvernance sans y être intégré
+  - Conformité vérifiée **à la main en revue de conception**
+- **Walk** :
+  - Politiques **élargies et standardisées** entre catégories
+  - **Cadence de revue** régulière
+  - Conception **proactive**
+  - Collaboration Finance, Engineering, Procurement, Security, Risk
+  - Formation aux politiques dans l'**onboarding**
+  - Outils tiers pour automatiser le monitoring là où c'est possible
+  - Catégories de risque documentées et suivies
+  - **Checklist** de revue de conception, contrôle encore manuel
+- **Run** :
+  - Intégration complète à la stratégie technologique
+  - Tous les niveaux opèrent selon la gouvernance
+  - Conformité surveillée **automatiquement** avec analyse de tendance
+  - Frameworks reconnus reliant FinOps à la gouvernance IT du conseil
+  - Risques FinOps dans les **registres de risques** d'entreprise
+  - Guardrails et automation couvrent **la plupart des décisions de routine**
+  - FinOps reconnu dans la GRC
+  - Politique **dans les outils de build et de déploiement** (avant merge ou deploy), exceptions réinjectées
+
+### Activités par persona pour la gouvernance (approfondissement)
+
 | Persona | Activités |
 |---|---|
 | **FinOps Practitioner** | Définir, maintenir et communiquer les politiques ; identifier les catégories de risque ; coordonner guardrails et automation ; KPIs de conformité et de risque ; relier la gouvernance FinOps à la GRC de l'entreprise |
@@ -109,7 +152,8 @@ Exemples de politiques donnés par la page : cible de **couverture** par les eng
 | **Product** | **Shift left** : appliquer les politiques dès la planification ; participer aux revues d'architecture et d'investissement |
 | **Leadership** | Fixer les principes de gouvernance ; soutenir visiblement la conformité ; représenter le FinOps dans les instances ; **accepter la responsabilité des décisions de risque** dans son autorité |
 
-### KPIs Governance, Policy & Risk
+### KPIs de Governance, Policy & Risk (approfondissement)
+
 | KPI | Mesure |
 |---|---|
 | *Policy Adherence Rate* | Part de la dépense couverte par des ressources **conformes** |
@@ -126,13 +170,9 @@ Exemples de politiques donnés par la page : cible de **couverture** par les eng
 
 **Exemples de calcul** : 2,4 M€ de dépense mensuelle dont 2,04 M€ sur des ressources conformes → *Policy Adherence Rate* = 2,04 / 2,4 = **85 %**. 20 politiques actives dont 7 appliquées par du code → *Governance Automation Coverage* = 7 / 20 = **35 %**. 50 ressources signalées, 10 légitimes après revue → *False Positive Rate* = 10 / 50 = **20 %**.
 
-### Entrées et sorties (Governance)
+### Entrées et sorties de la gouvernance (approfondissement)
 - **Entrées** : stratégie et priorités d'investissement (Leadership) ; obligations réglementaires et contractuelles (Legal, Compliance, Procurement) ; évaluation des risques (fonctions risque) ; données d'usage et de dépense ([05-reporting-analytics](../03-understand-usage-cost/05-reporting-analytics.md)) ; standards d'architecture (Engineering, CCoE) ; bonnes pratiques FinOps Foundation.
 - **Sorties** : politiques de référence par Scope ; guidelines, guardrails, automation ; entrées du registre de risques ; **cibles d'automatisation** pour [Automation, Tools & Services](04-tools-and-neighbors.md) ; KPIs et dashboards de conformité ; supports de formation pour [Education & Enablement](02-team.md) ; escalades et gestion des exceptions.
-
-### Ancien : Onboarding Workloads
-- Ancienne capability du domaine (2024) : un **processus formel et évolutif** pour amener de nouveaux workloads (migration, nouveau produit) sous la gouvernance FinOps : estimation et budget avant migration, politiques appliquées dès le départ (**tagging**), suivi des phases de transition (**parallel runs** = double coût temporaire), visibilité pour le chargeback.
-- Aujourd'hui, plus de page dédiée : la page **Architecting & Workload Placement** définit l'onboarding comme l'exécution de la décision de placement, et le practitioner y apporte l'aide à la décision *« during design, intake, and onboarding »* (voir [01-architecting-placement](../05-optimize-usage-cost/01-architecting-placement.md)). Date et forme exactes du retrait (à vérifier).
 
 ## Invoicing & Chargeback
 
@@ -147,15 +187,15 @@ Exemples de politiques donnés par la page : cible de **couverture** par les eng
 | **Manage invoicing financial interactions** | Gérer les **bons de commande (PO)** avec les fournisseurs ; comprendre le **format** et les procédures de facture de chacun ; définir la procédure et la politique de **rapprochement** |
 | **Manage chargeback financial interactions** | Décisions, coordination et intégrations finance/comptabilité ; reporter les chargebacks aux **propriétaires de budget** ; traiter la **clôture comptable** avec Accounting ; **ajustements et corrections** dans les systèmes comptables |
 
-### Invoice 3 to 12 days (la facture arrive tard)
+### Une facture qui arrive 3 à 12 jours après la fin du mois
 - Les factures arrivent en général **3 à 12 jours après la fin du mois**, alors que les données d'usage arrivent en continu, parfois même après la fin du mois.
 - Autres difficultés officielles :
-  - **exactitude et alignement** : les factures résument les coûts au niveau **sous-compte**, ce qui complique l'imputation aux centres de coût ; tags et coûts partagés sont difficiles à valider contre la facture ;
-  - **remises d'engagement** (remises négociées, Savings Plans, Reserved Instances) parfois **absentes** de la facture sous la forme attendue ;
-  - **volume** : factures séparées pour prépaiements, usage, **marketplace**, **avoirs** (*credit memos*), multipliées par le nombre de fournisseurs.
+  - **Exactitude et alignement** : les factures résument les coûts au niveau **sous-compte**, ce qui complique l'imputation aux centres de coût ; tags et coûts partagés sont difficiles à valider contre la facture ;
+  - **Remises d'engagement** (remises négociées, Savings Plans, Reserved Instances) parfois **absentes** de la facture sous la forme attendue ;
+  - **Volume** : factures séparées pour prépaiements, usage, **marketplace**, **avoirs** (*credit memos*), multipliées par le nombre de fournisseurs.
 - Atténuation : s'appuyer sur [Data Ingestion](../03-understand-usage-cost/01-data-ingestion.md), [Allocation](../03-understand-usage-cost/03-allocation.md) et Reporting & Analytics, et utiliser **FOCUS** pour bâtir un jeu de données intégré pour showback, rapprochement et chargeback (voir [02-focus](../03-understand-usage-cost/02-focus.md)).
 
-### Estimates then true up (estimer puis régulariser)
+### Estimer puis régulariser : le true-up
 - La clôture ne peut pas attendre : on passe des **estimations**, puis des **écritures de true-up** une fois factures et données finales.
 - **Exemple chiffré** : clôture au **jour ouvré 3**, facture attendue au jour 9.
   1. Au J3, la donnée d'usage disponible donne 480 k€ pour la BU Logistique sur le mois ; on impute **480 k€** (estimation).
@@ -164,17 +204,10 @@ Exemples de politiques donnés par la page : cible de **couverture** par les eng
   4. KPI *% Variance in Chargeback Estimates vs. Actuals* = (498 − 480) / 498 ≈ **3,6 %**.
 - Maturité : **Crawl** = estimations sur données incomplètes, **jamais régularisées** ; **Walk** = régularisations fréquentes ; **Run** = estimations assez proches pour que les écritures supplémentaires soient **rares**, et rapidement corrigées.
 
-### Showback always required (showback toujours requis)
-| | Showback | Chargeback |
-|---|---|---|
-| Définition (terminologie FinOps) | Rapporter la consommation réelle aux BU *« for awareness and visibility »* ; en général **pas** saisi dans les systèmes financiers | Imputer la consommation réelle aux **budgets et P&L** des BU ; exige une **intégration avec la finance IT** |
-| Granularité | Toute granularité | Celle du plan de comptes et des centres de coût |
-| Obligation | *« Showback is always required in any FinOps practice »* | Dépend de la **politique comptable** ; *« not always required in every organization »* |
-| Maturité | *« Neither type of reporting should be considered more mature than the other »* | idem |
-
-- Si les coûts se rattachent facilement à **un ou quelques centres de coût**, le surcoût d'un chargeback formel peut ne pas se justifier.
-- Le showback suppose une **allocation fiable** ; le détail est dans [04-showback-chargeback](../03-understand-usage-cost/04-showback-chargeback.md).
-- Cheat code : **« Show toujours, Charge si la compta le veut »**.
+### Showback et chargeback : la règle à appliquer ici
+- **Règle** : showback **toujours requis** ; chargeback seulement si la **politique comptable** l'exige ; aucun des deux n'est plus mature. La différence est la **formalité** (écriture dans les budgets et P&L).
+- Fiche de référence (définitions officielles, citations, exemple complet) : [04-showback-chargeback](../03-understand-usage-cost/04-showback-chargeback.md).
+- Fait propre à Invoicing & Chargeback : si les coûts se rattachent facilement à **un ou quelques centres de coût**, le surcoût d'un chargeback formel peut ne pas se justifier.
 
 ### Coûts partagés et engagements
 - Les choix de tagging et d'allocation déterminent la précision du chargeback. Si les coûts partagés ne sont pas identifiés dans Allocation, le chargeback se limite à certains types (**support entreprise**, **remises d'engagement**).
@@ -182,28 +215,86 @@ Exemples de politiques donnés par la page : cible de **couverture** par les eng
 - Engagements : en **Crawl**, un achat dans un sous-compte est imputé au propriétaire de ce sous-compte (pas au consommateur de la remise) et un achat central reste au central ; en **Walk**, la **plupart** sont imputés selon la consommation de la remise ; en **Run**, **tous**.
 - **Exemple** : support entreprise 60 k€/mois, répartition au prorata de la consommation. BU A 1,2 M€, BU B 0,6 M€, BU C 0,2 M€ (total 2 M€) → A = 60 × 1,2 / 2 = **36 k€**, B = **18 k€**, C = **6 k€**.
 
-### Entrées Finance et sorties officielles
+### Entrées Finance et sorties officielles (approfondissement)
 - **Entrées** : standards de tagging (Allocation) ; données d'allocation des outils FinOps ; **modèle de coûts partagés** (FinOps + Finance) ; reporting interne d'allocation ; **politiques financières** (seuils d'approbation, **amortissement et dépréciation**, **capitalisation**) ; **hiérarchie des centres de coût** ; **conditions de paiement** du fournisseur (Procurement) ; exigences du **grand livre** (plan de comptes, centres de coût, codes BU, codes de budget d'investissement, codes de site).
 - **Sorties** : écritures passées dans les systèmes financiers ; outil central = **source de vérité** du fichier de chargeback ; feedback vers Allocation, Data Ingestion, Reporting & Analytics et Intersecting Disciplines ; terminologie de facture et de chargeback ; documentation de clôture et de traitement des factures ; **fichier de chargeback dans la devise prédéterminée, aligné sur le grand livre**.
 
-### Maturité Invoicing & Chargeback
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | Chargeback sur **dépense mensuelle estimée**, écart important ; pas de true-up ; coûts partagés (support) **au central** ; engagements imputés au propriétaire du sous-compte ou gardés au central ; rapprochement **macro** (total attendu vs total facturé par fournisseur) ; paiement et chargeback à des **jours ou semaines** d'écart ; **tableurs et écritures manuelles** ; fichier très agrégé ; hiérarchie de centres de coût **plate** |
-| **Walk** | Estimations avec un certain écart ; écritures provisoires et erreurs fréquentes ; true-ups fréquents ; **stratégie initiale** sur les coûts partagés ; **la plupart** des engagements imputés à la consommation ; **outillage central** mais fichier **retouché à la main** ; paiement et chargeback sur quelques jours dans la clôture ; contrôle manuel des avoirs, taux et frais ponctuels ; hiérarchie plus fine ; **conversion de devises** dans le processus mensuel ; collaboration active Finance, FinOps, Accounting |
-| **Run** | Chaque équipe connaît coûts directs + part des coûts partagés **à la consommation réelle** ; **tous** les engagements à la consommation ; showback et chargeback **intégrés automatiquement** aux outils financiers ; rapprochement et chargeback **simultanés** ; **Finance autonome** pour rapprocher et répondre ; estimations rarement corrigées ; chargement mensuel automatique (charges, marges, allocations, à l'avance ou à terme échu) ; chaque type de charge séparé ; conversion de devises **automatisée et isolée** pour analyser les variations sans lien avec l'usage |
+### Maturité d'Invoicing & Chargeback
 
-### Activités par persona (Invoicing & Chargeback)
-| Persona | Activités clés |
-|---|---|
-| **FinOps Practitioner** | Recevoir et **router** les factures ; connaître le processus de PO ; **valider mensuellement** les factures avec Finance (coûts attendus, remises, taxes, avoirs) ; valider les factures marketplace ; maintenir données et outils d'allocation ; vérifier que le chargeback colle à la facture ; aider à la clôture et fournir les données de true-up |
-| **Finance** | Aider les équipes sur budgets et prévisions ; expliquer les écarts ; poster les chargebacks ; fixer les critères de conformité ; fournir les **codes du GL** ; suivre l'effet **change vs usage** ; régler avec FinOps les coûts partagés et engagements ; **passer les true-ups** |
-| **Procurement** | Fournir les **conditions de facturation et de paiement** ; PO nécessaires (ex. achats marketplace) |
-| **Engineering** | Respecter tagging et comptes ; revoir ses coûts alloués ; valider le chargeback des services partagés qu'elle possède |
-| **Product** | Revoir chaque mois ses coûts ; comprendre l'impact budget et la politique de coûts partagés ; prioriser l'optimisation |
-| **Leadership** | Revoir la dépense de son périmètre ; **fixer les métriques de succès du chargeback** ; faire évoluer la politique |
+Critères officiels (paraphrase) :
 
-### KPIs Invoicing & Chargeback
+- **Crawl** :
+  - Chargeback sur **dépense mensuelle estimée**, écart important
+  - Pas de true-up
+  - Coûts partagés (support) **au central**
+  - Engagements imputés au propriétaire du sous-compte ou gardés au central
+  - Rapprochement **macro** (total attendu vs total facturé par fournisseur)
+  - Paiement et chargeback à des **jours ou semaines** d'écart
+  - **Tableurs et écritures manuelles**
+  - Fichier très agrégé
+  - Hiérarchie de centres de coût **plate**
+- **Walk** :
+  - Estimations avec un certain écart
+  - Écritures provisoires et erreurs fréquentes
+  - True-ups fréquents
+  - **Stratégie initiale** sur les coûts partagés
+  - **La plupart** des engagements imputés à la consommation
+  - **Outillage central** mais fichier **retouché à la main**
+  - Paiement et chargeback sur quelques jours dans la clôture
+  - Contrôle manuel des avoirs, taux et frais ponctuels
+  - Hiérarchie plus fine
+  - **Conversion de devises** dans le processus mensuel
+  - Collaboration active Finance, FinOps, Accounting
+- **Run** :
+  - Chaque équipe connaît coûts directs + part des coûts partagés **à la consommation réelle**
+  - **Tous** les engagements à la consommation
+  - Showback et chargeback **intégrés automatiquement** aux outils financiers
+  - Rapprochement et chargeback **simultanés**
+  - **Finance autonome** pour rapprocher et répondre
+  - Estimations rarement corrigées
+  - Chargement mensuel automatique (charges, marges, allocations, à l'avance ou à terme échu)
+  - Chaque type de charge séparé
+  - Conversion de devises **automatisée et isolée** pour analyser les variations sans lien avec l'usage
+
+### Activités par persona pour la facturation et le chargeback
+
+Activités clés :
+
+- **FinOps Practitioner** :
+  - Recevoir et **router** les factures
+  - Connaître le processus de PO
+  - **Valider mensuellement** les factures avec Finance (coûts attendus, remises, taxes, avoirs)
+  - Valider les factures marketplace
+  - Maintenir données et outils d'allocation
+  - Vérifier que le chargeback colle à la facture
+  - Aider à la clôture et fournir les données de true-up
+- **Finance** :
+  - Aider les équipes sur budgets et prévisions
+  - Expliquer les écarts
+  - Poster les chargebacks
+  - Fixer les critères de conformité
+  - Fournir les **codes du GL**
+  - Suivre l'effet **change vs usage**
+  - Régler avec FinOps les coûts partagés et engagements
+  - **Passer les true-ups**
+- **Procurement** :
+  - Fournir les **conditions de facturation et de paiement**
+  - PO nécessaires (ex. achats marketplace)
+- **Engineering** :
+  - Respecter tagging et comptes
+  - Revoir ses coûts alloués
+  - Valider le chargeback des services partagés qu'elle possède
+- **Product** :
+  - Revoir chaque mois ses coûts
+  - Comprendre l'impact budget et la politique de coûts partagés
+  - Prioriser l'optimisation
+- **Leadership** :
+  - Revoir la dépense de son périmètre
+  - **Fixer les métriques de succès du chargeback**
+  - Faire évoluer la politique
+
+### KPIs d'Invoicing & Chargeback
+
 | KPI | Mesure |
 |---|---|
 | *Chargeback Processing Time* | Délai entre le coût engagé et son imputation aux départements, projets ou produits |
@@ -237,6 +328,7 @@ Le practitioner valide chaque mois la facture **avec Finance** : coûts attendus
 - Hausse de **4 329 €** sans aucune variation d'usage : en **Run**, la conversion est **automatisée et isolée** dans le fichier, pour que la BU ne la confonde pas avec une dérive de consommation ; Finance suit séparément l'effet **change vs usage**.
 
 ### Calendrier type d'une clôture mensuelle
+
 | Jour | Étape | Qui |
 |---|---|---|
 | J-5 à J0 | Showback provisoire envoyé aux propriétaires de budget | FinOps |
@@ -244,16 +336,27 @@ Le practitioner valide chaque mois la facture **avec Finance** : coûts attendus
 | J+3 à J+12 | Réception des factures, **rapprochement** | FinOps + Finance |
 | Mois suivant | Écritures de **true-up**, explication des écarts aux BU | Finance |
 
-### Cas : litige de chargeback
-La BU Logistique conteste 210 k€ : elle reçoit **30 %** du support entreprise et des économies de réservations « non demandées », et son mois de juillet a changé après coup (**+18 k€**).
-1. **Isoler les causes** : (a) coûts partagés, (b) remises d'engagement redistribuées, (c) true-up.
-2. **(a) et (b)** : montrer la règle **documentée** décidée par **FinOps + Finance** et la clé (consommation réelle) ; recevoir sa part des remises **est à son avantage** (taux effectif réel). Si la clé est jugée injuste, la réviser **via le modèle de décision**, pour **toutes** les BU et pour le cycle suivant.
-3. **(c)** : expliquer **estimation puis true-up** ; réduire l'écart et annoncer les true-ups.
-4. **Escalade** : CFO et sponsor tranchent selon les **droits de décision** ; FinOps facilite.
-5. **Prévenir** : FAQ, showback détaillé **avant** la clôture, viser une Finance autonome (Run).
-- Mauvaises réponses : annuler la charge pour cette BU, tout garder au central, laisser chaque BU choisir sa clé, arrêter le showback.
+### Cas de référence : litige de chargeback
+Cette fiche est la **référence** du cas (la fiche de topic et l'examen blanc y renvoient).
+
+**Énoncé** : au mois 9, Velora (fictive) bascule en chargeback, imposé par la politique comptable du groupe. La BU Logistique conteste sa facture interne de **210 k€**. Elle reçoit **30 %** du support entreprise Azure et des économies de réservations « non demandées », et son montant de juillet a changé après coup (**+18 k€**). Le directeur de la BU escalade au CFO.
+
+**Règle** : on explique la règle documentée et on la révise pour tous si besoin ; jamais d'exception pour une seule BU.
+
+1. **Écouter et isoler les causes** : (a) répartition des **coûts partagés** (support) ; (b) **remises d'engagement** redistribuées ; (c) **true-up** de juillet.
+2. **(a) et (b)** :
+   - les règles de répartition ont été décidées **conjointement par FinOps et Finance** ; elles doivent être **documentées et publiées** ;
+   - montrer à la BU sa clé de répartition (consommation réelle) et le **détail ligne à ligne** ;
+   - recevoir sa part des remises à la consommation **est à son avantage** : elle paie le taux effectif réellement obtenu ;
+   - si la clé est jugée injuste, la réviser **via le modèle de décision**, pour **toutes** les BU et pour le cycle suivant.
+3. **(c)** : la facture arrive 3 à 12 jours après la fin du mois, on impute donc une **estimation**, puis une écriture de **true-up**. Action : réduire l'écart (KPI *% Variance in Chargeback Estimates vs. Actuals*) et **annoncer** les true-ups à l'avance.
+4. **Escalade** : le CFO et le sponsor tranchent selon les **droits de décision** existants ; FinOps facilite sans arbitrer seul.
+5. **Prévenir la suite** : FAQ de chargeback, showback détaillé **avant** la clôture, objectif « Finance autonome pour répondre » (Run).
+
+- Mauvaises réponses : annuler la charge pour cette BU, tout garder au central « pour la paix », laisser chaque BU choisir sa clé, arrêter le showback.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse |
 |---|---|
 | L'approche correcte varie selon les équipes | **Guideline** |
@@ -350,8 +453,7 @@ Manage invoicing financial interactions (PO, formats, rapprochement) et Manage c
 
 ## Sources
 Contenu FinOps Foundation sous licence CC BY 4.0, paraphrasé.
-- https://www.finops.org/framework/capabilities/policy-governance/ — définition, governance/policy/risk, guidelines/guardrails/automation, shift left, 3 volets, 11 catégories de risque, maturité, personas, KPIs, entrées/sorties, ancien nom
+- https://www.finops.org/framework/capabilities/governance-policy-risk/ — définition, governance/policy/risk, guidelines/guardrails/automation, shift left, 3 volets, 11 catégories de risque, maturité, personas, KPIs, entrées/sorties, ancien nom
 - https://www.finops.org/framework/capabilities/invoicing-chargeback/ — définition, 2 volets, factures 3 à 12 jours, true-up, showback vs chargeback, coûts partagés, maturité, personas, KPIs et exemples GL, entrées/sorties, ancien nom
 - https://www.finops.org/assets/terminology/ — définitions de showback, chargeback, shared costs
-- https://www.finops.org/framework/capabilities/architecting-workload-placement/ — onboarding des workloads
 - https://www.finops.org/insights/2026-finops-framework/ — renommage Policy & Governance → Governance, Policy & Risk

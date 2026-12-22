@@ -1,10 +1,34 @@
 # Domaine 4 : Manage the FinOps Practice
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** organiser personnes, règles, outils et argent pour que chaque équipe assume son usage, sous un sponsor exécutif et avec la Finance.
+- **L'image à retenir :** un club sportif. La direction (sponsor) fixe l'ambition et finance ; l'entraîneur (équipe FinOps) forme et outille sans jouer à la place des joueurs ; le règlement (guidelines, guardrails) protège le jeu ; le trésorier (Finance) répartit les cotisations entre les sections ; le bilan de fin de saison, c'est l'assessment.
+- **La question à se poser à l'examen :** « Cette réponse aide-t-elle chaque équipe à décider elle-même, de façon progressive et documentée ? » Les réponses qui centralisent tout, imposent d'emblée, achètent trop tôt ou créent une exception sont fausses.
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| L'organisation démarre de zéro | **Sponsor exécutif** + petite équipe transverse (soutien virtuel, pas de recrutement massif) |
+| « Il nous faut un outil » | Cartographier besoins ↔ capabilities, puis comparer **natif, tiers, interne** (décision documentée) |
+| Première évaluation de maturité | **Auto-évaluation** de l'équipe FinOps sur peu de capabilities (Target Group) |
+| La bonne approche varie selon les équipes | **Guideline** (conseil, le contexte décide) |
+| Décision répétitive à faible valeur | **Guardrail**, puis **automation** (moins de jugement humain) |
+| La facture arrive après la clôture | **Estimation puis true-up** (facture 3 à 12 jours après) |
+| Finance veut refacturer | Vérifier la **politique comptable** ; le showback reste requis |
+| Une BU conteste sa part de coûts partagés | Règle **FinOps + Finance** documentée, révisée pour toutes les BU |
+| Sponsor, droits de décision, arbitrage d'investissement | **Executive Strategy Alignment** |
+| Structure d'équipe, culture, qui décide d'un prépaiement | **FinOps Practice Operations** |
+| Formation, certification, glossaire, onboarding RH | **FinOps Education & Enablement** |
+| Équipe centrale + relais intégrés dans chaque équipe | **Hub-and-spoke** (maturité moyenne à élevée) |
+| ITAM, licences, TBM, CMDB | **Intersecting Disciplines** : coordonner, pas commander |
+| Ancien nom de capability | Traduire avec le tableau des anciens noms, puis répondre sur le fond |
+
 ## Fiches détaillées par sujet
-- [Diriger : Executive Strategy Alignment et FinOps Assessment](06-manage-finops-practice/01-lead.md) — sponsor, 4 volets d'ESA, droits de décision, FinOps input obligatoire ; Target Group, auto-évaluation, cycle, lenses et cadence
-- [Équipe : Practice Operations et Education & Enablement](06-manage-finops-practice/02-team.md) — formes d'équipe, rattachement, étapes d'adoption, modèle de décision ; vocabulaire commun, champions, certifications par persona
-- [Règles et argent : Governance, Policy & Risk et Invoicing & Chargeback](06-manage-finops-practice/03-rules-and-money.md) — guidelines/guardrails/automation, catégories et seuils de risque ; factures, estimations et true-up, showback vs chargeback, coûts partagés
+- [Diriger : Executive Strategy Alignment et FinOps Assessment](06-manage-finops-practice/01-lead.md) — sponsor, 4 volets d'ESA, droits de décision, FinOps input obligatoire ; résumé d'Assessment ; ancienne capability Onboarding Workloads
+- [Équipe : Practice Operations et Education & Enablement](06-manage-finops-practice/02-team.md) — formes et structures d'équipe, rattachement, étapes d'adoption, modèle de décision ; champions, certifications par persona ; motivations des personas et langage commun
+- [Règles et argent : Governance, Policy & Risk et Invoicing & Chargeback](06-manage-finops-practice/03-rules-and-money.md) — guidelines/guardrails/automation, catégories et seuils de risque ; factures, estimations et true-up, coûts partagés, cas de référence du litige de chargeback
 - [Outils et voisins : Automation, Tools & Services et Intersecting Disciplines](06-manage-finops-practice/04-tools-and-neighbors.md) — build/buy/natif, critères, shift left ; coordination avec ITFM, ITAM, ITSM et les autres disciplines
 
 ## Ce qu'il faut maîtriser
@@ -31,159 +55,47 @@
 
 ### Anciens noms → noms actuels (la banque de questions peut dater)
 
-| Ancien nom | Nom actuel (framework 2026) | Statut |
+| Ancien nom | Nom actuel (framework 2026) | Source |
 |---|---|---|
-| Domaine *Organizational Alignment* | Domaine **Manage the FinOps Practice** (renommé en 2024) | Confirmé |
-| *Establishing FinOps Culture* | **FinOps Practice Operations** (fusion) | Confirmé (lien « former page ») |
-| *Establishing a FinOps Decision & Accountability Structure* | **FinOps Practice Operations** (fusion) | Confirmé (lien « former page ») |
-| *Chargeback & Finance Integration* | **Invoicing & Chargeback** | Confirmé (lien « former page ») |
-| *Cloud Policy & Governance* (2024) → *Policy & Governance* (2025) | **Governance, Policy & Risk** (2026) | Confirmé |
-| *FinOps Tools & Services* (2024–2025) | **Automation, Tools & Services** (2026) | Confirmé ; variante « FinOps Tooling & Services » (à vérifier) |
-| *FinOps & Intersecting Frameworks* | **Intersecting Disciplines** | Confirmé (lien « former page ») |
-| *Onboarding Workloads* (dans ce domaine en 2024) | Plus de page dédiée ; l'onboarding des workloads est traité dans **Architecting & Workload Placement** (domaine Optimize) | (à vérifier : date et forme exactes du retrait) |
-| — | **Executive Strategy Alignment** : **nouvelle** capability en 2026 | Confirmé |
+| Domaine *Organizational Alignment* | Domaine **Manage the FinOps Practice** (renommé en 2024) | Article Framework 2024 |
+| *Establishing FinOps Culture* | **FinOps Practice Operations** (remplacée) | La page actuelle renvoie vers l'ancienne (« former page ») |
+| *Establishing a FinOps Decision & Accountability Structure* | **FinOps Practice Operations** (remplacée) | La page actuelle renvoie vers l'ancienne (« former page ») |
+| *Chargeback & Finance Integration* | **Invoicing & Chargeback** | Lien « former page » |
+| *Cloud Policy & Governance* (2024) → *Policy & Governance* (2025) | **Governance, Policy & Risk** (2026) | Articles Framework 2025 et 2026 |
+| *FinOps Tools & Services* (2024–2025) | **Automation, Tools & Services** (2026) | Article Framework 2026 |
+| *FinOps & Intersecting Frameworks* | **Intersecting Disciplines** | Lien « former page » |
+| *Onboarding Workloads* (dans ce domaine en 2024) | Capability **retirée** du Framework ; la notion d'onboarding survit dans **Architecting & Workload Placement** (Optimize). Détail : [01-lead](06-manage-finops-practice/01-lead.md#ancienne-capability--onboarding-workloads) | Absente de la liste actuelle, ancienne page supprimée |
+| — | **Executive Strategy Alignment** : **nouvelle** capability en 2026 | Article Framework 2026 |
 
 > Si une question cite un ancien nom, traduis-le avec ce tableau puis réponds sur le fond. Le fond (sponsor, culture, showback/chargeback, garde-fous) n'a pas changé.
 
-### Executive Strategy Alignment (alignement sur la stratégie de la direction) · NOUVEAU 2026
-- **Définition** : relier la dépense, l'usage et l'adoption technologiques à la **stratégie et aux priorités business**, pour aider la direction à comparer les options, arbitrer et gouverner l'investissement selon la valeur. Met en œuvre le principe *Business value drives technology decisions*.
-- Va au-delà de l'éclairage des décisions : les traduire en **attentes, mesures et comportements alignés** dans toute l'organisation. Passe par les **Scopes** et les **unit economics**.
-- Public visé : dirigeants **juste sous le C-level** (VP, SVP, EVP) et les équipes FinOps qui travaillent avec eux.
-- **4 volets** : *Executive Priority Alignment* (relier la dépense aux résultats stratégiques, créer une « **Value Pull** ») · *Multi-Year Investment Strategy* (engagements longs cloud, SaaS, IA, data center, licences ; trajectoire de dépense IA) · *Facilitate Product Prioritization Strategy* (arbitrages coût/vitesse/qualité, passage IA PoC → production, build vs buy) · *Enable Strategic Decision Support* (modèle opérationnel, place du reporting FinOps, **droits de décision et garde-fous**, langage commun dont **FOCUS**, M&A, changements de direction).
-- **Leadership** : **sponsor** de la capability, approuve droits de décision et garde-fous, priorise avec les unit economics.
-- Maturité : **Crawl** = un sponsor exécutif existe, gouvernance légère et irrégulière, un premier Scope (souvent public cloud) aux limites informelles, FinOps sollicité **tard** · **Walk** = Scopes multi-catégories alignés sur les priorités, cadence de gouvernance régulière, les pilotes créent une **demande** (« executive pull ») · **Run** = FinOps est un **input obligatoire** des gros investissements et arbitrages, intégré aux routines de direction, l'alignement résiste aux réorganisations et M&A.
-- KPIs : couverture des décisions par une cadence convenue, clarté des droits de décision (moins d'escalades), usage des unit metrics dans les décisions, % d'actions convenues réalisées à temps.
+### Les 8 capabilities en résumé
 
-### FinOps Practice Operations (opérations de la pratique FinOps)
-- **Définition** : l'ensemble des activités pour **construire et faire fonctionner** une pratique FinOps ; *« Driving a culture of accountability by running an effective FinOps team »*.
-- **4 volets** : *Build a FinOps team* (positionner, staffer, financer, compétences) · *Manage the FinOps practice* (plan de mise en œuvre, maturation) · *Collaborate and make decisions* (relations, **modèle de décision**) · *Drive stakeholder adoption*.
-- **Adoption en étapes** : Stage 1 *Plan for FinOps* → Stage 2 *Socialize FinOps* → Stage 3 *Prepare the organization* → ancrer la culture. Le cycle **recommence** avec de nouvelles équipes, technologies ou dirigeants.
-- **Formes d'équipe** (« FinOps team » est un terme inclusif) : équipe centrale · équipe **entièrement virtuelle** (comité, souvent Finance + Engineering) · **hub-and-spoke** (équipe centrale + membres intégrés aux équipes d'ingénierie) · autre. Autres appellations : *Technology Business Office*, fonction logée dans Platform Engineering ou un **Cloud Center of Excellence** (CCoE, parfois appelé *Cloud Business Office*).
-- **Rattachement** : au dirigeant *« responsible for making technology selections and use successful »* → souvent **CTO / CIO** (orientation transformation numérique), ou **CFO** (orientation contrôle financier). Relation forte avec tous les leaders de personas.
-- **Modèle de décision** : documenter qui décide et qui conseille pour les décisions **urgentes ou transverses** (prépaiement de réservations, dépassement de budget, anomalies).
-- Maturité : **Crawl** = responsables identifiés, plan de staffing initial, **soutien virtuel** plutôt que recrutements, KPIs génériques · **Walk** = équipe établie, stratégie FinOps explicite, planification transverse régulière mais peu fréquente (fréquente en Run), modèle de décision formel · **Run** = toute l'organisation a adopté le FinOps, financement **régulier**, **FinOps champions**, modèle de décision complet et documenté.
-- KPIs : économies et coûts évités générés par l'équipe, notoriété de l'équipe et adoption de la culture, accès à tous les niveaux, **usage des dashboards** (usage faible → demander du feedback), modèle de décision défini.
-- Inputs : sponsorship exécutif (Leadership), **RH** (fiches de poste, recrutement, compétences), Education & Enablement, Tools & Services.
+**Executive Strategy Alignment** (nouvelle en 2026) : relier dépense, usage et adoption technologiques à la **stratégie business** pour comparer les options et arbitrer selon la valeur (principe *Business value drives technology decisions*). Public : dirigeants juste sous le C-level (VP, SVP, EVP). Leadership est le **sponsor** et approuve droits de décision et garde-fous. Maturité : **Crawl** = sponsor identifié, FinOps sollicité **tard** · **Walk** = cadence de gouvernance, *executive pull* · **Run** = FinOps **input obligatoire** des gros investissements. → [01-lead](06-manage-finops-practice/01-lead.md)
 
-### Governance, Policy & Risk (gouvernance, politiques et risques)
-- **Définition** : établir et faire évoluer politiques, contrôles et mécanismes de gouvernance pour que l'usage technologique **s'aligne sur les objectifs business**, **respecte les exigences réglementaires** et **limite les risques** financiers et opérationnels. S'applique à **tous les Scopes** (cloud, SaaS, on-prem, IA/ML, hybride).
+**FinOps Assessment** : mesure **répétable** de la maturité, sur un **Target Group** et un sous-ensemble de capabilities ; l'équipe FinOps **s'auto-évalue d'abord**. Cycle **Define Assessment Goals → Set Assessment Baseline → Continuous Assessment** ; cadence annuelle (Crawl), semestrielle ou trimestrielle (Walk), trimestrielle (Run). → fiche de référence [07-assessment](02-phases-maturite/07-assessment.md)
 
-| Mécanisme | Nature | Quand l'utiliser |
-|---|---|---|
-| **Guidelines** | Recommandations (*advisory*), non obligatoires | Quand la bonne approche **dépend du contexte** |
-| **Guardrails** | **Chemins obligatoires** : workflows d'approbation, contrôles d'accès, blocage automatique | Pour les décisions **à faible valeur** : *« reduce the need for human judgment »* |
-| **Automation** | **Policy-as-code**, gestion de configuration, plateformes qui détectent, alertent, corrigent, rapportent | Sa part doit **croître avec la maturité** |
+**FinOps Practice Operations** : construire et faire fonctionner la pratique (*« driving a culture of accountability »*). Équipe de forme libre (centrale, virtuelle, hub-and-spoke, CCoE…), rattachée au dirigeant *« responsible for making technology selections and use successful »* : souvent **CTO/CIO**, parfois **CFO**. Un **modèle de décision** documente qui décide et qui conseille (prépaiement, dépassement de budget, anomalie). Adoption : **Plan → Socialize → Prepare**, puis ancrer la culture ; le cycle recommence à chaque réorganisation. → [02-team](06-manage-finops-practice/02-team.md)
 
-- **3 volets** : *Establish Technology Policy* (services préférés, requis ou interdits ; cycle de vie et rétention des données ; modernisation et décommissionnement ; garde-fous sur les engagements) · *Establish Technology Governance* (outils, responsabilités, **escalade**, cadences et reporting) · *Identify and Manage Technology Risk* (risques documentés avec propriétaire, **seuils** fixés avec Finance et Leadership, surveillance continue).
-- Catégories de risque : financier, prévision, contrôle, conformité, contractuel/fournisseur, alignement business, opérationnel, sécurité, culturel, réputation, transparence des décisions.
-- **Shift left** : Product applique les politiques dès la planification et la conception.
-- Maturité : **Crawl** = politiques documentées mais **réactives et manuelles**, centrées sur les dépassements de coûts, conformité vérifiée à la main en revue de conception · **Walk** = politiques standardisées entre catégories, revues régulières, formation aux politiques dans l'onboarding, contrôle encore manuel (checklist) · **Run** = gouvernance intégrée à la stratégie et aux **registres de risques** de l'entreprise, monitoring automatisé avec analyse de tendance, politique appliquée **dans les outils de build et de déploiement**, exceptions réinjectées dans le cycle suivant.
-- KPIs : *Policy Adherence Rate*, *Guardrail Effectiveness*, *Governance Automation Coverage*, *Violations Prevented*, *Time to Policy Response*, *Breach Rate*, *False Positive Rate*, *Risk Register Currency*…
+**FinOps Education & Enablement** : formation et accompagnement de **toute** l'organisation pour créer un **vocabulaire commun**, avec les **RH**. Certifications : **Practitioner** pour Finance, Product, Procurement, Leadership ; **Engineer** pour Engineering. Maturité : Crawl = chaque équipe se forme selon ses besoins · Walk = formation **proactive**, champions, référentiel de termes · Run = formation **requise pour toutes les personas**, dans les fiches de poste et l'onboarding. → [02-team](06-manage-finops-practice/02-team.md)
 
-### FinOps Education & Enablement (formation et accompagnement)
-- **Définition** : formation, développement des compétences et activités pratiques qui permettent aux équipes **de toute l'organisation** d'adopter et de mener la pratique FinOps ; crée un **vocabulaire commun** et soutient la culture de responsabilité.
-- **2 volets** : *Ensure organizational alignment* (besoins par persona et par équipe, coordination avec les **RH**, fiches de poste) · *Enable training programs* (programmes internes et externes).
-- **Entrées / sorties officielles** : formations ciblées, données **RH** sur les besoins et les certifications → **dépôt de connaissances partagé**, stratégie de communication, forums d'apprentissage réguliers, **canal central** pour les questions et le feedback des personas.
-- Moyens : sessions *brown-bag / lunch-and-learn*, base de connaissances centrale (docs, terminologie), stratégie de communication des succès, forum de questions et de feedback, certifications.
-- Certifications recommandées par persona : **FinOps Practitioner** (ou équivalent) pour Finance, Product, Procurement, Leadership ; **FinOps Engineer** pour Engineering.
-- Maturité : **Crawl** = formation dans chaque équipe selon ses besoins, bases seulement, vocabulaire mal compris entre silos, formation suivie par ceux qui en voient le besoin · **Walk** = formation proposée **proactivement** aux parties prenantes clés, sujets élargis (prévision, coûts partagés, budget, impact environnemental), **programme de champions**, référentiel de terminologie · **Run** = formation **requise pour toutes les personas**, FinOps intégré aux **fiches de poste et à l'onboarding**, référentiel utilisé par tous.
-- KPIs : % de personas formées ou certifiées vs cible, nombre de formations proposées, taux de participation (invités vs présents : monte puis se stabilise), ratio de consultation du wiki.
+**Governance, Policy & Risk** : politiques et contrôles pour aligner l'usage sur les objectifs, la réglementation et les tolérances de risque, sur **tous les Scopes**. Trois mécanismes : **guidelines** (conseil, contexte variable) → **guardrails** (obligatoires, décisions à faible valeur) → **automation** (policy-as-code, croît avec la maturité). Seuils de risque fixés avec Finance et Leadership ; **shift left** par Product. → [03-rules-and-money](06-manage-finops-practice/03-rules-and-money.md)
 
-### Invoicing & Chargeback (facturation et refacturation)
-- **Définition** : construire le reporting, les **workflows de rapprochement des factures** des fournisseurs et les **modèles de chargeback**, en collaboration directe avec la **Finance** (avec l'avis de Product et Engineering), pour aligner données de coût et exigences **budgétaires et comptables**.
-- **2 volets officiels** : **Manage invoicing financial interactions** (bons de commande (PO), formats de facture des fournisseurs, procédures et politique de rapprochement) · **Manage chargeback financial interactions** (coordination finance et comptabilité, rapports aux propriétaires de budget, **clôture comptable**, corrections dans les systèmes comptables).
-- **Sorties officielles** : écritures passées dans les systèmes financiers, source de vérité centrale, **fichier de chargeback dans la devise prédéterminée, aligné sur le grand livre (GL)**, documentation de clôture et de traitement des factures. Entrées : standards de tagging, données d'allocation et modèle de coûts partagés, politiques financières, hiérarchie des cost centers, **conditions de paiement** du fournisseur, exigences du GL.
-- Difficultés : factures reçues **3 à 12 jours** après la fin du mois alors que l'usage arrive en continu → **estimations** puis écritures de **true-up** ; factures **agrégées** (niveau sous-compte) ; remises d'engagement parfois **absentes de la facture** ; nombreuses factures (prépaiements, usage, marketplace, avoirs).
-- **Showback vs chargeback** : la différence est la **formalité**. Showback = rendre visible la consommation, **hors système financier** ; chargeback = imputation formelle aux budgets/P&L dans le système financier. *« Showback is always required »* ; le chargeback **dépend de la politique comptable** ; *« Neither type… more mature than the other »*.
-- **Coûts partagés** (support entreprise, remises d'engagement) : gardés au central ou répartis selon la consommation, décidé **conjointement par FinOps et Finance** (règles définies dans Allocation).
-- Inputs Finance : politiques (seuils d'approbation, amortissement et dépréciation, capitalisation), hiérarchie des centres de coût, exigences du **grand livre** (plan de comptes, codes BU).
-- Maturité : **Crawl** = chargeback sur **estimations** avec écart important, pas de true-up, **tableurs et écritures manuelles**, coûts partagés gardés au central, paiement et chargeback à des **jours ou semaines** d'écart · **Walk** = outillage central mais fichier retouché à la main, stratégie initiale sur les coûts partagés, majorité des engagements répartis à la consommation, **conversion de devises** ajoutée au processus mensuel · **Run** = chaque équipe voit coûts directs + part de coûts partagés **à la consommation réelle**, chargeback intégré **automatiquement** aux outils financiers, rapprochement et chargeback **simultanés**, Finance **autonome**, conversion de devises automatisée et **distincte** (pour isoler l'effet change de l'effet usage).
-- KPIs : *Chargeback Processing Time*, % de factures payées à temps, *General Ledger Recharge Rate* (dépense passée en écriture au GL / dépense totale du mois), % d'exactitude, % d'écart estimations vs réel.
+**Invoicing & Chargeback** : rapprocher les factures et produire le chargeback avec **Finance et Accounting**. La facture arrive **3 à 12 jours** après la fin du mois : **estimation puis true-up**. Coûts partagés au central ou à la consommation, décidé **FinOps + Finance**. Run = rapprochement et chargeback **simultanés**, Finance autonome, effet change isolé. → [03-rules-and-money](06-manage-finops-practice/03-rules-and-money.md)
 
-### FinOps Assessment (évaluation de la maturité)
-- **Définition** : analyse **répétable, mesurable et réfléchie** de la maturité d'une pratique FinOps, dans le contexte du framework, pour identifier forces et axes d'amélioration.
-- **Target Group** : sous-ensemble représentatif de personas. Plus efficace sur **un sous-ensemble de capabilities et un petit groupe**. L'équipe FinOps **s'auto-évalue d'abord** avant d'aller vers d'autres groupes.
-- Cycle : **Define Assessment Goals → Set Assessment Baseline → Continuous Assessment**.
-- Outils : *FinOps Assessment Guide and Tool* ; benchmark avec les données *State of FinOps* (data.finops.org) ; KPIs dans la *FinOps KPI Library*.
-- Maturité : **Crawl** = évaluation **annuelle** de l'équipe FinOps centrale, documentée librement · **Walk** = **semestrielle ou trimestrielle**, format constant, un évaluateur désigné avec **banque de questions**, BU évaluées sans cadence régulière · **Run** = **trimestrielle**, plusieurs évaluateurs formés (y compris chez les champions), référentiel central des évaluations passées, BU évaluées régulièrement par leurs **FinOps Champions**.
-- KPIs : nombre d'évaluations par an, % de BU évaluées, % du framework évalué, nombre de personnes formées à l'évaluation.
+**Automation, Tools & Services** : critères pour évaluer et intégrer outils, automatisations et services professionnels. On **cartographie** les besoins sur les capabilities, puis on compare **natif, tiers, interne** selon *functionality, integration complexity, cost, scalability, sustainability* et les standards ouverts (FOCUS) ; Procurement négocie sortie et accès aux données. Run = **ROI réel comparé au projeté**. → [04-tools-and-neighbors](06-manage-finops-practice/04-tools-and-neighbors.md)
 
-### Automation, Tools & Services (automatisation, outils et services)
-- **Définition** : définir critères et méthodes pour **évaluer et intégrer** outils logiciels, automatisations et services professionnels, alignés sur les capabilities et opérationnalisés dans les Scopes.
-- Définitions : **FinOps Tool** = logiciel qui active une ou plusieurs capabilities · **FinOps Automation Solution** = scripts, workflows, API pour automatiser des activités répétables · **FinOps Professional Service** = prestation tierce livrant des résultats FinOps · **Shift-Left FinOps** = l'outil montre un signal de coût ou **bloque une action avant** que le coût soit engagé.
-- **3 volets** : *Develop a Strategy* (inventaire, **cartographie outils ↔ capabilities** pour trouver les manques, cas d'usage build / buy / automate) · *Evaluation and Selection* (critères, comparer **natif fournisseur vs tiers commercial vs interne**) · *Implement and Operationalize* (onboarding des personas, formation, mesure de l'adoption, **garder le savoir** des prestataires).
-- **Critères** : *functionality, integration complexity, cost, scalability, sustainability*, alignement sur les capabilities, **interopérabilité et standards ouverts** (ex. FOCUS). **Lock-in** : Procurement négocie des clauses de **sortie** et d'accès aux données.
-- Référence : le *FinOps Landscape* (finops.org/landscape) pour les options fournisseurs.
-- Maturité : **Crawl** = décisions réactives, pas d'analyse build/buy, **script manuel** qui repère le gaspillage après coup · **Walk** = analyse build/buy et ROI de base pour les gros investissements, check **planifié** (ex. chaque nuit) hors CI/CD · **Run** = analyse détaillée et **justification documentée**, ROI réel comparé au projeté, évaluation continue face au marché, **contrôle en temps réel** (throttling, arrêts planifiés).
-- KPIs : coût inactif évité, dépense évitée ou redirigée, *time to value*, taux d'adoption par persona, satisfaction/NPS, % d'activités manuelles automatisées.
+**Intersecting Disciplines** : coordonner le FinOps avec ITFM, ITAM/SAM, ITSM, IT Security, Enterprise Architecture, Platform Engineering, DevOps/SRE, Portfolio Management (Allied Personas). Le framework **ne prescrit pas** ces disciplines et n'incite pas à les créer ; il partage données et terminologie (**FOCUS**) là où elles existent. Run = **source de données commune** pour TCO et ROI. → [04-tools-and-neighbors](06-manage-finops-practice/04-tools-and-neighbors.md)
 
-### Intersecting Disciplines (disciplines connexes)
-- **Définition** : coordonner les activités FinOps avec les **disciplines interconnectées** (ITAM, ITFM, Sustainability, Security…), autrement dit avec les **Allied Personas**.
-- Disciplines listées : **ITFM** (catégorisation des coûts IT) · **ITAM/SAM** (valeur et risque contractuels des actifs) · **ITSM** (delivery de services) · **IT Security** · **Enterprise Architecture** · **Platform Engineering** · **DevOps/SRE** · **Portfolio Management**. Sustainability est citée dans la définition (et dispose de sa propre capability dans Optimize).
-- **2 volets officiels** : **Collaborate with appropriate Allied Personas** (objectifs partagés, rôles définis, résultats confirmés avec la direction) · **Information and Data Coordination** (données, **terminologie commune comme FOCUS**, métadonnées, accès, formats, fréquence de rafraîchissement, circuits de décision).
-- **Entrées échangées** : FinOps apporte consommation, plans d'engagements, grilles tarifaires, budgets, standards de tagging · les allied apportent contrats et droits (*entitlements*), inventaires d'actifs et d'audit, données de services et de portefeuille · la Finance apporte **plan de comptes**, modèle d'allocation, grand livre, immobilisations · l'organisation apporte structure, données RH (ETP), benchmarks.
-- Repères ITFM (terminologie) : **TBM** (*Technology Business Management*) = modèle d'ITFM avec une **taxonomie standard** des coûts IT (*towers*, *cost pools*) ; **CMDB** = référentiel central des éléments de l'environnement IT, utile pour enrichir l'allocation.
-- Le framework **ne définit pas** comment exécuter ces disciplines et **n'incite pas** à les adopter : il outille la coordination **là où elles existent déjà**.
-- Maturité : **Crawl** = lignes de reporting séparées, coordination au besoin, propriétaire des renouvellements/sorties **indéfini jusqu'à l'échéance** · **Walk** = structure de reporting partagée, vue commune usage/coût/prévision/chargeback, responsabilités renouvellement/sortie/consommation attribuées **à la signature** · **Run** = équipes intégrées, **source de données commune** pour TCO et ROI, renouvellements suivis en continu, renégociation avant l'anniversaire du contrat.
-- KPIs : reporting cohérent (mêmes sources), consultation avant changement de politique ou d'outil, conformité et optimisation des licences, conformité du tagging.
-
-### Ancien : Onboarding Workloads (au cas où la question le cite)
-- Idée : un **processus formel et évolutif** pour amener de nouveaux workloads (migration, nouveau produit) sous la gouvernance FinOps : estimation et budget avant migration, respect des politiques (**tagging** dès le départ), suivi des phases de transition (**parallel runs** = double coût temporaire), visibilité pour le chargeback.
-- Aujourd'hui dans **Architecting & Workload Placement** (Optimize) : FinOps apporte l'aide à la décision *« during design, intake, and onboarding »*.
-
-### Concepts transverses : réflexes de scénario
-> Les tableaux ci-dessous synthétisent le framework. Les lignes marquées « pratique courante » viennent de l'usage terrain (livre *Cloud FinOps*), pas d'une page officielle.
-
-**« Quelle est la meilleure première étape ? »**
-
-| Situation | Réponse type | Pourquoi |
-|---|---|---|
-| L'organisation démarre de zéro | **Obtenir un sponsor exécutif** + nommer un responsable, petite équipe **virtuelle** | Crawl d'ESA et de Practice Operations |
-| Pas de visibilité sur les coûts | **Inform d'abord** : allocation, tagging, **showback** | On ne peut pas optimiser ce qu'on ne voit pas |
-| Les ingénieurs ignorent les rapports | Former, simplifier, **demander du feedback**, relier aux unit metrics | KPI usage des dashboards |
-| Choix d'un outil | **Cartographier** besoins ↔ capabilities, puis analyse build / buy / natif | Automation, Tools & Services |
-| Première évaluation de maturité | L'équipe FinOps **s'auto-évalue** sur quelques capabilities prioritaires | FinOps Assessment |
-| Finance veut refacturer | Vérifier la **politique comptable** ; le showback reste requis ; règles de coûts partagés FinOps + Finance | Invoicing & Chargeback |
-| Nouvelle politique | Commencer par une **guideline**, passer à **guardrail/automation** pour les cas répétitifs à faible valeur | Governance, Policy & Risk |
-
-**Équipe centrale vs champions intégrés vs virtuel**
-
-| Modèle | Atouts | Limites | Typique de |
-|---|---|---|---|
-| **Virtuel** (comité Finance + Engineering) | Démarrage rapide, peu coûteux | Temps partiel, faible capacité | **Crawl** |
-| **Central** | Expertise, cohérence, outillage commun | Risque de « police des coûts » éloignée des équipes | Walk |
-| **Hub-and-spoke / champions** | Central = enablement, champions = relais dans les équipes | Demande un programme de champions | **Run** |
-
-**Build vs buy vs natif**
-
-| Option | Quand | Attention |
-|---|---|---|
-| **Natif** (outils du fournisseur) | Mono-fournisseur, démarrage, coût nul | Vue limitée en multi-cloud / SaaS |
-| **Buy** (tiers commercial) | Multi-fournisseurs, besoin rapide, fonctions avancées | Coût, **lock-in** → clauses de sortie, standards ouverts |
-| **Build** (interne) | Besoin très spécifique, compétences data internes | Coût de maintenance, *time to value* |
-| Dans tous les cas | Décision **documentée**, ROI projeté puis réel | — |
-
-**Policy : guardrail vs gate** (pratique courante) — préférer des garde-fous et de l'automatisation qui **ne freinent pas l'innovation** (tagging appliqué au déploiement, alertes, arrêts planifiés) plutôt que des approbations manuelles systématiques. Les blocages durs sont réservés aux risques majeurs ou aux décisions à faible valeur.
-
-**Showback puis chargeback** — le showback est **toujours** là (et nécessite une allocation fiable) ; le chargeback vient **ensuite seulement si** la politique comptable l'exige. Ce n'est **pas** un niveau de maturité supérieur.
-
-**Motiver les ingénieurs** (pratique courante) : responsabilité via showback par équipe, **unit metrics** plutôt que dépense brute, reconnaissance des gains, gamification (classements, *FinOps days*), champions, intégrer le coût dans les rituels existants (sprint review). Éviter le blâme : le FinOps maximise la **valeur**, il ne coupe pas tout.
-
-**Cadence (operating rhythm)** : revue mensuelle des coûts avec les propriétaires de budget, alignée sur la **clôture financière** · revues régulières des politiques (Walk) · évaluation de maturité annuelle → trimestrielle · routines de direction où FinOps est un input (ESA Run).
-
-**Ressources FinOps Foundation utiles** : **FOCUS** (format ouvert des données de facturation, langage commun cité dans ESA) · *FinOps Landscape* · *State of FinOps* · *FinOps KPI Library* · *Assessment Guide and Tool* · certifications (Practitioner, Engineer…) · FinOps X (conférence annuelle, peu probable à l'examen).
-
-### Personas : qui fait quoi (vue transverse)
-
-| Persona | Rôle typique dans ce domaine |
-|---|---|
-| **FinOps Practitioner** | Pilote la pratique, définit les politiques, mène les évaluations et les choix d'outils, forme, route et valide les factures |
-| **Leadership** | **Sponsor**, fixe objectifs et droits de décision, finance l'équipe, arbitre en dernier ressort |
-| **Finance** | Rapprochement des factures, écritures de chargeback et true-up, politique comptable, TCO/ROI |
-| **Engineering** | Applique tagging et garde-fous, valide ses coûts alloués, construit les intégrations |
-| **Product** | Shift left des politiques, unit economics, revue mensuelle des coûts |
-| **Procurement** | PO, conditions contractuelles, clauses de sortie, timing des renouvellements |
-| **Allied Personas** | ITAM, ITFM, ITSM, Security, Sustainability : partagent contexte et données |
+### Réflexes transverses
+- **Structures d'équipe** : le tableau officiel (paper *Building FinOps Teams*) donne **Centralized** pour toute taille et **toute maturité** (*Any*), **Distributed** pour les grandes organisations (pas de hub), **Hub and Spoke** pour une maturité **moyenne à élevée** (*Medium to high*). Il n'existe **pas** de progression officielle « virtuel → central → hub » ; rester centralisé avec des champions reste valable, et la maturité de Practice Operations ne définit pas de modèle d'équipe. Référence : [07-team-models](01-principes-scopes-personas/07-team-models.md).
+- **Champions** : personnes de l'organisation qui occupent un rôle voisin du FinOps (Finance, Engineering, ITAM ou autre équipe), **sélectionnées** pour participer à un **programme formel** de champions ; utiles à toute maturité.
+- **Showback et chargeback** : showback **toujours requis**, chargeback seulement si la **politique comptable** l'exige, aucun plus mature. Référence : [04-showback-chargeback](03-understand-usage-cost/04-showback-chargeback.md).
+- **Garde-fous plutôt que barrières** (pratique courante) : tagging appliqué au déploiement, alertes, arrêts planifiés plutôt qu'approbations manuelles systématiques.
+- **Motiver et parler la même langue** : unit metrics plutôt que dépense brute, reconnaissance, champions, pas de blâme ; glossaire partagé et FOCUS. Voir [02-team](06-manage-finops-practice/02-team.md#motivations-et-langage-commun).
+- **Cadence** : revue mensuelle des coûts alignée sur la **clôture financière**, revue trimestrielle avec le sponsor, évaluation de maturité annuelle → trimestrielle.
+- **Ressources FinOps Foundation** : FOCUS · *FinOps Landscape* · *State of FinOps* · *FinOps KPI Library* · *Assessment Guide and Tool* · certifications · FinOps X (conférence annuelle, peu probable à l'examen).
+- **Qui fait quoi** : Leadership sponsorise et finance, le FinOps Practitioner pilote et forme, Finance rapproche et passe les écritures, Engineering applique tagging et garde-fous, Product applique le shift left, Procurement négocie. Tableau complet : [02-team](06-manage-finops-practice/02-team.md).
 
 ## Mind map
 ```mermaid
@@ -191,73 +103,92 @@ mindmap
   root((Manage the FinOps Practice))
     Lead
       Executive Strategy Alignment
-        Executive sponsor
-        Decision rights guardrails
-        FinOps required input
+        Sponsor exécutif dès le Crawl
+        Droits de décision approuvés
+        Run FinOps input obligatoire
       FinOps Assessment
-        Self assess first
-        Goals baseline continuous
-        Annual to quarterly
+        Auto-évaluation de l'équipe d'abord
+        Cycle Goals Baseline Continuous
+        Annuel en Crawl trimestriel en Run
     Team
       Practice Operations
-        Virtual central hub spoke
-        Report to CTO CIO CFO
-        Decision model
+        Formes centrale virtuelle hub
+        Rattachement CTO CIO ou CFO
+        Modèle de décision documenté
       Education and Enablement
-        Shared vocabulary
-        Champions program
-        Required for all personas
+        Langage commun et FOCUS
+        Champions sélectionnés
+        Formation requise pour tous en Run
     Rules and Money
       Governance Policy and Risk
-        Guidelines guardrails automation
-        Risk thresholds
+        Guideline puis guardrail puis code
+        Seuils de risque avec la Finance
       Invoicing and Chargeback
-        Invoice 3 to 12 days
-        Estimates then true up
-        Showback always required
+        Facture 3 à 12 jours après le mois
+        Estimation puis true up
+        Showback toujours requis
     Tools and Neighbors
       Automation Tools and Services
-        Build buy native
-        Shift left
+        Natif tiers ou interne documenté
+        Shift left avant la dépense
       Intersecting Disciplines
-        Coordinate not prescribe
-        ITAM ITSM ITFM
+        Coordonner sans commander
+        ITFM ITAM ITSM existants
 ```
 
 ## Cheat codes
-- **« 4 paires : Diriger · Équipe · Règles et argent · Outils et voisins »** → les 8 capabilities du domaine.
-- **« 4-5-5-8 = 22 »** → nombre de capabilities par domaine (Understand · Quantify · Optimize · Manage).
-- **« Sponsor d'abord, outil après »** → la meilleure première étape d'une pratique, c'est un sponsor exécutif et une petite équipe virtuelle, pas l'achat d'un outil.
-- **« Virtuel → Central → Hub-and-spoke »** → progression typique de l'équipe (Crawl → Run, avec champions).
-- **« Rattaché à qui rend la techno utile »** → CTO/CIO (transformation) ou CFO (contrôle financier).
-- **« Plan, Socialize, Prepare »** → les 3 étapes d'adoption avant d'ancrer la culture.
-- **« Guide, Garde-fou, Code »** → guidelines (conseil, selon le contexte) → guardrails (obligatoire, faible valeur) → automation (codé, croît avec la maturité).
-- **« Show toujours, Charge si la compta le veut »** → showback requis, chargeback optionnel, aucun plus mature.
-- **« Facture en retard → estimer puis true-up »** → la facture arrive 3 à 12 jours après la fin du mois.
-- **« Coûts partagés = FinOps + Finance ensemble »** → central ou à la consommation, décidé conjointement.
-- **« Assessment : moi d'abord, peu de capabilities, puis les autres »** → auto-évaluation, Target Group, Goals → Baseline → Continu.
-- **« 1-2-4 »** → évaluation 1 fois/an (Crawl), 2 à 4 fois (Walk), 4 fois (Run).
-- **« Run = requis pour tous »** → formation requise pour toutes les personas ; FinOps input obligatoire des investissements.
-- **« FFIC-SS »** → critères outils : Functionality, Fit (integration), Investment (cost), Capacity (scalability), Sustainability, Standards ouverts.
-- **« Intersecting = coordonner, pas commander »** → on travaille avec ITAM, ITSM, ITFM là où ils existent.
-- Si la question dit **« build or buy d'un outil FinOps »** → **Automation, Tools & Services**.
-- Si la question dit **« rapprochement facture, GL, clôture »** → **Invoicing & Chargeback**.
-- Si la question dit **« sponsor, droits de décision, arbitrage d'investissement »** → **Executive Strategy Alignment**.
-- Si la question dit **« culture, structure d'équipe, champions »** → **FinOps Practice Operations**.
-- Si la question dit **« TBM, towers, cost pools »** → **ITFM** (allied), coordonnée via **Intersecting Disciplines**.
+- **« Sponsor d'abord, outil après »**
+  La meilleure première étape d'une pratique est un sponsor exécutif et une petite équipe transverse, jamais l'achat d'un outil.
+- **« Tard → cadence → obligatoire »**
+  La place du FinOps dans les décisions de direction (ESA) : sollicité tard en Crawl, cadence régulière en Walk, input obligatoire en Run.
+- **« Rattaché à qui rend la techno utile »**
+  L'équipe rend compte au dirigeant des choix technologiques : CTO/CIO (transformation), parfois CFO (contrôle financier).
+- **« Moi d'abord, peu de capabilities, puis les autres »**
+  Assessment : l'équipe FinOps s'auto-évalue sur quelques capabilities avant d'élargir à d'autres Target Groups.
+- **« Guide, Garde-fou, Code »**
+  Dans l'ordre de maturité : guideline (conseil), guardrail (obligatoire), automation (policy-as-code).
+- **« Show toujours, Charge si la compta le veut »**
+  Showback requis partout, chargeback selon la politique comptable ; aucun n'est plus mature.
+- **« Facture en retard, on estime puis on régularise »**
+  La facture arrive 3 à 12 jours après la fin du mois : estimation à la clôture, true-up ensuite.
+- **« Intersecting = coordonner, pas commander »**
+  On travaille avec ITAM, ITSM, ITFM là où ils existent, sans leur imposer de processus ni les créer.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 8 | Capabilities du domaine | 4 paires : Diriger, Équipe, Règles et argent, Outils et voisins |
+| 22 | Capabilities du framework : Understand 4, Quantify 5, Optimize 5, Manage 8 | 4 + 5 + 5 + 8 |
+| 4 | Principes soutenus par le domaine | Collaborer, posséder son usage, données à temps, enabled centrally |
+| 4 | Volets d'ESA | Priorités, investissement pluriannuel, priorisation produit, aide à la décision |
+| 3 | Étapes d'adoption avant d'ancrer la culture : Plan, Socialize, Prepare | Comme un lancement : préparer, en parler, s'organiser |
+| 4 | Étapes du working group Adopting FinOps : Research, Propose, Prepare, Launch | — |
+| 3 | Décisions types du modèle de décision : prépaiement, dépassement de budget, anomalie | — |
+| 3 | Mécanismes de gouvernance : guidelines, guardrails, automation | « Guide, Garde-fou, Code » |
+| 11 | Catégories de risque (financier, prévision, contrôle, conformité…) | — |
+| 3 à 12 jours | Arrivée de la facture après la fin du mois | D'où estimation puis true-up |
+| 1, 2 à 4, 4 | Évaluations par an en Crawl, Walk, Run | « 1-2-4 » |
+| 5 × 0-4 = 20 | Lenses du guide d'évaluation (K-P-M-A-O) et score max par capability | On priorise l'écart à la cible |
+| Any / Medium to high | Maturité du tableau officiel : Centralized / Hub and Spoke | Aucune progression imposée |
+| 2 | Certifications par persona : Engineer pour Engineering, Practitioner pour les autres | — |
 
 ## Pièges d'examen
 - « Il faut une grande équipe FinOps centrale dès le départ » → **faux** : en Crawl, soutien **virtuel** ; plusieurs formes d'équipe sont valides.
+- « Virtuel = Crawl, central = Walk, hub-and-spoke = Run » → **faux** : aucune progression officielle ; Centralized convient à **toute** maturité, Hub and Spoke à une maturité **moyenne à élevée**.
+- « Les champions sont des volontaires informels » → **faux** : ils sont **sélectionnés** dans un **programme formel**, utile à toute maturité.
 - « Commencer par acheter l'outil FinOps le plus complet » → **faux** : sponsor, objectifs et cartographie des besoins d'abord ; l'outil sert les capabilities.
 - « Le chargeback est l'étape de maturité après le showback » → **faux** : aucun des deux n'est plus mature ; le showback est toujours requis.
 - « L'équipe FinOps est responsable de réduire la dépense de chaque équipe » → **faux** : FinOps est *enabled centrally*, mais **chaque équipe possède son usage**.
 - « Évaluer toutes les capabilities, chaque mois, avec toute l'organisation » → **faux** : Target Group, sous-ensemble de capabilities, fréquence adaptée (annuelle en Crawl).
 - « Le FinOps doit imposer ses processus à ITAM, ITSM… » ou « adopter ITAM s'il n'existe pas » → **faux** : coordonner là où la discipline existe.
 - « Toujours construire son propre outil » (ou « toujours acheter ») → **faux** : décision build/buy/natif **documentée** selon des critères.
-- « Attendre la facture définitive pour faire le chargeback » → pas forcément : estimations puis **true-up** une fois les données finales.
+- « Attendre la facture définitive pour faire le chargeback » → **faux** : estimations puis **true-up** une fois les données finales.
 - « La formation FinOps concerne seulement l'équipe FinOps » → **faux** : en Run, elle est requise pour **toutes les personas**, avec les RH.
 - « Tout doit être un guardrail bloquant » → **faux** : guidelines quand le contexte varie ; guardrails pour les décisions à faible valeur ; trop de blocages freinent l'innovation.
 - « Les coûts partagés sont toujours gardés au central » → c'est un signe de **Crawl** ; la répartition est décidée **FinOps + Finance**.
+- « Une BU qui conteste obtient une exception » → **faux** : on révise la règle pour toutes les BU via le modèle de décision.
+- « Onboarding Workloads est une capability actuelle du domaine » → **faux** : elle a été **retirée** ; le domaine compte 8 capabilities.
 - Ancien nom dans la question (*Establishing FinOps Culture*, *Chargeback & Finance Integration*…) → traduis avec le tableau, ne te laisse pas dérouter.
 
 ## Exercice pratique
@@ -274,14 +205,16 @@ Propose :
 6. la roadmap sur 6 mois ;
 7. ta position sur la demande d'outil du CIO.
 
-**Partie B (15 min) : litige de chargeback.** Au mois 9, Velora a basculé en chargeback (politique comptable du groupe). La BU « Logistique » conteste sa facture interne de 210 k€ : elle reçoit 30 % du support entreprise Azure et des économies de réservations qu'elle « n'a pas demandées », et son montant de juillet a changé après coup (+18 k€). Le directeur de la BU escalade au CFO. Que fais-tu ?
+**Partie B (15 min) : litige de chargeback.** Au mois 9, Velora bascule en chargeback ; la BU Logistique conteste sa facture interne (part du support entreprise, remises de réservations « non demandées », true-up de juillet) et escalade au CFO. Que fais-tu ?
+- **Règle** : isoler les causes, montrer la règle **documentée FinOps + Finance**, expliquer estimation puis true-up, réviser la clé **pour toutes les BU** via le modèle de décision ; jamais d'exception.
+- Énoncé complet et corrigé : [cas de référence du litige de chargeback](06-manage-finops-practice/03-rules-and-money.md#cas-de-référence--litige-de-chargeback).
 
-<details><summary>Corrigé type</summary>
+<details><summary>Corrigé type (partie A)</summary>
 
 **A1. Équipe et sponsor**
 - **Sponsor exécutif** : le **CIO** (qui possède les choix technologiques), avec le **CFO** comme co-parrain côté finance. Leur rôle : fixer les objectifs, approuver les **droits de décision** et les garde-fous, financer.
-- Mois 1–6 : un **FinOps lead** à temps plein + **comité virtuel** (1 contrôleur de gestion, 1 architecte cloud, 1 acheteur, 1 représentant par BU). Pas de grosse équipe : on est en **Crawl**.
-- Cible 12–18 mois : **hub-and-spoke**, avec 1 **FinOps champion** par BU et par équipe plateforme (dont Databricks).
+- Mois 1–6 : un **FinOps lead** à temps plein + **comité virtuel** (1 contrôleur de gestion, 1 architecte cloud, 1 acheteur, 1 représentant par BU). Pas de grosse équipe : on est en **Crawl** (soutien virtuel plutôt que recrutements).
+- Cible 12–18 mois : équipe centrale avec 1 **FinOps champion** par BU et par équipe plateforme (dont Databricks), ou **hub-and-spoke** si la maturité devient moyenne à élevée. C'est un choix de l'organisation, pas une étape imposée par le framework.
 - Rattachement au CIO, avec une ligne directe vers le CFO. Modèle de décision documenté : qui décide d'un engagement (réservation), d'un dépassement de budget, d'une anomalie.
 
 **A2. Cadence**
@@ -323,21 +256,6 @@ Propose :
 - Pas d'achat au jour 1. On commence par les outils **natifs** pour obtenir de la visibilité rapide.
 - Au mois 5, on mène une analyse **documentée** : fonctionnalités, intégration, coût, scalabilité, sustainability, standards ouverts et clauses de sortie.
 - Le multi-cloud plus SaaS plaide probablement pour un outil **tiers**, mais c'est l'analyse qui tranche (Automation, Tools & Services).
-
-**B. Litige de chargeback**
-1. **Écouter et isoler les causes**. Il y en a trois :
-   - (a) la répartition des **coûts partagés** (support) ;
-   - (b) les **remises d'engagement** redistribuées ;
-   - (c) le **true-up** de juillet.
-2. **(a) et (b)** :
-   - Les règles de répartition ont été décidées **conjointement par FinOps et Finance** et doivent être **documentées et publiées**. On montre à la BU sa clé de répartition (consommation réelle) et le détail ligne à ligne.
-   - Recevoir sa part des remises à la consommation est **à son avantage** : elle paie le taux effectif réellement obtenu.
-   - Si la clé est jugée injuste, on la révise **via le modèle de décision**, pour toutes les BU et pour le prochain cycle, sans exception ad hoc.
-3. **(c)** : expliquer le processus. La facture arrive 3 à 12 jours après la fin du mois, on impute donc une **estimation** puis on passe une écriture de **true-up**. Action : réduire l'écart (KPI *% Variance estimates vs actuals*) et annoncer les true-ups à l'avance.
-4. **Escalade** : le CFO et le sponsor tranchent selon les droits de décision existants ; FinOps facilite sans arbitrer seul.
-5. **Prévenir la suite** : FAQ de chargeback, showback détaillé **avant** la clôture, objectif « Finance autonome pour répondre » (Run).
-
-Mauvaises réponses : annuler la charge pour la BU, garder tout au central « pour la paix », laisser chaque BU choisir sa clé, ou arrêter le showback.
 </details>
 
 ## Questions d'entraînement
@@ -368,7 +286,7 @@ Mauvaises réponses : annuler la charge pour la BU, garder tout au central « po
 **B.**
 - **Pourquoi B** : le **hub-and-spoke** associe une équipe centrale et des membres intégrés aux équipes d'ingénierie.
 - **A** : un comité virtuel n'a pas d'équipe centrale dédiée.
-- **C** : contredit le principe *FinOps should be enabled centrally*.
+- **C** : décrit le modèle **Distributed** (practitioners intégrés aux équipes hôtes et rattachés à elles, **sans** équipe centrale). C'est un modèle officiel, mais l'énoncé décrit un groupe central qui fixe les standards.
 - **D** : un service professionnel peut aider, mais ce n'est pas un modèle d'équipe.
 </details>
 
@@ -537,18 +455,23 @@ Mauvaises réponses : annuler la charge pour la BU, garder tout au central « po
 5. À qui l'équipe FinOps est-elle généralement rattachée ?
 <details><summary>Réponse</summary>Au dirigeant responsable des choix technologiques et de leur réussite : souvent le CTO ou le CIO (organisations orientées transformation numérique), ou le CFO (organisations orientées contrôle financier).</details>
 
+6. Le hub-and-spoke est-il le modèle d'équipe obligatoire en Run ?
+<details><summary>Réponse</summary>Non. Il n'existe pas de progression officielle virtuel → central → hub. Le tableau officiel donne Centralized pour toute maturité (Any) et Hub and Spoke pour une maturité moyenne à élevée ; une équipe centrale avec des champions reste valable.</details>
+
 ## Sources
 Contenu FinOps Foundation sous licence CC BY 4.0, paraphrasé.
 - https://www.finops.org/framework/domains/manage-finops-practice/
 - https://www.finops.org/framework/capabilities/executive-strategy-alignment/
 - https://www.finops.org/framework/capabilities/finops-practice-operations/
-- https://www.finops.org/framework/capabilities/policy-governance/
+- https://www.finops.org/framework/capabilities/governance-policy-risk/
 - https://www.finops.org/framework/capabilities/finops-education-enablement/
 - https://www.finops.org/framework/capabilities/invoicing-chargeback/
 - https://www.finops.org/framework/capabilities/finops-assessment/
 - https://www.finops.org/framework/capabilities/automation-tools-services/
 - https://www.finops.org/framework/capabilities/intersecting-disciplines/
-- https://www.finops.org/framework/capabilities/architecting-workload-placement/ (onboarding des workloads)
+- https://www.finops.org/framework/capabilities/architecting-workload-placement/ (notion d'onboarding, ancienne capability Onboarding Workloads retirée)
+- https://www.finops.org/wg/building-finops-teams-roles-structures-career-paths/ (tableau officiel des structures d'équipe)
+- https://www.finops.org/wg/what-is-a-finops-champions-program/ (définition formelle des champions)
 - https://www.finops.org/assets/terminology/ (showback, chargeback, CCoE, TBM, CMDB)
-- https://www.finops.org/insights/2026-finops-framework/ (nouveautés et renommages 2026)
+- https://www.finops.org/insights/2026-finops-framework/ (nouveautés et renommages 2026 ; aucun retrait annoncé)
 - https://www.finops.org/insights/2024-finops-framework/ (renommage du domaine, capabilities inchangées en 2024)

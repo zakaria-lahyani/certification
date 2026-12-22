@@ -1,208 +1,180 @@
 # Phases (Inform, Optimize, Operate) et modèle de maturité (Crawl, Walk, Run)
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** on boucle Inform (voir), Optimize (choisir), Operate (faire) sur chaque capability, et on ne la fait mûrir que si la valeur business le justifie.
+- **L'image à retenir :** un potager. On regarde ce qui pousse (Inform), on choisit quoi tailler (Optimize), on taille (Operate), puis on regarde à nouveau. On n'équipe pas chaque carré d'un arrosage automatique (Run) si les tomates poussent déjà bien.
+- **La question à se poser à l'examen :** le verbe de l'énoncé, c'est voir, choisir ou faire ? Et pour la maturité : quel besoin business justifie ce niveau ?
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| allocate, report, forecast, benchmark, unit metrics, validate the savings | **Inform** (on voit, on mesure) |
+| identify, recommend, prioritize, backlog of options | **Optimize** (on choisit, sans exécuter) |
+| implement, deploy, enforce, automate, train, roll out Champions | **Operate** (on fait, on institutionnalise) |
+| détecter une anomalie / y répondre | **Inform** / **Operate** (voir, puis agir) |
+| moins de ressources, rightsizing, arrêt, architecture | **Usage** : surtout **Engineering** |
+| engagement, remise, contrat, négociation | **Rate** : le **FinOps central** mène, avec **Procurement et Leadership** |
+| « finir Inform avant d'optimiser », « une fois par an » | **Faux** : petit, vite, souvent, en boucle |
+| *low hanging fruit*, *basic KPIs*, pas toutes les grandes équipes | **Crawl** |
+| *informed ignoring*, *automation and/or processes cover most* | **Walk** |
+| *automation is the preferred approach*, toutes les équipes, cas limites traités | **Run** |
+| « viser Run partout », « cible = score actuel + 1 » | **Faux** : la valeur business fixe la cible |
+| « évaluer tout le framework sur toute l'entreprise » | **Faux** : peu de capabilities, petit target group, FinOps d'abord |
+| lenses 0 à 4, priorité de l'assessment | **Plus grand écart à la cible**, pas le score le plus bas |
+
 ## Fiches détaillées par sujet
 - [Inform : Visibility & Allocation](02-phases-maturite/01-inform.md) — capabilities citées, allocation, prévisions, benchmarks, unit metrics, validation de l'impact
-- [Optimize : Rates & Usage](02-phases-maturite/02-optimize.md) — identifier les options, usage (Engineering) vs rate (Procurement + Leadership), priorisation et backlog
+- [Optimize : Rates & Usage](02-phases-maturite/02-optimize.md) — identifier les options, usage (Engineering) vs rate (FinOps central, avec Procurement et Leadership), priorisation et backlog
 - [Operate : Continuous Improvement & Usage](02-phases-maturite/03-operate.md) — mise en œuvre, culture de la responsabilité, maturation des capabilities, rebouclage
-- [Le cycle itératif (FinOps Lifecycle)](02-phases-maturite/04-lifecycle.md) — vite et souvent, commencer petit, analysis paralysis, équipes dans des phases différentes
+- [Le cycle itératif (FinOps Lifecycle)](02-phases-maturite/04-lifecycle.md) — vite et souvent, commencer petit, analysis paralysis, équipes dans des phases différentes, phases et domaines
 - [Le modèle de maturité Crawl, Walk, Run](02-phases-maturite/05-maturity-model.md) — caractéristiques officielles, KPIs 70-85-90 / 60-75-80 / 20-10-5, exemples par capability
 - [Choisir la maturité cible](02-phases-maturite/06-target-maturity.md) — la valeur business décide, pas de Run partout, cible par capability et target group
-- [FinOps Assessment](02-phases-maturite/07-assessment.md) — capability, 3 activités, cycle Define/Measure/Analyze/Act, 5 lenses notées de 0 à 4, cadence
+- [FinOps Assessment](02-phases-maturite/07-assessment.md) — **fiche de référence de la cert** : capability, auto-évaluation d'abord, 3 activités, cycle Define/Measure/Analyze/Act, 5 lenses notées de 0 à 4, cadence
 
 ## Ce qu'il faut maîtriser
 
 ### Les 3 phases (FinOps Phases)
 On pratique le FinOps en **travaillant les capabilities du framework de façon itérative à travers 3 phases**. Les membres d'une équipe FinOps peuvent travailler sur **des phases différentes, ou à une cadence différente**.
 
-| Phase | Sous-titre officiel (page actuelle) | Définition officielle (paraphrase) | But | Activités / capabilities citées |
-|---|---|---|---|---|
-| **Inform** | *Visibility & Allocation* | Examiner les données de **coût, d'usage et d'efficacité** de la technologie pour comprendre l'état actuel | Une allocation exacte et des rapports fiables ; rester dans le budget, prévoir dépenses et coûts carbone, éviter les surprises ; se comparer (benchmarks) ; KPIs et unit metrics | Data Ingestion, Allocation, Reporting & Analytics, Forecasting, Unit Economics |
-| **Optimize** | *Rates & Usage* | **Identifier les opportunités** d'améliorer l'efficacité et la valeur, à partir de la vue construite en Inform | **Identifier et documenter une liste d'options** d'optimisation | Rightsizing, changements d'architecture, élimination du gaspillage ; côté SaaS/licences : contrats, consolidation fournisseurs, suppression des licences inutilisées |
-| **Operate** | *Continuous Improvement & Usage* | **Mettre en œuvre** les changements identifiés en Optimize | **Appliquer de façon itérative** les stratégies d'optimisation et affiner les workflows | Agir sur les options priorisées, faire mûrir ou ajouter des capabilities, faire évoluer les opérations FinOps |
+| Phase | Sous-titre officiel | Définition (paraphrase) | Livrable |
+|---|---|---|---|
+| **Inform** | *Visibility & Allocation* | Examiner les données de **coût, d'usage et d'efficacité de la technologie** pour comprendre l'état actuel | Allocation exacte, rapports, prévisions, benchmarks, KPIs, unit metrics |
+| **Optimize** | *Rates & Usage* | **Identifier les opportunités** d'améliorer efficacité et valeur, à partir d'Inform | **Liste documentée d'options**, priorisée, et un backlog |
+| **Operate** | *Continuous Improvement & Usage* | **Mettre en œuvre** les changements identifiés en Optimize | Changements appliqués, capabilities mûries, organisation adaptée |
 
-Points de détail (page Phases) :
-- **Inform** : il faut **y revenir en permanence**. Le cloud, le SaaS et l'IA ont des prix élastiques et des remises complexes ; c'est aussi en Inform qu'on **vérifie l'impact des optimisations**.
-- **Optimize** :
-  - *Usage optimization* = **consommer moins** de ressources pour un résultat acceptable → surtout **Engineering** ;
-  - *Rate optimization* = **payer un juste prix** pour ce dont on a besoin → **Procurement + Leadership** ;
-  - les options peuvent **entrer en concurrence** : un processus de priorisation **fondé sur des critères** retient les plus utiles, le reste va dans un **backlog** pour les cycles suivants.
-- **Operate** :
-  - même une petite action change les **unit metrics** et la valeur produite ;
-  - le succès repose sur une **culture de la responsabilité** (*culture of accountability*) : Engineering, Finance et business collaborent, et les décisions se prennent **à tous les niveaux** ;
-  - Operate ne se limite pas à ajuster l'usage ou les taux : on peut aussi **faire mûrir ou ajouter des capabilities**, ou **faire évoluer l'organisation FinOps** ;
-  - on **reboucle** en continu sur Inform et Optimize.
+- **Inform** : capabilities citées : Data Ingestion, Allocation, Reporting & Analytics, Forecasting, Unit Economics. On **y revient en permanence** (prix élastiques, remises complexes) et c'est là qu'on **valide l'impact** des optimisations. Détail : [01-inform](02-phases-maturite/01-inform.md).
+- **Optimize** : *usage optimization* = **consommer moins** pour un résultat acceptable (surtout **Engineering**) ; *rate optimization* = **payer un juste prix** : le **FinOps central** (l'équipe FinOps) mène, avec **Procurement et Leadership**. Les options **entrent en concurrence** : priorisation par critères liés aux objectifs, le reste au **backlog**. Détail : [02-optimize](02-phases-maturite/02-optimize.md).
+- **Operate** : même une petite action change les **unit metrics** ; succès fondé sur une **culture de la responsabilité** (décisions à tous les niveaux) ; on peut aussi **faire mûrir ou ajouter des capabilities** et **faire évoluer l'organisation FinOps** ; on reboucle. Détail : [03-operate](02-phases-maturite/03-operate.md).
 
-> ⚠️ **Sous-titre d'Operate** : la page finops.org actuelle (et Microsoft Learn, mis à jour en 2025) affiche ***Continuous Improvement & Usage***. Certains supports de cours plus anciens écriraient *Continuous Improvement & Operations*. Je n'ai trouvé aucune source en ligne pour cette formulation **(à vérifier)**. Inform = *Visibility & Allocation* et Optimize = *Rates & Usage* sont confirmés, et ces deux sous-titres n'ont pas changé. Retiens surtout le fond : **Operate = mettre en œuvre + amélioration continue**.
+Qui porte la rate optimization ? Les deux pages officielles se complètent. La page Phases cite la *collaboration with procurement and leadership*. La page Rate Optimization fait du *central FinOps team* le *primary driver* des achats de remises. Formule à retenir : **le FinOps central mène, avec Procurement et Leadership**.
 
 ### Le cycle itératif
 - On parcourt les phases **vite et souvent** : des actions rapides à cadence régulière évitent la **paralysie par l'analyse** (*analysis paralysis*).
-- On **commence petit**, puis on fait grandir la taille et le périmètre des actions.
-- Objectif : affiner les stratégies, mesurer les résultats et créer des routines qui **raccourcissent chaque cycle**.
-- Une organisation peut être **dans plusieurs phases à la fois** (une équipe en Inform sur l'IA, une autre en Operate sur le cloud public).
-- **Entrer par n'importe quelle phase** : la page Phases ne le dit pas mot pour mot. En revanche, la page Framework décrit un cadre *« flexible and non-prescriptive »* qui permet de commencer là où le besoin est le plus fort, et Microsoft Learn précise que les phases *« don't need to follow a strict sequence »*. Pour l'examen : **pas d'ordre imposé, pas de « fin »**.
+- On **commence petit**, puis on fait grandir la taille et le périmètre des actions ; les routines **raccourcissent chaque cycle**.
+- Pas d'ordre imposé, pas de « fin » : le framework est *« flexible and non-prescriptive »* et Microsoft Learn précise que les phases *« don't need to follow a strict sequence »*.
+- Les phases ne sont **pas** des domaines : chaque capability peut passer par les 3 phases. Lecture pédagogique phases ↔ domaines : [04-lifecycle](02-phases-maturite/04-lifecycle.md).
 
 ### « Quelle phase ? » : classer une activité
-
-| Activité | Phase | Indice |
-|---|---|---|
-| Ingérer les données de facturation (FOCUS) dans un entrepôt | **Inform** | données, visibilité |
-| Définir une stratégie de tags et allouer les coûts par équipe | **Inform** | allocation |
-| Publier un dashboard de coûts par produit | **Inform** | reporting |
-| Calculer le coût par transaction / par client | **Inform** | unit metrics |
-| Comparer les dépenses entre équipes internes ou avec des pairs | **Inform** | benchmarking |
-| Prévoir la dépense du trimestre prochain | **Inform** | forecasting |
-| Vérifier qu'une optimisation a bien réduit les coûts | **Inform** | valider l'impact |
-| Détecter un pic de coût inattendu (anomalie) | **Inform** | visibilité (la *réponse* à l'anomalie relève d'Operate) |
-| Repérer les VM sous-utilisées et lister les recommandations de rightsizing | **Optimize** | identifier des options |
-| Analyser la couverture des engagements et proposer un achat de savings plans | **Optimize** | rate optimization (option) |
-| Identifier les licences SaaS inutilisées | **Optimize** | gaspillage SaaS |
-| Évaluer une migration vers une architecture serverless | **Optimize** | architecture (option) |
-| Prioriser les options selon des critères et mettre le reste au backlog | **Optimize** | liste documentée d'options |
-| Préparer la renégociation d'un contrat fournisseur | **Optimize** | rate (Procurement) |
-| Exécuter le rightsizing validé en production | **Operate** | mise en œuvre |
-| Acheter les engagements validés | **Operate** | mise en œuvre |
-| Mettre en place une policy qui bloque les ressources sans tags | **Operate** | gouvernance appliquée |
-| Automatiser l'arrêt des environnements de dev la nuit | **Operate** | action automatisée |
-| Lancer un programme de formation FinOps pour les ingénieurs | **Operate** | culture, enablement |
-| Nommer des FinOps Champions dans chaque BU | **Operate** | culture de la responsabilité |
-| Faire évoluer une capability de Crawl à Walk | **Operate** | faire mûrir les capabilities |
-| Réorganiser l'équipe FinOps et ses rituels | **Operate** | faire évoluer les opérations FinOps |
-
 Règle d'or : **comprendre / mesurer → Inform** · **identifier / recommander / prioriser → Optimize** · **exécuter / institutionnaliser / changer l'organisation → Operate**.
-
-### Phases ↔ domaines et capabilities
-- Les **domaines** sont les **résultats** visés par une pratique FinOps ; les **capabilities** décrivent **comment** les atteindre (page Framework).
-- Les phases ne sont **pas** des domaines : **chaque capability peut passer par les 3 phases**, et on fait tourner le cycle *sur* des capabilities.
-- Le framework **ne publie pas de correspondance officielle** entre phases et domaines. Voici une lecture pédagogique, utile pour les questions de scénario :
-
-| Domaine | Affinité de phase | Pourquoi |
-|---|---|---|
-| Understand Usage & Cost | surtout **Inform** | Data Ingestion, Allocation, Reporting & Analytics sont cités en Inform |
-| Quantify Business Value | **Inform** (puis Operate) | Forecasting et Unit Economics sont cités en Inform |
-| Optimize Usage & Cost | **Optimize** (identifier), **Operate** (exécuter) | usage et rate optimization |
-| Manage the FinOps Practice | surtout **Operate** | culture, gouvernance, faire mûrir la pratique |
+- Cas limites : détecter une anomalie = Inform, y répondre = Operate ; vérifier un gain = Inform ; acheter un engagement validé = Operate, le proposer = Optimize ; nommer des Champions ou former = Operate.
+- Tableaux complets par phase : [01-inform](02-phases-maturite/01-inform.md), [02-optimize](02-phases-maturite/02-optimize.md), [03-operate](02-phases-maturite/03-operate.md).
 
 ### Le modèle de maturité Crawl / Walk / Run
-- Le FinOps est itératif : la maturité d'une activité, d'une capability ou d'un domaine **s'améliore par la répétition**.
-- Le modèle Crawl/Walk/Run permet de *« start small, and grow in scale, scope, and complexity as business value warrants »*.
-- La maturité s'évalue **par capability** (et par *target group* : BU, équipe, scope), **pas** pour l'organisation entière d'un seul coup.
+- La maturité **s'améliore par la répétition** ; le modèle permet de *« start small, and grow in scale, scope, and complexity as business value warrants »*.
+- Elle s'évalue **par capability** (et par *target group*), **pas** pour l'organisation entière d'un seul coup.
 
-| Niveau | Caractéristiques (page Maturity Model) | Exemples de KPIs publiés |
+| Niveau | Marqueurs clés (page Maturity Model) | KPIs d'exemple : alloué · couverture · écart de prévision |
 |---|---|---|
-| **Crawl** | Très peu de reporting et d'outillage · les mesures montrent seulement les bénéfices qu'apporterait la maturation · **KPIs basiques** · processus et policies basiques · capability comprise mais **pas suivie par toutes les grandes équipes** · plans centrés sur les ***low hanging fruit*** | Allocation **≥ 70 %** des coûts à un propriétaire connu · couverture cible des engagements **≈ 60 %** · écart prévision/réel **< 20 %** |
-| **Walk** | Capability **comprise et suivie dans l'organisation** · cas limites difficiles identifiés, mais décision de ne pas les traiter (***informed ignoring***) · **automatisation et/ou processus couvrent la plupart des besoins** · les cas limites les plus graves (qui menacent la santé financière) sont identifiés et leur effort de résolution est estimé · KPIs **moyens à élevés** | Allocation **≥ 85 %** · couverture **> 75 %** · écart **< 10 %** |
-| **Run** | Comprise et suivie par **toutes les équipes** · cas limites difficiles **en cours de traitement** · KPIs **très élevés** · **l'automatisation est l'approche préférée** | **> 90 %** de la dépense allouable · couverture **> 80 %** · écart **< 5 %** |
+| **Crawl** | Peu de reporting et d'outillage · **KPIs basiques** · pas suivie par toutes les grandes équipes · ***low hanging fruit*** | ≥ 70 % · ≈ 60 % · < 20 % |
+| **Walk** | Suivie dans l'organisation · ***informed ignoring*** · automatisation **et/ou** processus pour **la plupart** des besoins · KPIs moyens à élevés | ≥ 85 % · > 75 % · < 10 % |
+| **Run** | Suivie par **toutes les équipes** · cas limites **traités** · KPIs très élevés · ***automation is the preferred approach*** | > 90 % · > 80 % · < 5 % |
 
-Autre repère chiffré (page **Budgeting**, actuelle) : écart **budget/réel** maximal de **20 % (Crawl), 15 % (Walk), 12 % (Run)**. À ne pas confondre avec l'écart **prévision/réel** de la page Maturity Model (20/10/5).
+- Autre série (page **Budgeting**) : écart **budget/réel** de **20 % / 15 % / 12 %**. À ne pas confondre avec l'écart **prévision/réel** (20/10/5).
+- Marqueurs complets et exemples Crawl → Run par capability (Allocation, Anomaly Management, Forecasting, Rate Optimization, Budgeting) : [05-maturity-model](02-phases-maturite/05-maturity-model.md).
 
 ### Choisir la maturité cible (business value)
-- L'objectif ne doit **jamais** être d'atteindre « Run » dans chaque capability.
-- Être en Walk sur une capability **n'est ni bon ni mauvais en soi**.
-- Faire mûrir une capability qui **atteint déjà ses mesures de succès**, sans bénéfice supplémentaire, est un **effort gaspillé**.
-- **Priorise la maturation des capabilities qui apportent la plus forte valeur business** : c'est la valeur business qui guide la décision.
-- Côté assessment, la **cible** vient de **ce dont le business a besoin** de la capability, **pas** de tes résultats actuels. Lie chaque cible à une raison business et note qui l'a validée.
-- Critères pratiques : poids de la dépense concernée, risque (anomalies, conformité), complexité de l'environnement, coût de l'automatisation face au gain.
+- L'objectif ne doit **jamais** être Run dans chaque capability ; être en Walk **n'est ni bon ni mauvais en soi**.
+- Faire mûrir une capability qui **atteint déjà ses mesures de succès**, sans bénéfice en plus, est un **effort gaspillé**.
+- **Priorise les capabilities à plus forte valeur business** ; dans un assessment, la cible vient du **besoin business**, avec sa raison et son validateur. Détail : [06-target-maturity](02-phases-maturite/06-target-maturity.md).
 
 ### FinOps Assessment (capability du domaine Manage the FinOps Practice)
-- Définition : une **analyse répétable, mesurable et réfléchie de la maturité** d'une pratique FinOps. Elle sert à mesurer l'efficacité, à relier les activités aux objectifs de l'organisation et à trouver les axes de maturation.
-- Démarche : **état actuel → état cible (aligné sur les objectifs) → chemin entre les deux** ; associer des **KPIs** à l'objectif aide à repérer les écarts.
-- 3 groupes d'activités :
-  1. **Define Assessment Goals** : comprendre la maturité, choisir les capabilities, identifier les *target groups* qui comptent ;
-  2. **Set Assessment Baseline** : choisir le processus et l'outil, faire une première évaluation au bon niveau de détail ;
-  3. **Continuous Assessment** : planifier les réévaluations, revoir les objectifs.
-- Évaluer un **sous-ensemble de capabilities** sur un **petit target group** est plus efficace que d'évaluer tout le framework. Des target groups différents peuvent justifier des capabilities différentes.
-- Cadence selon la maturité : **Crawl** = évaluation **annuelle** de l'équipe FinOps centrale · **Walk** = **semestrielle ou trimestrielle**, format et banque de questions documentés, quelques BU évaluées sans cadence régulière · **Run** = **trimestrielle**, plusieurs assesseurs formés (dont des Champions de BU), dépôt central, BU évaluées régulièrement.
-- KPIs du programme : nombre d'assessments par an, % de BU évaluées, % du framework évalué, nombre d'employés formés pour évaluer.
-- Personas : le Practitioner porte des évaluations cohérentes ; **Leadership définit les objectifs business et alloue les ressources** ; Product, Finance, Procurement et Engineering s'engagent et appliquent les enseignements.
-- **Lenses** (guide du working group FinOps Assessment) : chaque capability est notée de **0 à 4** sur **5 lenses**, soit **20 points max**, avec une **cible fixée avant la notation** :
-  - version actuelle : **Knowledge, Process, Metrics, Automation, Outcomes** ;
-  - version antérieure (supports 2024 et avant) : **Knowledge, Process, Metrics, Adoption, Automation**.
-
-### Exemples Crawl → Run (pages capabilities)
-
-| Capability | Crawl | Run |
-|---|---|---|
-| Allocation | Listes de comptes connus ; tags appliqués de façon inégale ; coûts partagés payés par un budget central | Métadonnées imposées **avant** le provisioning ; visibilité quasi temps réel ; correction automatique des tags |
-| Anomaly Management | Réaction **une semaine ou plus** après les faits ; **alertes budget** à la place d'une vraie détection ; tri manuel | Détection automatisée intégrée ; envoi vers le **ticketing et la gestion des incidents** ; seuils adaptés à chaque persona |
-| Forecasting | Prévision manuelle ou ad hoc, fondée sur l'historique ; Engineering n'est pas impliquée | Modèles rolling + tendance + drivers ; données **amorties et ajustées des remises** ; flux automatisés |
-| Rate Optimization | **On-demand** par défaut ; engagements achetés de façon réactive par chaque équipe | **Stratégie documentée** ; portefeuille d'engagements ajusté **automatiquement** |
+- Analyse **répétable, mesurable et réfléchie de la maturité** de la pratique : état actuel → cible → chemin. Activités : **Define Assessment Goals**, **Set Assessment Baseline**, **Continuous Assessment**.
+- **Peu de capabilities**, **petit target group**, et l'équipe FinOps **s'auto-évalue d'abord**. Cadence : annuelle (Crawl), semestrielle ou trimestrielle (Walk), trimestrielle (Run).
+- Guide du working group : **5 lenses** (Knowledge, Process, Metrics, Automation, Outcomes ; anciennement *Adoption* au lieu d'*Outcomes*) notées **0 à 4**, **20 max** ; cible fixée **avant** la notation ; priorité au **plus grand écart**.
+- Fiche de référence pour toute la certification : [07-assessment](02-phases-maturite/07-assessment.md).
 
 ### Ancien terme → terme actuel (versions du framework)
 
-| Ancien terme | Terme actuel | Statut |
+| Ancien terme | Terme actuel | Source |
 |---|---|---|
-| *FinOps Lifecycle* | *FinOps Phases* (l'URL /framework/lifecycle/ existe encore) | confirmé (livre *Cloud FinOps* + URL) |
-| Operate : *Continuous Improvement & Operations* | *Continuous Improvement & Usage* | **(à vérifier)** : aucune source en ligne trouvée pour l'ancien libellé |
-| Inform : « cloud cost, usage and efficiency data » | « **technology** cost, usage and efficiency data » | confirmé (le scope s'élargit à SaaS, IA, data center…) |
-| Domaines 2024 : *Understand **Cloud** Usage & Cost*, *Optimize **Cloud** Usage & Cost* | *Understand Usage & Cost*, *Optimize Usage & Cost* | confirmé (le mot « Cloud » est retiré) |
-| Écart de **prévision** 20/15/12 % (ancienne page Forecasting) | Écart **budget** 20/15/12 % (page Budgeting) ; écart **prévision** 20/10/5 % (page Maturity Model) | confirmé (pages previous-capabilities/forecasting, budgeting, maturity-model) |
-| Allocation 80 % (Crawl) → 90 % (Run) (ancienne page Forecasting) ; ancien modèle à 50/80/90 % ? | 70 / 85 / > 90 % (page Maturity Model) | 80 → 90 confirmé ; 50/80/90 **(à vérifier)** |
-| Lens d'assessment *Adoption* | Lens *Outcomes* | confirmé (blog GlobalDots 2024 vs guide actuel du working group) |
+| *FinOps Lifecycle* | *FinOps Phases* (l'URL /framework/lifecycle/ existe encore) | livre *Cloud FinOps* + URL |
+| Inform : « cloud cost, usage and efficiency data » | « **technology** cost, usage and efficiency data » | page Phases (scope élargi au SaaS, à l'IA, au data center…) |
+| Domaines 2024 : *Understand **Cloud** Usage & Cost*, *Optimize **Cloud** Usage & Cost* | *Understand Usage & Cost*, *Optimize Usage & Cost* | page Framework |
+| Écart de **prévision** 20/15/12 % (ancienne page Forecasting) | Écart **budget** 20/15/12 % (Budgeting) ; écart **prévision** 20/10/5 % (Maturity Model) | pages previous-capabilities/forecasting, budgeting, maturity-model |
+| Allocation 80 % (Crawl) → 90 % (Run) (ancienne page Forecasting) | 70 / 85 / > 90 % (page Maturity Model) | pages previous-capabilities/forecasting, maturity-model |
+| Lens d'assessment *Adoption* | Lens *Outcomes* | blog GlobalDots 2024 vs guide actuel du working group |
 
-👉 Si une question cite un chiffre « ancien », raisonne par **ordre** : Crawl < Walk < Run pour l'allocation et la couverture, et un écart qui **diminue** quand on monte de niveau.
+👉 Si une question cite un chiffre « ancien », raisonne par **ordre** : Crawl < Walk < Run pour l'allocation et la couverture, et un écart qui **diminue** quand on monte de niveau. Les libellés anciens non confirmés sont listés en fin des fiches [03-operate](02-phases-maturite/03-operate.md) et [05-maturity-model](02-phases-maturite/05-maturity-model.md).
 
 ## Mind map
 ```mermaid
 mindmap
   root((Phases et maturite))
     Inform
-      Visibility and Allocation
-      Allocation reporting forecast
-      Benchmarks KPIs unit metrics
-      Validate optimization impact
+      Voir l'état actuel
+        Allocation et reporting
+        Prévisions et unit metrics
+      Valider l'impact des actions
     Optimize
-      Rates and Usage
-      Identify opportunities
-      Usage with Engineering
-      Rate with Procurement Leadership
-      Prioritize then backlog
+      Choisir des options sans exécuter
+      Usage porté par Engineering
+      Rate mené par le FinOps central
+        Avec Procurement et Leadership
+      Liste priorisée puis backlog
     Operate
-      Continuous Improvement and Usage
-      Implement chosen changes
-      Culture of accountability
-      Mature capabilities
+      Faire les changements
+      Culture de la responsabilité
+      Faire mûrir les capabilities
     Lifecycle
-      Iterate fast and often
-      Start small then grow
-      Avoid analysis paralysis
-      Teams in different phases
+      Boucle vite et souvent
+      Commencer petit puis grandir
+      Équipes dans des phases différentes
     Maturity Model
       Crawl
-        Basic KPIs
-        Low hanging fruit
-        70 60 20
+        KPIs basiques et quick wins
+        Alloué 70 · couverture 60 · écart 20
       Walk
         Informed ignoring
-        85 75 10
+        Alloué 85 · couverture 75 · écart 10
       Run
-        Automation preferred
-        90 80 5
+        Automatisation préférée
+        Alloué 90 · couverture 80 · écart 5
     Target maturity
-      Business value decides
-      Not Run everywhere
-      Per capability and group
+      La valeur business décide
+      Jamais Run partout
+      Cible par capability et par groupe
     Assessment
-      Goals baseline continuous
-      Five lenses scored 0 to 4
-      Target before scoring
+      FinOps s'évalue d'abord
+      5 lenses notées 0 à 4
+      Cible fixée avant la notation
 ```
 
 ## Cheat codes
-- **« Voir → Choisir → Faire »** → Inform (voir l'état actuel) · Optimize (choisir parmi des options) · Operate (faire les changements). Optimize **identifie**, Operate **exécute**.
-- **« I-O-O, et on recommence »** → le cycle est une boucle, pas une séquence unique ; plusieurs équipes, plusieurs phases en même temps.
-- **« VA – RU – CI »** → *Visibility & Allocation* · *Rates & Usage* · *Continuous Improvement* (& Usage).
-- **« 70-85-90 »** → % de coûts alloués en Crawl / Walk / Run.
-- **« 60-75-80 »** → couverture des engagements en Crawl / Walk / Run.
-- **« 20-10-5 »** → écart prévision/réel max (la marge est divisée par deux à chaque niveau).
-- **« 20-15-12 »** → écart **budget**/réel max (page Budgeting). Les deux séries commencent à 20.
-- **« Walk = informed ignoring »** → c'est en Walk qu'on décide en connaissance de cause d'ignorer certains cas limites.
-- **« Run = l'automatisation d'abord »** → si la réponse dit *« automation is the preferred approach »*, c'est Run.
-- **« Crawl = low hanging fruit »** → quick wins, KPIs basiques, pas suivi par toutes les grandes équipes.
-- **« La valeur décide, pas le niveau »** → aucune obligation d'être Run partout ; on priorise les capabilities à forte valeur business.
-- **« Cible = besoin business, pas score actuel »** → c'est ainsi qu'on fixe la cible d'un assessment.
-- **« K-P-M-A-O »** → lenses actuelles : Knowledge, Process, Metrics, Automation, Outcomes (l'ancienne liste avait Adoption à la place d'Outcomes).
-- **« Engineering = Usage, Procurement + Leadership = Rate »** en Optimize.
+- **« Voir → Choisir → Faire »… et on recommence**
+  Inform voit l'état actuel, Optimize choisit parmi des options, Operate fait les changements ; puis la roue repart (boucle, pas séquence).
+- **« VA – RU – CI »**
+  Initiales des sous-titres dans l'ordre des phases : *Visibility & Allocation*, *Rates & Usage*, *Continuous Improvement* (& Usage).
+- **« L'ingé réduit la quantité, le FinOps central réduit le prix »**
+  Usage = Engineering consomme moins ; rate = le FinOps central mène, avec Procurement et Leadership.
+- **« Crawl ramasse les fruits tombés »**
+  Le bébé qui rampe cueille ce qui est à sa portée : *low hanging fruit*, KPIs basiques.
+- **« Walk enjambe les cailloux qu'il a vus »**
+  En Walk, on voit les cas limites et on choisit de les enjamber : *informed ignoring*.
+- **« Run court en pilote automatique »**
+  En Run, *automation is the preferred approach* et les cas limites sont traités.
+- **« Le besoin fixe la cible, pas le score »**
+  Ni « Run partout », ni « actuel + 1 » : la valeur business décide, cible fixée avant la notation.
+- **« Savoir, faire, mesurer, automatiser, récolter »**
+  Les 5 lenses dans l'ordre du guide : Knowledge, Process, Metrics, Automation, Outcomes (l'ancienne liste avait Adoption).
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 3 | Phases : Inform, Optimize, Operate | voir, choisir, faire |
+| 3 | Niveaux de maturité : Crawl, Walk, Run (pas de « Fly » ni d'« Optimized ») | ramper, marcher, courir |
+| ≥ 70 / ≥ 85 / > 90 % | Coûts alloués à un propriétaire, Crawl / Walk / Run (Maturity Model) | la série qui finit à 90 |
+| ≈ 60 / > 75 / > 80 % | Couverture des engagements, Crawl / Walk / Run | 10 points sous l'allocation, puis plus serré |
+| < 20 / < 10 / < 5 % | Écart prévision/réel, Crawl / Walk / Run (Maturity Model) | la marge est divisée par deux à chaque niveau |
+| 20 / 15 / 12 % | Écart **budget**/réel, Crawl / Walk / Run (page Budgeting) | commence aussi à 20 : le piège |
+| 80 % → 90 % | Ancien repère d'allocation Crawl → Run (ancienne page Forecasting) | raisonner par ordre |
+| 3 | Activités de FinOps Assessment : Goals, Baseline, Continuous | définir, mesurer une fois, recommencer |
+| 4 | Étapes du guide : Define, Measure, Analyze, Act | |
+| 5 lenses × 0 à 4 = 20 | Score max d'une capability dans un assessment | |
+| 1 / 2 à 4 / 4 par an | Cadence d'assessment : annuelle (Crawl), semestrielle ou trimestrielle (Walk), trimestrielle (Run) | « 1-2-4 » |
+| > 1 semaine | Délai de réaction aux anomalies, marqueur Crawl d'Anomaly Management | |
 
 ## Pièges d'examen
 - « Les phases se font une seule fois, dans l'ordre » → **faux** : elles sont **itératives**, et différentes équipes peuvent être dans différentes phases en même temps.
@@ -214,9 +186,11 @@ mindmap
 - « La maturité se mesure pour toute l'organisation d'un coup » → **faux** : elle s'évalue **capability par capability**, pour un target group.
 - « Crawl = mauvais » → **faux** : Crawl est un point de départ légitime, centré sur les *low hanging fruit*.
 - « Informed ignoring = Crawl » → **faux** : c'est un marqueur de **Walk**.
-- « Rate optimization est surtout l'affaire d'Engineering » → **faux** : rate = Procurement + Leadership ; usage = Engineering.
-- « La cible de maturité se fixe à partir du score actuel + 1 » → **faux** : elle se fixe à partir du **besoin business**.
+- « Rate optimization est surtout l'affaire d'Engineering » → **faux** : le **FinOps central** mène, avec **Procurement et Leadership** ; Engineering porte l'usage.
+- « La cible de maturité se fixe à partir du score actuel + 1 » → **faux** : elle se fixe à partir du **besoin business**, avant la notation.
+- « On priorise la capability au score le plus bas » → **faux** : on priorise le **plus grand écart** à la cible.
 - Confondre **20/10/5** (prévision, page Maturity Model) et **20/15/12** (budget, page Budgeting).
+- Confondre **70-85-90** (allocation) et **60-75-80** (couverture).
 - Réponses « coupez tout » ou « automatisez tout tout de suite » : le framework vise la **valeur**, avec une progression adaptée.
 
 ## Exercice pratique
@@ -387,9 +361,9 @@ Pour chaque capability : niveau actuel, niveau cible justifié, 1–2 actions de
 
 <details><summary>Réponse</summary>
 
-**B.** La page Phases associe rate optimization à Procurement et Leadership.
+**B.** La page Phases dit que les options de rate optimization *« require collaboration with procurement and leadership »*. Le FinOps central mène (page Rate Optimization), mais il ne figure pas parmi les choix : parmi les personas proposées, ce sont Procurement et Leadership.
 - A : Engineering porte surtout l'**usage** optimization.
-- C : Finance compte, mais la page cite Procurement + Leadership pour les taux ; Engineering va avec l'usage.
+- C : Finance aide à fixer les règles de la stratégie, mais la page Phases cite Procurement + Leadership pour les taux ; Engineering va avec l'usage.
 - D : ce sont des personas alliés, pas les porteurs principaux.
 </details>
 
@@ -434,7 +408,7 @@ Pour chaque capability : niveau actuel, niveau cible justifié, 1–2 actions de
 - https://www.finops.org/framework/previous-capabilities/forecasting (version précédente : écart de prévision 20/15/12)
 - https://www.finops.org/framework/capabilities/allocation/
 - https://www.finops.org/framework/capabilities/anomaly-management/
-- https://www.finops.org/framework/capabilities/rate-optimization/
+- https://www.finops.org/framework/capabilities/rate-optimization/ (FinOps central *primary driver* des achats de remises)
 - https://www.finops.org/assets/terminology/ (ne définit ni les phases ni les niveaux de maturité)
 - https://learn.microsoft.com/en-us/training/modules/get-started-with-finops/5-finops-phases (sous-titres, pas d'ordre strict)
 - https://www.globaldots.com/resources/blog/optimizing-cloud-spend-through-finops-maturity-assessment/ (anciennes lenses avec Adoption, 2024)

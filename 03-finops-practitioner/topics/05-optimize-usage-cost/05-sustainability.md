@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Sustainability » de la mind map de [05 — Optimize Usage & Cost](../05-optimize-usage-cost.md). Domaine officiel : **Optimize Usage & Cost** (capability **Sustainability**).
 
 ## L'essentiel en 5 lignes
-- **Sustainability** : intégrer des **critères et métriques de durabilité** au FinOps pour que l'efficacité environnementale soit **pesée avec la valeur financière** et alignée sur les objectifs de l'organisation ; périmètre : **cloud, data centers, SaaS, IA, postes de travail** (ancien nom **Cloud Sustainability**, renommée en 2026).
-- Émissions **Scope 1** (directes), **Scope 2** (énergie achetée, méthode **location-based** ou **market-based**), **Scope 3** (chaîne de valeur) selon le **GHG Protocol** ; **embodied carbon** = tout le cycle de vie (matériaux, fabrication, énergie, fin de vie).
-- **L'efficacité d'usage est le levier principal** pour réduire **à la fois** le coût et les émissions (rightsizing, licences inutilisées, renouvellement matériel au bon moment).
-- Arbitrages à rendre visibles : une **remise d'engagement peut décourager la réduction de taille**, la disponibilité ou la latence peuvent imposer un site moins efficace, la région la moins chère peut être plus carbonée (ou l'inverse).
-- KPIs : **Carbon Waste** = carbone actuel − carbone optimisé ; **Carbon Efficiency** = carbone optimisé ÷ carbone actuel ; carbone par unité de SKU ; carbone par unité de dépense ; précision des prévisions carbone ; % de carbone conforme au tagging ; termes : **CO2e**, **carbon intensity** (par unité d'énergie), **PUE** (1,0 = idéal), **grid emission factor**.
+- **Principe** : peser l'impact environnemental à côté de la valeur financière ; l'efficacité d'usage réduit à la fois le coût et les émissions.
+- Périmètre : cloud, data centers, SaaS, IA, postes de travail ; ancien nom **Cloud Sustainability**, renommée en 2026.
+- GHG Protocol : **Scope 1** directes, **Scope 2** énergie achetée (location- ou market-based), **Scope 3** chaîne de valeur, dont le cloud du client.
+- Arbitrage clé : une **remise d'engagement peut décourager la réduction de taille** ; la région la moins chère n'est pas forcément la moins carbonée.
+- KPIs : **Carbon Waste** = actuel − optimisé ; **Carbon Efficiency** = optimisé ÷ actuel ; **carbon intensity** = carbone par unité d'énergie.
 
 ## Définition et activités
 ### Ce que dit le framework
@@ -17,6 +17,7 @@
 - Données imparfaites : utiliser des **estimations directionnellement justes** quand les données précises manquent, et **documenter hypothèses, méthodes d'estimation et limites** de qualité.
 
 ### Les 6 activités officielles
+
 | Groupe | Activité | Contenu |
 |---|---|---|
 | **Understanding Sustainability Impact** | **Assess technology carbon footprint across all technology categories** | Mesurer l'impact de toutes les catégories ; construire une **baseline même incomplète**, avec des estimations |
@@ -26,8 +27,9 @@
 | | **Engage intersecting disciplines when they exist** | Coordination avec la durabilité d'entreprise, Procurement, Finance (obligations, réglementations) |
 | | **Support compliance and transparency** | Documenter hypothèses, méthodes, limites → crédibilité, **moindre risque réglementaire** |
 
-## Scope 1 2 3
+## Scopes 1, 2 et 3
 ### Les trois scopes du GHG Protocol (terminologie)
+
 | Scope | Définition | Exemples dans la technologie |
 |---|---|---|
 | **Scope 1** | Émissions **directes** (combustion de carburant, fluides frigorigènes) | Groupes électrogènes diesel et climatisation d'un data center **possédé** |
@@ -38,17 +40,18 @@
 - Rôle du FinOps Practitioner : travailler avec les fournisseurs pour obtenir des données d'émissions **plus fines, de meilleure qualité, auditables**, et les rendre **utilisables** (format, granularité).
 
 ### Location-based vs market-based
+
 | Méthode (GHG Protocol, Scope 2) | Principe | Conséquence |
 |---|---|---|
 | **Location-based** | Facteur d'émission **moyen du réseau** de la zone et de la période de consommation | Reflète le mix réel du réseau local |
 | **Market-based** | Émissions de l'électricité que l'entreprise a **choisi d'acheter** (contrats, certificats, achats d'énergie renouvelable) | Peut être bien plus bas si le fournisseur achète de l'électricité renouvelable |
 
 - Le framework note que les chiffres carbone du cloud peuvent être attribués par lieu ou région selon que le fournisseur publie des émissions **location-based ou market-based** : on ne compare pas deux fournisseurs sans vérifier la méthode.
-- Le GHG Protocol demande en général de publier les **deux** méthodes quand des instruments contractuels existent ; une révision de la guidance Scope 2 est en consultation depuis octobre 2025 **(à vérifier : état de la révision)**.
+- Le GHG Protocol demande en général de publier les **deux** méthodes quand des instruments contractuels existent.
 - À **Run**, les praticiens **réconcilient** méthodes et facteurs d'émission différents dans un **« carbon ledger »** cohérent.
 
-## Embodied carbon
-- **Embodied carbon** (carbone intrinsèque) : émissions de **tout le cycle de vie** de la technologie : **matériaux, fabrication, consommation d'énergie, élimination** des serveurs et équipements réseau on-prem, **cycles de renouvellement des postes**, émissions amont des éditeurs SaaS. (Le terme n'est pas défini dans la page de terminologie ; la définition vient de la page de la capability.)
+## Embodied carbon : le carbone du cycle de vie
+- **Embodied carbon** (carbone intrinsèque) : émissions de **tout le cycle de vie** de la technologie : **matériaux, fabrication, consommation d'énergie, élimination** des serveurs et équipements réseau on-prem, **cycles de renouvellement des postes**, émissions amont des éditeurs SaaS (source : page de la capability Sustainability).
 - Opposé au carbone **opérationnel** (énergie consommée pendant l'exploitation).
 - Conséquence : renouveler le matériel **trop tôt** ajoute du carbone de fabrication ; **trop tard**, on garde des équipements moins efficaces. Le framework cite le **renouvellement matériel au bon moment** (*timely hardware refresh*) comme levier.
 
@@ -57,19 +60,21 @@
 - **Eau et déchets** : impacts mesurables au-delà du carbone, à intégrer quand les données existent (**WUE** = eau totale du data center ÷ énergie IT en kWh, publiée par région chez certains fournisseurs, voir [02](02-usage-optimization.md)).
 
 ### Leviers de contrôle selon le domaine technologique
+
 | Domaine | Vitesse du levier |
 |---|---|
 | Cloud | Changements **rapides** (taille, région, horaires) |
 | Data center, colocation | Cycles de **renouvellement planifiés** |
 | SaaS | Dépend des **engagements et de la transparence** de l'éditeur |
 
-## Usage efficiency lever
+## L'efficacité d'usage, levier principal
 - **L'efficacité d'usage** est le levier principal : les gains environnementaux durables viennent **du même travail qui supprime le gaspillage**.
 - Exemples officiels : **rightsizing**, suppression des **licences inutilisées**, **renouvellement matériel au bon moment**.
 - Le framework rappelle qu'à **Crawl**, l'optimisation se limite à l'**élasticité** et à l'**extinction** des ressources inutilisées.
 - Question type : « réduire à la fois le gaspillage et les émissions » → **usage efficiency**.
 
 ### Terminologie officielle
+
 | Terme | Définition | Unité / repère |
 |---|---|---|
 | **CO2e** | Émissions de gaz à effet de serre exprimées en **équivalent CO2** selon leur potentiel de réchauffement | kgCO2e, tCO2e |
@@ -87,8 +92,9 @@ Flotte de serveurs : **10 000 kWh/mois** d'énergie IT.
 5. Le déplacement vers B n'est permis que si **conformité, souveraineté et performance** le permettent (geographic shifting de Usage Optimization).
 Valeurs d'intensité fictives, choisies pour l'exemple.
 
-## Commitment vs carbon
+## Engagement contre carbone : l'arbitrage à rendre visible
 ### Les arbitrages officiels
+
 | Arbitrage | Sens |
 |---|---|
 | Usage optimization (rightsizing, licences, renouvellement) | En général **baisse** coût **et** carbone |
@@ -101,6 +107,7 @@ Valeurs d'intensité fictives, choisies pour l'exemple.
 
 ### Exemple chiffré
 Une équipe garde une VM de 8 vCPU couverte par une **réservation de 3 ans** (reste 20 mois), alors que 4 vCPU suffisent.
+
 | | Garder 8 vCPU | Passer à 4 vCPU |
 |---|---|---|
 | Carbone estimé | 40 kgCO2e/mois | 20 kgCO2e/mois |
@@ -118,13 +125,36 @@ Une équipe garde une VM de 8 vCPU couverte par une **réservation de 3 ans** (r
 - À **Run**, le placement des workloads utilise les **données de durabilité avant le déploiement**, et les résultats post-déploiement alimentent la **pattern library**.
 
 ## Maturité Crawl / Walk / Run
-| Niveau | Critères officiels (paraphrase) |
-|---|---|
-| **Crawl** | Compréhension de base de la contribution de l'infrastructure aux émissions ; évaluation **après déploiement**, rapports périodiques ; données d'émissions **mal intégrées** ; optimisation = **élasticité et extinction** ; collaboration informelle ; reporting **manuel et ad hoc** |
-| **Walk** | La plupart des personas connaissent leur impact ; données carbone **plus fines**, partagées avec Engineering et Product, pas encore intégrées aux coûts ; **ré-architecture** pour le coût et le carbone ; arbitrages évalués **avant** migration ou build ; collaboration structurée ; métriques carbone qui **commencent** à apparaître en allocation et chargeback |
-| **Run** | Toute l'organisation comprend l'impact ; durabilité **standard** dans toute migration, build, optimisation ; reporting **normalisé entre fournisseurs**, granulaire, intégré aux coûts, allouable ; **carbon ledger** cohérent ; placement avec données carbone **avant déploiement** ; retour d'expérience dans la pattern library ; collaboration formalisée, visibilité exécutive ; carbone **pleinement** dans allocation, chargeback, **unit economics** ; contribution aux standards du secteur |
+
+Critères officiels (paraphrase), par niveau :
+
+- **Crawl** :
+  - Compréhension de base de la contribution de l'infrastructure aux émissions
+  - Évaluation **après déploiement**, rapports périodiques
+  - Données d'émissions **mal intégrées**
+  - Optimisation = **élasticité et extinction**
+  - Collaboration informelle
+  - Reporting **manuel et ad hoc**
+- **Walk** :
+  - La plupart des personas connaissent leur impact
+  - Données carbone **plus fines**, partagées avec Engineering et Product, pas encore intégrées aux coûts
+  - **Ré-architecture** pour le coût et le carbone
+  - Arbitrages évalués **avant** migration ou build
+  - Collaboration structurée
+  - Métriques carbone qui **commencent** à apparaître en allocation et chargeback
+- **Run** :
+  - Toute l'organisation comprend l'impact
+  - Durabilité **standard** dans toute migration, build, optimisation
+  - Reporting **normalisé entre fournisseurs**, granulaire, intégré aux coûts, allouable
+  - **Carbon ledger** cohérent
+  - Placement avec données carbone **avant déploiement**
+  - Retour d'expérience dans la pattern library
+  - Collaboration formalisée, visibilité exécutive
+  - Carbone **pleinement** dans allocation, chargeback, **unit economics**
+  - Contribution aux standards du secteur
 
 ## Personas
+
 | Persona | Rôle |
 |---|---|
 | **FinOps Practitioner** | Aligne le FinOps sur les objectifs de durabilité ; exige des fournisseurs de meilleures données **Scope 1 à 3** ; **associe** recommandations durabilité et recommandations usage / rate ; rend les émissions visibles à côté du coût ; méthode d'**allocation carbone** cohérente ; suit les KPIs |
@@ -138,6 +168,7 @@ Une équipe garde une VM de 8 vCPU couverte par une **réservation de 3 ans** (r
 - **Qui fixe les objectifs carbone ?** **Leadership** ; FinOps fournit KPIs et allocation carbone ; Engineering met en œuvre.
 
 ## KPIs
+
 | KPI | Formule | Exemple |
 |---|---|---|
 | **% CSP Cloud Carbon that is Tagging Policy Compliant** | (Émissions des ressources conformes au tagging ÷ émissions cloud totales) × 100 | 7,2 t ÷ 9 t = **80 %** |
@@ -148,9 +179,9 @@ Une équipe garde une VM de 8 vCPU couverte par une **réservation de 3 ans** (r
 | **Forecast Accuracy Rate for Carbon Emissions** | (Émissions prévues − émissions réelles) ÷ émissions prévues | (10 t − 9 t) ÷ 10 t = **10 %** d'écart |
 
 - **Deux sens de « carbon efficiency »** : le KPI de la page = ratio d'optimisation (carbone optimisé ÷ actuel) ; la **terminologie** = **valeur économique par unité de carbone**. Lire la question pour savoir lequel est visé.
-- **Carbon per unit of spend** : la page écrit la formule « Effective cost ÷ CO2e », ce qui semble **inversé** par rapport au libellé ; l'exemple ci-dessus suit le libellé **(à vérifier)**.
+- **Carbon per unit of spend** : la page écrit « CO2e/unit of currency = Effective Cost / CO2e », formule **inversée** par rapport au libellé. Retenir le libellé (CO2e par unité monétaire), que suit l'exemple ci-dessus.
 - **Carbon intensity ≠ carbone par euro** : l'intensité est **par unité d'énergie**.
-- Sources de données candidates : facturation CSP, consoles, fichiers **FOCUS**, tableaux de bord carbone des fournisseurs, outils d'optimisation avec conversion ressource → carbone. FOCUS v1.5 ne contient **pas de colonne carbone** dans sa liste de colonnes (constat sur la table des matières de la spécification).
+- Sources de données candidates : facturation CSP, consoles, fichiers **FOCUS**, tableaux de bord carbone des fournisseurs, outils d'optimisation avec conversion ressource → carbone. La spécification FOCUS v1.5 ne compte **aucune colonne carbone**.
 
 ### Mesures de succès officielles (résumé)
 - Données de durabilité disponibles pour **tous** les fournisseurs, normalisées, assez fines pour la conformité.
@@ -161,12 +192,21 @@ Une équipe garde une VM de 8 vCPU couverte par une **réservation de 3 ans** (r
 - Émissions allouables aux équipes, produits, workloads (l'allocation carbone est **plus nuancée** que l'allocation de coût).
 - Carbone inclus dans la **prévision**, tendances visibles par les dirigeants.
 
-## Entrées et sorties officielles
-| Entrées | Sorties |
-|---|---|
-| Données d'émissions des fournisseurs (via **Data Ingestion**) ; recommandations fournisseurs, outils tiers, benchmarks ; coordination avec la durabilité d'entreprise (**Intersecting Disciplines**) ; stratégie, exigences réglementaires et cibles de Leadership et Finance | Carbone dans les rapports de coûts (**Reporting & Analytics**) ; efficacité carbone dans les métriques unitaires (**Unit Economics**, [05](../04-quantify-business-value/05-unit-economics.md)) ; attribution carbone et showback / chargeback (**Allocation**) ; carbone dans les prévisions (**Forecasting**) ; formation ; recommandations pour Engineering et Product ; stratégie de durabilité vivante |
+## Entrées et sorties officielles (approfondissement)
+**Entrées**
+- Données d'émissions des fournisseurs (via **Data Ingestion**).
+- Recommandations fournisseurs, outils tiers, benchmarks.
+- Coordination avec la durabilité d'entreprise (**Intersecting Disciplines**).
+- Stratégie, exigences réglementaires et cibles de Leadership et Finance.
+
+**Sorties**
+- Carbone dans les rapports de coûts (**Reporting & Analytics**).
+- Efficacité carbone dans les métriques unitaires (**Unit Economics**, [05](../04-quantify-business-value/05-unit-economics.md)).
+- Attribution carbone et showback / chargeback (**Allocation**) ; carbone dans les prévisions (**Forecasting**).
+- Formation ; recommandations pour Engineering et Product ; stratégie de durabilité vivante.
 
 ## Tableaux de comparaison / de décision
+
 | Situation dans la question | Réponse attendue |
 |---|---|
 | Réduire à la fois gaspillage et émissions | **Usage efficiency** (rightsizing, extinction, licences) |
@@ -260,6 +300,9 @@ Une remise d'engagement (réservation) peut **décourager la réduction de taill
 
 **(Émissions prévues − émissions réelles) ÷ émissions prévues**.
 </details>
+
+## Points non confirmés
+- **Révision de la guidance Scope 2 du GHG Protocol** : une consultation publique a été ouverte en octobre 2025 ; l'état de la révision (adoptée ou non, date d'effet) n'a pas été vérifié. Hors périmètre de l'examen FOCP.
 
 ## Sources
 - https://www.finops.org/framework/capabilities/sustainability/ — définition, Scope 1-3, location vs market-based, embodied carbon, IA, eau, arbitrages, shift left, leviers par domaine, 6 activités, maturité, personas, KPIs, mesures de succès, entrées et sorties, estimations directionnellement justes

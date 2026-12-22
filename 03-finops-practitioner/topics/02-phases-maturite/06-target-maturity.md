@@ -2,20 +2,21 @@
 > Fiche détaillée du sujet « Target maturity » de la mind map de [02 — Phases et modèle de maturité](../02-phases-maturite.md). Domaine officiel : **FinOps Maturity Model** (Crawl, Walk, Run) ; pondération non publiée par la FinOps Foundation (voir le [programme](../../README.md)).
 
 ## L'essentiel en 5 lignes
-- *« An organization's goal should never be simply to achieve a 'Run' maturity in every Capability »* : l'objectif ne doit **jamais** être Run partout.
-- *« Prioritize maturing the Capabilities that provide your organization the highest business value »* : c'est la **valeur business** qui décide.
-- Faire mûrir une capability qui **atteint déjà ses mesures de succès**, sans bénéfice supplémentaire, est un **effort gaspillé** ; être en Walk *« is not necessarily a good or bad thing »*.
-- Côté assessment, la cible *« comes from what the business needs from the Capability, not from your current results »* : on relie chaque cible à une **raison business** et on note **qui l'a validée**.
-- La cible se fixe **par capability et par target group** (BU, équipe, scope) : deux groupes peuvent avoir des cibles différentes pour la même capability.
+- **Principe** : la **valeur business** fixe la cible de maturité ; on ne fait mûrir une capability que si le gain dépasse l'effort.
+- Page Maturity Model : l'objectif ne doit **jamais** être simplement d'atteindre **Run** dans chaque capability.
+- Être en Walk *« is not necessarily a good or bad thing »* ; mûrir une capability qui atteint ses objectifs, sans bénéfice, = **effort gaspillé**.
+- Dans un assessment, la cible vient du **besoin business**, pas du score actuel ; on note sa **raison** et **qui l'a validée**.
+- La cible se fixe **par capability et par target group** : deux BU peuvent viser des niveaux différents pour la même capability.
 
-## Business value decides : la valeur business décide
+## La valeur business décide
 ### Ce que dit la page Maturity Model
 - Le modèle permet de grandir *« as business value warrants »* : la valeur conditionne la progression.
-- **Prioriser** la maturation des capabilities qui apportent **la plus forte valeur business** à l'organisation.
+- *« Prioritize maturing the Capabilities that provide your organization the highest business value »* : **prioriser** la maturation des capabilities qui apportent **la plus forte valeur business**.
 - L'effort mis à faire mûrir une capability qui atteint déjà ses mesures de succès **n'apporte pas forcément de bénéfice** : il vaut mieux viser des **résultats business ou technologiques**.
 - Principe associé : *Business value drives technology decisions* (voir [02 — Les six principes](../01-principes-scopes-personas/02-six-principes.md)).
 
 ### Critères pratiques pour fixer une cible
+
 | Critère | Question | Effet sur la cible |
 |---|---|---|
 | Poids de la dépense | Quelle part de la dépense la capability touche-t-elle ? | Forte part → cible plus haute |
@@ -42,8 +43,9 @@ Capability Rate Optimization, au repère **Walk**, couverture 78 % sur 900 000 �
 - Bénéfice identifié : aucun (pas de décision qui dépend d'un écart plus faible).
 - Conclusion : **effort gaspillé** au sens de la page Maturity Model. On garde Walk.
 
-## Not Run everywhere : pas de Run partout
+## Pas de Run partout
 ### Les phrases clés
+
 | Citation (page Maturity Model) | Sens |
 |---|---|
 | *« an organization's goal should never be simply to achieve a 'Run' maturity in every Capability »* | Run n'est pas un objectif en soi |
@@ -61,13 +63,14 @@ Capability Rate Optimization, au repère **Walk**, couverture 78 % sur 900 000 �
 - Calcul d'ordre de grandeur : même 10 % d'économie sur ces 5 000 € ne rapporterait que 500 €/mois, soit 6 000 €/an, à comparer au temps d'outillage et de suivi nécessaire pour passer en Walk.
 - La cible peut remonter plus tard si le contexte change (croissance de la dépense, nouveau risque) : c'est l'intérêt de la **réévaluation continue**.
 
-## Per capability and group : la cible par capability et par target group
+## Une cible par capability et par target group
 ### Le principe
 - La maturité s'évalue **par capability** (page Maturity Model : chaque capability et activité fonctionnelle peut être à un niveau différent).
 - La capability FinOps Assessment recommande d'évaluer **un sous-ensemble de capabilities** sur un **petit target group** (voir [07 — Assessment](07-assessment.md)).
 - Des **target groups différents** peuvent justifier des **capabilities différentes** et des **cibles différentes**.
 
 ### Exemple : même capability, cibles différentes
+
 | Target group | Capability | Contexte | Cible |
 |---|---|---|---|
 | BU e-commerce | Anomaly Management | Dépense élevée, autoscaling agressif, pics coûteux | **Run** |
@@ -81,7 +84,7 @@ Capability Rate Optimization, au repère **Walk**, couverture 78 % sur 900 000 �
 - Fixer la cible **avant la notation**, de façon **collaborative** (équipe FinOps + parties prenantes / experts) ; une cible **provisoire** est acceptable si elle est revue après le premier cycle.
 - Pour la lens *Outcomes*, convenir d'un **Target Outcome**, de la **preuve** qui le montrera et de la **période** couverte.
 
-## Méthode pratique en 5 étapes
+## Méthode pratique en 5 étapes (approfondissement)
 Démarche de travail (lecture pratique, non publiée telle quelle par le framework) qui applique les règles de la page Maturity Model et du guide d'assessment :
 
 | Étape | Question | Sortie |
@@ -106,6 +109,7 @@ Démarche de travail (lecture pratique, non publiée telle quelle par le framewo
 - La cible de maturité (Walk sur Allocation et Unit Economics) se justifie parce que **sans elle, ce KPI n'existe pas**.
 
 ## Qui fixe la cible ?
+
 | Persona | Rôle dans le choix de la cible |
 |---|---|
 | **Leadership** | Fixe les **objectifs business** que la cible doit servir ; alloue les ressources (page FinOps Assessment) |
@@ -123,6 +127,7 @@ Démarche de travail (lecture pratique, non publiée telle quelle par le framewo
 - La cible n'est pas figée : on la **revoit à chaque cycle d'assessment** (activité *Continuous Assessment* : revoir les objectifs).
 
 ## Scénarios d'examen
+
 | Scénario | Raisonnement attendu |
 |---|---|
 | Le CFO veut « être Run partout d'ici un an » | Recadrer : prioriser les capabilities à plus forte valeur business ; Run partout n'est jamais l'objectif |
@@ -145,6 +150,7 @@ Niveaux actuels établis dans [05 — Maturity Model](05-maturity-model.md).
 **Priorités** : 1) **Allocation** (prérequis), 2) **Unit Economics** (demande directe de la direction). On ne cherche pas le Run : la cible vient de la valeur business. **Assessment de suivi dans 3 à 6 mois** sur ces capabilities et ce target group.
 
 ### Exemple chiffré : prioriser les deux chantiers
+
 | Chantier | Valeur attendue | Effort | Dépendance | Rang |
 |---|---|---|---|---|
 | Allocation Crawl → Walk | Rend possibles showback et unit economics ; réduit de 38 % à ≤ 15 % la part non allouée | Moyen | Aucune | **1** |
@@ -154,6 +160,7 @@ Niveaux actuels établis dans [05 — Maturity Model](05-maturity-model.md).
 
 ## Tableaux de comparaison / de décision
 ### Faut-il faire mûrir cette capability ?
+
 | Situation | Décision |
 |---|---|
 | Capability qui atteint ses mesures de succès, aucun bénéfice supplémentaire identifié | **Ne pas investir** (effort gaspillé) |
@@ -164,6 +171,7 @@ Niveaux actuels établis dans [05 — Maturity Model](05-maturity-model.md).
 | Cible fixée à « actuel + 1 » sans justification | **Rejeter** : la cible vient du besoin business |
 
 ### Cible : bonnes et mauvaises justifications
+
 | Bonne justification | Mauvaise justification |
 |---|---|
 | « La direction doit fixer un prix d'ici 6 mois » | « Toutes les capabilities doivent être Run » |

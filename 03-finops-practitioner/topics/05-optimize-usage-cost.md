@@ -1,10 +1,31 @@
 # Domaine 3 : Optimize Usage & Cost
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** Coût = quantité × taux : Engineering réduit la quantité, l'équipe FinOps centrale baisse le taux, sans engager ce qui va disparaître.
+- **L'image à retenir :** Une flotte de voitures de société. On rend d'abord celles qui dorment au garage (usage), puis on prend un forfait annuel pour celles qui roulent tous les jours (rate). Le forfait se paie même si la voiture reste au garage.
+- **La question à se poser à l'examen :** « Cette action change-t-elle la quantité consommée ou le prix unitaire, et donc qui doit agir ? »
+
+### Arbre de décision
+- Si ressource sans valeur (disque orphelin, sandbox oubliée) → **suppression** (waste reduction) (aucune valeur, donc on supprime).
+- Si hors production allumée 24/7 → **scheduling** (on ne paie que les heures utiles).
+- Si usage cyclique sur ressource scalable → **autoscaling** (la capacité suit la demande).
+- Si ressource non scalable, durablement sous-utilisée → **rightsizing** (taille fixe trop grande).
+- Si batch relançable, sans état → **spot** (interruption acceptable, remise très forte).
+- Si base stable 24/7, architecture figée → **engagement resource-based** (rigide, donc le plus remisé).
+- Si base stable mais familles ou régions qui vont changer → **spend-based** (flexible, un peu moins remisé).
+- Si gros volume pluriannuel chez un fournisseur → **remise négociée, menée par Procurement** (contrat, avec les données FinOps).
+- Si workload nouveau, imprévisible ou court → **on-demand** (aucun engagement à perdre).
+- Si gain minime, effort et risque élevés → **ne rien faire** (sous le value threshold).
+- Si licences payées mais inutilisées → **récupérer, renégocier au renouvellement** (pas de true-down en cours).
+- Si double run pendant une migration → **transition states** (coût de bascule à planifier).
+- Si l'on veut réduire coût **et** émissions → **efficacité d'usage** (même travail que le gaspillage).
+- Si ressource surdimensionnée gardée « car réservée » → **rendre visible l'arbitrage coût contre carbone**.
+
 ## Fiches détaillées par sujet
 - [Architecting & Workload Placement](05-optimize-usage-cost/01-architecting-placement.md) — 7 activités, trade-off model, transition states (double run chiffré), design variance, shift left, maturité, KPIs
 - [Usage Optimization](05-optimize-usage-cost/02-usage-optimization.md) — rightsizing, scheduling, autoscaling, waste, value thresholds, COIN pas à pas, Auto-scaling Efficiency Rate, PUE / WUE
-- [Rate Optimization](05-optimize-usage-cost/03-rate-optimization.md) — resource-based vs spend-based, spot, coverage vs utilization, optimal coverage point, ESR (dont FOCUS), break-even, portefeuille central et repères 80 / 9 / 10
+- [Rate Optimization](05-optimize-usage-cost/03-rate-optimization.md) — resource-based vs spend-based, vocabulaire des engagements, spot, coverage vs utilization, optimal coverage point, ESR, break-even, portefeuille central et repères 80 / 9 / 10
 - [Licensing & SaaS](05-optimize-usage-cost/04-licensing-saas.md) — shelfware, true-up sans true-down, BYOL vs license-included, ITAM/SAM, KPIs licences et SaaS chiffrés
 - [Sustainability](05-optimize-usage-cost/05-sustainability.md) — Scopes 1-2-3, location vs market-based, embodied carbon, levier d'efficacité d'usage, conflit engagement vs carbone, KPIs carbone
 
@@ -19,12 +40,12 @@ Questions auxquelles répond le domaine : *les équipes Engineering et Product p
 | Ancien nom | Nom actuel (framework 2026) | Ce qui a changé |
 |---|---|---|
 | Domaines **Cloud Usage Optimization** + **Cloud Rate Optimization** → **Optimize Cloud Usage & Cost** | **Optimize Usage & Cost** | Fusion des 2 domaines (mise à jour 2024), puis retrait du mot « Cloud » (2025) |
-| **Resource Utilization & Efficiency** + **Workload Management & Automation** → **Workload Optimization** | **Usage Optimization** | Fusion des 2 anciennes capabilities (date exacte : à vérifier, ~2024) ; renommée en 2026 pour couvrir tous les scopes |
+| **Resource Utilization & Efficiency** + **Workload Management & Automation** → **Workload Optimization** | **Usage Optimization** | Les 2 anciennes capabilities sont archivées (« previous capabilities ») et renvoient vers Usage Optimization ; renommée en 2026 pour couvrir tous les scopes |
 | **Managing Commitment Based Discounts** | **Rate Optimization** | Élargie à tous les leviers de taux (remises négociées, spot, etc.) |
 | **Architecting for Cloud** (créée en 2024) | **Architecting & Workload Placement** | 2026 : ajout du placement entre catégories technologiques |
 | **Cloud Sustainability** | **Sustainability** | 2026 : au-delà du cloud public (on-prem, SaaS, colocation, postes de travail) |
 | Licensing & SaaS (créée en 2024) | Licensing & SaaS | Inchangée |
-| *Onboarding Workloads* (domaine Manage) | partiellement dans Architecting & Workload Placement ? | **(à vérifier)** : la page actuelle définit l'*onboarding* comme l'exécution de la décision de placement, sans annoncer de fusion |
+| *Onboarding Workloads* (domaine Manage) | Capability **retirée** | La notion d'*onboarding* reste dans Architecting & Workload Placement (exécuter la décision de placement), sans fusion annoncée |
 
 → « **Rightsizing** » n'a **jamais été une capability** : c'est une pratique de Usage Optimization. « Managing Shared Cost » relève du domaine *Understand Usage & Cost* (Allocation), pas de celui-ci.
 
@@ -35,7 +56,7 @@ Questions auxquelles répond le domaine : *les équipes Engineering et Product p
 |---|---|---|
 | Idée | **Consommer moins** (ou mieux) pour le résultat requis | **Payer moins cher** ce dont on a besoin |
 | Leviers | Rightsizing, suppression du gaspillage, scheduling, autoscaling, modernisation, déplacement temporel ou géographique | Engagements (resource-based, spend-based), remises négociées, spot, programmes spéciaux, marketplace, BYOL |
-| Qui fait le travail | **Engineering** (décentralisé), guidé par une stratégie définie avec FinOps et Product | **FinOps Practitioner, en central**, avec Procurement, Finance, Leadership |
+| Qui fait le travail | **Engineering** (décentralisé), guidé par une stratégie définie avec FinOps et Product | **Le FinOps central (l'équipe FinOps) mène, avec Procurement et Leadership** ; Finance modélise prépaiement et approbations |
 | Principe lié | 3 : *Everyone takes ownership for their technology usage* (décisions d'architecture et d'usage **décentralisées**) | 5 : *FinOps should be enabled centrally* (« rate, commitment and discount optimization are best centralized » : économies d'échelle, et les ingénieurs restent concentrés sur l'usage) |
 
 **Séquencement** : idéalement l'usage d'abord, **mais attendre une optimisation complète coûte en général plus cher qu'une approche équilibrée**. On engage donc la **base stable** qui survivra aux optimisations connues, et on itère.
@@ -44,23 +65,17 @@ Questions auxquelles répond le domaine : *les équipes Engineering et Product p
 
 ### Architecting & Workload Placement
 - **Définition** : *« Designing and modernizing solutions with cost awareness and efficiency to maximize business value »* ; plus **évaluer et orienter l'endroit où tournent les workloads** entre catégories (public cloud, private cloud, data center…), avec visibilité sur coût, usage et impact.
-- **Activités officielles (7)** : *Manage architecting and workload placement strategy* (rôles, cadence de revue, critères) · *Evaluate workloads for attention* (candidats repérés par la demande et les signaux de coût, usage, valeur) · *Understand cost-effective designs and usage patterns* (y compris les **effets de second ordre**) · *Build the decision case* (business case, comparaison des options, mesures de succès) · *Plan implementation and change* (séquencement, critères d'acceptation, **transition states**) · *Coordinate execution* (transparence coût/usage pendant le déploiement) · *Establish an effective review cadence and continuously modernize* (revues répétables, leçons réinjectées dans les standards).
+- **7 activités officielles**, de la stratégie à la revue continue : stratégie → candidats à revoir → designs (dont les **effets de second ordre**) → dossier de décision → plan (dont les **transition states**) → exécution → revue et modernisation continue ([détail](05-optimize-usage-cost/01-architecting-placement.md#les-7-activités-officielles)).
 - Couvre la **nouvelle demande et le changement de l'existant** : modernisation, re-platforming, relocalisation, remplacement, consolidation, retrait.
-- Concepts clés :
-  - **Trade-off model** documenté : coût, valeur, **souveraineté**, **résilience**, **durabilité** ;
-  - **Shift left** : le modèle d'arbitrage de la conception **suit le workload jusqu'au build** ;
-  - **Onboarding** : exécuter la décision de placement choisie ;
-  - **Transition states** : double run, déploiements progressifs, décommissionnement → impacts financiers et carbone **imprévus** ;
-  - **Design variance** (Run) : ce qui est construit est comparé à ce qui était modélisé, l'écart nourrit les patterns.
-- Maturité : **Crawl** cas par cas, patterns par défaut et règles empiriques, pas de modèle documenté, gouvernance informelle → **Walk** processus structuré, modèle documenté, revues à cadence régulière → **Run** approche continue, droits de décision clairs, IaC et **policy as code**, évaluation post-changement systématique.
-- Personas : **Engineering** modélise les arbitrages et exécute ; **FinOps** relie les options aux objectifs et apporte l'aide à la décision ; **Product** définit résultats et priorités ; **Finance** évalue la viabilité et suit les bénéfices ; **Leadership** fixe les garde-fous et **approuve les arbitrages** et le réinvestissement des économies ; Allied (Security, ITAM, ITFM, Sustainability) apportent les contraintes.
+- Concepts clés : **trade-off model** documenté (coût, valeur, **souveraineté**, **résilience**, **durabilité**) ; **shift left** (le modèle suit le workload jusqu'au build) ; **onboarding** (exécuter la décision de placement) ; **transition states** (double run, déploiements progressifs, décommissionnement → coûts et carbone **imprévus**) ; **design variance** (Run : construit comparé au modélisé).
+- Maturité : **Crawl** cas par cas, patterns par défaut, gouvernance informelle → **Walk** modèle documenté, revues à cadence régulière → **Run** droits de décision clairs, IaC et **policy as code**, évaluation post-changement systématique.
+- Personas : **Engineering** modélise et exécute ; **FinOps** apporte l'aide à la décision ; **Product** fixe résultats et priorités ; **Finance** évalue la viabilité ; **Leadership** **approuve les arbitrages** et le réinvestissement des économies ; Allied (Security, ITAM, ITFM, Sustainability) apportent les contraintes.
 - KPIs : tendance du **coût unitaire**, **bénéfices réalisés vs business case**, écart de prévision des workloads modifiés, **durée et coût incrémental des transition states**, adoption des patterns et design variance.
 
 ### Usage Optimization
-- **Définition** : s'assurer que les ressources sont **bien choisies, bien dimensionnées et ne tournent que quand c'est nécessaire** (*properly selected, correctly sized, only run when needed*), pour répondre aux exigences au **coût et à l'impact environnemental les plus bas**. Le travail est fait surtout par **Engineering**.
-- **Activités officielles (3 blocs)** : **Creating a Usage Optimization Strategy** (évaluer les workloads cloud, SaaS et on-prem ; seuils valeur/risque ; cibles coût, performance, durabilité) · **Managing Usage Optimizations** (recommandations actionnables, priorisation prod / hors prod, délais et propriétaires convenus avec Engineering) · **Understanding Where Opportunities Have Value** (bénéfice et ROI face à l'effort, au risque et à la perturbation, classement cohérent).
-- **Sorties officielles** : guidance pour **Procurement** sur les changements d'usage qui touchent contrats et engagements, entrées pour la planification et la prévision, **mini business case** par optimisation, données de reporting durabilité.
-- **Stratégie d'usage** : types de ressources prioritaires, **seuils valeur/risque** par workload, KPIs cibles, règles d'arbitrage coût / qualité / performance / environnement.
+- **Définition** : ressources **bien choisies, bien dimensionnées et allumées seulement quand c'est nécessaire** (*properly selected, correctly sized, only run when needed*), au **coût et à l'impact environnemental les plus bas**. Le travail est fait surtout par **Engineering**.
+- **3 blocs d'activités** : créer une **stratégie** d'usage (seuils valeur/risque, cibles) · **gérer** les optimisations (recommandations actionnables, priorisation, délais et propriétaires avec Engineering) · comprendre **où les opportunités ont de la valeur** (ROI face à l'effort et au risque).
+- **Sorties officielles** : guidance pour **Procurement** (contrats, engagements), entrées pour la prévision, **mini business case** par optimisation, données durabilité.
 - Leviers :
 
 | Levier | Quand | Exemple |
@@ -76,17 +91,14 @@ Questions auxquelles répond le domaine : *les équipes Engineering et Product p
 
 - **Value thresholds** : seuils d'action pour ne pas perdre de temps sur des gains triviaux ; comparer le gain au coût de main-d'œuvre, de perturbation et de risque.
 - **Shift left** : contrôles de consommation définis **à la conception** (Crawl : revue manuelle · Walk : contrôles fixés à l'approbation du type de ressource · Run : contrôles appliqués **au moment de la consommation**).
-- Maturité : **Crawl** stratégie de base, revues manuelles périodiques, recommandations informelles → **Walk** stratégie différenciée, estimation gain/effort, suivi réel vs estimé, automatisation basique → **Run** KPIs financiers, opérationnels et durabilité, automatisation large (idle, rightsizing), tri automatique, suivi de bout en bout, benchmarking.
-- Personas : **FinOps** porte la stratégie, trie les opportunités, récupère la capacité inutilisée, suit les recommandations ; **Engineering** applique rightsizing et élasticité, fixe rétention et expiration ; **Finance** chiffre le coût de la sous-utilisation, intègre les économies aux budgets ; **Procurement** aligne contrats et engagements sur les changements d'usage prévus ; **Product** fixe les limites de performance et la demande ; **Leadership** sponsorise.
-- KPIs :
-  - **COIN** (*Cost Optimization Index*) = **[1 − (Total Savings Opportunity ÷ Total Cost)] × 100** (0–100, « inverse du gaspillage » ; ex. officiel : 500 $ de coût, 61,67 $ d'opportunité → ≈ 87,7) ;
-  - **Optimization ROI** = (Cost Savings + Performance Gains) ÷ Implementation Cost ;
-  - **Auto-scaling Efficiency Rate** = coût d'un provisionnement à capacité maximale ÷ coût de l'autoscaling pour la même demande (plus haut = mieux) ;
-  - taux et délai de résolution des recommandations, couverture de l'automatisation.
+- Maturité : **Crawl** revues manuelles périodiques, recommandations informelles → **Walk** gain/effort estimé, suivi réel vs estimé, automatisation basique → **Run** automatisation large, tri automatique, benchmarking.
+- Personas : **FinOps** porte la stratégie, trie et suit ; **Engineering** applique rightsizing et élasticité ; **Finance** chiffre le coût de l'inaction ; **Procurement** aligne contrats et engagements ; **Product** fixe les limites de performance ; **Leadership** sponsorise.
+- KPIs : **COIN** = **[1 − (Total Savings Opportunity ÷ Total Cost)] × 100** (0–100, « inverse du gaspillage » ; ex. officiel : 500 $ de coût, 61,67 $ d'opportunité → ≈ 87,7) ; **Optimization ROI** = (Cost Savings + Performance Gains) ÷ Implementation Cost ; **Auto-scaling Efficiency Rate** = coût à capacité maximale ÷ coût autoscalé pour la même demande (plus haut = mieux).
 
 ### Rate Optimization
 - **Définition** : gérer les **taux payés** pour les ressources de chaque catégorie technologique : remises négociées, engagements, remises d'usage et programmes spéciaux, ressources interruptibles (spot).
-- **Activités officielles (4 blocs)** : **Create a commitment discount strategy** (avec Engineering : besoins et flexibilité ; remise cible par catégorie technologique) · **Support negotiated discounts** (avec Procurement : consommation passée et prévue, drivers de coût) · **Manage Commitment Discounts** (choisir les types, calculer bénéfice, impact et **vacancy**, rapporter la couverture) · **Use other mechanisms to optimize rate** (spot, marketplace, offres promotionnelles, autre catégorie ou autre lieu).
+- **Qui mène** : **le FinOps central (l'équipe FinOps) mène, avec Procurement et Leadership**. L'équipe centrale coordonne et **suit tous les engagements**, même ceux achetés par d'autres équipes, au niveau du **portefeuille** ; Procurement négocie les remises contractuelles ; Leadership soutient l'achat central.
+- **4 blocs d'activités** : stratégie d'engagements (avec Engineering) · soutien aux **remises négociées** (avec Procurement) · gestion des engagements (bénéfice, **vacancy**, couverture) · autres mécanismes (spot, marketplace, promotions).
 - **Engagements** = des **« coupons »** qui *peuvent couvrir* certaines ressources en cours d'exécution ; ce ne sont pas des ressources. **Si rien ne tourne pour les consommer, on paie quand même.**
 
 | Type | Exemples (indicatifs) | Engagement sur | Remise | Flexibilité |
@@ -97,24 +109,10 @@ Questions auxquelles répond le domaine : *les équipes Engineering et Product p
 | **Spot / preemptible** | Spot VMs | Aucun | Très forte | Capacité **récupérable** par le fournisseur → changement d'architecture, consulter Engineering |
 | **On-demand** | Tarif par défaut | Aucun | 0 | Totale : workloads nouveaux, imprévisibles, courts |
 
-- **Vocabulaire des engagements** (terminologie officielle) :
-
-| Terme | Sens | À retenir |
-|---|---|---|
-| **Commitment Length** | Durée de l'engagement, en général **1 ou 3 ans** | Plus long = plus remisé |
-| **Payment Option** : **AURI / PURI / NURI** | *All Upfront*, *Partial Upfront*, *No Upfront* Reserved Instance | Chez AWS, plus on paie d'avance, plus la remise est forte ; Azure ne donne pas de remise de plus pour l'avance, GCP facture au mois ; l'**upfront** s'amortit sur la durée (EffectiveCost) |
-| **Standard vs Convertible** (RI AWS) | Standard : ni conversion ni changement pendant toute la durée · Convertible : on peut changer les caractéristiques | Convertible = plus flexible, **moins remisé** |
-| **Instance Size Flexibility** | La remise s'applique automatiquement à d'autres **tailles** de la même famille | Réduit le risque après un rightsizing |
-| **Zone Flexibility** / **Commitment Scope** | Portée régionale ou zonale de l'engagement | Régional = plus flexible |
-| **Discount Scope** | Contexte de facturation où la remise s'applique (compte de facturation, projet, abonnement) | Partage entre comptes ou non |
-| **Capacity Reservation** | **Garantir de la capacité** dans une région ou une zone | Garantit la capacité ; ce n'est pas d'abord un levier de remise *(à vérifier selon le fournisseur)* |
-| **Queueing Purchase** | Planifier à l'avance l'achat d'un engagement (date, type) | Pour remplacer un engagement qui expire sans trou de couverture |
-| **Commitment Renewal Mechanism** | Renouvellement manuel, automatique ou planifié | Lien avec « prévenir des expirations » |
-| **Commitment Volume Discounts** | Remise supplémentaire pour un gros portefeuille d'engagements | Argument de plus pour l'achat central |
-| **Tenancy** | Matériel dédié à une organisation ou partagé | Le dédié coûte en général plus cher (à vérifier) |
-
-- Règle du framework : **plus c'est restrictif, plus c'est remisé** (3 ans, taille précise, une région > 1 an spend-based multi-familles multi-régions).
-- **Achat centralisé** : l'équipe FinOps centrale coordonne et **suit tous les engagements**, même ceux achetés par d'autres équipes ; analyse au niveau du **portefeuille**, pas par sous-compte. (Le décentralisé a un avantage : l'équipe qui porte le gaspillage valide mieux ses prévisions ; mais le framework privilégie le central.)
+- **Règle du framework : plus c'est restrictif, plus c'est remisé** : 3 ans > 1 an ; resource-based > spend-based ; **standard > convertible** ; portée zonale > régionale.
+- **Paiement d'avance (AURI / PURI / NURI = All / Partial / No Upfront)** : chez **AWS**, plus on paie d'avance, plus la remise est forte ; **Azure** ne donne pas de remise de plus pour l'avance ; **GCP** facture au mois. L'upfront s'**amortit** sur la durée (EffectiveCost).
+- **Instance size flexibility** : la remise suit automatiquement les autres tailles de la même famille → réduit la vacancy après un rightsizing. **Capacity reservation** : garantit de la capacité, ce n'est pas un levier de remise en soi. **Queueing purchase** : planifier le remplacement d'un engagement qui expire.
+- Le reste du vocabulaire (discount scope, renewal, volume discounts, tenancy) : [Rate Optimization, vocabulaire](05-optimize-usage-cost/03-rate-optimization.md).
 - **Shift left** : comparer prix et options d'engagement **avant** l'achat. **FOCUS** inclut un jeu de données dédié aux engagements contractuels (suivi multi-fournisseurs).
 
 #### Formules à connaître (calculs d'examen)
@@ -124,45 +122,42 @@ Questions auxquelles répond le domaine : *les équipes Engineering et Product p
 | **Coverage** | Usage éligible couvert ÷ usage éligible total | « % des workloads éligibles couverts par des engagements actifs » ; trop bas = on paie l'on-demand |
 | **Utilization** (*Commitment Utilization Score*) | (Used Commitment ÷ Total Commitment) × 100 | Proche de 100 % = idéal ; bas = *shelfware* |
 | **Commitment discount waste %** | Coût de l'engagement inutilisé ÷ coût total de l'engagement × 100 | Terme officiel de la partie inutilisée : **Vacancy** |
-| **ESR** option 2 | **1 − (Dépense réelle avec remises ÷ Dépense équivalente à l'on-demand)** | La plus simple pour un calcul |
-| **ESR** option 1 | (Économies des remises − coût pour les obtenir) ÷ dépense ODE | Inclut outils, temps, prestations |
-| ESR (FOCUS) | (ContractedCost − EffectiveCost) ÷ ContractedCost | Version colonnes FOCUS |
-| ESR « modèle mental » | Utilization × Coverage × Discount | Ex. playbook : 90 % × 100 % × 50 % = 45 % ; **approximation** qui ignore le coût du vide → préférer l'option 2 |
+| **ESR** (*Effective Savings Rate*) | **1 − (dépense réelle avec remises ÷ dépense équivalente à l'on-demand)** ; en colonnes FOCUS : (ContractedCost − EffectiveCost) ÷ ContractedCost | La seule formule à retenir ; presque toujours **inférieure** à la remise affichée |
 | **Break-even point** | Coût total de l'engagement ÷ valeur on-demand mensuelle consommée ≈ **durée × (1 − remise) ÷ utilisation** | « Temps estimé pour rembourser tout le coût d'un engagement » |
 
+- Les variantes de l'ESR (option 1 avec les coûts d'obtention, modèle mental U × C × D, version FOCUS détaillée) sont en **approfondissement** dans la [fiche détaillée](05-optimize-usage-cost/03-rate-optimization.md#variantes-de-lesr-approfondissement).
 - Exemple officiel de break-even (engagement 12 mois, 1,50 $/h on-demand vs 1,00 $/h engagé, soit 33 % de remise) : **8 mois** à 100 % d'utilisation, **≈ 8,9 mois** à 90 %, **10 mois** à 80 %. Plus l'utilisation baisse, plus le break-even recule.
-- **Couverture trop haute = ESR qui baisse** : au-delà d'un point, le gaspillage de la couverture inutilisée dépasse les économies supplémentaires. Stratégie prudente : couvrir **les creux** (la base) de l'usage.
+- **Couverture trop haute = ESR qui baisse** : au-delà de l'**optimal coverage point**, le gaspillage de la couverture inutilisée dépasse les économies supplémentaires. Stratégie prudente : couvrir **les creux** (la base) de l'usage.
 - La sous-utilisation **et** un usage non couvert important font **toutes deux** baisser l'ESR. Un **ESR négatif** = engagements et usage mal alignés.
-- **Repères chiffrés du framework (vérifiés sur la page Rate Optimization)** : utilisation des engagements resource-based autour de **80 %** (« upper waterline ») pour l'usage stable ; **break-even sous 9 mois** ; ROI des engagements **> 10 %** ; engagements inutilisés détectés **au jour près** ; prévenir des expirations assez tôt ; **étaler les achats sur l'année** pour que certains expirent toujours (réévaluation régulière).
-- Benchmark du playbook ESR (données AWS d'un éditeur) : médiane **0 %**, 75e percentile 23 %, 98e percentile 46 %. À retenir comme ordre de grandeur, pas par cœur.
-- Maturité : **Crawl** on-demand par défaut sans comparaison, équipes qui achètent **seules et ad hoc** (souvent quand la dépense grimpe), couverture et remise effective très basses, Procurement sans FinOps → **Walk** options comparées (prix, engagement, marketplace, **BYOL**) à une demande validée, achats centralisés à cadence régulière, **alertes de baisse d'utilisation**, recommandations spot → **Run** stratégie automatisée avec seuils et KPIs, portefeuille **rééquilibré en continu** (true-up ou échange automatiques), remises allouées automatiquement, lien bidirectionnel avec rightsizing.
-- Personas : **FinOps Practitioner** crée la stratégie et supervise les achats centraux ; **Engineering** partage les plans et signale les gros changements d'usage ; **Finance** modélise prépaiement, niveaux d'achat, approbations et allocation des remises ; **Procurement** compare les options et **négocie** ; **Product** identifie les services critiques, coordonne les impacts spot ; **Leadership** fixe stratégie et politique, soutient l'achat central ; **ITAM** (allied) pour les impacts licences.
+- **Repères officiels de la page Rate Optimization** : voir le tableau [Chiffres à connaître](#chiffres-à-connaître) (80 %, 9 mois, 10 %, 90 %, résolution journalière, achats étalés sur l'année).
+- Maturité : **Crawl** on-demand par défaut, équipes qui achètent **seules et ad hoc**, Procurement sans FinOps → **Walk** options comparées (prix, engagement, marketplace, **BYOL**) à une demande validée, achats centralisés réguliers, **alertes de baisse d'utilisation** → **Run** stratégie automatisée, portefeuille **rééquilibré en continu**, remises allouées automatiquement.
+- Personas : **FinOps Practitioner** mène la stratégie et les achats centraux ; **Engineering** partage ses plans d'usage ; **Finance** modélise prépaiement, approbations et allocation des remises ; **Procurement** compare et **négocie** ; **Product** identifie les services critiques (spot) ; **Leadership** fixe la politique et soutient l'achat central ; **ITAM** (allied) pour les licences.
 
 ### Licensing & SaaS
 - **Définition** : *« Understanding and optimizing the impact of software licenses and SaaS investments on an organization's cost structure and value »* ; planifier l'usage pour éviter le **sur-déploiement** (risque de **conformité**, pénalités d'audit) et le **sous-déploiement** (**shelfware**, gaspillage).
-- Notions : licences **perpétuelles vs as-a-service** ; contrats souvent **pluriannuels** ; accords d'entreprise (nombre d'utilisateurs ou de cœurs) ; **true-up** (augmenter) sans **true-down** (réduire) ; **BYOL** (*Bring Your Own License*, ex. Azure Hybrid Benefit) ; **marketplace** (expérience « à la demande », on arrête de payer quand on n'a plus besoin) ; **audits** (l'éditeur n'a pas la visibilité temps réel) ; **compteurs secondaires** (API, accès, données stockées).
-- **Activités officielles (3 blocs)** : **Understanding Licensing & SaaS Pricing and Purchasing** (accords d'entreprise, droits BYOL, perpétuel vs as-a-service, marketplace) · **Understanding Licenses & SaaS Use in Cloud** (tagger et allouer les coûts de licences et SaaS, données d'usage idéalement en **FOCUS**, serveurs de licences) · **Managing use of Licenses & SaaS** (IaaS vs PaaS / SaaS / licencié, timing des engagements longs, coordination avec **ITAM/SAM**).
+- Notions : licences **perpétuelles vs as-a-service** ; contrats souvent **pluriannuels** ; **true-up** (augmenter) sans **true-down** (réduire) ; **BYOL** (*Bring Your Own License*, ex. Azure Hybrid Benefit) ; **marketplace** (on arrête de payer quand on n'a plus besoin) ; **audits** ; **compteurs secondaires** (API, accès, données stockées).
+- **3 blocs d'activités** : prix et achat (accords, BYOL, marketplace) · usage dans le cloud (tagger, allouer, données en **FOCUS**) · gestion de l'usage (IaaS vs PaaS / SaaS, timing des engagements longs, coordination avec **ITAM/SAM**).
 - **Shift left** : tester les conditions commerciales et la **flexibilité de sortie avant signature** ; la récupération des droits inutilisés est une étape prévue du cycle de vie.
-- Maturité : **Crawl** termes revus **au renouvellement**, une fois l'engagement déjà pris → **Walk** données en **FOCUS** (marketplace inclus), FinOps consulté aux renouvellements, **checklist pré-signature** (prix, engagement, marketplace, BYOL vs demande validée) → **Run** coûts dans showback/chargeback, **récupération automatique** sous seuil d'usage, optimisation **avant** de prévoir les futurs contrats, outils partagés FinOps + SAM.
-- Personas : **ITAM/SAM** (allied) : positions de licences, droits, renouvellements ; **Procurement** compare les options et valide la flexibilité ; **Engineering** considère le BYOL dès l'architecture ; **Leadership** impose une revue pour **éviter les achats en double** ; Legal aide à comprendre les contrats (cité, mais pas persona du framework).
+- Maturité : **Crawl** termes revus **au renouvellement**, une fois l'engagement pris → **Walk** données en FOCUS, FinOps consulté aux renouvellements, **checklist pré-signature** → **Run** **récupération automatique** sous seuil d'usage, outils partagés FinOps + SAM.
+- Personas : **ITAM/SAM** (allied) : positions de licences, droits, renouvellements ; **Procurement** compare et valide la flexibilité ; **Engineering** considère le BYOL dès l'architecture ; **Leadership** impose une revue pour **éviter les achats en double**.
 - KPIs : **License Utilization Rate** = licences assignées ÷ achetées × 100 ; **Active-to-Provisioned User Ratio** = utilisateurs actifs ÷ provisionnés × 100 ; **SaaS Unit Cost** = coût SaaS total ÷ unités consommées ; **SaaS Optimization ROI**.
 
 ### Sustainability
 - **Définition** : les décisions d'usage technologique qui **pèsent l'impact environnemental** et les objectifs de durabilité **aux côtés de la valeur financière** (cloud, data center, data platforms, IA…).
-- **Activités officielles (6)** : *Assess technology carbon footprint* (toutes catégories, estimations si les données manquent) · *Align sustainability strategy with optimization* · *Identify and prioritize improvements* (là où durabilité et finance convergent ou s'opposent) · *Integrate sustainability data into FinOps reporting* (carbone à côté du coût dans allocation, prévision, unit economics) · *Engage intersecting disciplines* · *Support compliance and transparency* (documenter hypothèses, méthodes, limites).
-- **L'efficacité d'usage est le levier principal** pour réduire **à la fois** coût et carbone (rightsizing, licences SaaS inutilisées, renouvellement matériel efficace).
-- Notions : émissions **Scope 1, 2, 3** (GHG Protocol ; demander aux fournisseurs des données plus fines et auditables) ; **location-based vs market-based** ; **embodied carbon** (cycle de vie complet : fabrication, exploitation, fin de vie) vs carbone opérationnel ; IA sur GPU très énergivore (catégorie distincte) ; **eau et déchets** ; utiliser des données imparfaites mais **directionnellement justes**, en documentant les hypothèses.
-- **Arbitrages** à rendre visibles : un **engagement peut décourager la réduction de taille** (conflit coût vs carbone) ; serveurs peu chargés pour la disponibilité ; datacenter proche mais moins efficace pour la latence ; région moins chère mais plus carbonée.
-- Maturité : **Crawl** évaluation **après** déploiement, rapports manuels, optimisation = élasticité et extinction → **Walk** ré-architecture coût + carbone, données plus fines, arbitrages parfois considérés avant build → **Run** critère standard de toute décision, placement avec données carbone **avant** déploiement, « carbon ledger » normalisé, métriques dans allocation, chargeback et unit economics.
-- Autres termes (terminologie) : **CO2e** (émissions exprimées en équivalent CO2 selon le potentiel de réchauffement) · **Carbon Intensity** = carbone émis **par unité d'énergie** consommée · **PUE** (*Power Usage Effectiveness*) = énergie totale du site ÷ énergie des équipements IT, **1,0 = idéal** · **Grid Emission Factor** = CO2e moyen par MWh du réseau.
-- KPIs : **Carbon Waste** = carbone de la ressource actuelle − carbone de la ressource optimisée ; **Carbon Efficiency** (KPI de la page) = carbone optimisé ÷ carbone actuel ; la **terminologie** définit aussi la *carbon efficiency* comme le **bénéfice économique produit par unité d'émission** (deux angles : ratio d'optimisation vs valeur par carbone) ; carbone par unité de SKU ; carbone par unité de dépense ; précision des prévisions carbone ; % de carbone conforme à la politique de tagging.
+- **6 activités** : mesurer l'empreinte (estimations si besoin) · aligner la stratégie sur l'optimisation · prioriser (là où durabilité et finance convergent ou s'opposent) · intégrer le carbone au reporting FinOps · travailler avec les disciplines voisines · documenter pour la conformité.
+- **L'efficacité d'usage est le levier principal** pour réduire **à la fois** coût et carbone (rightsizing, licences SaaS inutilisées, renouvellement matériel au bon moment).
+- Notions : émissions **Scope 1, 2, 3** (GHG Protocol) ; **location-based vs market-based** ; **embodied carbon** (cycle de vie complet) vs carbone opérationnel ; IA sur GPU (catégorie distincte) ; **eau et déchets** ; données imparfaites mais **directionnellement justes**, hypothèses documentées.
+- **Arbitrages** à rendre visibles : un **engagement peut décourager la réduction de taille** ; serveurs peu chargés pour la disponibilité ; région moins chère mais plus carbonée.
+- Maturité : **Crawl** évaluation **après** déploiement, optimisation = élasticité et extinction → **Walk** ré-architecture coût + carbone, arbitrages parfois avant build → **Run** placement avec données carbone **avant** déploiement, « carbon ledger », carbone dans allocation, chargeback et unit economics.
+- Termes : **CO2e** · **Carbon Intensity** = carbone **par unité d'énergie** · **PUE** = énergie totale du site ÷ énergie IT, **1,0 = idéal** · **Grid Emission Factor** = CO2e moyen par MWh du réseau.
+- KPIs : **Carbon Waste** = carbone actuel − carbone optimisé ; **Carbon Efficiency** (KPI de la page) = carbone optimisé ÷ carbone actuel (la **terminologie** la définit aussi comme la valeur économique par unité de carbone) ; carbone par unité de SKU ou de dépense ; précision des prévisions carbone ; % de carbone conforme au tagging.
 
 ### Qui décide quoi (scénarios)
 
 | Décision | Porte la décision / l'action | Contribue |
 |---|---|---|
 | Rightsizing, scheduling, autoscaling, nettoyage | **Engineering** | FinOps (stratégie, tri, suivi), Product (limites de performance) |
-| Achat et portefeuille d'engagements | **FinOps Practitioner (central)** | Finance (prépaiement, approbations, allocation), Leadership (politique), Engineering (plans d'usage) |
+| Achat et portefeuille d'engagements | **Le FinOps central (l'équipe FinOps) mène, avec Procurement et Leadership** | Finance (prépaiement, approbations, allocation), Engineering (plans d'usage) |
 | Remises négociées / accord d'entreprise | **Procurement** | FinOps (historique et prévision d'usage), Finance, Leadership |
 | Adoption du spot | **Engineering** (architecture tolérante) | Product (impacts), FinOps (recommandations) |
 | Placement et modernisation | **Engineering** modélise, **Leadership** approuve les arbitrages | FinOps (aide à la décision), Finance (business case) |
@@ -187,8 +182,9 @@ mindmap
       COIN score
     Rate Optimization
       Pay less per unit
-      Resource based
-      Spend based
+      Commitment types
+        Resource based
+        Spend based
       Spot needs architecture
       Coverage vs Utilization
       ESR and break even
@@ -199,38 +195,56 @@ mindmap
       BYOL
       ITAM and SAM
     Sustainability
-      Scope 1 2 3
+      Scopes 1 2 3 GHG
       Embodied carbon
       Usage efficiency lever
       Commitment vs carbon
 ```
 
 ## Cheat codes
-- **« Coût = Quantité × Taux »** → Usage réduit la quantité, Rate réduit le taux.
-- **« Engineering gère l'usage, le central gère les taux »** → principes 3 et 5.
-- **« Coverage regarde l'usage, Utilization regarde l'engagement »** → couverture basse = on paie l'on-demand ; utilisation basse = **on paie du vide** (*vacancy*).
-- **« Un engagement est un coupon, pas une ressource »** → s'il n'y a rien à couvrir, on paie quand même.
-- **« Plus c'est rigide, plus c'est remisé »** → resource-based 3 ans > spend-based 1 an.
-- **« 80 / 9 / 10 »** → utilisation resource-based ~**80 %**, break-even **< 9 mois**, ROI **> 10 %**.
-- **« ESR = 1 − payé ÷ on-demand »** → le seul calcul d'ESR à faire de tête.
-- **« Break-even = durée × (1 − remise) ÷ utilisation »** → 12 mois à 35 % de remise et 100 % d'utilisation : 7,8 mois.
-- **« Couvre les creux, pas les pics »** → au-delà, le gaspillage mange l'ESR.
-- **« Échelonne comme une échelle »** → étaler les achats pour qu'il y ait toujours des expirations à réévaluer.
-- **« Usage d'abord, mais n'attends pas »** → approche équilibrée et itérative.
-- **« Spot = soldes avec préavis d'expulsion »** → batch tolérant aux pannes, sans état.
-- **« Shelfware = étagère pleine ; true-up oui, true-down non »**.
-- **« A-U-R-L-S »** → **A**rchitecting, **U**sage, **R**ate, **L**icensing, **S**ustainability.
-- Question avec **« moins de gaspillage ET moins d'émissions »** → **usage efficiency**.
-- Question avec **« double run pendant une migration »** → **transition states**.
-- Question avec **« revu seulement au renouvellement »** → Licensing & SaaS **Crawl**.
-- **« A-P-N : tout, partie, rien d'avance »** → AURI, PURI, NURI ; plus d'avance = plus de remise chez AWS (pas chez Azure), plus de trésorerie immobilisée.
-- **« Convertible = conversion possible, remise moindre »** → même logique que « plus c'est rigide, plus c'est remisé ».
-- **« PUE 1,0 = parfait »** → toute l'énergie du site va aux équipements IT.
+- **« Coût = Quantité × Taux »**
+  Usage réduit la quantité (Engineering), Rate réduit le taux (FinOps central).
+- **« Engineering gère l'usage, le central gère les taux »**
+  Principe 3 pour l'usage, principe 5 pour les taux ; Procurement négocie les contrats.
+- **« Coverage regarde l'usage, Utilization regarde l'engagement »**
+  Couverture basse = on paie l'on-demand ; utilisation basse = on paie du vide (*vacancy*).
+- **« Un engagement est un coupon, pas une ressource »**
+  S'il n'y a rien à couvrir, le coupon est payé quand même.
+- **« Plus c'est rigide, plus c'est remisé »**
+  Resource-based 3 ans > spend-based 1 an ; standard > convertible ; la flexibilité se paie.
+- **« Couvre les creux, pas les pics »**
+  Au-delà de la base stable, la vacancy mange l'ESR.
+- **« Spot = soldes avec préavis d'expulsion »**
+  Très remisé mais récupérable à tout moment : batch tolérant aux pannes, sans état.
+- **« Shelfware = étagère pleine ; true-up oui, true-down non »**
+  Des licences payées dorment sur l'étagère, et le contrat ne laisse que monter le volume.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| **~80 %** | Utilisation cible des engagements resource-based sur usage stable (*upper waterline*) | 100 % en permanence n'est pas réaliste |
+| **< 9 mois** | Break-even maximum recommandé pour un engagement | « 80 / 9 / 10 » |
+| **> 10 %** | ROI minimum d'un engagement | « 80 / 9 / 10 » |
+| **≥ 90 %** | Économies par dollar engagé visées pour le spend-based, face à un seuil de pic d'usage variable | Le repère propre au spend-based |
+| **Au jour près** | Résolution de détection des engagements inutilisés | |
+| **Toute l'année** | Étaler les achats pour que certains engagements expirent toujours | L'échelle d'achats (laddering) |
+| **1 ou 3 ans** | Durée habituelle d'un engagement | Plus long = plus remisé |
+| **8 / 8,9 / 10 mois** | Break-even de l'exemple officiel (12 mois, 33 % de remise) à 100 / 90 / 80 % d'utilisation | Durée × (1 − remise) ÷ utilisation |
+| **0 % / 23 % / 46 %** | ESR médian, 75e et 98e percentile du playbook ESR (données AWS d'un éditeur) | Ordre de grandeur, pas une cible |
+| **≥ 50 %** | Avance minimale d'un Partial Upfront AWS | |
+| **60 à 90 jours** | Données d'usage à analyser avant un renouvellement (revue mensuelle de l'utilisation) | |
+| **0 à 100** | Échelle du COIN (plus haut = mieux) ; exemple officiel ≈ 87,7 | COIN 85 = 15 % de gaspillage |
+| **1,0** | PUE idéal : toute l'énergie du site va aux équipements IT | Plus bas = mieux |
+| **5 axes** | Trade-off model : coût, valeur, souveraineté, résilience, durabilité | |
+| **7 / 3 / 4 / 3 / 6** | Activités officielles : Architecting, Usage (blocs), Rate (blocs), Licensing (blocs), Sustainability | Dans l'ordre des 5 capabilities |
+| **2024 / 2026** | Fusion des domaines Usage + Rate et création d'Architecting et Licensing / renommages actuels | |
 
 ## Pièges d'examen
 - « Chaque équipe achète ses propres réservations » → caractéristique **Crawl** ; la cible est un achat **centralisé** en portefeuille.
 - « Viser 100 % de couverture » → risqué : sans usage réel derrière, l'utilisation chute et l'ESR baisse. Couvrir la base stable.
-- « Attendre la fin de tout le rightsizing avant d'acheter le moindre engagement » → **faux** : attendre coûte plus cher qu'une approche équilibrée.
+- « Attendre la fin de tout le rightsizing avant d'acheter le moindre engagement » → **faux** : attendre coûte plus cher qu'une approche équilibrée (« usage d'abord, mais n'attends pas »).
+- « Tout acheter en une fois, au même mois » → à éviter : **étaler les achats sur l'année** pour qu'il y ait toujours des expirations à réévaluer.
 - « Le spot convient à tous les workloads » → **faux** : récupérable à tout moment, architecture adaptée requise.
 - « Coverage et utilization, c'est pareil » → **faux**.
 - « Une utilisation de 80 % est un échec » → **faux** : c'est le repère cité pour le resource-based stable ; 100 % n'est pas réaliste en permanence.
@@ -242,9 +256,12 @@ mindmap
 - « Remises et durabilité vont toujours dans le même sens » → **faux** : un engagement peut freiner la réduction de taille.
 - « Rightsizing est une capability » → **non**, c'est une pratique de **Usage Optimization** (ancien nom de la capability : Workload Optimization).
 - « Un RI convertible donne la plus forte remise » → **faux** : la flexibilité se paie, le **standard** est plus remisé.
+- « Payer d'avance donne toujours plus de remise » → vrai **chez AWS** (All Upfront > Partial > No Upfront) ; **pas chez Azure** (aucune remise en plus pour l'avance) ; **GCP** facture au mois. Plus d'avance = plus de trésorerie immobilisée.
 - « Le paiement *all upfront* fausse durablement le coût de l'équipe » → pas si l'on alloue en **amorti** : l'upfront est étalé sur la durée.
 - « Carbon intensity = carbone par euro dépensé » → **faux** : c'est le carbone **par unité d'énergie** ; le carbone par unité de dépense est un autre KPI.
+- « Un PUE plus élevé est meilleur » → **faux** : **1,0 = idéal**.
 - Calcul : ne pas confondre **ESR** (économies ÷ coût on-demand) et **taux de remise** de l'engagement : l'ESR est presque toujours **inférieur** à la remise affichée.
+- Calcul : break-even avec le **taux payé** (12 × 0,60 = 7,2 mois pour 40 % de remise), pas avec la remise (12 × 0,40).
 
 ## Exercice pratique
 **Durée : 45 min.** Données fictives, montants en € « équivalent on-demand » (ODE) par mois.
@@ -253,7 +270,7 @@ mindmap
 La flotte de calcul éligible (VMs + clusters Databricks) coûte **20 000 €/mois** à l'on-demand : une base **stable 24/7 de 16 000 €** et des pics variables de 4 000 €. Le FinOps achète un engagement **1 an**, remise **35 %**, dimensionné pour couvrir **16 000 € ODE/mois**.
 1. Coût mensuel et annuel de l'engagement ?
 2. Coverage et utilization ?
-3. Dépense mensuelle réelle et ESR ? Vérifier avec le « modèle mental » U × C × D.
+3. Dépense mensuelle réelle et ESR ? Vérifier avec le « modèle mental » U × C × D (variante d'approfondissement, voir la fiche détaillée).
 4. Break-even (mois) ? Respecte-t-il le repère du framework ?
 5. À partir du mois 5, Engineering fait du rightsizing et du scheduling : l'usage éligible baisse de **30 %** et devient plat à **14 000 € ODE/mois** (simplification). Recalculer utilization, coverage, waste mensuel et waste %, ESR, break-even à cette utilisation, waste total sur les mois 5 à 12. L'engagement reste-t-il rentable ?
 6. Quelle leçon pour le séquencement usage / rate ? Quel engagement aurait été optimal ?
@@ -467,7 +484,7 @@ A : la portée zonale et le standard réduisent la flexibilité. C : sert à gar
 <details><summary>Réponse</summary>Coverage = part de l'usage éligible couverte par des engagements actifs. Utilization = part de l'engagement acheté réellement consommée. Couverture basse = on paie l'on-demand ; utilisation basse = on paie du vide (vacancy).</details>
 
 2. Qui porte principalement l'usage optimization, et qui la rate optimization ?
-<details><summary>Réponse</summary>Usage : Engineering (principe 3), guidé par la stratégie FinOps. Rate : le FinOps Practitioner en central (principe 5), avec Procurement (négociation), Finance et Leadership.</details>
+<details><summary>Réponse</summary>Usage : Engineering (principe 3), guidé par la stratégie FinOps. Rate : le FinOps central (l'équipe FinOps) mène, avec Procurement et Leadership (principe 5) ; Procurement négocie les remises contractuelles, Finance modélise le prépaiement.</details>
 
 3. Savings Plans : spend-based ou resource-based ? Lequel est le plus remisé ?
 <details><summary>Réponse</summary>Spend-based (engagement sur un montant). Les Reserved Instances et Committed Use Discounts sont resource-based, plus restrictifs donc en général plus remisés.</details>

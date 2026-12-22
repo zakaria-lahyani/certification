@@ -2,20 +2,22 @@
 > Fiche détaillée du sujet « Unit Economics » de la mind map de [04 — Quantify Business Value](../04-quantify-business-value.md). Domaine officiel : **Quantify Business Value** (domaine 2 du FinOps Framework ; capability *Unit Economics*, ex-*Measuring Unit Costs*).
 
 ## L'essentiel en 5 lignes
-- **Définition** : rapprocher ce que l'organisation **dépense** en technologie et la **valeur** que cette dépense crée, par des métriques qui montrent l'effet de l'usage technologique sur la valeur d'un produit, service ou activité ; les unit costs sont « plus que des KPIs » : un levier **culturel** de responsabilité partagée.
-- **Unit metric = coût (numérateur) ÷ unité d'usage ou de valeur (dénominateur)** ; **Unit cost** (glossaire) = coût alloué à une unité incrémentale mesurable, aussi appelé **coût marginal** ; le dénominateur métier vient souvent de **Product**.
-- **Deux familles** : **resource efficiency unit metrics** (coût par Go, par vCPU, par siège, par token : maîtrisées par Engineering) et **business unit metrics** (coût par tenant, par transaction, **cost to serve**, par dossier résolu : signe de maturité).
-- **Tendance dans un même scope** : facture ↑ + coût unitaire ↓ = **croissance saine** (économies d'échelle) ; facture ↑ + coût unitaire ↑ = **dérive** (*runaway cost driver*) ; *« Rising costs are not always negative if proportionally more business value is being delivered »*.
-- **Maturité** : Crawl = coûts techniques variables d'**une** catégorie ; Walk = autres catégories, **fully loaded costs** et **TCO**, premières business metrics stables ; Run = **chaque scope** a ses unit metrics, cohérentes entre catégories, avec propriétaire et gouvernance.
+- **Principe** : rapporter la dépense à la valeur créée : unit metric = **coût** (numérateur) ÷ unité d'usage ou de valeur (dénominateur).
+- **Deux familles** : resource efficiency (coût par Go, vCPU, token ; maîtrisée par Engineering) et business (cost to serve, coût par transaction, par client).
+- **Tendance** : facture ↑ + coût unitaire ↓ = croissance saine ; facture ↑ + coût unitaire ↑ = dérive (*runaway cost driver*).
+- **Maturité** : Crawl = coûts techniques d'une catégorie ; Walk = fully loaded costs et TCO ; Run = chaque scope a ses unit metrics gouvernées.
+- **Succès** : de meilleures **décisions**, pas des dashboards ; sortie officielle = des cibles (fourchettes, seuils) par scope.
 
-## Cost over unit (la métrique unitaire)
+## La métrique unitaire : coût ÷ unité
 ### Définitions officielles
+- **Définition** : rapprocher ce que l'organisation **dépense** en technologie et la **valeur** que cette dépense crée, pour juger si la dépense est appropriée. Les unit costs sont « plus que des KPIs » : un levier **culturel** de responsabilité partagée.
 - Capability : développer et suivre des métriques qui montrent comment l'usage technologique d'une organisation affecte la valeur de ses produits, services ou activités ; on peut suivre le coût par **revenu**, par **utilisateur**, par **transaction**, par **client**, par **dossier**, ou des mesures techniques (par VM, par Go stocké, par token).
 - Glossaire **Unit Cost** : *« The cost allocated to a defined and measurable incremental unit of a product or service »*, aussi appelé **marginal cost**.
 - Glossaire **Unit Economics** : *« A system of profit maximization based on assessing the impact of incremental costs relative to incremental revenue »*.
 - Le domaine recommande **FOCUS** pour standardiser les données des unit economics et des KPIs ([fiche FOCUS](../03-understand-usage-cost/02-focus.md)).
 
 ### Construire la métrique
+
 | Élément | D'où vient-il ? | Point d'attention |
 |---|---|---|
 | **Numérateur** (coût) | Facturation allouée au scope ([Allocation](../03-understand-usage-cost/03-allocation.md)), idéalement **amortie et ajustée des remises** | Inclure ou non les coûts partagés (fully loaded) : à **documenter** |
@@ -28,6 +30,7 @@
 - Pas à pas : 1 200 ÷ 240 000 = 12 ÷ 2 400 = 0,005.
 
 ### Les 3 blocs d'activités
+
 | Bloc | Contenu |
 |---|---|
 | **Define Unit Metrics which support Organizational Goals** | Choisir des métriques reliées aux objectifs, avec Leadership, Product, Engineering |
@@ -35,13 +38,14 @@
 | **Validate Impact of Unit Metrics** | Vérifier qu'elles **changent les décisions** ; cadence pour les adopter, modifier ou **retirer** |
 
 ### Entrées et sorties officielles
+
 | Entrées | Sorties |
 |---|---|
 | Coût et usage, données de **valeur** et de **demande**, référentiel commun (cloud public, data center, SaaS, IA) | **Cibles** d'unit economics (**fourchettes, seuils**) par **FinOps Scope** |
 | **FOCUS** comme schéma standard | Métriques **cohérentes** entre scopes, **valeurs cibles** qui peuvent différer |
 | Données de performance business des scopes mesurés | Orientations vers [KPIs & Benchmarking](04-kpis-benchmarking.md) |
 
-## Resource efficiency metrics (métriques d'efficacité des ressources)
+## Métriques d'efficacité des ressources
 - Mesures **techniques** : coût par **Go stocké**, par **Go transféré**, par **vCPU**, par **siège utilisé**, par **token**.
 - **Directement maîtrisées par Engineering** (choix d'instance, compression, tiering, cache, modèle).
 - En **Crawl**, ce sont elles qu'on « shift left » en premier ; les business metrics viennent quand la confiance et les données mûrissent.
@@ -57,11 +61,12 @@
 - Rendre les unit costs **visibles là où l'usage a lieu** réduit les surprises de dépense.
 - Exemple : 30 M tokens à 2 € le million = 60 € ; 12 000 conversations → 60 ÷ 12 000 = **0,005 € par conversation** ; si 3 000 conversations évitent un ticket support, coût par cas évité = 60 ÷ 3 000 = **0,02 €**.
 
-## Business unit metrics (métriques business)
+## Métriques business
 - Mesures **métier** : coût par **tenant**, par **client**, par **transaction**, **cost to serve**, coût par **dossier résolu**.
 - Elles donnent au **Leadership** et à **Product** le contexte pour arbitrer **coût / vitesse / qualité / risque** ; leur usage est souvent un **signe de maturité**.
 
 ### Termes finance (terminologie officielle)
+
 | Terme | Définition | Piège |
 |---|---|---|
 | **Cost to Serve** | Coût des workloads **de production**, à partir de la mise en production ; analyse de marge | Business unit metric |
@@ -104,9 +109,10 @@ Produit « Paiements », mois de juin : production 140 k€ ; dev 18 k€, test 
 ### Autres KPIs liés
 - **Time to Breakeven for AI Initiatives** et **CPI** : voir [Planning & Estimating](01-planning-estimating.md).
 
-## Unit cost down is healthy (interpréter la tendance)
+## Interpréter la tendance du coût unitaire
 - Associer dépense et valeur permet de distinguer **économies d'échelle** et **gains de productivité** d'un **runaway cost driver**.
 - Préférer la **tendance dans un même scope** aux comparaisons forcées entre produits sans rapport.
+- Règle officielle : *« Rising costs are not always negative if proportionally more business value is being delivered. »*
 
 | Facture | Coût unitaire | Lecture |
 |---|---|---|
@@ -116,6 +122,7 @@ Produit « Paiements », mois de juin : production 140 k€ ; dev 18 k€, test 
 | ↓ | ↓ | Optimisation réussie |
 
 ### Exemple pas à pas (6 mois)
+
 | Mois | Dépense | Transactions | € / 1 000 tx |
 |---|---|---|---|
 | Janv. | 100 k€ | 2,00 M | 100 000 ÷ 2 000 = 50,00 |
@@ -127,7 +134,7 @@ Produit « Paiements », mois de juin : production 140 k€ ; dev 18 k€, test 
 
 Exemple QCM : 80 000 $ → 100 000 $ pour 400 000 → 625 000 commandes : 80 000 ÷ 400 000 = 0,20 $ ; 100 000 ÷ 625 000 = **0,16 $** → −20 %.
 
-## TCO and fully loaded (coût complet)
+## TCO et coût complet (fully loaded)
 - **TCO** (glossaire) : *« a comprehensive assessment of information technology (IT) or other costs across enterprise boundaries over time »* : acquisition, gestion, support, communications, main-d'œuvre, indisponibilité, formation.
 - **Fully loaded costs** : coût unitaire qui inclut les **coûts partagés** (plateforme, support, licences, personnel) selon des **règles d'allocation** définies par la **Finance**. Ils apparaissent en **Walk**, sont la norme en **Run**.
 
@@ -140,11 +147,23 @@ Scope « Paiements », mois de juin : coût cloud direct 140 k€ ; coûts parta
 5. Leçon : un prix fixé sur le coût **direct** (40 €) sous-estimerait le vrai coût de 45,7 % ((58,29 − 40) ÷ 40).
 
 ## Maturité et personas
-| Niveau | Indicateurs |
-|---|---|
-| **Crawl** | Unit economics de base au niveau coût total ou résultats globaux ; coûts **techniques** et **variables directs**, souvent d'**une seule catégorie** (cloud public) ; adoption faible ; pratiques : questions de coût unitaire en **revue de conception**, estimations « au dos de l'enveloppe », tagging et compteurs d'usage en dev, coûts unitaires approximatifs **au point de consommation** |
-| **Walk** | Construites par Leadership, Product ou Engineering **avec le Practitioner** ; extension au **SaaS** et au **data center** pour les scopes clés ; business metrics **stables** référencées par les dirigeants ; **fully loaded costs et TCO** ; gouvernance formelle des définitions |
-| **Run** | **Tous les scopes opérationnels** ont des unit metrics alignées sur le business ; cohérentes sur **toutes** les catégories ; fully loaded, **plusieurs granularités** ; forte confiance, **propriétaire** et gouvernance ; orientent tôt **build vs buy**, architecture, **placement**, migration, sourcing, **pricing** |
+- **Crawl** :
+  - Unit economics de base au niveau coût total ou résultats globaux
+  - Coûts **techniques** et **variables directs**, souvent d'**une seule catégorie** (cloud public)
+  - Adoption faible
+  - Pratiques : questions de coût unitaire en **revue de conception**, estimations « au dos de l'enveloppe », tagging et compteurs d'usage en dev, coûts unitaires approximatifs **au point de consommation**
+- **Walk** :
+  - Construites par Leadership, Product ou Engineering **avec le Practitioner**
+  - Extension au **SaaS** et au **data center** pour les scopes clés
+  - Business metrics **stables** référencées par les dirigeants
+  - **Fully loaded costs et TCO**
+  - Gouvernance formelle des définitions
+- **Run** :
+  - **Tous les scopes opérationnels** ont des unit metrics alignées sur le business
+  - Cohérentes sur **toutes** les catégories
+  - Fully loaded, **plusieurs granularités**
+  - Forte confiance, **propriétaire** et gouvernance
+  - Orientent tôt **build vs buy**, architecture, **placement**, migration, sourcing, **pricing**
 
 | Persona | Rôle |
 |---|---|
@@ -158,6 +177,7 @@ Scope « Paiements », mois de juin : coût cloud direct 140 k€ ; coûts parta
 - **Mesure de succès** : amélioration des **décisions**, pas l'existence de dashboards ; % d'équipes qui utilisent les unit metrics pour décider ; métriques assez stables pour **clore les débats de définition** ; revue périodique.
 
 ## Tableaux de comparaison / de décision
+
 | Métrique | Famille |
 |---|---|
 | Coût par vCPU, par Go, par token, par siège | **Resource efficiency** |

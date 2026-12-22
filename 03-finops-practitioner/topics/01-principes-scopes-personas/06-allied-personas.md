@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Allied Personas » de la mind map de [01 — Définition, principes, scopes et personas](../01-principes-scopes-personas.md). Domaine officiel : **Personas** (programme du [README](../../README.md) ; l'examen blanc l'estime à environ 6 questions sur 50 sous « Personas et collaboration », car la FinOps Foundation ne publie pas de pondération officielle).
 
 ## L'essentiel en 5 lignes
-- 5 allied personas : **ITAM, ITFM, ITSM, Security, Sustainability** (mnémo **« 3 IT + 2 S »**). Page d'accueil : *"Allied Personas support a FinOps practice."*
-- Définition : des rôles *"not directly involved in the practice of FinOps"*, issus de disciplines *"traditional or emerging"*, qui *"may need to coordinate with FinOps Practitioners"*.
-- Elles se rattachent à la capability **Intersecting Disciplines** (domaine *Manage the FinOps Practice*), qui organise la coordination **sans prescrire** comment ces disciplines travaillent.
-- Rôle clé de chacune : ITAM = **inventaire et licences** ; ITFM = **catégoriser et rapporter la dépense IT** (TCO, ROI) ; ITSM = **niveaux de service vs coût** ; Security = **anomalies, IAM, posture** ; Sustainability = **impact environnemental**.
-- Framework 2026 : ces disciplines sont *"allied, adjacent, and increasingly converged"* avec le FinOps ; but commun = une vision unifiée du **TCO et du ROI**.
+- Principe : les allied personas viennent de disciplines **voisines**, *"not directly involved"* dans le FinOps ; elles n'existent que si l'organisation les a.
+- Les 5 : **ITAM, ITFM, ITSM, Security, Sustainability** (« 3 IT + 2 S ») ; *"Allied Personas support a FinOps practice."*
+- La capability **Intersecting Disciplines** organise la coordination avec elles, **sans prescrire** comment pratiquer ces disciplines.
+- Rôles : ITAM, licences ; ITFM, catégoriser la dépense IT ; ITSM, SLA contre coût ; Security, anomalies et IAM ; Sustainability, environnement.
+- Framework 2026 : disciplines *"allied, adjacent, and increasingly converged"* avec le FinOps ; but commun : une vision unifiée du **TCO et du ROI**.
 
 ## Généralités
 
@@ -14,6 +14,7 @@
 *"Organizations may also have roles that are not directly involved in the practice of FinOps. These Allied Personas work within traditional or emerging disciplines – including Sustainability, ITAM, ITFM/TBM, Security, and ITSM/ITIL – and may need to coordinate with FinOps Practitioners. Their roles align with the 'Intersecting Disciplines' Framework Capability which outlines where their activities intersect with FinOps."*
 
 ### Core vs Allied
+
 | | Core Personas | Allied Personas |
 |---|---|---|
 | Formule officielle | *"always be involved in the practice of FinOps"* · *"always engaged"* | *"not directly involved in the practice of FinOps"* · *"support a FinOps practice"* |
@@ -22,9 +23,10 @@
 | Capability d'ancrage | Toutes | **Intersecting Disciplines** |
 
 - Plusieurs pages précisent ***"when they exist"*** (ITAM, Sustainability) ou ***"when it operates separately from Finance"*** (ITFM) : ces équipes n'existent pas partout.
-- Framework 2024 : création du regroupement Core / Allied ; la liste 2024 cite **Sustainability, ITAM, Security, ITFM / TBM, ITSM / ITIL**. Selon une source Microsoft, **ITSM, ITFM et Security** ont été ajoutées en 2024 (à vérifier pour le statut antérieur d'ITAM et Sustainability).
+- Framework 2024 : création du regroupement Core / Allied ; la liste 2024 cite **Sustainability, ITAM, Security, ITFM / TBM, ITSM / ITIL**.
+- Framework 2026 : ces disciplines sont *"allied, adjacent, and increasingly converged"* avec le FinOps ; le but commun est une vision unifiée du **TCO et du ROI**.
 
-## ITAM ITFM ITSM
+## ITAM, ITFM et ITSM
 
 ### ITAM (IT Asset Management)
 - Texte officiel : *"IT Asset Management teams, when they exist, collaborate with FinOps, Finance, and Procurement to achieve efficiency, transparency, and value in managing IT assets, ensure compliance in IT asset contracts, and balance purchase decisions in ways that support strategic business objectives."*
@@ -70,7 +72,7 @@ Une application est en partie en cloud, en partie sous licence, avec du support 
 - Responsabilités qui croisent le FinOps : Service Design and Architecture · Service Operation & Improvement · **Service Level Monitoring & Management** · **Change Management** · Cost Analysis and Optimization · Documentation and Reporting · Stakeholder Collaboration.
 - Intersecting Disciplines : ITSM gère la livraison des services IT et a la responsabilité opérationnelle de certains systèmes.
 
-## Security anomalies
+## Security : anomalies et IAM
 
 ### Texte officiel
 *"IT Security collaborates with FinOps to leverage insights to partner on transparency of usage in both operational and security domains, to optimize security spending, to improve IT Security financial governance, and to strengthen the organization's overall cloud security posture."*
@@ -89,7 +91,7 @@ Une application est en partie en cloud, en partie sous licence, avec du support 
 - KPI cité par Intersecting Disciplines : **Security and Risk Management** (politiques et alertes ; exemple : *Cyber Asset Attack Surface Management*, CAASM).
 - Dans le processus d'anomalie, Engineering (propriétaire de l'environnement) investigue ; FinOps détecte ; **Security** intervient en cas de suspicion de compromission. Voir [Anomaly Management](../03-understand-usage-cost/06-anomaly-management.md).
 
-## Sustainability carbon
+## Sustainability : impact environnemental
 
 ### Texte officiel
 *"Sustainability teams, when they exist, collaborate with FinOps to ensure the use of technology is well understood in order to support organization efforts to optimize for environmental impact, drive accountability, and accelerate progress towards broader sustainability goals."*
@@ -115,6 +117,7 @@ Une application est en partie en cloud, en partie sous licence, avec du support 
 - Exemple : dans certaines organisations, l'équipe FinOps fait elle-même le **SAM**, ou il n'existe pas d'ITFM hors de la Finance.
 
 ### Disciplines citées (au-delà des 5 allied personas)
+
 | Discipline | Rôle cité |
 |---|---|
 | ITFM | Catégorisation réfléchie des coûts IT |
@@ -131,6 +134,7 @@ Une application est en partie en cloud, en partie sous licence, avec du support 
 - **Information and Data Coordination** : données, ressources et **terminologie partagées (ex. FOCUS)** ; métadonnées, accès, format d'échange, cadence de rafraîchissement ; workflows de décision communs.
 
 ### Maturité de la relation
+
 | Niveau | Signes officiels |
 |---|---|
 | **Crawl** | Structures de reporting séparées ; chacun connaît l'autre mais garde sa propre compréhension ; coordination seulement quand nécessaire ; propriété des renouvellements et sorties indéfinie jusqu'à l'échéance |
@@ -152,6 +156,7 @@ Sur 1 000 000 $ de dépense cloud du mois, 120 000 $ proviennent de ressources s
 ## Tableaux de comparaison / de décision
 
 ### Quelle allied persona solliciter ?
+
 | Situation | Allied persona |
 |---|---|
 | Inventaire des licences avant un renouvellement, audit de conformité | **ITAM** (avec SAM) |
@@ -163,6 +168,7 @@ Sur 1 000 000 $ de dépense cloud du mois, 120 000 $ proviennent de ressources s
 | Rapport d'émissions carbone, réduction du gaspillage | **Sustainability** |
 
 ### Allied ou core ?
+
 | Rôle | Statut |
 |---|---|
 | Procurement, Product, Finance, Engineering, Leadership, FinOps Practitioner | **Core** |
@@ -239,6 +245,9 @@ Consulter **SAM** avant de proposer un modèle **BYOL**.
 
 **IT Financial Management / Technology Business Management**.
 </details>
+
+## Points non confirmés
+- Statut des allied personas avant 2024 : une source secondaire (Microsoft Tech Community) dit que **ITSM, ITFM et Security** ont été ajoutées en 2024, ce qui laisse entendre qu'ITAM et Sustainability existaient déjà. La page officielle *2024 FinOps Framework* ne le dit pas en texte (le détail est dans une image). Hors examen : retenir seulement la liste actuelle des 5.
 
 ## Sources
 - https://www.finops.org/framework/personas/ — définition des allied personas et texte de chacune (ITAM, ITFM, Sustainability, ITSM/ITIL, Security) avec leurs responsabilités

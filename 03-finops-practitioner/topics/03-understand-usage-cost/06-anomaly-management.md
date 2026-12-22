@@ -2,28 +2,31 @@
 > Fiche détaillée du sujet « Anomaly Management » de la mind map de [03 — Understand Usage & Cost](../03-understand-usage-cost.md). Domaine officiel : **Understand Usage & Cost** (capability *Anomaly Management*).
 
 ## L'essentiel en 5 lignes
-- **Définition** : détecter, identifier, clarifier, alerter et gérer **à temps** les irrégularités de coût et d'usage **inattendues ou non prévues** (*unexpected or unforecasted*). Une anomalie = un niveau de dépense **différent (généralement supérieur)** de la dépense historique ou attendue.
-- **3 blocs** : **Detect** (outils, création et journalisation des alertes, **routage** aux responsables) · **Enable** (données nécessaires renvoyées à **Data Ingestion**, **politiques**) · **Manage** (analyser, catégoriser, **faux positifs**, enquêter, documenter).
-- **Résolution** : **corriger l'environnement**, **ou ajuster le coût attendu** du périmètre, ou **reconnaître et documenter** l'anomalie. Une anomalie n'est pas forcément « mauvaise ».
-- **Engineering** reçoit les alertes, enquête, corrige, documente, et **prévient à l'avance** des dépenses prévues ; les **métadonnées d'allocation** routent l'alerte vers le bon propriétaire.
-- KPIs : **MTTD**, délai de notification du propriétaire, durée de résolution, **coût évité avant la facture**, alertes **suspendues**, anomalies non actionnables justifiées ; KPI *Anomaly Detection Rate* (IA) : vert **< 2 %**, jaune **2–7 %**, rouge **> 7 %**.
+- **Principe** : repérer à temps une dépense **inattendue**, la router vers son propriétaire, puis corriger, ajuster l'attendu ou documenter.
+- **Anomalie** : dépense différente, **généralement supérieure**, de l'historique ou de l'attendu ; inattendue ne veut pas dire mauvaise.
+- **3 blocs** : **Detect** (outils, alertes, routage), **Enable** (données vers Data Ingestion, politiques), **Manage** (analyser, faux positifs, documenter).
+- **Engineering** reçoit les alertes, enquête, corrige et **prévient** des dépenses prévues ; les métadonnées d'allocation désignent le bon propriétaire.
+- **KPIs** : MTTD, délai de notification, coût évité avant la facture ; part des anomalies dans la dépense IA : vert sous 2 %.
 
 ## Définition et vocabulaire
+- **Définition** : détecter, identifier, clarifier, alerter et gérer **à temps** les irrégularités de coût et d'usage **inattendues ou non prévues** (*unexpected or unforecasted*).
 - Page capability : anomalies = *« levels of spending that are different (usually higher) than normal historical or expected spend »*.
 - Terminologie : *« unpredicted variations resulting in increases in cloud spending »*, au-delà de ce que les tendances historiques suggèrent.
 - Ancien nom : **Managing Anomalies** → Anomaly Management.
 - Cheat code : **« Anomalie = inattendu, pas forcément mauvais »**.
 
 ### Termes officiels (terminologie *Anomaly Management*)
+
 | Terme | Définition | À retenir |
 |---|---|---|
-| **Severity** | Classement de l'impact : **low, medium, high, critical** | Une anomalie peut **monter en sévérité** à mesure que son coût s'accumule ; idéalement les seuils sont contrôlés par les utilisateurs métier (à vérifier) |
+| **Severity** | Classement de l'impact : **low, medium, high, critical** | Une anomalie peut **monter en sévérité** à mesure que son coût s'accumule ; il est préférable que les **utilisateurs métier** aient une part de contrôle sur ce qu'on qualifie de low, medium, high ou critical, et ils peuvent ne s'abonner qu'aux alertes high et critical |
 | **Timescale** | Fenêtre de détection : **au jour** ou sur quelques jours consécutifs | Les budgets se suivent au **mois, trimestre, année** → une alerte budget ne remplace pas la détection |
 | **Historical patterns** | La dépense passée sert de **baseline** | Sans connaissance du futur (forecast, événements), plus de **faux positifs** |
 | **False positive** | *« When a system incorrectly detects an anomaly although none has occurred »* | À documenter, ajuster les seuils |
 | **False negative** | *« When a system fails to detect an anomaly that has occurred »* | Le plus coûteux : la dépense continue |
 
 ### Exemple de grille de sévérité (illustrative, à définir par l'organisation)
+
 | Severity | Critère d'impact (exemple) | Réponse attendue (exemple) |
 |---|---|---|
 | Low | < 100 €/jour d'écart | Revue hebdomadaire par l'équipe |
@@ -39,7 +42,7 @@ Le Framework fixe les **4 niveaux**, pas les montants : Leadership et Finance fi
 - Ajuster les **seuils** par service et par persona (Run) plutôt que désactiver la détection.
 - Suivre les anomalies **non actionnables** par catégorie pour affiner les règles.
 
-## Detect Enable Manage
+## Les 3 blocs : Detect, Enable, Manage
 ### Bloc 1 : Detect anomalies
 - Définir les **outils** de détection de la dépense anormale.
 - Identifier et documenter comment les alertes sont **créées et journalisées**.
@@ -72,6 +75,7 @@ Cheat code : **« D-E-M : Détecter, Équiper (Enable), Manager »**.
 - Leçon : le crédit **masque** la hausse sur le total ; on détecte **par sous-catégorie** (service, SKU, ressource).
 
 ### Entrées / sorties officielles
+
 | Élément | Rôle |
 |---|---|
 | Données de coût et d'usage de **Data Ingestion** | Matière de la détection |
@@ -83,8 +87,9 @@ Cheat code : **« D-E-M : Détecter, Équiper (Enable), Manager »**.
 | Reporting et analyse pour enquêter | Investigation ([05 — Reporting & Analytics](05-reporting-analytics.md)) |
 | **Workload / usage optimization** pour traiter les causes ou éteindre l'inutile | Correction |
 
-## Fix or adjust expectation
+## Corriger ou ajuster le coût attendu
 ### Les 3 issues possibles
+
 | Issue | Quand | Exemple |
 |---|---|---|
 | **Corriger l'environnement** | Gaspillage, erreur, faille | Cluster GPU resté allumé → arrêt, auto-terminaison |
@@ -101,11 +106,13 @@ Cheat code : **« D-E-M : Détecter, Équiper (Enable), Manager »**.
 5. **Document** : cause, action, coût évité ; mettre à jour les seuils ; **post-mortem** si l'impact est fort (Run).
 6. **Mesurer** : MTTD, délai de notification, durée de résolution, coût évité.
 
-## Engineering investigates
+## Personas et maturité : Engineering enquête
 ### Personas
+
 | Persona | Responsabilités |
 |---|---|
-| **FinOps Practitioner** | Exigences des outils de détection et d'automatisation, intégration au **ticketing** ; documente et communique mécanismes et **seuils** ; lie la détection aux **métadonnées d'allocation** et fait remonter les besoins à l'Allocation ; garantit l'accès à une donnée brute **quasi temps réel** ; rapports de toutes les anomalies ou des anomalies alertées |
+| **FinOps Practitioner** (outils) | Exigences des outils de détection et d'automatisation, intégration au **ticketing** ; documente et communique mécanismes et **seuils** |
+| **FinOps Practitioner** (données) | Lie la détection aux **métadonnées d'allocation** et fait remonter les besoins à l'Allocation ; garantit l'accès à une donnée brute **quasi temps réel** ; rapports de toutes les anomalies ou des anomalies alertées |
 | **Engineering** | S'assure que les équipes reçoivent les alertes et connaissent le processus ; applique les métadonnées à ses ressources ; donne son avis sur seuils et couverture ; **enquête, corrige, documente** ; **prévient** des pics prévus (lancement d'environnement) |
 | **Product** | Surveille et investigue les anomalies de son périmètre ; aide à résoudre et documenter avec Engineering |
 | **Finance** | Aide à fixer les **seuils en %** qui déclenchent une revue **budget vs réel** ; prévoit une **réserve** (*contingency*) dans les forecasts pour les tendances anormales sous les seuils |
@@ -115,6 +122,7 @@ Cheat code : **« D-E-M : Détecter, Équiper (Enable), Manager »**.
 - Allied persona **Security** : une anomalie de coût peut révéler un incident de sécurité (ex. minage sur des credentials compromis) (synthèse ; à rapprocher du rôle des allied personas).
 
 ### Maturité
+
 | Crawl | Walk | Run |
 |---|---|---|
 | On reconnaît que des dépenses anormales peuvent survenir | Détection en partie **automatisée** (fournisseur, tiers ou maison) | Outillage mature **intégré partout** |
@@ -124,7 +132,7 @@ Cheat code : **« D-E-M : Détecter, Équiper (Enable), Manager »**.
 | Granularité limitée : **compte ou projet**, sans tags | **Routage automatique** vers les équipes responsables | Alertes et seuils différents **par persona** et niveau de responsabilité |
 | Alertes vers une équipe **centrale** ou revue manuelle ; routage **à la main** vers les propriétaires supposés | KPIs d'anomalies suivis dans les équipes clés ; résolutions en partie documentées | Résultat de **chaque** alerte capturé ; **root cause analysis** et **post-mortems** ; les résolutions passées **améliorent** les alertes |
 
-## MTTD and cost avoided
+## Mesures de succès : MTTD et coût évité
 ### Mesures de succès officielles
 1. **Nombre d'anomalies** par période (global ou par sous-ensemble).
 2. **Constance** de l'identification : anomalies **manquées** et **faux positifs**.
@@ -140,6 +148,7 @@ Cheat code : **« D-E-M : Détecter, Équiper (Enable), Manager »**.
 12. % d'anomalies gérées par **automatisation**.
 
 ### KPIs à formule
+
 | KPI | Formule | Repères |
 |---|---|---|
 | **Anomaly Detection Rate** (dépense IA) | Coût total des pics anormaux / dépense IA totale = **Anomaly Cost %** | Vert **< 2 %** ; jaune **2–7 %** ; rouge **> 7 %** (seuils ajustables) |
@@ -149,6 +158,7 @@ Cheat code : **« D-E-M : Détecter, Équiper (Enable), Manager »**.
 
 ### Exemple chiffré pas à pas
 Trois anomalies dans le mois :
+
 | # | Début | Détection | Notification acquittée | Résolution | Surcoût / jour |
 |---|---|---|---|---|---|
 | A | J1 00:00 | J1 18:00 | J1 20:00 | J2 12:00 | 400 € |
@@ -165,6 +175,7 @@ Trois anomalies dans le mois :
 Dépense IA du mois : **50 000 €** ; pics anormaux cumulés : **2 500 €** → 2 500 / 50 000 = **5 %** → **jaune** (avertissement). À 4 000 € → 8 % → **rouge**.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse framework |
 |---|---|
 | Alerte suite à un lancement **prévu** | Reconnaître, documenter, **ajuster le coût attendu** ; Engineering aurait dû prévenir |

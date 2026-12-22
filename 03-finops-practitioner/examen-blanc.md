@@ -444,7 +444,7 @@ Planning & Estimating = *« estimation and exploration of potential cost and val
 https://www.finops.org/framework/capabilities/planning-estimating/
 
 ### Q7 — D
-FinOps Practice Operations décrit le modèle **hub and spoke** : une équipe centrale dont des membres sont répartis dans l'organisation, souvent intégrés aux équipes engineering. A (comité virtuel) et B (pas d'équipe centrale) ne correspondent pas. C contredit l'ownership décentralisé : l'équipe centrale outille et accompagne, elle n'exécute pas tout.
+FinOps Practice Operations décrit le modèle **hub and spoke** : une équipe centrale dont des membres sont répartis dans l'organisation, souvent intégrés aux équipes engineering. A (comité virtuel) et B (pas d'équipe centrale) ne correspondent pas. Aucun modèle d'équipe n'est un niveau de maturité : le tableau officiel donne une maturité *Medium to high* pour le hub and spoke, *Any* pour le centralisé et le distribué, sans progression imposée. C contredit l'ownership décentralisé : l'équipe centrale outille et accompagne, elle n'exécute pas tout.
 https://www.finops.org/framework/capabilities/finops-practice-operations/
 
 ### Q8 — C
@@ -480,11 +480,11 @@ https://www.finops.org/framework/capabilities/anomaly-management/
 https://www.finops.org/framework/principles/
 
 ### Q16 — B
-Governance, Policy & Risk (anciennement *Cloud Policy & Governance*) : politiques, contrôles et mécanismes de gouvernance pour aligner l'usage sur les objectifs, respecter la réglementation et réduire les risques financiers et opérationnels, avec des **guardrails** (workflows d'approbation, blocage des déploiements non conformes). Allocation (A) porte la stratégie de métadonnées. C et D sont hors sujet.
+Governance, Policy & Risk (anciennement *Cloud Policy & Governance*, puis *Policy & Governance* en 2025) : politiques, contrôles et mécanismes de gouvernance pour aligner l'usage sur les objectifs, respecter la réglementation et réduire les risques financiers et opérationnels, avec des **guardrails** (workflows d'approbation, blocage des déploiements non conformes). Allocation (A) porte la stratégie de métadonnées. C et D sont hors sujet.
 https://www.finops.org/framework/capabilities/governance-policy-risk/
 
 ### Q17 — C
-Rate Optimization : *« In an ideal world, all usage optimization would be done prior to rate optimization »*, mais il faut *« avoid waiting for technology use to be fully optimized prior to considering rate optimizations »*. Il faut aussi coordonner rightsizing et engagements, sinon on compte deux fois les économies ou on paie des engagements pour des ressources supprimées. A et B sont extrêmes. D est faux : le FinOps coordonne les achats.
+Rate Optimization : *« In an ideal world, all usage optimization would be done prior to rate optimization »*, mais il faut *« avoid waiting for technology use to be fully optimized prior to considering rate optimizations »*. Il faut aussi coordonner rightsizing et engagements, sinon on compte deux fois les économies ou on paie des engagements pour des ressources supprimées. A et B sont extrêmes. D est faux : le FinOps central mène les achats d'engagements, avec Procurement et Leadership.
 https://www.finops.org/framework/capabilities/rate-optimization/
 
 ### Q18 — D
@@ -556,7 +556,7 @@ Texte du principe : *« A centralized FinOps function encourages, evangelizes, a
 https://www.finops.org/framework/principles/
 
 ### Q35 — B
-Usage Optimization (anciennement *Workload Management & Automation* et *Resource Utilization & Efficiency*) garantit que les ressources sont bien choisies, bien dimensionnées et allumées seulement quand c'est nécessaire : rightsizing, scheduling, nettoyage des ressources inactives. Rate Optimization agit sur le **prix**, pas sur la quantité consommée.
+Usage Optimization (anciennement *Workload Optimization*, elle-même issue de *Workload Management & Automation* et *Resource Utilization & Efficiency*) garantit que les ressources sont bien choisies, bien dimensionnées et allumées seulement quand c'est nécessaire : rightsizing, scheduling, nettoyage des ressources inactives. Rate Optimization agit sur le **prix**, pas sur la quantité consommée.
 https://www.finops.org/framework/capabilities/usage-optimization/
 
 ### Q36 — C
@@ -588,7 +588,7 @@ Allocation, niveau **Walk** : *« Ownership and metadata fields are required in 
 https://www.finops.org/framework/capabilities/allocation/
 
 ### Q43 — D
-Rate Optimization : *« central FinOps team should be the primary driver coordinating purchases »* des engagements. L'équipe centrale ne fait pas forcément tous les achats, mais elle les suit tous. Les achats non coordonnés, déclenchés par des pics, sont typiques du niveau Crawl. A détourne le principe d'ownership, B renonce à la valeur, C exclut à tort le FinOps.
+Rate Optimization : *« central FinOps team should be the primary driver coordinating purchases »* des engagements. L'équipe centrale ne fait pas forcément tous les achats, mais elle les suit tous. Les achats non coordonnés, déclenchés par des pics, sont typiques du niveau Crawl. Procurement (contrats) et Leadership (arbitrage, financement) y participent, mais c'est le FinOps central qui mène. A détourne le principe d'ownership, B renonce à la valeur, C exclut à tort le FinOps.
 https://www.finops.org/framework/capabilities/rate-optimization/
 
 ### Q44 — C

@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Allocation » de la mind map de [03 — Understand Usage & Cost](../03-understand-usage-cost.md). Domaine officiel : **Understand Usage & Cost** (capability *Allocation*).
 
 ## L'essentiel en 5 lignes
-- **Définition** : *define strategies to assign and share cost and usage using accounts, tags, labels, and other metadata* ; met en œuvre le principe **« Everyone takes ownership for their technology usage »**.
-- **3 stratégies** obligatoires : **Allocation strategy**, **Tagging / metadata (& hierarchy) strategy**, **Shared cost strategy** ; plus une activité de contrôle : **Validate allocation compliance**.
-- **Hiérarchie** (comptes, subscriptions, projets, folders, OU) = la **structure** ; **tags / labels** = le **détail**. On combine les deux.
-- Coûts partagés : **proportional**, **even split**, **fixed**, **proxy-based** ; ou **informed ignore** = financement central **explicite** (fréquent en début de pratique).
-- KPIs : **Allocation Accuracy Index** = coûts attribués directement / coût total × 100 ; % non alloué ; validation de la répartition = coûts partagés répartis / coûts partagés totaux = **100 %**. **Shift left** : métadonnées imposées **à la création** (Run : création bloquée sans les champs requis).
+- **Principe** : rattacher chaque coût à son propriétaire par comptes, tags et métadonnées, pour que chacun soit responsable de sa consommation.
+- **3 stratégies** : allocation, tagging et hiérarchie, coûts partagés ; plus l'activité de contrôle **Validate allocation compliance**.
+- **Hiérarchie** (comptes, subscriptions, projets) = la **structure** ; **tags et labels** = le **détail**. On combine les deux.
+- **Coûts partagés** : proportional, even split, fixed, proxy-based, ou **informed ignore**, c'est-à-dire un financement central explicite.
+- **KPIs** : Allocation Accuracy Index, % non alloué, répartition validée à **100 %**. **Shift left** : métadonnées imposées dès la création.
 
 ## Définition et place dans le domaine
+- **Définition** : *define strategies to assign and share cost and usage using accounts, tags, labels, and other metadata* ; met en œuvre le principe **« Everyone takes ownership for their technology usage »**.
 - Allocation *« defines how costs are apportioned to the people responsible for them, directly or as shared elements »*.
 - Terminologie FinOps : *cost allocation* = *« the process of splitting up a cloud bill and associating the costs to each cost center »*.
 - **Re-Allocation** (terminologie) : corriger une allocation erronée pour que le **bon propriétaire** soit responsable ; *« When costs are assigned to the correct owner, that owner is incentivized to take action »*. C'est souvent la **première étape** pour tirer de la valeur du cloud et du SaaS.
@@ -16,7 +17,7 @@
 - L'Allocation **prépare** le showback et le chargeback, mais l'imputation formelle aux budgets relève d'**Invoicing & Chargeback** (*Manage the FinOps Practice*). Voir [04 — Showback vs Chargeback](04-showback-chargeback.md).
 - Base de coût : on alloue en vision **amortie** (FOCUS **EffectiveCost**), sinon un achat d'engagement payé d'avance fausse le mois de l'équipe qui l'a acheté. Voir [02 — FOCUS](02-focus.md).
 
-## Three strategies
+## Les 3 stratégies et l'activité de contrôle
 ### 1. Allocation strategy
 - Comment les coûts sont **rattachés à l'organisation** : showback aux équipes, chargeback à la finance, cost centers.
 - Plusieurs **couches** peuvent coexister : *« finance may need to see costs divided by Cost Center or by type of spending »*, l'engineering par **application**, les opérations par **environnement**.
@@ -40,6 +41,7 @@
 - Documenter la répartition des coûts partagés et son **effet sur les cibles** d'allocation.
 
 ### Entrées / sorties officielles
+
 | Sens | Élément |
 |---|---|
 | Entrée | Frameworks d'adoption et d'architecture du secteur |
@@ -50,7 +52,8 @@
 | Sortie | Rôles qui rattachent la propriété des coûts à **Invoicing & Chargeback** |
 | Alignement | CI/CD, plateformes ; **Governance, Policy & Risk** (conformité des tags et de l'allocation) |
 
-## Hierarchy plus tags
+## Hiérarchie et tags
+
 | Critère | Hiérarchie (comptes, subscriptions, projets, folders, OU) | Tags / labels |
 |---|---|---|
 | Rôle | **Structure** | **Granularité**, métadonnées |
@@ -66,6 +69,7 @@
 - Exemple de source de métadonnées côté data platform : tags de compute et tables système de facturation Databricks, voir [Databricks DE Professional — coûts](../../../02-databricks-de-professional/topics/05-cost-performance/07-couts.md).
 
 ### Exemple de stratégie de tags minimale
+
 | Clé | Exemple | Obligatoire | Usage |
 |---|---|---|---|
 | `team` | web | Oui | Showback par équipe |
@@ -74,8 +78,9 @@
 | `environment` | prod | Oui | Vue Opérations, shared cost par environnement |
 | `owner` | adresse de l'équipe | Recommandé | Routage des anomalies |
 
-## Shared cost methods
+## Répartir les coûts partagés
 ### Les méthodes
+
 | Méthode | Principe | Quand | Limite |
 |---|---|---|---|
 | **Proportional** | Au prorata de la dépense directe (ou d'une métrique) de chaque équipe ; terminologie proche : *cost-weighted allocation* | Défaut « juste » : la grosse équipe paie plus | Exige une allocation directe fiable |
@@ -108,7 +113,7 @@ Clé = vCPU-heures demandées par namespace : web 2 000, data 5 000, ml 3 000 (t
 ### Exemple officiel : validation de la répartition
 Pool partagé de **200 000 $** réparti en 37 500 + 37 500 + 50 000 + 75 000 = **200 000 $** → 18,75 % + 18,75 % + 25 % + 37,5 % = **100 %**.
 
-## Unallocatable costs
+## Coûts non allouables
 - Coût qui *cannot be categorized and allocated directly* : à **investiguer à bas niveau** (manuellement) ou à **estimer**, et à **suivre** par un KPI.
 - Causes typiques : ressource **sans tag**, service **non taggable** (support, certaines taxes, transfert réseau), compte sans propriétaire connu.
 - Traitement :
@@ -119,7 +124,7 @@ Pool partagé de **200 000 $** réparti en 37 500 + 37 500 + 50 000 + 75 000 = *
   5. si vraiment non taggable : le traiter comme **coût partagé** avec une règle explicite.
 - En Crawl, des efforts **mensuels** servent à trouver les propriétaires des comptes inconnus ou non taggés.
 
-## Shift left metadata
+## Shift left : les métadonnées dès la création
 - Définition (page Allocation) : imposer la propriété et les métadonnées **au moment de la création** d'une ressource, plutôt que les reconstruire ensuite par des campagnes de nettoyage de tags.
 
 | Crawl | Walk | Run |
@@ -130,6 +135,7 @@ Pool partagé de **200 000 $** réparti en 37 500 + 37 500 + 50 000 + 75 000 = *
 - KPI associé : % de déploiements **sans métadonnées** d'allocation ; % avec une exception de politique de tags non résolue ; violations **évitées** et taux d'exception.
 
 ## Personas
+
 | Persona | Responsabilités |
 |---|---|
 | **FinOps Practitioner** | Standards de **nommage** pour toutes les couches de hiérarchie ; standards de **conformité** ; coordonne le tagging avec COE / Data Platform, les niveaux de partage avec les propriétaires de services, la **granularité** avec le Leadership ; évalue la conformité |
@@ -140,6 +146,7 @@ Pool partagé de **200 000 $** réparti en 37 500 + 37 500 + 50 000 + 75 000 = *
 | **Allied** (Security, ITAM, Service Management) | Retour sur granularité et exigences de conformité de leur domaine |
 
 ## Maturité
+
 | Crawl | Walk | Run |
 |---|---|---|
 | Stratégie simple : comptes / projets / subscriptions rattachés via des **listes de propriétaires** | Stratégie **documentée** à plusieurs mécanismes (pas encore universelle) | Allocation à **n'importe quelle granularité**, stratégies cohérentes (métadonnées, hiérarchie, nommage) |
@@ -150,6 +157,7 @@ Pool partagé de **200 000 $** réparti en 37 500 + 37 500 + 50 000 + 75 000 = *
 | — | Propriétaires de plateformes en **showback** ; part du partagé incluse dans les forecasts ; processus *fair share* documenté | Partagé **distingué** du dédié ; onboarding de nouvelles unités **automatisé** |
 
 ## KPIs (mesures de succès)
+
 | KPI | Formule / contenu |
 |---|---|
 | **Allocation Accuracy Index (AAI)** | (Coûts directement attribués / coût total d'infrastructure) × 100 ; développé par le groupe *FinOps for Data Center* |
@@ -171,6 +179,7 @@ Pool partagé de **200 000 $** réparti en 37 500 + 37 500 + 50 000 + 75 000 = *
 - Le même calcul en **billed** (26 300 €, dont 12 000 € d'achat upfront au central) donne 11 500 / 26 300 = **43,7 %** : l'achat d'engagement écrase l'indicateur, d'où l'intérêt de le suivre en **amorti**.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse framework |
 |---|---|
 | Début de pratique, support entreprise faible | **Informed ignore** (central, explicite) |

@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Budgeting » de la mind map de [04 — Quantify Business Value](../04-quantify-business-value.md). Domaine officiel : **Quantify Business Value** (domaine 2 du FinOps Framework ; capability *Budgeting*, ex-*Budget Management*).
 
 ## L'essentiel en 5 lignes
-- **Définition** : *strategic and ongoing process for setting limits, monitoring, and managing technology spending*, aligné sur les objectifs business ; fixe le **financement approuvé**, suit dépense **et valeur**, ajuste en transparence, rend chaque **centre de coût responsable** ; porté surtout par la **Finance**.
-- **Budget ≠ prévision** : le budget est l'**engagement de l'organisation à financer** les propriétaires ; la prévision est la **promesse des propriétaires** de délivrer de la valeur pour cette dépense ; le budget se construit **à partir** des prévisions.
-- **Holdback** : réserve détenue par le propriétaire du budget, non affectée, pour changements, dépassements, erreurs de prévision et petites corrections ; elle **diminue** quand les workloads se stabilisent et se **récupère** une fois les risques compris.
-- **Cycle** : Crawl **annuel** (tableurs, holdback centralisé à la Finance) → Walk **hybride** → Run **trimestriel glissant** automatisé, avec **seuils d'exécution en temps réel** (alerte, approbation, throttle) **avant** le dépassement.
-- **Chiffres** : écart **budget vs réel** acceptable **20 % (Crawl) / 15 % (Walk) / 12 % (Run)** ; KPIs : **Burn Rate** = dépense ÷ période, **BvA** = (Budget − Actual) ÷ Budget, **BvF** = (Budget − Forecast) ÷ Budget.
+- **Principe** : le budget est l'**engagement** de l'organisation à financer les propriétaires ; la prévision est leur **promesse** de valeur ; la Finance pilote.
+- **Holdback** : réserve non affectée du budget owner pour dépassements et erreurs de prévision ; elle diminue quand les workloads se stabilisent.
+- **Escalade** : alerte de seuil → analyse et optimisation → holdback du budget owner → niveau supérieur ou Finance → décision du Leadership.
+- **Cycle** : Crawl annuel (tableurs, holdback à la Finance) → Walk hybride → Run trimestriel glissant, seuils temps réel **avant** le dépassement.
+- **Chiffres** : écart max budget vs réel **20 / 15 / 12 %** ; BvA = (Budget − Actual) ÷ Budget ; burn rate = dépense ÷ période.
 
-## Finance commitment (le budget, engagement de financement)
+## Le budget, engagement de financement
 ### Définition et contexte
+- **Définition officielle** : *« strategic and ongoing process for setting limits, monitoring, and managing technology spending »*, aligné sur les objectifs business.
 - Le Budgeting établit le financement **approuvé** du travail technologique prévu, suit la dépense **et la valeur** face à ce financement, fait des **ajustements transparents** et rend chaque **centre de coût budgété responsable**.
 - Il commence souvent **dans le processus budgétaire IT global** et mûrit avec la complexité du parc.
 - Les plateformes rapides (**cloud, IA, data cloud**) poussent vers des **cycles plus courts**, avec plus de souplesse via le **holdback** et les **ajustements hors cycle**.
@@ -20,6 +21,7 @@
 - Glossaire : **Budget** = *« An estimate of revenues and expenses companies plan to spend within a time period »*.
 
 ### Budget vs forecast (règle officielle)
+
 | | **Forecast** | **Budget** |
 |---|---|---|
 | Qui s'engage | Les propriétaires Engineering / Product | L'**organisation** |
@@ -31,6 +33,7 @@
 - Engineering garde son modèle de prévision à jour ; quand la prévision annonce un dépassement, les personas **travaillent ensemble** pour le résoudre.
 
 ### Les 3 blocs d'activités
+
 | Bloc | Contenu |
 |---|---|
 | **Create technology budgeting strategy** | Niveaux, **%** et facteurs de **holdback** ; durée du **cycle** (annuel, trimestriel…) |
@@ -38,6 +41,7 @@
 | **Track and manage budgets** | Seuils d'écart **budget/prévision** et **budget/réel** ; traitement des changements **hors cycle** |
 
 ### Entrées et sorties officielles
+
 | Entrées | Sorties |
 |---|---|
 | **Modèles de prévision** de toutes les parties prenantes ([Forecasting](02-forecasting.md)) | **Stratégie budgétaire** pour les propriétaires P&L et budget |
@@ -47,6 +51,7 @@
 | | Allocations aux centres de coût P&L pour **Invoicing & Chargeback** ([fiche](../03-understand-usage-cost/04-showback-chargeback.md)) |
 
 ### Personas
+
 | Persona | Rôle |
 |---|---|
 | **Finance** | Fixe **quand** les prévisions sont dues et leur fréquence ; **consolide** les prévisions fines en budgets ; définit **quotas, budgets et seuils d'exécution** ; rapporte réel vs budget et budget vs réel vs prévision |
@@ -56,7 +61,7 @@
 | **Engineering** | Surveille la dépense qui dépasse ou tend vers le budget ; optimise ; **fait approuver** par les budget owners les changements qui dégradent dépense ou valeur |
 | **Procurement** | Surveille budget vs réel pour repérer un dépassement qui touche les **engagements** ou contrats fournisseurs |
 
-## Holdback reserve (la réserve)
+## Le holdback, réserve pour les imprévus
 ### Définition
 - Réserve détenue par le **propriétaire du budget**, **non affectée** à un usage précis.
 - Couvre : **changements**, **dépassements**, **erreurs de prévision**, **petites corrections** dans la période budgétaire.
@@ -79,6 +84,7 @@ Pas à pas : 300 × 0,05 = 15 ; 500 × 0,15 = 75 ; budget = 800 + 90 = **890 k�
 Au trimestre suivant, l'entrepôt a tenu sa prévision à ±2 % : le holdback peut descendre à 3 % (300 × 0,03 = 9 k€), et les 6 k€ libérés sont **réaffectés**.
 
 ### Escalade d'un dépassement (5 étapes officielles)
+
 | Étape | Action | Personas |
 |---|---|---|
 | 1 | Un **rapport de seuil** signale le dépassement attendu | Engineering |
@@ -92,18 +98,44 @@ Au trimestre suivant, l'entrepôt a tenu sa prévision à ±2 % : le holdback pe
 - **Favorable** : dépense **en dessous** du plan. Un écart **fortement favorable** n'est **pas souhaitable** non plus : holdback inutilisé, fonds immobilisés, budget mal estimé.
 - L'ancienne page Budget Management parlait d'écart favorable comme « *potential benefit* » et d'écart défavorable comme « *risk* ».
 
-## Annual to rolling quarterly (le cycle et la maturité)
-| Niveau | Indicateurs (page actuelle) | Écart max budget vs réel |
-|---|---|---|
-| **Crawl** | **Tableurs** par propriétaire et système ; prévisions transformées **manuellement** en budgets ; analyse d'écart manuelle ou rapports standard ; granularité limitée par l'allocation ; **Engineering absent** ; holdback **centralisé à la Finance**, manuel et ad hoc ; cycle **annuel**, comme les autres budgets IT ; budget fixé à l'approbation et **rapproché après coup** | **20 %** |
-| **Walk** | Outils de suivi **structurés** ; modèles de prévision plus complexes ; cadence régulière **non automatisée** ; parties prenantes ont accès aux prévisions et budgets ; le FinOps revoit seuils et tendances ; **quelques budget owners de BU** gèrent le holdback ; processus holdback / dépassement existants mais ni automatisés ni universels ; cycle **hybride** (annuel + plus court pour les systèmes dynamiques) ; **affordability** vérifiée à la **gate de priorisation** | **15 %** |
-| **Run** | Suivi **distribué** et outillé ; **politique globale de métadonnées d'allocation** ; prévisions agrégeant de nombreux modèles et métriques ; budgets alignés sur **allocation et chargeback** ; visibilité fine (BU, centre de coût, équipe, produit, service) ; **source unique de vérité** temps réel ; échanges **automatiques** entre prévision, budget et comptabilité ; **plusieurs** owners gèrent le holdback ; processus holdback / dépassement **automatisés et obligatoires** ; cycle **court (trimestriel glissant)** automatisé ; **seuils d'exécution en temps réel** | **12 %** |
+## Du cycle annuel au trimestriel glissant : la maturité
+- **Crawl** (écart max budget vs réel : **20 %**) :
+  - **Tableurs** par propriétaire et système
+  - Prévisions transformées **manuellement** en budgets
+  - Analyse d'écart manuelle ou rapports standard
+  - Granularité limitée par l'allocation
+  - **Engineering absent**
+  - Holdback **centralisé à la Finance**, manuel et ad hoc
+  - Cycle **annuel**, comme les autres budgets IT
+  - Budget fixé à l'approbation et **rapproché après coup**
+- **Walk** (écart max budget vs réel : **15 %**) :
+  - Outils de suivi **structurés**
+  - Modèles de prévision plus complexes
+  - Cadence régulière **non automatisée**
+  - Parties prenantes ont accès aux prévisions et budgets
+  - Le FinOps revoit seuils et tendances
+  - **Quelques budget owners de BU** gèrent le holdback
+  - Processus holdback / dépassement existants mais ni automatisés ni universels
+  - Cycle **hybride** (annuel + plus court pour les systèmes dynamiques)
+  - **Affordability** vérifiée à la **gate de priorisation**
+- **Run** (écart max budget vs réel : **12 %**) :
+  - Suivi **distribué** et outillé
+  - **Politique globale de métadonnées d'allocation**
+  - Prévisions agrégeant de nombreux modèles et métriques
+  - Budgets alignés sur **allocation et chargeback**
+  - Visibilité fine (BU, centre de coût, équipe, produit, service)
+  - **Source unique de vérité** temps réel
+  - Échanges **automatiques** entre prévision, budget et comptabilité
+  - **Plusieurs** owners gèrent le holdback
+  - Processus holdback / dépassement **automatisés et obligatoires**
+  - Cycle **court (trimestriel glissant)** automatisé
+  - **Seuils d'exécution en temps réel**
 
 - **Cycles plus courts** et seuils plus larges : ajuster plus souvent, libérer le holdback inutilisé, repérer tôt les problèmes de prévision.
 - **Cycles fréquents** particulièrement utiles pour les **investissements IA**, plus rapides et soumis plus souvent que les projets classiques (financement par paliers, *incremental budgeting*).
 - Une organisation stable a besoin de **moins d'ajustements** et peut **réduire le holdback** à chaque cycle.
 
-## Live thresholds before overage (Shift Left)
+## Shift Left : des seuils temps réel avant le dépassement
 - **Shift Left** : le budget devient une **donnée d'entrée de la conception**, pas seulement une ligne de suivi.
   - Crawl : budget fixé à l'approbation, **rapproché du réel chaque mois**.
   - Walk : contrôle d'**affordability** à la gate de priorisation, **avant** d'engager le financement.
@@ -118,8 +150,9 @@ Budget mensuel 120 k€ ; dépense moyenne 4 k€/jour ; données de facturation
 3. Marge nécessaire = 8 + 4 = 12 k€.
 4. Seuil d'action = 120 − 12 = **108 k€** observés, soit **90 %** du budget. Un seuil à 100 % déclencherait **après** le dépassement réel.
 
-## Variance 20 15 12 (KPIs et calculs)
+## KPIs et calculs d'écart
 ### Les KPIs
+
 | KPI | Formule | Lecture |
 |---|---|---|
 | **CSP Cloud Budget Burn Rate** | Dépense cloud réelle ÷ période | Plus élevé = usage en plus ou coûts imprévus ; plus bas = efficacité ou économies ; succès = rythme **aligné** sur le budget |
@@ -140,6 +173,7 @@ Budget 500 000 $, prévision mise à jour 540 000 $, réel 570 000 $ sur 90 jour
 5. Piège : 70 000 ÷ 570 000 = 12,3 % (division par le réel) → formule **fausse**.
 
 ### Exemple pas à pas — un semestre
+
 | Mois | Budget | Réel | BvA mensuel |
 |---|---|---|---|
 | Janv. | 110 | 100 | (110 − 100) ÷ 110 = +9,1 % |
@@ -154,6 +188,7 @@ Budget 500 000 $, prévision mise à jour 540 000 $, réel 570 000 $ sur 90 jour
 - Burn rate moyen = 719 ÷ 6 = **119,8 k€/mois**, contre 115 k€ de budget moyen (690 ÷ 6).
 
 ### Les autres chiffres à ne pas confondre
+
 | Source | Chiffre |
 |---|---|
 | Budgeting actuel : budget vs réel | **20 / 15 / 12 %** |
@@ -162,6 +197,7 @@ Budget 500 000 $, prévision mise à jour 540 000 $, réel 570 000 $ sur 90 jour
 | Maturity Model (exemples) : prévision vs réel | < 20 / < 10 / < 5 % |
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse attendue |
 |---|---|
 | Dépassement prévu après analyse et optimisation | Demander le **holdback** au budget owner |

@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Planning and Estimating » de la mind map de [04 — Quantify Business Value](../04-quantify-business-value.md). Domaine officiel : **Quantify Business Value** (domaine 2 du FinOps Framework ; capability *Planning & Estimating*).
 
 ## L'essentiel en 5 lignes
-- **Définition officielle** : *« Estimation and exploration of potential cost and value »* d'un workload, dans un ou plusieurs modèles technologiques, s'il était mis en place ; c'est de l'**idéation exploratoire** qui alimente le Forecasting et l'optimisation, distincte du modèle détaillé et entretenu du Forecasting.
-- **3 blocs d'activités** : *Explore scenario(s) in a technology category* · *Estimate business value for defined scenario(s)* · *Implementation plan* (proof of concept, ajustement des modèles de prévision).
-- **Engineering mène** l'estimation dans son périmètre ; le FinOps Practitioner fixe les exigences et mesure l'exactitude ; la Finance fixe l'exactitude attendue et peut financer un essai ; le Leadership fixe les **seuils d'écart** et tranche entre scénarios.
-- **Maturité** : Crawl = estimation **ponctuelle et grossière** d'un seul propriétaire ; Walk = **modèle commun par gate**, niveau service, remises et carbone inclus ; Run = méthode commune + **registre** qui suit une estimation à travers les gates, avec **fourchette et niveau de confiance**.
-- **KPIs** : **CPI** = Earned Value ÷ Effective Cost (> 1 = mieux que le plan) ; **Time to Breakeven for AI Initiatives** = coût total du service IA ÷ coût journalier de la solution alternative ; écart estimation/réel dans un seuil fixé par l'organisation.
+- **Principe** : avant de décider, on estime le coût **et** la valeur de plusieurs scénarios *what-if* ; c'est exploratoire, la prévision vient ensuite.
+- **3 blocs** : explorer les scénarios · estimer leur valeur business · plan de mise en œuvre (PoC, ajustement des modèles de prévision).
+- **Engineering mène** ; le Practitioner fixe les exigences et mesure l'exactitude ; le Leadership fixe les seuils d'écart et tranche entre scénarios.
+- **Maturité** : Crawl = estimation ponctuelle et grossière ; Walk = modèle commun par gate ; Run = registre entre gates, avec **fourchette et niveau de confiance**.
+- **KPIs** : **CPI** = Earned Value ÷ Effective Cost (> 1 = mieux que le plan) ; **Time to Breakeven** = coût du service IA ÷ coût journalier de l'alternative.
 
 ## Où se place la capability
 ### Le triangle Estimer → Prévoir → Budgéter
+
 | | **Planning & Estimating** | Forecasting | Budgeting |
 |---|---|---|---|
 | Question | « Combien coûterait (et rapporterait) **ce scénario** ? » | « Combien allons-nous dépenser pour le travail **prévu** ? » | « Combien **s'engage-t-on à financer** ? » |
@@ -20,12 +21,13 @@
 - La page Budgeting cite la pratique d'un **« Capability Triangle »** Planning & Estimating · Forecasting · Budgeting qui soutient l'automatisation *Shift Left*.
 - Suite de la chaîne : [Forecasting](02-forecasting.md) puis [Budgeting](03-budgeting.md).
 
-### Historique du nom
-- Capability **absente des listes d'avant 2024**, présente dans le framework 2024–2026. Le parent la note « nouvelle en 2024 (à vérifier) » : la liste exacte des nouvelles capabilities 2024 n'est publiée que sous forme d'image.
-- Elle n'a pas été renommée en 2026 (la page des changements 2026 ne la mentionne pas).
+## Historique du nom (approfondissement)
+- Capability **absente des listes d'avant 2024**, présente dans les frameworks 2025 et 2026 (domaine Quantify Business Value). Sa date d'ajout exacte est dans « Points non confirmés ».
+- Elle n'a pas été renommée en 2026 (la page des changements 2026 ne la cite pas).
 
-## What if scenarios (explorer des scénarios)
+## Explorer des scénarios what-if
 ### Définition et périmètre
+- **Définition officielle** : *« Estimation and exploration of potential cost and value »* d'un workload, dans un ou plusieurs modèles technologiques, s'il était mis en place. C'est de l'**idéation exploratoire** qui alimente le Forecasting et l'optimisation, distincte du modèle détaillé et entretenu du Forecasting.
 - On estime le coût **et** la valeur d'un workload **qui n'existe pas encore** (ou d'un changement : migration, refonte, nouvelle région, nouveau modèle d'IA), dans une ou plusieurs **catégories technologiques** (Public Cloud, SaaS, Data Center, AI…).
 - La page inclut les opportunités d'**automatisation**, de **durabilité** et d'**optimisation**.
 - Le résultat est une **idéation** : on compare des options, on ne s'engage pas encore (c'est le rôle du budget).
@@ -45,6 +47,7 @@
 - **Recommander des ajustements aux modèles de prévision** : c'est ici que l'estimation devient une entrée du [Forecasting](02-forecasting.md).
 
 ### Les techniques d'estimation
+
 | Technique | Principe | Forces / limites |
 |---|---|---|
 | **Cost calculators** | Calculateurs de prix des fournisseurs | Bons pour **substituer un service** simple ; **pas** pour un environnement entier nouveau |
@@ -74,37 +77,85 @@ Ensuite, on ajoute la **valeur** : si B livre en 2 mois et A en 5 mois, et que c
 - Trial run du scénario B pendant 2 jours : 1 650 € mesurés, soit 1 650 ÷ 2 = 825 €/jour, ×30 = **24 750 €/mois** de compute, contre 24 000 € au calculateur → écart de (24 750 − 24 000) ÷ 24 000 = **+3,1 %**. L'essai **corrige** l'estimation avant décision.
 - Le coût de l'essai (1 650 €) est financé par la R&D ou un budget existant ; la Finance peut le financer si cela améliore l'exactitude.
 
-## Engineering leads (qui fait quoi)
+## Qui fait quoi : Engineering mène
 ### Personas de la capability
-| Persona | Rôle dans Planning & Estimating |
-|---|---|
-| **Engineering** | **Mène** l'estimation dans son domaine ; surveille les **déclencheurs** (prévision > budget, optimisation, onboarding, architecture) ; estime l'impact de coût des changements de **code et de configuration** ; fait approuver les changements qui touchent la dépense ; met à jour les modèles de prévision qu'il possède ; conçoit avec coût, optimisation et carbone en tête |
-| **FinOps Practitioner** | Fixe les **exigences et paramètres** d'estimation ; produit des estimations fines ; aide à définir les KPIs ; fournit les données de coût aux modèles de prévision ; intègre prix, politiques et coûts partagés ; rapporte la dépense estimée et les **tendances d'exactitude** ; **compare l'évitement projeté aux résultats observés en séparant avoidance, savings et cost reduction** |
-| **Product** | Suit des KPIs produit d'efficacité ; travaille avec Sustainability sur des KPIs **carbone unitaires (MTCO2e)** ; estime **coût et valeur sur le cycle de vie** ; priorise la demande dans les limites d'**affordability** et de valeur |
-| **Finance** | Définit l'**exactitude** et le niveau de détail attendus ; compare prix, engagements, marketplace et **BYOL** ; rapporte budget vs réel vs prévision vs estimation ; **finance les essais** quand ils améliorent l'exactitude |
-| **Leadership** | Soutient Engineering ; fixe les **seuils d'écart** des estimations ; arbitre les priorités concurrentes et **tranche entre scénarios** |
-| **Sustainability** (allied) | Fournit les **données carbone** réelles et estimées pour les modèles ESG ; fixe les objectifs avec l'équipe ESG |
+- **Engineering** :
+  - **Mène** l'estimation dans son domaine
+  - Surveille les **déclencheurs** (prévision > budget, optimisation, onboarding, architecture)
+  - Estime l'impact de coût des changements de **code et de configuration**
+  - Fait approuver les changements qui touchent la dépense
+  - Met à jour les modèles de prévision qu'il possède
+  - Conçoit avec coût, optimisation et carbone en tête
+- **FinOps Practitioner** :
+  - Fixe les **exigences et paramètres** d'estimation
+  - Produit des estimations fines
+  - Aide à définir les KPIs
+  - Fournit les données de coût aux modèles de prévision
+  - Intègre prix, politiques et coûts partagés
+  - Rapporte la dépense estimée et les **tendances d'exactitude**
+  - **Compare l'évitement projeté aux résultats observés en séparant avoidance, savings et cost reduction**
+- **Product** :
+  - Suit des KPIs produit d'efficacité
+  - Travaille avec Sustainability sur des KPIs **carbone unitaires (MTCO2e)**
+  - Estime **coût et valeur sur le cycle de vie**
+  - Priorise la demande dans les limites d'**affordability** et de valeur
+- **Finance** :
+  - Définit l'**exactitude** et le niveau de détail attendus
+  - Compare prix, engagements, marketplace et **BYOL**
+  - Rapporte budget vs réel vs prévision vs estimation
+  - **Finance les essais** quand ils améliorent l'exactitude
+- **Leadership** :
+  - Soutient Engineering
+  - Fixe les **seuils d'écart** des estimations
+  - Arbitre les priorités concurrentes et **tranche entre scénarios**
+- **Sustainability** (allied) :
+  - Fournit les **données carbone** réelles et estimées pour les modèles ESG
+  - Fixe les objectifs avec l'équipe ESG
 
 - Gouvernance : Engineering travaille avec le FinOps pour vérifier la conformité aux **politiques**, les hypothèses de **prix** (on-demand, remisé, niveau d'engagement) et les coûts partagés ou de support. La Finance peut ouvrir un **budget de PoC**.
 
 ### Entrées et sorties officielles
+
 | Entrées | Sorties |
 |---|---|
-| Déclencheurs venant de Workload/**Usage Optimization**, **Rate Optimization**, **Reporting & Analytics**, **Onboarding Workloads** et des besoins du **Forecasting** | **Estimations par scénario** : coût, **carbone**, délai de livraison |
+| Déclencheurs venant d'**Usage Optimization**, de **Rate Optimization**, de **Reporting & Analytics**, de l'**onboarding** des workloads (**Architecting & Workload Placement**) et des besoins du **Forecasting** | **Estimations par scénario** : coût, **carbone**, délai de livraison |
 | Détails du système ou du workload actuel | **Recommandation** entre scénarios concurrents |
 | Exigences fonctionnelles et non fonctionnelles de la cible | **Risques** probables et **niveaux de confiance** |
 | Scénarios à modéliser, état futur souhaité | **Data quality scorecard** (KPIs, fréquence de revue) |
-| Lignes directrices d'architecture | |
+| Lignes directrices d'architecture (**Architecting & Workload Placement**) | |
 | Paramètres d'estimation (**horizon**, niveau d'exactitude) | |
 | Connaissance des réglementations ESG ; données validées | |
 
-## Range and confidence (fourchette et niveau de confiance)
+- Noms actuels du framework 2026. La page cite encore les anciens : *Workload Optimization*, *Onboarding Workloads*, *Architecting for Cloud*.
+
+## Fourchette, niveau de confiance et maturité
 ### La maturité de l'estimation
-| Niveau | Ce que dit la page |
-|---|---|
-| **Crawl** | Modèles de build simples ; attentes d'exactitude et de granularité **lâches** ; **un seul propriétaire**, estimation **ponctuelle et grossière** (*single-point*), sans méthode ni registre partagés ; documentation manuelle ; **extrapolation de tendance** ; peu de coûts partagés ; peu de suivi estimation vs réel ; outils fournisseur pour l'empreinte carbone |
-| **Walk** | Plus de modèles et de techniques ; estimations au **niveau service** ; **modèle commun dans chaque gate**, mais **pas de registre entre gates** (l'estimation est refaite à chaque gate) ; inclut **rate optimization, commitment discounts et objectifs carbone** ; cadence régulière, non automatisée ; personas alliées ont accès ; le FinOps revoie l'exactitude régulièrement |
-| **Run** | Estimation à grande échelle ; **méthode commune + registre léger** qui porte **une même estimation** à travers les gates **prioritization, commercial et architecture**, avec **fourchette et niveau de confiance explicites** ; très granulaire ; coûts partagés, plateforme, support, durabilité et politiques inclus ; prix **ajustés des remises et amortis** ; soutient le forecasting rolling, trend et driver-based ; aligné sur l'allocation ; visibilité temps réel, intégration ESG et comptable |
+- **Crawl** :
+  - Modèles de build simples
+  - Attentes d'exactitude et de granularité **lâches**
+  - **Un seul propriétaire**, estimation **ponctuelle et grossière** (*single-point*), sans méthode ni registre partagés
+  - Documentation manuelle
+  - **Extrapolation de tendance**
+  - Peu de coûts partagés
+  - Peu de suivi estimation vs réel
+  - Outils fournisseur pour l'empreinte carbone
+- **Walk** :
+  - Plus de modèles et de techniques
+  - Estimations au **niveau service**
+  - **Modèle commun dans chaque gate**, mais **pas de registre entre gates** (l'estimation est refaite à chaque gate)
+  - Inclut **rate optimization, commitment discounts et objectifs carbone**
+  - Cadence régulière, non automatisée
+  - Personas alliées ont accès
+  - Le FinOps revoie l'exactitude régulièrement
+- **Run** :
+  - Estimation à grande échelle
+  - **Méthode commune + registre léger** qui porte **une même estimation** à travers les gates **prioritization, commercial et architecture**, avec **fourchette et niveau de confiance explicites**
+  - Très granulaire
+  - Coûts partagés, plateforme, support, durabilité et politiques inclus
+  - Prix **ajustés des remises et amortis**
+  - Soutient le forecasting rolling, trend et driver-based
+  - Aligné sur l'allocation
+  - Visibilité temps réel, intégration ESG et comptable
 
 ### Shift Left appliqué à l'estimation
 - Crawl : estimations **isolées et ponctuelles**.
@@ -135,7 +186,7 @@ Ensuite, on ajoute la **valeur** : si B livre en 2 mois et A en 5 mois, et que c
 - Choisir dès l'estimation un scénario moins cher qu'une alternative **produit de l'avoidance** (la dépense évitée n'a jamais existé), pas des savings : voir [Savings vs Avoidance](06-savings-vs-avoidance.md).
 - Exemple : scénario retenu C à 32 000 € au lieu de B à 35 900 € → avoidance **projetée** de 3 900 €/mois, à valider après mise en service (contrefactuel = B).
 
-## CPI and breakeven (les KPIs)
+## Les KPIs : CPI et Time to Breakeven
 ### CPI — Cost Performance Indicator
 - Issu de l'**Earned Value Management** ; la page indique qu'il s'applique à **toutes** les capabilities du domaine Quantify Business Value.
 - **CPI = Earned Value ÷ Effective Cost** (pour une période).
@@ -172,6 +223,7 @@ Contre-exemple : unit economic réelle 0,060 € → % Complete = 0,050 ÷ 0,060
 - Écart estimation vs réel : seuil fixé par l'organisation (Leadership).
 
 ## Tableaux de comparaison / de décision
+
 | Situation dans l'énoncé | Capability |
 |---|---|
 | Comparer **trois architectures candidates** avant décision | **Planning & Estimating** |
@@ -267,6 +319,9 @@ Estimations par scénario (coût, carbone, délai), **recommandation** entre sc�
 **Non** : l'écart doit rester dans un **seuil convenu** par l'organisation (fixé par le Leadership).
 </details>
 
+## Points non confirmés
+- Planning & Estimating ferait partie des **7 capabilities ajoutées en 2024** : la page des changements 2024 ne nomme en clair que Licensing & SaaS et Architecting for Cloud ; la liste complète n'est publiée que sous forme d'image.
+
 ## Sources
 - https://www.finops.org/framework/capabilities/planning-estimating/ — définition, 3 blocs, techniques (trial run 1-3 jours), maturité, personas, KPIs CPI et Time to Breakeven, entrées / sorties
 - https://www.finops.org/kpi/time-to-achieve-business-value/ — KPI Time to Breakeven for AI Initiatives
@@ -275,3 +330,5 @@ Estimations par scénario (coût, carbone, délai), **recommandation** entre sc�
 - https://www.finops.org/framework/capabilities/unit-economics/ — AI Initiative ROI (exemple 150 %)
 - https://www.finops.org/framework/domains/quantify-business-value/ — les 5 capabilities du domaine
 - https://www.finops.org/insights/2024-finops-framework/ — changements 2024 (nouvelles capabilities)
+- https://www.finops.org/insights/2026-finops-framework/ — renommages 2026 (Workload Optimization → Usage Optimization, Architecting for Cloud → Architecting & Workload Placement)
+- https://www.finops.org/framework/capabilities/architecting-workload-placement/ — l'onboarding des workloads est décrit dans cette capability

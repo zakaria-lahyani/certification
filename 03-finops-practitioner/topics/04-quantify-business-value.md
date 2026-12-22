@@ -1,6 +1,30 @@
 # Domaine 2 : Quantify Business Value
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** montrer que chaque euro technologique produit la valeur attendue : on estime, prévoit et budgète la dépense, puis on la rapporte à la valeur.
+- **L'image à retenir :** un voyage en voiture. L'estimation compare les itinéraires, la prévision calcule l'essence du trajet choisi, le budget est l'argent confié au conducteur avec une roue de secours (le holdback), et la consommation aux 100 km (le coût unitaire) dit si l'on conduit bien, même quand le plein coûte plus cher parce qu'on roule plus loin.
+- **La question à se poser à l'examen :** « L'énoncé parle-t-il d'options pas encore choisies, du travail déjà prévu, d'un engagement de financement ou de la valeur obtenue par euro ? » Puis, pour un calcul : « Est-ce que je divise bien par la référence (prévision, budget, unité) ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse (pourquoi) |
+|---|---|
+| Comparer plusieurs architectures, trial run avant décision | **Planning & Estimating** (what-if, exploratoire) |
+| Projeter la dépense du travail déjà décidé | **Forecasting** (modèle statistique entretenu) |
+| Fixer l'enveloppe, le holdback, la durée du cycle | **Budgeting** (engagement porté par la Finance) |
+| La dépense suit les utilisateurs, commandes, transactions | Prévision **driver-based** (indicateur métier) |
+| Workload stable depuis longtemps | Prévision **trend-based** (l'historique suffit) |
+| Re-prévoir chaque mois sur 12 mois glissants | **Rolling** ; le Run combine les trois méthodes |
+| Dépassement attendu après analyse et optimisation | Demander le **holdback** au budget owner |
+| Agir **avant** le dépassement | **Seuils temps réel** (alerte, approbation, throttle) = Run |
+| Facture en hausse, CFO inquiet | Regarder le **coût unitaire** (s'il baisse : croissance saine) |
+| Coût par vCPU, par Go, par token | **Resource efficiency** metric (maîtrisée par Engineering) |
+| Cost to serve, coût par client ou par transaction | **Business unit** metric (signe de maturité) |
+| Dépense existante qui baisse (rightsizing, remise) | **Savings** / run rate reduction (visible sur la facture) |
+| Dépense future évitée (anomalie, choix de conception) | **Cost avoidance** (baseline contrefactuelle exigée) |
+| Se comparer à d'autres entreprises | Benchmark **externe** (données agrégées, infos sensibles protégées) |
+
 ## Fiches détaillées par sujet
 - [Planning & Estimating](04-quantify-business-value/01-planning-estimating.md) — scénarios what-if, techniques (trial run), Engineering mène, fourchette et confiance, CPI et Time to Breakeven
 - [Forecasting](04-quantify-business-value/02-forecasting.md) — modèle statistique, méthodes trend / driver / rolling, maturité, Forecast Accuracy et Drift Rate, seuils selon la source
@@ -14,7 +38,7 @@
 **Le domaine** (quantifier la valeur business) : relier l'usage et le coût technologiques à la **valeur délivrée** aux parties prenantes. On rattache les métriques d'usage et de coût aux **budgets**, on **prévoit** à partir de l'historique et des plans futurs, on fixe et mesure des **KPIs**, on se **compare** (benchmark) entre équipes et avec d'autres organisations. Objectif : montrer que la valeur créée par l'usage reste **dans les attentes**.
 - Coût et valeur se mesurent en **argent**, en **durabilité** (carbone) et via des métriques de **performance** IT ou organisationnelle (disponibilité, fiabilité, satisfaction client), sur des **mesures objectives**.
 - Le framework recommande **FOCUS** pour standardiser les données des unit economics et des KPIs.
-- 5 capabilities : **Planning & Estimating · Forecasting · Budgeting · KPIs & Benchmarking · Unit Economics**.
+- 5 capabilities : **Planning & Estimating · Forecasting · Budgeting · KPIs & Benchmarking · Unit Economics**. Chacune a **3 blocs** d'activités officiels (détail dans les fiches).
 
 ### Ancien nom → nom actuel (la banque de questions peut mélanger les versions)
 
@@ -24,10 +48,10 @@
 | Forecasting | **Forecasting** (inchangé) | 2024 | Confirmé |
 | Budget Management | **Budgeting** | 2024 | Confirmé (lien « former Budget Management page ») |
 | Measuring Unit Costs | **Unit Economics** | 2024 | Confirmé (lien « measure-unit-costs ») |
-| *(nouvelle)* | **Planning & Estimating** | 2024 | (à vérifier) : absente des anciennes listes, présente en 2025 ; la liste exacte des 7 nouvelles capabilities 2024 n'est que dans une image |
+| *(pas d'ancien nom)* | **Planning & Estimating** | — | Absente des listes d'avant 2024, présente en 2025 et 2026, non renommée en 2026 |
 | Benchmarking | **KPIs & Benchmarking** (« KPI & Benchmarking ») | 2026 | Confirmé (changements 2026) |
 
-> Les anciennes pages donnaient des **seuils chiffrés différents** (voir « Seuils chiffrés » plus bas). Si une question cite un ancien nom, réponds avec la logique de la capability correspondante.
+> Les anciennes pages donnaient des **seuils chiffrés différents** (voir « Chiffres à connaître »). Si une question cite un ancien nom, réponds avec la logique de la capability correspondante.
 
 ### La chaîne Estimer → Prévoir → Budgéter
 
@@ -38,131 +62,47 @@
 | Porteur | **Engineering** (avec le soutien du FinOps) | FinOps Practitioner, Finance, Product | **Finance** (compile les budgets), avec le FinOps sur la stratégie |
 | Alimente | Les prévisions et l'optimisation | Les budgets | Les limites des équipes, la responsabilité financière |
 
-**Flux officiels d'entrées / sorties** (pages capabilities) :
-- **Planning & Estimating** est déclenché par Usage / Rate Optimization, Reporting & Analytics, l'onboarding ou Forecasting → produit des estimations de coût, de **carbone** et de délai par scénario, une **recommandation** entre scénarios concurrents, les **risques et niveaux de confiance**, et une fiche de qualité des données.
-- **Forecasting** reçoit les données de coût et d'usage de **Reporting & Analytics** et les estimations de **Planning & Estimating** → transmet ses attentes au **Budgeting**.
-- **Budgeting** reçoit les modèles de prévision des parties prenantes, la stratégie budgétaire de **Leadership et Finance** et la stratégie P&L / cost centers de l'**Allocation** → produit la stratégie budget et holdback, les budgets par propriétaire, un **processus d'ajustement hors cycle** et les allocations par cost center pour **Invoicing & Chargeback**.
-- **KPIs & Benchmarking** reçoit les orientations de **Unit Economics**, les dashboards de Reporting & Analytics et les données normalisées (FOCUS) → nourrit le **Forecasting** (tendances de KPIs) et donne les **priorités** à Usage et Rate Optimization.
-- **Unit Economics** reçoit coût, usage, données de valeur et de demande (FOCUS conseillé) → produit des **cibles par scope** (fourchettes, seuils).
+**Flux officiels** (pages capabilities, noms actuels) :
+- Estimating → Forecasting → Budgeting → **Invoicing & Chargeback** (allocations par cost center) : chaque capability passe sa sortie à la suivante.
+- **Reporting & Analytics** fournit coût et usage au Forecasting ; **KPIs & Benchmarking** lui envoie les tendances de KPIs et donne les **priorités** à Usage et Rate Optimization ; **Unit Economics** produit des **cibles par scope** (fourchettes, seuils).
+- Budgeting reçoit la stratégie budgétaire de **Leadership et Finance** et la stratégie P&L / cost centers de l'**Allocation**.
 
 Règle officielle : le **budget** = l'engagement de l'organisation à financer les propriétaires à un certain niveau ; la **prévision** = la promesse des propriétaires de délivrer de la valeur pour cette dépense. Une fois une prévision acceptée, le propriétaire doit la tenir **ou** chercher un financement complémentaire (*variance funding*).
 
-### Planning & Estimating (planification et estimation)
-- **Définition** : *estimation and exploration of potential cost and value* d'un workload dans un ou plusieurs modèles technologiques, s'il était mis en place. Idéation exploratoire qui alimente le forecasting et l'optimisation.
-- **Activités officielles (3 blocs)** : **Explore scenario(s) in a technology category** (périmètre et niveau de détail de l'estimation, paramètres de l'état futur) · **Estimate business value for defined scenario(s)** · **Implementation plan** (planifier un **proof of concept**, recommander des ajustements aux modèles de prévision).
-- **Méthodes** : calculateurs de coût (bons pour substituer un service, moins pour une appli entière) · calculateurs carbone · comparaison avec des **applications similaires** · **extrapolation des coûts passés** · plans futurs (lancement progressif des environnements) · **trial run** (créer puis supprimer un environnement en IaC, ~1–3 jours, financé par la R&D ou un budget existant).
-- Inclure : remises (rate optimization, commitment discounts), coûts partagés, support, objectifs carbone, politiques.
-- Le Practitioner **sépare avoidance, savings et cost reduction**, et compare l'évitement projeté aux résultats observés.
-- **Maturité** (qualitative, pas de chiffre) :
-  - Crawl : un seul propriétaire, estimation **ponctuelle et grossière** pour sa propre décision ; pas de méthode ni de registre partagés.
-  - Walk : **modèle commun** par étape de décision (*gate*), estimations au niveau service, remises et carbone inclus, revue régulière de l'exactitude.
-  - Run : méthode commune + **registre** léger qui suit une estimation à travers les gates (priorisation, commercial, architecture) ; **fourchette et niveau de confiance explicites**, coûts partagés et support inclus.
-- **Personas** : Engineering mène ; Practitioner fixe les exigences et rapporte l'exactitude ; Product estime coût et valeur sur le cycle de vie ; Finance fixe l'exactitude attendue, peut financer les essais ; Leadership fixe les seuils d'écart et arbitre ; Sustainability fournit les données carbone.
-- **KPIs** :
-  - **CPI** (*Cost Performance Indicator*) = Earned Value ÷ Effective Cost ; Earned Value = coût budgété de la période × % d'avancement (% mesuré via une **unit economic** attendue vs réelle). **CPI > 1** = mieux que le plan, = 1 conforme, < 1 en retard.
-  - **Time to Breakeven for AI Initiatives** = coût total du service IA ÷ coût journalier de la solution alternative.
-  - Écart estimation vs réel dans un **seuil défini par l'organisation** ; modèles sur données **amorties et ajustées des remises**.
+### Planning & Estimating
+- Estimer et explorer le coût **et la valeur** d'un workload avant qu'il existe ; Engineering mène, le Leadership tranche entre scénarios.
+- Techniques : calculateurs (bons pour **substituer un service**), comparaison avec une appli similaire, extrapolation, lancement par phases, **trial run** en IaC (1 à 3 jours, financé par la R&D ou un budget existant).
+- Maturité : Crawl = estimation ponctuelle grossière → Walk = modèle commun par gate, remises et carbone inclus → Run = registre entre gates, **fourchette et niveau de confiance**.
+- KPIs : **CPI** = Earned Value ÷ Effective Cost (> 1 = mieux que le plan) ; **Time to Breakeven for AI Initiatives** = coût total du service IA ÷ coût journalier de l'alternative. Détail : [fiche](04-quantify-business-value/01-planning-estimating.md).
 
-### Forecasting (prévision)
-- **Définition** : *creating a model of the anticipated future cost and value of IT systems* à l'aide de **méthodes statistiques**, des tendances historiques, des **changements prévus** et des métriques associées.
-- **Activités officielles (3 blocs)** : **Manage the forecasting strategy** (critères, **horizon de temps**, seuils d'écart liés aux objectifs) · **Create forecast models** (technique selon le niveau de l'organisation, paramètres de calendrier et de prix) · **Track & Manage forecasts** (affiner les modèles, décider comment la prévision alimente le budget, traiter les anomalies).
-- Alimente le **Budgeting** ; l'**Estimating** fournit les entrées. Mise à jour lors de nouvelles fonctionnalités, de modernisations, d'optimisations, ou via des **prévisions intermédiaires** liées aux *business drivers*.
+### Forecasting
+- Modèle statistique du coût et de la valeur futurs du travail prévu, sur données **amorties et ajustées des remises** (EffectiveCost).
+- Méthodes : **trend-based** (stable), **driver-based** (indicateur métier), **rolling** (re-prévision régulière) ; *static* (ancienne page) = immature.
+- Maturité : Crawl = historique manuel, Engineering absent → Walk = rolling + trend, remises incluses → Run = **rolling + trend + driver**, flux automatisé vers la comptabilité.
+- KPIs : Forecast Accuracy Rate = (Forecast − Actual) ÷ Forecast ; Forecast Drift Rate = (Nouvelle − Ancienne) ÷ Ancienne. **Chaque organisation fixe son écart acceptable** ; Product et Leadership fixent les seuils. Détail : [fiche](04-quantify-business-value/02-forecasting.md).
 
-| Méthode | Principe | Quand l'utiliser |
-|---|---|---|
-| **Historical / trend-based** | Prolonger la tendance passée (idéalement avec la saisonnalité) | Workloads **stables** |
-| **Driver-based** | Relier le coût à un **indicateur métier** (comptes actifs, transactions, impressions publicitaires) | Croissance pilotée par l'activité, lancement produit |
-| **Rolling** | Re-prévoir régulièrement le mois / trimestre / année suivants | Environnements dynamiques |
-| *Static* (ancienne page) | Une prévision pour l'exercice fiscal, sans ajustement | Peu mature, à éviter pour le cloud |
-
-- **Maturité** :
-  - Crawl : modèles **manuels / ad hoc**, basés surtout sur l'**historique** ; analyse d'écart manuelle ; visibilité agrégée (BU ou centre de coût) ; Engineering pas impliqué.
-  - Walk : prévision suivie face au réel et utilisée pour fixer les budgets ; inclut **rate optimization et commitment discounts** ; modèles **rolling et trend-based** ; mises à jour régulières mais pas automatisées ; accès des parties prenantes aux données.
-  - Run : combinaison **rolling + trend-based + driver-based** ; inclut les opportunités d'**usage optimization** ; données **amorties et ajustées des remises** ; politique globale de métadonnées d'allocation ; visibilité fine (équipe, produit, service) ; flux automatisé vers la comptabilité.
-- **Personas** : Practitioner (stratégie, prévisions fines, reporting budget vs réel vs prévision) ; Finance (calendrier et fréquence des prévisions, KPIs) ; Product et Leadership (**fixent les seuils d'écart**) ; Engineering (surveille, fait approuver les changements qui dégradent la prévision) ; Procurement (prévisions qui dépassent le budget).
-- **KPIs (KPI Library)** :
-  - **Forecast Accuracy Rate (Spend)** = (Forecast − Actual) ÷ Forecast. Variantes *Usage* et *Carbon Emissions*.
-  - **Forecast Drift Rate** = (Nouvelle prévision − Prévision précédente) ÷ Prévision précédente → stabilité du modèle.
-  - Le **pourcentage** est l'indicateur principal (le montant en € complète). **Chaque organisation définit son écart acceptable.**
-  - Alertes aux parties prenantes quand le seuil d'écart est dépassé ou qu'un dépassement de budget menace.
-
-### Budgeting (budgétisation)
-- **Définition** : *strategic and ongoing process for setting limits, monitoring, and managing technology spending*, aligné sur les objectifs business. Fixe le financement approuvé du travail prévu, suit dépense **et valeur** face à ce financement, ajuste en transparence, rend chaque centre de coût **responsable**. Porté surtout par la **Finance**.
-- **Activités officielles (3 blocs)** : **Create technology budgeting strategy** (niveaux et % de **holdback**, durée du cycle budgétaire) · **Set Budgets** (budgets qui encadrent les équipes, lien avec la prévision) · **Track and manage budgets** (seuils d'écart **budget/prévision** et **budget/réel**, traitement des changements **hors cycle**).
-- **Budget vs Actual (BvA)** (terminologie) : rapport qui compare budget ou prévision et réel pour suivre les tendances et la précision des prévisions.
-- **Favorable to budget** = moins de dépense que prévu. Un fort favorable n'est **pas idéal non plus** (budget mal estimé, argent immobilisé) ; un défavorable (*unfavorable*) exige une action immédiate.
-- **Holdback** : financement accordé au propriétaire **au-delà** du périmètre documenté, réservé aux changements, dépassements, erreurs de prévision et petites corrections. Il **diminue** quand les workloads se stabilisent ; plus gros pour les usages très dynamiques ; à **récupérer et réaffecter** une fois les risques compris.
-- **Escalade d'un dépassement** : 1) alerte de seuil (Engineering) → 2) analyse et optimisation (Engineering, Product) → 3) demande de holdback au propriétaire du budget → 4) escalade vers un propriétaire de niveau supérieur ou la Finance → 5) **Leadership** approuve un ajustement (et son impact sur les attentes) ou refuse et fait corriger.
-- **Incremental budgeting** : financement par paliers, utile pour les **investissements IA**.
-- **Shift left** : le budget devient une **donnée d'entrée de la conception**, pas seulement une ligne de suivi.
-- **Maturité** :
-  - Crawl : tableurs ; budgets manuels à partir des prévisions ; holdback **centralisé à la Finance** ; cycle **annuel**, rapproché du réel **après coup** ; Engineering absent.
-  - Walk : outils structurés ; cycle **hybride** annuel + plus court pour les systèmes dynamiques ; holdback chez quelques propriétaires de BU ; vérification de l'**affordability** à la gate de priorisation.
-  - Run : cycle **trimestriel glissant**, collecte des prévisions automatisée ; budgets alignés sur **chargeback et allocation** ; holdback distribué ; **seuils d'exécution en temps réel** (alerte, gate d'approbation, *throttle*) **avant** le dépassement, avec marge pour le délai des données de facturation, un propriétaire et un délai de réponse par seuil ; source unique de vérité.
-- **Personas** : Finance (exigences de prévision, compile les budgets, quotas et seuils) ; Leadership (gère budgets et seuils d'écart, arbitre) ; Practitioner (stratégie, KPIs, reporting, exceptions) ; Product (priorise selon l'affordability et la valeur) ; Engineering (surveille, optimise) ; Procurement (dépassements qui touchent les engagements fournisseurs).
-- **KPIs** :
-  - **CSP Cloud Budget Burn Rate** = dépense réelle ÷ période → aligner le rythme de consommation sur le budget.
-  - **% Variance Budgeted vs Actual** = (Budget − Actual) ÷ Budget.
-  - **% Variance Budgeted vs Forecasted** = (Budget − Forecast) ÷ Budget.
-  - **CSP Cloud Carbon Budget Burn Rate** = émissions allouées ÷ période.
-  - Écart budget/réel maximal : **20 % (Crawl) / 15 % (Walk) / 12 % (Run)**.
-
-### Seuils chiffrés (à connaître par cœur, avec leur source)
-
-| Source | Crawl | Walk | Run |
-|---|---|---|---|
-| **Budgeting** actuel : écart max budget vs réel | 20 % | 15 % | 12 % |
-| **Forecasting** actuel | — aucun chiffre : « chaque organisation définit son écart acceptable » | | |
-| Page **Maturity Model** (exemple illustratif) : écart prévision vs réel | < 20 % | < 10 % | < 5 % |
-| Ancienne page **Forecasting** : écart max prévision vs réel | 20 % | 15 % | 12 % |
-| Ancienne page **Budget Management** | — | — | dans les **5 %** du budget |
+### Budgeting
+- Processus continu pour fixer des limites, suivre et gérer la dépense technologique ; **la Finance pilote**, chaque centre de coût est responsable.
+- **Holdback** : réserve au-delà du périmètre documenté pour changements, dépassements, erreurs de prévision ; elle diminue quand les workloads se stabilisent, se récupère et se réaffecte.
+- **Escalade** : alerte de seuil → analyse et optimisation → holdback du budget owner → propriétaire supérieur ou Finance → **Leadership** décide.
+- Un écart **fortement favorable** n'est pas idéal (fonds immobilisés) ; un défavorable exige une action immédiate. Investissements IA : cycles courts, financement **par paliers**.
+- Maturité : Crawl = tableurs, cycle **annuel**, holdback centralisé à la Finance → Walk = cycle **hybride**, affordability à la gate de priorisation → Run = **trimestriel glissant**, holdback distribué, **seuils temps réel avant** le dépassement. Détail : [fiche](04-quantify-business-value/03-budgeting.md).
 
 ### KPIs & Benchmarking
-- **Définition** : *using KPIs to evaluate optimization, performance, and business value across diverse technology categories*, à tous les scopes et face aux pairs. Le benchmark compare des KPIs ; **pas de donnée parfaite** : affiner en continu.
-- **Activités officielles (3 blocs)** : **Determine Organizational Benchmarks** (KPIs utiles, benchmarks internes entre équipes et scopes, benchmarks externes) · **Align KPIs and Benchmarks with Organizational Strategy** (avec Leadership et Finance, revus dans le temps, présentés en termes exécutifs) · **Drive Continuous Improvement Through Benchmarking Insights** (transformer les écarts en actions priorisées, cibles avec responsables, suivi de la maturité face aux pairs).
-- 2026 : un benchmark n'a de sens qu'avec des **KPIs alignés sur les catégories technologiques** et le contexte business de chaque **FinOps Scope**, pas des valeurs par défaut propres au cloud.
-
-| | **Benchmarking interne** | **Benchmarking externe** |
-|---|---|---|
-| Compare | Équipes, produits, scopes | Organisations pairs, pratiques du secteur |
-| Conditions | KPIs clairement définis, objectifs transparents, données exactes, leadership qui soutient ; **gamification** / incitations possibles | **Protéger** prix, usage et infos commerciales sensibles ; données agrégées ; canaux appropriés avec gouvernance |
-| Sources | Données internes, self-service | Communauté FinOps Foundation, **State of FinOps** (data.finops.org), analystes, intégrateurs, fournisseurs ; Working Groups (Run) |
-
-- **Cost avoidance vs cost savings** :
-  - **Savings / run rate reduction** : baisse de la dépense **existante** (le *run rate*) suite à une action directe : rightsizing, arrêt de ressources, décommissionnement, achat de remises. Le glossaire précise que « savings » devrait désigner la dépense **inférieure au budget** fixé par la Finance.
-  - **Cost avoidance** : dépense **future évitée**, *not a reduction from the existing run rate* (ex. : mettre à jour un logiciel vieillissant pour éviter les frais de support étendu, corriger une anomalie avant qu'elle ne coûte).
-  - Une revendication d'avoidance crédible exige : **baseline contrefactuelle documentée**, hypothèses de demande stables, preuve de l'intervention, **horizon de temps**, **validation après coup**.
-- **Maturité** :
-  - Crawl : KPIs larges ou très techniques, pas documentés de façon cohérente ; comparaisons informelles ; avoidance **affirmée sans baseline**.
-  - Walk : KPIs couvrant **coût, performance, efficacité, durabilité**, standardisés ; self-service ; baseline et contrefactuel documentés **avant** de créditer une avoidance.
-  - Run : KPIs curés et comparés aux niveaux équipe, produit, organisation et secteur ; reporting automatisé intégré à la planification exécutive ; réseaux de pairs de confiance ; baselines **validées** face aux résultats.
-- **Personas** : Practitioner (traduit la stratégie en KPIs, capture baseline et preuves) ; Leadership (KPIs stratégiques, sponsor) ; Finance (contexte financier, unit economics, benchmarks pour budget et négociations) ; Product (KPIs produit) ; Engineering (télémétrie exacte).
-- Référence : la **FinOps KPI Library** (définition, formule, exemple, sources de données par KPI).
+- Utiliser des KPIs pour évaluer optimisation, performance et valeur à travers les catégories technologiques, tous les scopes et face aux pairs. **Pas de donnée parfaite** : affiner en continu.
+- **Interne** : KPIs clairs, objectifs transparents, données exactes, leadership qui soutient ; **gamification** possible. **Externe** : **protéger** prix, usage et infos sensibles ; sources = communauté FinOps Foundation, **State of FinOps**, analystes.
+- Maturité : Crawl = KPIs larges, avoidance affirmée sans baseline → Walk = KPIs coût, performance, efficacité, durabilité, baseline **avant** de créditer → Run = KPIs curés, benchmark sectoriel, baselines **validées**.
+- Formules : **FinOps KPI Library** (la page capability n'en donne aucune). Détail : [fiche](04-quantify-business-value/04-kpis-benchmarking.md).
 
 ### Unit Economics
-- **Définition** : rapprocher ce que l'organisation **dépense** en technologie et la **valeur** que cette dépense crée, pour juger si la dépense est appropriée. Les unit costs sont « plus que des KPIs » : levier culturel de responsabilité partagée.
-- **Activités officielles (3 blocs)** : **Define Unit Metrics which support Organizational Goals** · **Ensure Unit Economic data is available** (collecter coût et valeur, documenter sources et calculs) · **Validate Impact of Unit Metrics** (vérifier qu'elles changent les décisions ; cadence pour les adopter, modifier ou retirer).
-- **Mesure de succès** : l'amélioration des **décisions**, pas l'existence de dashboards ; % d'équipes qui utilisent les unit metrics pour décider ; métriques assez stables pour **clore les débats de définition**.
-- **Unit metric** = **coût (numérateur) ÷ unité d'usage ou de valeur (dénominateur)**. **Unit cost** (glossaire) = coût alloué à une unité incrémentale mesurable d'un produit ou service, souvent appelé **coût marginal**.
+- Rapprocher dépense et valeur : **unit metric = coût ÷ unité** d'usage ou de valeur ; *« Rising costs are not always negative if proportionally more business value is being delivered. »*
+- **Resource efficiency** (coût par Go, vCPU, siège, token) vs **business** (cost to serve, coût par client, par transaction) ; IA : du coût par token vers le coût par résultat.
+- Analyse marginale : coût marginal vs revenu marginal → seuil de rentabilité ; sinon **proxys** (demande, débit, expérience client). Préférer la **tendance dans un même scope**.
+- Maturité : Crawl = une catégorie, coûts techniques → Walk = **fully loaded costs et TCO** → Run = chaque scope a ses unit metrics gouvernées. Succès = de **meilleures décisions**. Détail : [fiche](04-quantify-business-value/05-unit-economics.md).
 
-| Type | Exemples | Contrôle / usage |
-|---|---|---|
-| **Resource efficiency unit metrics** | Coût par Go stocké ou transféré, par vCPU, par siège utilisé, par token | Directement maîtrisés par Engineering |
-| **Business unit metrics** | Coût par tenant, par client, par transaction, **cost to serve**, coût par dossier résolu | Arbitrages coût / vitesse / qualité / risque par Leadership et Product ; signe de **maturité** |
-
-- **Analyse marginale** : coût marginal vs revenu marginal → **seuil de rentabilité** et marge de contribution ; si le revenu est difficile à attribuer, utiliser des proxys (demande, débit, expérience client, réduction de risque, niveaux de service).
-- **Interpréter la tendance** (dans un même scope, plus utile qu'entre scopes) : la variation reflète des **économies d'échelle**, des gains de productivité ou une **dérive** (*runaway cost driver*).
-  - Facture ↑ + coût unitaire ↓ → croissance saine. *« Rising costs are not always negative if proportionally more business value is being delivered. »*
-  - Facture ↑ + coût unitaire ↑ → dérive à investiguer.
-- **IA générative** : commencer par le coût par token, puis aller vers des résultats (coût par assistance, par action d'agent, par cas évité).
-- **KPIs (exemples)** : Cost per API Call (1 200 $ ÷ 240 000 appels = 0,005 $) · Cost per GB Stored · **Data Value Density** = valeur ou revenu ÷ TCO de la data platform (≤ 1,0 = la maintenance coûte plus que le bénéfice) · **AI Initiative ROI** = (bénéfices − coûts) ÷ coûts × 100 · Time to Breakeven · CPI.
-- **TCO** (glossaire) : évaluation complète des coûts IT à travers l'entreprise **dans le temps** : acquisition, gestion, support, communications, main-d'œuvre, indisponibilité, formation. En Walk, les unit economics incluent les **fully loaded costs** et le TCO.
-- **Maturité** :
-  - Crawl : vues techniques, coûts variables d'**une seule catégorie** (souvent le cloud public) ; « combien pour 1 000 requêtes ? » en revue de conception ; coût par token en dev.
-  - Walk : métriques construites par Product, Engineering ou Leadership avec le Practitioner ; extension à d'autres catégories (SaaS, data center) ; fully loaded costs et TCO ; premières business unit metrics stables.
-  - Run : **chaque scope opérationnel** a ses unit metrics, cohérentes entre catégories, à plusieurs granularités, avec **propriétaire et gouvernance** ; elles orientent tôt build vs buy, architecture, placement, migration, sourcing, pricing.
-- **Personas** : Leadership choisit les unit metrics qui comptent ; Product fixe les cibles de cost to serve ; Finance aligne sur budget et prévision, règles d'allocation des fully loaded costs ; Engineering utilise les métriques d'efficacité ; Procurement s'en sert pour les renouvellements ; Practitioner documente définitions et gouvernance.
-- **Sorties** : des **cibles** (fourchettes, seuils) par scope ; les définitions restent cohérentes entre scopes, les cibles diffèrent.
+### Savings vs Avoidance
+- **Savings / run rate reduction** : la dépense existante baisse après une action directe (rightsizing, arrêt, remises). **Cost avoidance** : dépense future évitée, *not a reduction from the existing run rate*.
+- Avoidance crédible : **baseline contrefactuelle documentée**, hypothèses de demande stables, preuve de l'intervention, **horizon de temps**, **validation après coup**. Détail : [fiche](04-quantify-business-value/06-savings-vs-avoidance.md).
 
 ### Termes finance et coûts (terminologie officielle)
 
@@ -213,7 +153,7 @@ mindmap
       Holdback reserve
       Annual to rolling quarterly
       Live thresholds before overage
-      Variance 20 15 12
+      Max variance 20 15 12
     KPIs and Benchmarking
       Internal teams compared
       External protect data
@@ -228,25 +168,38 @@ mindmap
     Savings vs Avoidance
       Savings cut run rate
       Avoidance prevents future spend
+      Baseline before credit
 ```
 
 ## Cheat codes
-- **« Estimer → Prévoir → Budgéter »** (E-F-B) → l'estimation explore, la prévision modélise le prévu, le budget engage le financement.
-- **« What-if = Estimating »** → scénarios alternatifs **avant** décision = Planning & Estimating ; « travail déjà prévu » = Forecasting.
-- **« Histo → Rolling + Trend → + Driver »** → méthodes de prévision en Crawl, Walk, Run.
-- **« Driver = indicateur métier »** → si la question cite utilisateurs actifs, commandes ou transactions comme base de la prévision, c'est driver-based.
-- **« Budget 20-15-12 »** → écart max budget/réel en Crawl / Walk / Run (page Budgeting). Forecasting actuel : **pas de chiffre**, chaque organisation fixe le sien.
-- **« Forecast en haut, réel en bas… non : (F − A) ÷ F »** → on divise toujours par la **référence** (prévision ou budget), jamais par le réel.
-- **« Holdback = la roue de secours »** → au-delà du périmètre documenté, pour dépassements et erreurs ; se réduit quand ça se stabilise.
-- **« Run = on freine avant le mur »** → seuils temps réel (alerte, approbation, throttle) **avant** le dépassement.
-- **« Coût en haut, valeur en bas »** → unit metric = coût ÷ unité de valeur.
-- **« Facture ↑ + unitaire ↓ = croissance saine ; facture ↑ + unitaire ↑ = dérive »**.
-- **« Savings = run rate qui baisse ; Avoidance = facture future qui n'arrive pas »** → l'avoidance exige baseline contrefactuelle + validation.
-- **« Interne = gamifier ; Externe = protéger »**.
-- **« Produce = pré-prod, Serve = prod »** → cost to produce (hors production) vs cost to serve (production).
-- **« CapEx = actif, OpEx = période »** → le cloud à la consommation est surtout de l'OpEx.
-- **« Flux E-F-B : Estimating → Forecasting → Budgeting → Invoicing & Chargeback »** → chaque capability passe sa sortie à la suivante.
-- **« Ancien → nouveau : Budget Management → Budgeting ; Measuring Unit Costs → Unit Economics ; Benchmarking → KPIs & Benchmarking »**.
+- **« On explore, on promet, on s'engage »** → l'ordre de la chaîne : Planning & Estimating explore des scénarios what-if, Forecasting promet un coût pour le travail prévu, Budgeting engage le financement.
+- **« Le driver, c'est le client qui pousse la facture »** → si la prévision s'appuie sur des utilisateurs actifs, des commandes ou des transactions, c'est du driver-based.
+- **« On divise toujours par ce qu'on avait promis »** → (Forecast − Actual) ÷ **Forecast**, (Budget − Actual) ÷ **Budget** : la référence est au dénominateur, jamais le réel ; un résultat négatif signale un dépassement.
+- **« Holdback = la roue de secours »** → une réserve hors périmètre documenté pour dépassements et erreurs de prévision ; on la réduit quand la route devient sûre (workloads stables).
+- **« Le Run freine avant le mur »** → des seuils temps réel (alerte, approbation, throttle) se déclenchent avant le dépassement, avec une marge pour le retard des données de facturation.
+- **« Coût en haut, valeur en bas »** → unit metric = coût ÷ unité ; facture ↑ et coût unitaire ↓ = croissance saine ; les deux ↑ = dérive.
+- **« Les savings se voient sur la facture, l'avoidance jamais »** → savings = run rate existant qui baisse ; avoidance = dépense future qui n'arrive pas, à prouver par une baseline contrefactuelle.
+- **« En interne on gamifie, en externe on protège »** → benchmark interne : classements et incitations ; externe : données agrégées, prix et remises protégés.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 20 / 15 / 12 % | Écart max **budget vs réel** en Crawl / Walk / Run (page Budgeting actuelle) | On resserre de 5 points, puis de 3 |
+| Aucun | Seuil d'écart de la page **Forecasting actuelle** : chaque organisation fixe le sien (Product et Leadership) | |
+| 20 / 15 / 12 % | **Ancienne** page Forecasting : écart max prévision vs réel. Si une question les attribue au forecasting, la réponse attendue reste 20/15/12 | Mêmes chiffres, ancienne page |
+| < 20 / < 10 / < 5 % | Page **Maturity Model** : exemple illustratif d'écart prévision vs réel | On divise par deux à chaque niveau |
+| 5 % | **Ancienne** page Budget Management : en Run, on reste dans les 5 % du budget | |
+| ≥ 80 % / ≥ 90 % | **Ancienne** page Forecasting : part de coût alloué visée en Crawl / Run | |
+| 5 | Capabilities du domaine, chacune avec **3** blocs d'activités | |
+| 5 | Étapes de l'escalade d'un dépassement (alerte → optimisation → holdback → niveau supérieur ou Finance → Leadership) | |
+| 5 | Exigences d'une avoidance crédible (baseline, demande, preuve, horizon, validation) | |
+| 1 à 3 jours | Durée d'un trial run (« 1-3 days, perhaps ») | |
+| CPI > 1 | Mieux que le plan (= 1 conforme, < 1 en retard) | Plus de valeur gagnée que de coût |
+| ≤ 1,0 | Data Value Density : la maintenance coûte plus que le bénéfice | |
+| 0,005 $ | Cost per API Call officiel : 1 200 $ ÷ 240 000 appels | |
+| 150 % | AI Initiative ROI officiel : (50 000 − 20 000) ÷ 20 000 × 100 | |
+| 2024 / 2026 | 2024 : fusion de deux domaines en Quantify Business Value ; 2026 : Benchmarking → KPIs & Benchmarking | |
 
 ## Pièges d'examen
 - « Le budget et la prévision, c'est pareil » → **faux** : la prévision est la promesse des propriétaires ; le budget est l'engagement de financement, construit à partir des prévisions.
@@ -259,6 +212,9 @@ mindmap
 - « Le benchmarking externe suffit pour juger la valeur » → **faux** : un input parmi d'autres, avec données sensibles protégées.
 - « Attendre des données parfaites avant de définir des KPIs » → **faux** : affiner en continu.
 - « Prévoir sur le coût facturé brut » → à éviter : données **amorties et ajustées des remises**.
+- Diviser l'écart par le **réel** → **faux** : (Forecast − Actual) ÷ Forecast et (Budget − Actual) ÷ Budget ; seule la valeur absolue se compare au seuil.
+- « En Run, on choisit la meilleure des trois méthodes de prévision » → **faux** : on **combine** rolling, trend-based et driver-based (Crawl = historique, Walk = rolling + trend).
+- « Le cloud à la consommation est du CapEx » → **faux** : c'est de l'**OpEx** (dépense de la période) ; le CapEx crée un actif amorti, comme des serveurs achetés.
 - « Le Planning & Estimating doit être très précis dès le départ » → **faux** : en Crawl, une estimation grossière suffit ; la maturité ajoute **fourchette et niveau de confiance**.
 - « Coût par vCPU = business unit metric » → **faux** : c'est une resource efficiency metric ; business = cost to serve, coût par client ou par transaction.
 - « Le cost to serve inclut les environnements de dev et de test » → **faux** : c'est le **cost to produce** ; le cost to serve commence à la mise en production.
