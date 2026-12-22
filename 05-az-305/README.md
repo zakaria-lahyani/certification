@@ -133,4 +133,5 @@ Chaque question cache une **contrainte prioritaire**. Repère-la avant de lire l
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 54 questions (50 selon les pondérations officielles + 4 sur la performance réseau, App Configuration, le déploiement automatisé et le CAF), avec 2 études de cas, des séries oui/non et des associations exigence → service ; corrigé et explications sourcées
 - [Fiche de synthèse](fiche-synthese.md) : les principes en une page, la contrainte décide, les réflexes par domaine, la carte des chiffres, les retraits et renommages, les pièges, à relire à J-2
+- [Révision express J-1](revision-express.md) : une page à relire la veille
 - [Glossaire](glossaire.md) : les termes propres à l'AZ-305 (les bases sont dans le [glossaire AZ-104](../04-az-104/glossaire.md))

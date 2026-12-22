@@ -110,5 +110,6 @@ Chaque fiche contient : le principe, ce qu'il faut maîtriser, mind map, cheat c
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 45 questions réparties selon les pondérations officielles, avec corrigé et explications sourcées
 - [Fiche de synthèse](fiche-synthese.md) : les principes des 7 topics, les réflexes, la carte des chiffres, les retraits et renommages et les pièges, à relire à J-2
+- [Révision express J-1](revision-express.md) : une page à relire la veille
 - [Glossaire](glossaire.md) : les termes de l'examen et leurs anciens noms
 - [Guide officiel (PDF, août 2026)](guide-officiel-aout-2026.pdf)

@@ -139,7 +139,7 @@
 | Non-HTTP global | IP fixe, bascule sans DNS → **Global load balancer** (ex-cross-region) ; routage DNS → **Traffic Manager** ; non-HTTP régional → **Load Balancer** |
 | Inspection TLS sortante, IDPS | Azure Firewall **Premium** ; catégories web → Standard suffit |
 | PaaS joignable seulement en privé, y compris depuis on-prem | **Private endpoint** + DNS privé |
-| App Service : slots et autoscale / zones / isolation réseau | **Standard** (5 slots) / **Premium v3-v4** (≥ 2 instances) / **Isolated v2** (ASE v3) |
+| App Service : slots et autoscale / zones / isolation réseau | **Standard** (5 slots) / **Premium v2 à v4** (≥ 2 instances) / **Isolated v2** (ASE v3) |
 | Événement Azure (blob créé) / MQTT ou pull | Event Grid **Basic** (system topic) / Event Grid **Standard** (namespace) |
 | Bloquer l'exfiltration entre PaaS | **Network Security Perimeter** ; NVA en BGP → **Route Server** |
 | DNS d'un private endpoint depuis on-prem | Zone `privatelink.*` dans le hub, liée aux VNets + **DNS Private Resolver** ; on-prem : forwarder conditionnel pour la **zone publique** (`database.windows.net`, pas `privatelink.…`) qui pointe vers l'**inbound endpoint** du resolver |

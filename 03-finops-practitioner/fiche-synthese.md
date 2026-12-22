@@ -117,7 +117,7 @@ Les seuils chiffrés (allocation, couverture, écarts) sont dans la [carte des c
 | Montrer les coûts sans écriture comptable | **Showback** (toujours requis) — référence : [04-showback-chargeback](topics/03-understand-usage-cost/04-showback-chargeback.md) |
 | Imputer formellement au P&L des équipes | **Chargeback**, capability **Invoicing & Chargeback** (domaine Manage). Il dépend de la politique comptable et n'est **pas plus mature** que le showback |
 | Coût partagé (support, plateforme) | « Le gâteau partagé » : even split · proportional · fixed · proxy · ou financement central explicite (*informed ignore*) |
-| Tags manquants à la création | **Shift left** : métadonnées obligatoires au provisioning (Run) |
+| Tags manquants à la création | **Shift left** : métadonnées obligatoires au provisioning ; Run = création **bloquée** sans tags (Walk : champs obligatoires dans le template, sans blocage) |
 | Seulement des alertes budget comme détection | Anomaly Management **Crawl** |
 | Anomalie due à un lancement légitime | **Ajuster le coût attendu** : toute anomalie ne se corrige pas dans l'environnement |
 | Les 3 blocs d'Anomaly Management | **Detect · Enable · Manage** |

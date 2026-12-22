@@ -16,6 +16,9 @@
 - [ ] [Fiche de synthèse](fiche-synthese.md) + fiche d'erreurs ([suivi.md](suivi.md)) uniquement
 - [ ] Relire la section « Pièges types » du [README](README.md)
 
+## J-1
+- [ ] Relire [revision-express.md](revision-express.md) (10 min)
+
 ## Jour J
 - [ ] Pièce d'identité, pièce rangée, second écran débranché
 - [ ] Connexion 15 min avant

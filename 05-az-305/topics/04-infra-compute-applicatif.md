@@ -39,7 +39,7 @@
 - L'arbre Microsoft « Choose an Azure compute service » a deux entrées. **Migrate** : lift and shift → VM (AVS si VMware), petite refonte web → App Service. **Build new** : contrôle total → VM, HPC → Batch, événementiel → Functions, web → App Service, conteneurs → ACI, AKS, ARO ou Container Apps.
 - Le résultat est un **point de départ** ; l'arbitrage central est **contrôle contre effort d'exploitation** (élevé pour VM et AKS, faible pour App Service et Container Apps, très faible pour Functions et ACI).
 - **Aucune plateforme n'est multi-région seule** : plusieurs déploiements régionaux + **Front Door** ou **Traffic Manager**.
-- App Service : **Standard** minimum pour autoscale et slots, **Premium v3/v4** pour les zones, **Isolated v2 (ASE v3)** pour l'isolation réseau mono-client. Les apps d'un plan scalent ensemble : une app gourmande va dans son propre plan.
+- App Service : **Standard** minimum pour autoscale et slots, **Premium v2 à v4** (≥ 2 instances) pour les zones, **Isolated v2 (ASE v3)** pour l'isolation réseau mono-client. Les apps d'un plan scalent ensemble : une app gourmande va dans son propre plan.
 
 Détail (tableaux officiels, limites d'échelle, tiers App Service) : [Choisir le compute](04-infra-compute-applicatif/01-compute.md).
 
@@ -209,7 +209,7 @@ mindmap
 | 6 | Nœuds minimum d'un AKS de production (3 système + 3 utilisateur) et d'ARO (3 maîtres + 3 workers) | 3 + 3 |
 | 3 / 10 / 30 / 100 | Instances max App Service : Basic / Standard / Premium v3-v4 / Isolated v2 | Chaque tier multiplie environ par 3 |
 | 5 / 20 | Slots App Service : Standard / Premium et Isolated (Basic : aucun) | — |
-| 1 000 | VM max dans un scale set Flexible (600 avec image custom selon l'Architecture Center) | — |
+| 1 000 | VM max dans un scale set Flexible ; Uniform : 100 par placement group, 1 000 avec `singlePlacementGroup=false` (600 avec image custom) | — |
 | 30 s | Préavis d'éviction d'une Spot VM (Scheduled Events) | Une demi-minute pour sauver son travail |
 | 35 jours | Fenêtre de Maintenance Control d'un Dedicated Host | — |
 | 1 000 | Instances max Functions Flex Consumption (par groupe de fonctions) | — |

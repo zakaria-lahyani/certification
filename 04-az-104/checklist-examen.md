@@ -22,6 +22,9 @@
 - [ ] Fiche d'erreurs ([suivi.md](suivi.md)) + [glossaire](glossaire.md)
 - [ ] Pas de nouveau sujet
 
+## J-1 (jeu. 29 juil.)
+- [ ] Relire [revision-express.md](revision-express.md) (10 min)
+
 ## Jour J
 - [ ] Pièce d'identité ; pièce vide ; bureau dégagé ; téléphone hors de portée (mais joignable pour les photos d'enregistrement)
 - [ ] Connexion 30 min avant (l'enregistrement OnVUE est long)

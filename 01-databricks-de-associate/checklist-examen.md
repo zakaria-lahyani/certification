@@ -18,6 +18,9 @@
 - [ ] Relire la table [Retraits et renommages](fiche-synthese.md#3-retraits-et-renommages) (anciens noms → noms actuels) de la fiche de synthèse
 - [ ] Pas de nouveau sujet
 
+## J-1
+- [ ] Relire [revision-express.md](revision-express.md) (10 min)
+
 ## Jour J
 - [ ] Pièce d'identité valide à portée de main
 - [ ] Pièce rangée, bureau vide, porte fermée, second écran débranché

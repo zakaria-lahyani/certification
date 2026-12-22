@@ -16,6 +16,9 @@
 - [ ] Refaire de tête les 9 calculs types (section 9 de la fiche de synthèse) ; relire la [carte des chiffres](fiche-synthese.md#carte-des-chiffres)
 - [ ] Colonnes FOCUS : les 4 coûts, ChargeCategory, ChargeClass, CommitmentDiscountStatus, `x_`
 
+## J-1 (jeu. 4 nov.)
+- [ ] Relire [revision-express.md](revision-express.md) (10 min)
+
 ## Jour J
 - [ ] Créneau calme de 60 min, connexion stable
 - [ ] ~1 min par question : ne pas aller chercher les réponses (même sans surveillance, le temps ne le permet pas)

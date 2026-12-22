@@ -206,7 +206,7 @@ Ici : **pièges de transposition**. Une réponse juste sur Azure peut être faus
 - « Actual cost » et « amortized cost » : en FOCUS, ce sont **BilledCost** et **EffectiveCost**. **ListCost** et **ContractedCost** sont d'autres colonnes.
 - Les colonnes `x_...` d'un export Azure sont des **extensions du fournisseur**, pas des colonnes FOCUS standard.
 - « Management group / subscription / RG » : concepts neutres = *hiérarchie de comptes* et *allocation par métadonnées* (tags, labels).
-- Retenir 60 j / 36 h / 5 seuils comme des vérités générales : ce sont des **paramètres Azure**. Le concept FCE : seuils, prévision, détection d'anomalie, délai de disponibilité des données.
+- Retenir 60 j / 36 h / 5 règles comme des vérités générales : ce sont des **paramètres Azure**. Le concept FCE : seuils, prévision, détection d'anomalie, délai de disponibilité des données.
 - « Hybrid Benefit » → concept neutre : *license optimization / BYOL*.
 - « Le budget ne coupe rien » vaut pour Azure et pour le compute Databricks. Le concept neutre : un budget **alerte**, une **automatisation** agit (action group, webhook). Et certains services bloquent bien (budget Unity Gateway / Genie).
 - Prendre le coût catalogue de `system.billing.usage` pour le coût complet : au FCE, le **coût complet** = plateforme + infrastructure + remises + amortissement des engagements.

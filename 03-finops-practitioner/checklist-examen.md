@@ -12,6 +12,9 @@
 - [ ] Fiche d'erreurs ([suivi.md](suivi.md)) + [glossaire](glossaire.md)
 - [ ] Pas de nouveau sujet
 
+## J-1 (jeu. 13 mai)
+- [ ] Relire [revision-express.md](revision-express.md) (10 min)
+
 ## Jour J
 - [ ] Créneau calme de 60 min, connexion stable
 - [ ] Rythme : 50 questions en 60 min, soit ~1 min 10 par question

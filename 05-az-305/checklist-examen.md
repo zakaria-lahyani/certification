@@ -20,6 +20,9 @@
 - [ ] Fiche d'erreurs ([suivi.md](suivi.md)) + [glossaire](glossaire.md)
 - [ ] Pas de nouveau sujet
 
+## J-1 (jeu. 7 oct.)
+- [ ] Relire [revision-express.md](revision-express.md) (10 min)
+
 ## Jour J
 - [ ] Pièce d'identité ; pièce vide ; connexion 30 min avant
 - [ ] Pour chaque question : **souligner mentalement la contrainte** (coût ? HA ? effort ? conformité ?)

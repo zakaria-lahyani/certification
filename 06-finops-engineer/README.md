@@ -110,5 +110,6 @@ Chaque fiche a été vérifiée en décembre 2026 sur le FinOps Framework (finop
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 50 questions neutres, réparties sur les thèmes officiels, dont 9 calculs et 4 « Choose two » ; à passer le lun. 1 nov. (J-4).
 - [Fiche de synthèse](fiche-synthese.md) : le condensé à relire à J-2 (principes en une page, réflexes, FOCUS, formules, calculs types, carte des chiffres, retraits et renommages).
+- [Révision express J-1](revision-express.md) : une page à relire la veille
 - [Glossaire](glossaire.md) : les termes techniques du FCE ; les bases sont dans le [glossaire FOCP](../03-finops-practitioner/glossaire.md).
 - [Suivi](suivi.md) : diagnostic par fiche, score par thème, fiche d'erreurs.
