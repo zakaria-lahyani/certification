@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Policy as code » de la mind map de [05 — Automatisation et gouvernance](../05-automatisation-gouvernance.md). Domaine officiel : **Automation** (thème officiel du cours ; capability *Governance, Policy & Risk* du domaine *Manage the FinOps Practice*).
 
 ## L'essentiel en 5 lignes
-- **Policy as code** : les règles sont **versionnées, revues (PR), testées et déployées** comme du code, avec historique et rollback ; c'est la forme concrète du mécanisme *Automation* (*« encodes policy compliance directly into systems and processes »*).
-- **Azure Policy** : un effet par définition ; ordre d'évaluation `disabled` → `append`/`modify` → `deny` → `audit` → `manual` → `auditIfNotExists` → `denyAction`, puis `auditIfNotExists`/`deployIfNotExists` après succès ; superposition = **« cumulative most restrictive »**.
-- **AWS** : les **SCP** plafonnent les permissions des comptes membres (n'accordent rien, pas le compte de management) et peuvent **exiger un tag à la création** (`Null` sur `aws:RequestTag/<clé>`) ; les **tag policies** standardisent mais **n'évaluent pas les ressources non taguées** ; **AWS Config** `required-tags` détecte après coup.
-- **GCP** : une organization policy applique **exactement une contrainte** (managed ou custom), **héritée** dans la hiérarchie ; **dry-run** = violations journalisées, pas bloquées ; une contrainte custom peut exiger un label (`'cost_center' in resource.labels`).
-- **Multi-cloud / IaC** : **OPA** (Rego) et **Conftest** (`deny`, `warn`, `violation`), **Checkov**, **Sentinel** (*advisory*, *soft-mandatory*, *hard-mandatory*), **PSRule for Azure** : contrôle **avant** déploiement ; la politique **runtime** reste le filet.
+- **Principe** : une règle de gouvernance devient du code **versionné, revu, testé et déployé**, avec historique et rollback (mécanisme *Automation* du Framework).
+- **Azure Policy** : `modify` passe **avant** `deny` (l'héritage de tag évite le blocage) ; `deny` ne corrige pas l'existant ; cumul « most restrictive ».
+- **AWS** : la **SCP** exige un tag à la création ; la **tag policy** standardise mais ignore le non-tagué ; **AWS Config** détecte après coup.
+- **GCP** : une organization policy applique **une contrainte**, héritée ; le **dry-run** journalise sans bloquer ; une contrainte custom peut exiger un label.
+- **IaC** : OPA/Conftest, Checkov, Sentinel et PSRule contrôlent **avant** le déploiement ; la politique **runtime** du fournisseur reste le filet.
 
 ## Pourquoi « as code »
+
 | Propriété | Ce que ça apporte | Exemple |
 |---|---|---|
 | Versionnée | Historique, qui a changé quoi | Dépôt Git `policies/` |
@@ -20,8 +21,9 @@
 - Gouverner au **plus haut scope pertinent** : management group (Azure), OU ou racine (AWS), organisation ou folder (GCP), plutôt que compte par compte.
 - Rappel du cadre (guidelines / guardrails / automation) : fiche FOCP [Règles et argent](../../../03-finops-practitioner/topics/06-manage-finops-practice/03-rules-and-money.md) ; bases Azure Policy : fiche AZ-104 [Gouvernance](../../../04-az-104/topics/01-identites-gouvernance/03-gouvernance.md).
 
-## Azure Policy effets
+## Azure Policy : effets et ordre d'évaluation
 ### Les effets et leur rôle FinOps
+
 | Effet | Rôle FinOps | Note ingénieur |
 |---|---|---|
 | `audit` | Mesurer la non-conformité | Première étape d'une nouvelle règle |
@@ -29,7 +31,7 @@
 | `deny` | Bloquer le **neuf** non conforme | L'existant est seulement marqué non conforme |
 | `modify` | Ajouter, remplacer, retirer un **tag** (ou certains alias) | Identité managée + `roleDefinitionIds` ; **tâche de remédiation** pour l'existant |
 | `append` | Ajouter un champ | Préférer `modify` pour les tags (plus d'opérations, remédiation) |
-| `deployIfNotExists` | Déployer une config manquante | Après la création ; remédiation pour l'existant |
+| `deployIfNotExists` | Déployer une config manquante | Évalué après le succès de la création ; remédiation pour l'existant |
 | `denyAction` | Empêcher une **suppression** | Seule action supportée : `delete` ; `cascadeBehaviors` pour la suppression du RG |
 | `auditAction` | Journaliser une suppression | Forme audit de `denyAction` |
 | `manual` | Attestation par un humain | Non interchangeable |
@@ -37,16 +39,26 @@
 
 Effets plus récents ou spécialisés : `addToNetworkGroup`, `mutate` (hors périmètre FinOps courant).
 
-### Ordre d'évaluation
-1. `disabled` (faut-il évaluer ?)
-2. `append` et `modify` (peuvent changer la requête, donc **empêcher** un `audit` ou un `deny` de se déclencher)
-3. `deny` (avant `audit`, pour éviter le double journal)
-4. `audit`, puis `manual`, puis `auditIfNotExists`
-5. `denyAction` en dernier
-6. Après le code de succès du resource provider : `auditIfNotExists` et `deployIfNotExists`
+### Ordre d'évaluation (requête de création ou de mise à jour)
+Azure Policy évalue toutes les assignations qui s'appliquent à la ressource, en deux temps (mode Resource Manager).
 
-Conséquence : un `modify` qui **hérite** `cost-center` du RG **évite** qu'un `deny` sur ce même tag bloque la création. C'est voulu : la remédiation passe avant le blocage.
+**Avant** de transmettre la requête au resource provider :
+1. `disabled` : la règle doit-elle être évaluée ?
+2. `append` et `modify` : ils peuvent modifier la requête, donc empêcher un `audit` ou un `deny` de se déclencher.
+3. `deny` : évalué avant `audit` pour ne pas journaliser deux fois une ressource refusée.
+4. `audit`.
+5. `manual`.
+6. `auditIfNotExists`.
+7. `denyAction`, en dernier.
 
+**Après** le code de succès du resource provider : `auditIfNotExists` et `deployIfNotExists` déterminent s'il faut journaliser davantage ou agir (DINE ne peut déployer qu'une fois la ressource créée).
+
+Conséquence : un `modify` qui **hérite** `cost-center` du RG **évite** qu'un `deny` sur ce même tag bloque la création. C'est voulu : la correction passe avant le blocage.
+
+- Built-ins utiles : *Require a tag on resources* (`deny`), *Inherit a tag from the resource group if missing* (`modify`), *Allowed locations*, *Allowed virtual machine size SKUs* (`deny` si `Microsoft.Compute/virtualMachines/sku.name` hors liste).
+- Pour tester une règle sans bloquer : effet `audit` ou assignation en `enforcementMode: DoNotEnforce` (détail plus bas).
+
+## Azure Policy : définition custom et assignations (approfondissement)
 ### Définition custom : hériter un tag seulement s'il manque
 ```json
 {
@@ -79,11 +91,12 @@ Conséquence : un `modify` qui **hérite** `cost-center` du RG **évite** qu'un 
 ```
 - `Indexed` : pour les tags, `modify` doit être en mode `indexed` **sauf** si la cible est un resource group (mode `All`).
 - `add` ne réécrit pas une valeur déjà posée ; `addOrReplace` écrase ; `remove` (tags seulement) retire.
+- La 2e condition (`notEquals: ""`) évite d'écrire une valeur vide quand le RG n'a pas le tag.
 - `b24988ac…` = **Contributor** ; le rôle doit inclure les opérations de Contributor ou **Tag Contributor**.
 - `conflictEffect` (défaut `deny`) : arbitre quand deux `modify` touchent la même propriété ou quand l'alias n'est pas modifiable.
-- Built-ins utiles : *Require a tag on resources* (`deny`), *Inherit a tag from the resource group if missing* (`modify`), *Allowed locations*, *Allowed virtual machine size SKUs* (`deny` si `Microsoft.Compute/virtualMachines/sku.name` hors liste).
 
 ### Assignation : déployer une règle sans casser
+
 | Propriété | Valeurs | Usage FinOps |
 |---|---|---|
 | `enforcementMode` | `Default` (appliqué), **`DoNotEnforce`** (évalué, pas appliqué, pas d'entrée d'activity log), `Enroll` (appliqué aux seuls scopes inscrits) | Tester l'impact avant de bloquer ; déploiement progressif |
@@ -102,7 +115,7 @@ az policy assignment create -n deny-cost-center \
 ```
 - Délais : une nouvelle assignation s'applique en **environ 5 minutes** ; le résultat d'une ressource créée apparaît **environ 15 minutes** plus tard ; cycle de réévaluation complet **toutes les 24 h** ; scan à la demande : `az policy state trigger-scan`.
 
-## SCP et tag policies
+## AWS : SCP, tag policies et AWS Config
 ### SCP : exiger un tag à la création
 Adapté de l'exemple officiel *Require a tag on specified created resources* :
 ```json
@@ -142,6 +155,7 @@ Adapté de l'exemple officiel *Require a tag on specified created resources* :
 - **Required tag keys pour l'IaC** (annoncé en novembre 2025) : contrôle avant création pour **CloudFormation** (hook `AWS::TagPolicies::TaggingComplianceValidator`, mode **WARN** ou **FAIL**), **Terraform** (provider AWS ≥ 6.22.0) et **Pulumi** (policy pack).
 
 ### AWS Config : détecter et corriger l'existant
+
 | Élément | Valeur |
 |---|---|
 | Règle managée | `required-tags` (identifiant `REQUIRED_TAGS`), déclenchée sur **changement de configuration** |
@@ -149,7 +163,7 @@ Adapté de l'exemple officiel *Require a tag on specified created resources* :
 | Limite | *« this rule does not prevent you from creating resources with incorrect tags »* : détection, pas prévention |
 | Remédiation | Documents **SSM Automation**, manuelle ou **automatique** (retries, ex. 5 en 300 s) ; le document managé `AWS-SetRequiredTags` **ne fonctionne pas** avec cette règle |
 
-## GCP org policies
+## GCP : organization policies
 - **Organization Policy Service** : une policy applique **exactement une contrainte**, en mode actif, **dry-run** ou les deux.
 - Contraintes **managed** (Google, anciennes en list ou boolean) ou **custom** (définies par l'organisation, conditions CEL sur les champs de la ressource).
 - **Héritage** : les descendants (folders, projets) héritent par défaut ; un descendant peut surcharger.
@@ -175,8 +189,9 @@ gcloud org-policies set-policy policy.yaml --update-mask=spec
 ```
 - **Dry-run** : *« violations of the policy are audit-logged, but the violating actions aren't denied »*. **Policy Simulator** pour tester l'effet avant d'appliquer.
 - Une contrainte custom nouvellement appliquée ne touche pas l'**existant** (comme `deny` Azure).
+- Protéger un projet de la suppression : poser un *lien* (terme anglais : verrou de protection, pas un « lien » hypertexte) avec la restriction `resourcemanager.projects.delete` (`gcloud alpha resource-manager liens create`). La suppression est bloquée tant que le *lien* n'est pas retiré.
 
-## OPA Checkov Sentinel
+## Contrôles IaC : OPA, Checkov, Sentinel (approfondissement)
 ### OPA / Rego sur un plan Terraform
 ```bash
 terraform plan --out tfplan.binary
@@ -210,18 +225,21 @@ conftest test tfplan.json        # deny = échec, warn = avertissement
 - OPA seul : `opa exec --decision <chemin> --bundle policy/ tfplan.json` (exemple officiel : score de *blast radius* d'un plan).
 
 ### Autres moteurs
+
 | Outil | Cible | Mode « warn » | Particularité |
 |---|---|---|---|
 | **Checkov** | Terraform, CloudFormation, Bicep, Kubernetes… | `soft_fail` (pas de code d'erreur) | Checks intégrés + custom |
 | **Sentinel** | HCP Terraform / Terraform Enterprise | **advisory** | *soft-mandatory* (passe sauf **override**), *hard-mandatory* (seul moyen : retirer la politique) |
-| **PSRule for Azure** | ARM, Bicep | Étape de pipeline non bloquante (à vérifier) | Règles alignées sur le Well-Architected Framework |
+| **PSRule for Azure** | ARM, Bicep | Option `execution.break: Never` (ou `continue-on-error` sur l'étape) | Règles alignées sur le Well-Architected Framework |
 | **Infracost** policies | IaC + prix | Commentaire de PR | Politiques FinOps (régions, types préférés) et de tagging, voir [05-ci-cd](05-ci-cd.md) |
 
-### Garde-fous de plateforme : exemple Databricks
-- **Compute policies** : `fixed`, `forbidden`, `allowlist`, `blocklist`, `regex`, `range`, `unlimited` ; `dbus_per_hour` (attribut virtuel) plafonne le coût horaire ; `autotermination_minutes` fixé ; `custom_tags.*` en allowlist.
-- Contournées par qui a **unrestricted cluster creation**. Détail : [03-gouvernance](../06-azure-databricks-finops/03-gouvernance.md).
+## Garde-fous de plateforme : exemple Databricks
+- **Compute policies** : types `fixed`, `forbidden`, `allowlist`, `blocklist`, `regex`, `range`, `unlimited` ; `dbus_per_hour` (attribut virtuel) plafonne le coût horaire en DBU ; `autotermination_minutes` fixé ; `custom_tags.*` en allowlist.
+- Contournées par qui a la permission **unrestricted cluster creation** (accès à du compute entièrement configurable) : la retirer pour que les politiques s'appliquent.
+- Une politique peut aussi limiter le **nombre de computes par utilisateur** ; déployées par Terraform ou API, les politiques sont versionnées. Détail : [03-gouvernance](../06-azure-databricks-finops/03-gouvernance.md).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Azure | AWS | GCP | IaC / multi-cloud |
 |---|---|---|---|---|
 | **Exiger un tag** à la création | `deny` (*Require a tag on resources*) | **SCP** `Null` sur `aws:RequestTag/<clé>` ; required tag keys (IaC) | Contrainte custom `'k' in resource.labels` | OPA/Conftest, Checkov, Sentinel, PSRule |
@@ -230,7 +248,7 @@ conftest test tfplan.json        # deny = échec, warn = avertissement
 | **Régions** | *Allowed locations* | SCP `aws:RequestedRegion` | `gcp.resourceLocations` | Règle IaC |
 | **SKU / tailles** | *Allowed virtual machine size SKUs* | SCP `ec2:InstanceType` | Contrainte custom `resource.machineType` | Règle IaC |
 | **Audit sans bloquer** | `audit`, `auditIfNotExists`, `auditAction`, `DoNotEnforce` | Rapport tag policies, AWS Config, hook en WARN | **Dry-run** | `warn`, `soft_fail`, *advisory* |
-| **Protéger de la suppression** | `denyAction`, verrous | SCP `Deny` ciblé | (à vérifier) | — |
+| **Protéger de la suppression** | `denyAction`, verrous | SCP `Deny` ciblé *Lien* (verrou) de projet sur `resourcemanager.projects.delete` | — |
 | **Détecter l'existant** | Évaluation de conformité (24 h) | AWS Config rules | Dry-run, Policy Simulator | Cloud Custodian |
 
 | Question | Réponse |
@@ -326,6 +344,8 @@ Il **journalise** les violations sans **refuser** les actions.
 - https://docs.aws.amazon.com/config/latest/developerguide/required-tags.html — règle `required-tags`, 6 tags, pas de prévention
 - https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html — remédiation SSM automatique, retries
 - https://docs.cloud.google.com/resource-manager/docs/organization-policy/overview — une contrainte par policy, héritage, dry-run, Policy Simulator
+- https://docs.cloud.google.com/resource-manager/docs/project-liens — liens contre la suppression d'un projet
+- https://microsoft.github.io/PSRule/v3/concepts/PSRule/en-US/about_PSRule_Options — `execution.break`
 - https://docs.cloud.google.com/compute/docs/access/custom-constraints — YAML de contrainte custom, `resource.labels`, `--update-mask=dryRunSpec`
 - https://www.openpolicyagent.org/docs/terraform — plan JSON, `opa exec`
 - https://www.conftest.dev/ — règles deny/warn/violation, package main

@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Mesure » de la mind map de [05 — Automatisation et gouvernance](../05-automatisation-gouvernance.md). Domaine officiel : **Automation** (thème officiel du cours ; liens avec *Data-Driven Decision Making* ; KPIs des capabilities *Automation, Tools & Services* et *Governance, Policy & Risk*).
 
 ## L'essentiel en 5 lignes
-- **Couverture** : *Governance Automation Coverage* = part des politiques actives appliquées par des **contrôles automatisés** vs manuels ; côté outils, part des **activités manuelles répétables** automatisées.
-- **Justesse** : *False Positive Rate* = part des violations signalées qui, **après revue**, n'en étaient pas ; c'est le KPI qui autorise (ou non) à passer d'approbation à automatique.
-- **Coût pour l'ingénierie** : *Service Impact* = fréquence à laquelle les actions d'application (**blocages, throttling, rollbacks**) ont **perturbé un déploiement ou un service légitime**.
-- **Efficacité** : *Policy Adherence Rate* (part de la dépense conforme), *Breach Rate*, *Violations Prevented*, *Guardrail Effectiveness* (exceptions, contournements), *Zero-Utilization Remediation Rate*, *Time to Policy Response*.
-- **Valeur** : économies ou coûts évités par l'automatisation **vs investissement total**, coût inactif évité, adoption par persona, *time to value* ; une règle qui bloque à tort est un **bug de la règle**, pas une faute du développeur.
+- **Principe** : on juge une automatisation sur trois axes : **couverture** (part appliquée par du code), **justesse** (faux positifs) et **gêne** causée aux équipes.
+- *Governance Automation Coverage* = politiques appliquées par des contrôles automatisés / politiques actives ; côté outils : activités répétables automatisées / recensées.
+- *False Positive Rate* = signalements jugés légitimes après revue / signalements ; il décide du passage d'approbation à automatique.
+- *Service Impact* : fréquence des blocages, throttling ou rollbacks qui ont **perturbé un travail légitime** ; un blocage injustifié est un bug de la règle.
+- Valeur : économies et coûts évités **vs investissement total**, coût inactif évité, adoption, *time to value* ; savings et avoidance se comptent séparément.
 
-## Automation coverage
+## Couverture : quelle part est automatisée
 ### Deux KPIs de couverture
+
 | KPI | Capability | Définition officielle (paraphrase) | Formule pratique |
 |---|---|---|---|
 | **Governance Automation Coverage** | Governance, Policy & Risk | *« Proportion of active policies enforced through automated controls versus manual processes »* | Politiques appliquées automatiquement / politiques actives |
@@ -21,6 +22,7 @@
 - Attention au dénominateur : une politique en `audit` seul est **automatisée en détection** mais pas en application. Définir la convention (compter seulement `deny` / `modify` / remédiation, ou toute évaluation automatique) et la garder stable.
 
 ### Autres KPIs de couverture et d'efficacité
+
 | KPI | Définition officielle (citation ou paraphrase) | Formule pratique |
 |---|---|---|
 | **Policy Adherence Rate** | *« Proportion of total technology spend covered by compliant resources as defined by active policies »* | Dépense des ressources conformes / dépense totale |
@@ -38,13 +40,14 @@ Exemples :
 - 140 violations stoppées avant déploiement dans le mois (refus `deny`, échecs CI en fail), 14 exceptions accordées sur ces politiques → *Violations Prevented* = **140**, taux d'exception = 14 / 140 = **10 %**. Un taux d'exception qui monte indique une règle mal calibrée ou un besoin légitime non couvert.
 - Manque identifié le 3 mars (pas de contrôle des SKU GPU), règle active le 24 mars → *Time to Policy Response* = **21 jours** pour cette politique.
 
-## False positive rate
+## Justesse : le taux de faux positifs
 ### Définition et calcul
 - *« Share of flagged policy violations that, on review, were not actual violations »*.
 - **FPR = violations signalées jugées légitimes après revue / violations signalées**.
 - Exemple : 50 ressources signalées comme orphelines, 10 étaient utiles (disques de reprise, volumes montés à la demande) → FPR = **20 %**.
 
 ### Pourquoi c'est central pour l'automatisation
+
 | FPR | Lecture | Niveau d'automatisation conseillé |
 |---|---|---|
 | Inconnu | Règle jamais mesurée | **Rapport / dry-run** |
@@ -56,6 +59,7 @@ Exemples :
 - Mesurer suppose une **revue** : décision tracée (bouton ChatOps « légitime », exemption **Mitigated**, exclusion motivée).
 
 ### Comment l'obtenir
+
 | Source | Donnée |
 |---|---|
 | Custodian en dry-run (`resources.json`) | Ressources signalées |
@@ -63,7 +67,7 @@ Exemples :
 | Exemptions Azure Policy (catégorie, sous-état de conformité) | Dérogations légitimes |
 | Restaurations de snapshots après suppression | Faux positifs **après** action (les plus coûteux) |
 
-## Service impact
+## Gêne pour l'ingénierie : le Service Impact
 ### Définition et calcul
 - *« Rate at which enforcement actions (blocks, throttles, rollbacks) disrupted a legitimate deployment or service »*.
 - **Service Impact = actions d'application ayant gêné un travail légitime / actions d'application** (ou par nombre de déploiements, selon la convention choisie).
@@ -77,6 +81,7 @@ Exemples :
 - Throttling et arrêts planifiés avec **exclusions** pour les charges critiques, et rollback testé.
 
 ### Lecture conjointe des KPIs
+
 | Symptôme | KPIs qui bougent | Interprétation | Réponse |
 |---|---|---|---|
 | Beaucoup de blocages légitimes | *Service Impact* ↑, *False Positive Rate* ↑ | Règle trop stricte ou mal ciblée | Warn, affiner, exceptions tracées |
@@ -89,6 +94,7 @@ Exemples :
 
 ## Mesurer la valeur de l'automatisation
 ### KPIs de *Automation, Tools & Services*
+
 | KPI (Framework) | Exemple de mesure |
 |---|---|
 | *« Total cost savings or cost avoidance generated by automation solutions and FinOps tools over a defined period »* vs investissement total | 330 k€ de bénéfices pour 160 k€ investis |
@@ -112,7 +118,24 @@ Exemples :
 - **Pas de blâme** : un blocage injustifié est un **bug de la règle** (*False Positive Rate*, *Service Impact*), pas une faute du développeur.
 - Publier les KPIs par équipe dans les dashboards ([05-budgets-dashboards](../04-valeur-prevision/05-budgets-dashboards.md)) et choisir les KPIs d'ingénierie qui pilotent vraiment ([02-kpis-ingenierie](../04-valeur-prevision/02-kpis-ingenierie.md)).
 
+## Tableau de bord trimestriel (illustratif)
+
+| KPI | T1 | T2 | Cible | Tendance |
+|---|---|---|---|---|
+| Governance Automation Coverage | 35 % | 50 % | 70 % | Bonne |
+| Policy Adherence Rate | 85 % | 91 % | 95 % | Bonne |
+| Breach Rate (CI, premier passage) | 7,5 % | 4 % | < 5 % | Bonne |
+| False Positive Rate (nettoyage) | 15 % | 5 % | < 5 % | À surveiller |
+| Service Impact | 2 % | 0,5 % | < 1 % | Bonne |
+| Exceptions actives (Guardrail Effectiveness) | 12 | 31 | Stable | **Alerte** : besoin non couvert ou règle inadaptée |
+| Time to Policy Response | 30 j | 18 j | < 21 j | Bonne |
+
+- Lire les KPIs **ensemble** : une couverture qui monte avec des exceptions qui triplent signale une automatisation qui avance plus vite que les standards.
+- Cadence : revue mensuelle des règles et exceptions par l'équipe plateforme, synthèse trimestrielle à Leadership (critère de reporting de conformité de *Governance, Policy & Risk*).
+
+## Sources de données et requêtes (approfondissement)
 ### D'où viennent les données
+
 | KPI | Source Azure | Source AWS / multi-cloud |
 |---|---|---|
 | Policy Adherence Rate | États de conformité (Resource Graph `policyresources`) joints au coût FOCUS par `ResourceId` | AWS Config + Data Exports |
@@ -145,21 +168,8 @@ WHERE f.ChargePeriodStart >= DATE '2027-03-01'
 - Convention à fixer : une ressource sans état de conformité (non évaluée) compte comme **non conforme** ici ; un coût sans `ResourceId` (support, achats) se traite à part.
 - `EffectiveCost` (coût amorti) plutôt que `BilledCost` pour ne pas pénaliser le mois d'achat d'une réservation : choix à documenter. Colonnes FOCUS : [04-focus](../01-comprendre-couts-allocation/04-focus.md).
 
-### Tableau de bord trimestriel (illustratif)
-| KPI | T1 | T2 | Cible | Tendance |
-|---|---|---|---|---|
-| Governance Automation Coverage | 35 % | 50 % | 70 % | Bonne |
-| Policy Adherence Rate | 85 % | 91 % | 95 % | Bonne |
-| Breach Rate (CI, premier passage) | 7,5 % | 4 % | < 5 % | Bonne |
-| False Positive Rate (nettoyage) | 15 % | 5 % | < 5 % | À surveiller |
-| Service Impact | 2 % | 0,5 % | < 1 % | Bonne |
-| Exceptions actives (Guardrail Effectiveness) | 12 | 31 | Stable | **Alerte** : besoin non couvert ou règle inadaptée |
-| Time to Policy Response | 30 j | 18 j | < 21 j | Bonne |
-
-- Lire les KPIs **ensemble** : une couverture qui monte avec des exceptions qui triplent signale une automatisation qui avance plus vite que les standards.
-- Cadence : revue mensuelle des règles et exceptions par l'équipe plateforme, synthèse trimestrielle à Leadership (critère de reporting de conformité de *Governance, Policy & Risk*).
-
 ## Tableaux de comparaison / de décision
+
 | Question | KPI |
 |---|---|
 | Les contrôles gênent-ils le travail légitime ? | **Service Impact** |
@@ -245,7 +255,7 @@ Non : c'est un **bug de la règle**, à corriger (FPR, Service Impact).
 </details>
 
 ## Sources
-- https://www.finops.org/framework/capabilities/policy-governance/ — définitions des KPIs Governance (Policy Adherence Rate, Governance Automation Coverage, Violations Prevented, Breach Rate, False Positive Rate, Service Impact, Guardrail Effectiveness, Zero-Utilization Remediation Rate, Time to Policy Response)
+- https://www.finops.org/framework/capabilities/governance-policy-risk/ — définitions des KPIs Governance (Policy Adherence Rate, Governance Automation Coverage, Violations Prevented, Breach Rate, False Positive Rate, Service Impact, Guardrail Effectiveness, Zero-Utilization Remediation Rate, Time to Policy Response)
 - https://www.finops.org/framework/capabilities/automation-tools-services/ — KPIs de valeur des outils et de l'automatisation
 - https://www.finops.org/framework/principles/ — principe d'ownership
 - https://learn.microsoft.com/en-us/azure/governance/policy/concepts/exemption-structure — requête Resource Graph des ressources exemptées

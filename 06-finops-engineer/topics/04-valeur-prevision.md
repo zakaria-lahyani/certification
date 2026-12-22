@@ -1,12 +1,36 @@
 # Valeur, estimation et prévision
 > FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** rapporter chaque euro à ce qu'il produit, le chiffrer avant de construire, et donner à l'ingénieur un signal sur lequel il peut agir.
+- **L'image à retenir :** une voiture. Le coût total est le plein payé, le coût unitaire la consommation aux 100 km : rouler plus n'est pas grave si la consommation baisse. La prévision est le GPS qui annonce l'arrivée, le budget le plein autorisé.
+- **La question à se poser à l'examen :** « Par quelle unité de valeur divise-t-on, et l'équipe peut-elle agir sur ce chiffre **avant** qu'il soit facturé ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Coût total ↑, volume ↑ plus vite | Bonne nouvelle : coût unitaire ↓ (économies d'échelle) |
+| Runs de tailles très variables | Coût par To traité avec succès, pas par run (le run n'est pas corrélé) |
+| Mois avec achat d'engagement payé d'avance | Numérateur `EffectiveCost` amorti, pas `BilledCost` (pas de pic) |
+| Estimer un workload qui n'existe pas encore | Planning & Estimating : calculateur, application similaire, trial run |
+| Changement isolé dans un gros système existant | Extrapolation des coûts passés |
+| Voir l'impact coût d'un changement IaC au plus tôt | Diff de coût commenté dans la PR, avant le merge |
+| Volumes pilotés par le métier (To, commandes) | Prévision driver-based (Run), combinée à rolling et trend |
+| Calculer la précision d'une prévision | (Prévision − Réel) ÷ Prévision ; seuil fixé par l'organisation |
+| Être prévenu **avant** de dépasser l'enveloppe | Alerte de budget *Forecasted*, avec marge pour le délai des données |
+| « Le budget doit arrêter les ressources » | Non : le budget signale ; l'arrêt = automatisation explicite |
+| Choisir entre plusieurs configs testées | La moins chère qui respecte le SLA (valeur, pas baisse brute) |
+| Design corrigé en PR avant le merge | Cost avoidance avec baseline documentée, pas savings |
+| Classer les équipes entre elles | Unit metrics normalisées et tendances, pas les totaux |
+| Dashboard destiné aux ingénieurs | Grain ressource, quotidien, propriétaire, action et impact € |
+
 ## Fiches détaillées par sujet
 - [Unit economics](04-valeur-prevision/01-unit-economics.md) — coût sur unité, formules du Framework, bon dénominateur, jointure coût × télémétrie, `EffectiveCost` amorti, tendance par scope
 - [KPIs d'ingénierie](04-valeur-prevision/02-kpis-ingenierie.md) — % conforme tags, Computational Waste, Pipeline Jobs Waste, idle, couverture et ESR, COIN, Cost Visibility Delay, KPIs IA, calculs pas à pas
 - [Shift left](04-valeur-prevision/03-shift-left.md) — Planning & Estimating, techniques et calculateurs, cost model WAF, diff de coût IaC en PR (Infracost), trial run, estimé vs réel
 - [Prévision](04-valeur-prevision/04-prevision.md) — historique, rolling et trend, driver-based, changements prévus, saisonnalité, Forecast Accuracy et Drift, décomposition volume / coût unitaire
-- [Budgets et dashboards](04-valeur-prevision/05-budgets-dashboards.md) — alertes réel et prévu (Azure, AWS), budget en Bicep, propriétaire et délai, marge de retard, dashboard quotidien par ressource, showback actionnable
+- [Budgets et dashboards](04-valeur-prevision/05-budgets-dashboards.md) — **fiche de référence de la certification pour les budgets** : Azure Cost Management, AWS, Databricks, Google Cloud, alertes réel et prévu, budget en Bicep, propriétaire et marge, dashboard quotidien, showback actionnable
 - [Décider](04-valeur-prevision/06-decider.md) — seuils de valeur, analyse marginale, expériences coût/perf, run rate reduction vs savings vs avoidance, benchmark normalisé, decision record
 
 ## Ce qu'il faut maîtriser
@@ -16,222 +40,79 @@ Le fil rouge : relier chaque euro dépensé à de la **valeur**, chiffrer **avan
 Les définitions de base (chaîne Estimer → Prévoir → Budgéter, holdback, escalade, seuils 20/15/12) sont dans la fiche FOCP [Quantify Business Value](../../03-finops-practitioner/topics/04-quantify-business-value.md) : ici, la vue **technique** de l'ingénieur.
 
 ### 1. Unit economics côté ingénierie
-
-**Unit metric = coût (numérateur) ÷ unité d'usage ou de valeur (dénominateur), sur la même période et le même périmètre.**
-
-| Famille (Framework) | Exemples officiels | Exemples data platform | Pour qui |
-|---|---|---|---|
-| **Resource efficiency** | Coût par Go stocké ou transféré, par vCPU, par siège utilisé, par token | Coût par DBU, par To scanné, par heure de cluster | Ingénierie (maîtrise directe) |
-| **Business unit metric** | Coût par tenant, par transaction, *cost to serve*, coût par dossier résolu | Coût par client servi, par rapport livré, par modèle entraîné | Produit, Leadership (signe de maturité) |
-
-**Numérateur** : coût **effectif** (amorti, remises incluses : `EffectiveCost` en FOCUS), sinon les achats d'engagement créent des pics et les remises faussent la comparaison. En maturité Walk/Run : **fully loaded** (coûts partagés réseau, plateforme, support, licences) selon des règles d'allocation fixées par la Finance.
-
-#### Choisir le dénominateur
-
-Critères d'un bon dénominateur : (1) **corrélé** au coût (quand il double, le coût devrait bouger), (2) **influençable** par l'équipe qui reçoit la métrique, (3) **mesuré automatiquement** à la même granularité que le coût, (4) **compris** par le métier, (5) **difficile à truquer** (pas d'unité qu'on gonfle sans valeur).
-
-| Contexte | Bon dénominateur | Mauvais dénominateur | Pourquoi |
-|---|---|---|---|
-| Pipeline d'ingestion | To traités (ou lignes valides) | Nombre de runs | Un run peut traiter 1 Go ou 1 To : le coût par run monte mécaniquement si on regroupe les runs |
-| Orchestration de jobs | Runs **réussis** | Runs lancés | Compter les échecs flatte le coût unitaire et cache le gaspillage |
-| API / microservice | Requêtes servies, transactions | Nombre de pods | Le pod est une ressource (numérateur), pas une unité de valeur |
-| SaaS B2B | Client ou tenant actif | Clients inscrits | Les inactifs diluent le coût |
-| Entrepôt BI | Requêtes ou utilisateurs actifs | Nombre de tables | Pas corrélé à la consommation |
-| Plateforme entière | Business driver (commandes, transactions) | Nombre d'employés | Hors du contrôle de l'ingénierie, pas corrélé à l'usage |
-| IA générative | Coût par inférence, puis par résultat (cas résolu) | Coût par GPU | Le Framework recommande de partir du token vers le résultat |
-
-**IA : coût complet et coût par résultat.** Le paper *Total Cost of AI (TCA)* calcule ce que coûte un produit enrichi par l'IA : consommation directe (tokens, engagements, sièges) + infrastructure partagée + travail des équipes plateforme + capacités partagées + **gaspillage idle et engagé**, puis rapporte ce coût à la valeur (coût par résultat, ROI). Conseils : commencer par **un produit**, mesurer là où la valeur est revendiquée, sécuriser tôt les métadonnées d'allocation (logs de passerelle, clé d'API par produit), inclure le travail humain. Détails techniques : fiche 02 § 14.
-
-**Coût moyen vs marginal** : le glossaire définit le *unit cost* comme le coût d'une unité **incrémentale** (coût marginal). Une partie des coûts est fixe (cluster toujours allumé, licences) : le coût moyen baisse avec le volume même sans optimisation. Pour décider d'ajouter un client ou un flux, raisonner en **marginal**.
-
-#### Joindre coût et télémétrie
-
-Le coût vient de l'export de facturation (FOCUS, Cost Management, `system.billing.usage`) ; le dénominateur vient de la télémétrie opérationnelle (logs de jobs, métriques applicatives, tables d'audit). La jointure demande :
-
-| Exigence | Concrètement |
-|---|---|
-| **Clé commune** | Tag (`team`, `app`, `pipeline`), `ResourceId`, `job_id`, cluster id. Sans tag/ID, pas de jointure → l'allocation (fiche 01) est un **prérequis** |
-| **Même grain temporel** | Agréger les deux côtés au jour ou au mois, même **fuseau** (la facturation est souvent en UTC) |
-| **Même périmètre** | Mêmes environnements (prod seule ou tout), mêmes coûts partagés |
-| **Délai des données** | La facturation arrive avec plusieurs heures de retard, parfois 24–48 h selon le fournisseur (à vérifier par fournisseur) ; la télémétrie est quasi temps réel → comparer des périodes **closes** |
-| **Émettre le compteur dès le dev** | Le Framework (Crawl) recommande d'émettre un **compteur d'usage** pendant le développement pour que le dénominateur existe plus tard |
-
-#### Mini-exemple chiffré (un mois)
-
-Pipeline `orders_silver`, octobre : coût effectif 4 200 € (DBU + VM + stockage alloués via le tag `pipeline=orders_silver`), télémétrie : 700 runs dont 650 réussis, 140 To traités.
-- Coût par To = 4 200 ÷ 140 = **30 €/To**.
-- Coût par run réussi = 4 200 ÷ 650 ≈ **6,46 €**.
-- Si les 50 runs échoués ont coûté 300 € : **Pipeline Jobs Waste** = 300 ÷ 4 200 ≈ **7,1 %**.
-- Prévision driver-based de novembre : le métier annonce 160 To → 160 × 30 = **4 800 €** (hors économies d'échelle).
-
-**Lecture de tendance** (dans un même scope) :
-- Coût total ↑ + coût unitaire ↓ → croissance saine (économies d'échelle).
-- Coût total ↑ + coût unitaire ↑ → **dérive** (*runaway cost driver*) à investiguer.
-- Coût total stable + coût unitaire ↑ → perte d'efficacité, même sans dépassement de budget.
-- Un agrégat plateforme peut **masquer** un pipeline qui dérive : descendre au grain job (voir le lab).
-
-Formules du Framework (à reconnaître) :
-- `Cost per API Call = Total API Costs / Number of API Calls`
-- `Cost per GB Stored = Cloud Storage Costs / Number of GB stored`
-- `Data Value Density = Total Business Revenue or Value Index / Total Data Platform TCO` (≤ 1,0 : la plateforme coûte plus qu'elle ne rapporte)
-- `ROI = (Financial Benefits – Costs) / Costs × 100`
-- `Time to Breakeven (days) = Total Cost of AI Service / daily Cost of Alternative solution`
-- `CPI = Earned Value / Effective Cost`, avec `Earned Value = Budgeted Cost × % Complete` et `% Complete = Expected Unit Economic / Actual Unit Economic × 100` ; CPI > 1 = mieux que le plan.
-
-Maturité : *Crawl* = métriques techniques, coût variable direct, une seule catégorie (souvent le cloud public), estimations « pour 1 000 requêtes » en revue de conception ; *Walk* = métriques construites par les équipes avec le Practitioner, autres catégories, fully loaded et TCO, gouvernance des définitions ; *Run* = chaque scope a ses unit metrics, fully loaded, multi-granularité, avec propriétaire, utilisées pour build vs buy, architecture, placement.
+- **Unit metric = coût (numérateur) ÷ unité d'usage ou de valeur (dénominateur)**, même période, même périmètre. Deux familles : *resource efficiency* (coût par Go, par vCPU, par token, par DBU : levier ingénierie) et *business unit metrics* (coût par client, par transaction, *cost to serve*).
+- **Numérateur** : `EffectiveCost` amorti, remises incluses ; **fully loaded** (coûts partagés selon des règles de la Finance) en Walk et Run.
+- **Dénominateur** : corrélé au coût, influençable par l'équipe, mesuré automatiquement au même grain, compris par le métier, difficile à truquer. On divise par ce qui a produit de la valeur : runs **réussis**, To **traités**.
+- **Jointure coût × télémétrie** : clé commune (tag, `ResourceId`, `job_id` : l'allocation est un prérequis), même grain, même fuseau UTC, même périmètre, périodes **closes** ; émettre le compteur d'usage dès le développement (Crawl).
+- **Tendance dans un même scope** : total ↑ et unitaire ↓ = croissance saine ; total ↑ et unitaire ↑ = dérive ; total stable et unitaire ↑ = perte d'efficacité ; un agrégat plateforme peut masquer un job qui dérive.
+- **Coût moyen vs marginal** : le glossaire définit le *unit cost* comme un coût **marginal** ; décider d'ajouter un client ou un flux = raisonner en marginal.
+- IA : la métrique de valeur est le **coût par résultat réussi** (échecs au numérateur, en distribution) ; *Total Cost of AI* = coût complet rapporté à la valeur.
+- Formules à reconnaître (Cost per API Call, Data Value Density, ROI, Time to Breakeven, CPI), exemples chiffrés, maturité : [fiche Unit economics](04-valeur-prevision/01-unit-economics.md).
 
 ### 2. KPIs d'ingénierie
+La KPI Library ne fixe **presque jamais de cible chiffrée** : la cible vient de l'organisation et durcit avec la maturité. Un bon KPI ingénieur est **actionnable par l'équipe**, au bon grain (ressource, job), avec une **tendance** et un **propriétaire**.
 
-La KPI Library ne fixe **presque jamais de cible chiffrée** : la cible est fixée par l'organisation et durcit avec la maturité. Les « repères » ci-dessous sont des ordres de grandeur courants, **non officiels**.
-
-| KPI | Formule | Lecture / repère |
+| KPI | Formule | Sens |
 |---|---|---|
-| **% coûts conformes à la politique de tags** (KPI Library) | Coût effectif des ressources conformes ÷ coût effectif total × 100 | ↑ ; exigence qui durcit avec la maturité |
-| **% coûts non alloués / non tagués** (KPI Library) | Coût non attribué (ou non tagué) ÷ coût total | ↓ ; prérequis des unit metrics |
-| **Computational Waste Percentage** (KPI Library) | (Unités consommées par les jobs en échec + temps idle + *technical spillage*) ÷ unités totales × 100 | ↓ ; spécifique aux data platforms |
-| **Pipeline Jobs Waste** (KPI Library) | Coût des jobs Failed / Error / Cancelled / Timed out ÷ coût total des jobs | ↓ en prod ; « les jobs en échec sont des coûts irrécupérables » |
-| **Cost of idle** (pratique) | Coût des heures où la ressource est allouée mais sous un seuil d'utilisation (ex. cluster idle avant auto-termination) | ↓ ; levier : auto-termination, scale-to-zero |
-| **% Resource Utilization** (KPI Library) | Ressource utilisée ÷ provisionnée (CPU p95, mémoire) | Trop bas = surdimensionné |
-| **COIN** (KPI Library) | `[1 − (Total Savings Opportunity / Total Cost)] × 100` | 0–100, ↑ ; 87,66 ≈ 12 % de gaspillage identifié |
-| **Commitment coverage** | KPI Library : `Compute Cost after Commitment Discount / On-Demand Compute Cost` (compute hors Spot, mois précédent, formule telle que publiée). Définition usuelle : dépense éligible couverte ÷ dépense éligible | Équilibre avec l'**utilisation** ; jamais avant d'avoir optimisé l'usage |
-| **Effective Savings Rate** (KPI Library) | `1 − (Actual Spend with Discounts / Equivalent Spend at On Demand Rate)` ou (économies − coût pour les obtenir) ÷ équivalent on-demand | ↑ ; mesure le résultat réel des remises |
-| **Tendance du coût unitaire** | (Coût unitaire M − M-1) ÷ M-1 | ↓ ou stable à volume croissant |
-| **Cost per deployment** (pratique, pas dans la KPI Library) | Coût CI/CD + environnements éphémères ÷ nombre de déploiements | Surveille le coût de la vélocité |
-| **Cost Visibility Delay** (KPI Library) | Délai entre la consommation et la disponibilité de la donnée de coût | ↓ ; conditionne la réactivité des alertes |
-| **Forecast Accuracy Rate** | `(Forecast − Actual) ÷ Forecast` | Seuil défini par l'organisation |
-| **% Variance Budget vs Actual** | `(Budget − Actual) ÷ Budget` | Négatif = défavorable |
-| **Délai de remédiation** (pratique) | Date d'action − date de détection d'une recommandation | ↓ |
-| **Cost per successful outcome** (IA, paper *AI FinOps Overview*) | Coût total de **tous** les runs ÷ runs qui atteignent le niveau de qualité | ↓ ; métrique de tête pour l'IA, à reporter en distribution (médiane, p95) |
-| **Cache hit rate** (IA) | Lectures du cache ÷ (lectures cache + écritures cache + entrées non cachées) | ↑ ; dépend de la structure des prompts |
-| **Model fit** (IA) | Part des requêtes envoyées à un modèle plus puissant que nécessaire | ↓ ; levier : routage vers des modèles plus petits |
-| **SaaS Unit Cost** (Licensing & SaaS) | Coût SaaS total ÷ unités consommées | ↓ ; voir fiche 02 § 11 |
+| % coûts conformes à la politique de tags | Coût effectif conforme ÷ coût effectif total × 100 | ↑ |
+| Computational Waste Percentage | (Unités des jobs en échec + idle + *technical spillage*) ÷ unités totales × 100 | ↓ |
+| Pipeline Jobs Waste | Coût des jobs Failed / Error / Cancelled / Timed out ÷ coût total des jobs | ↓ en prod |
+| COIN | `[1 − (Total Savings Opportunity / Total Cost)] × 100` | ↑ (0-100) |
+| Effective Savings Rate | `1 − (Actual Spend with Discounts / Equivalent Spend at On Demand Rate)` | ↑ |
+| Cost Visibility Delay | Heure d'affichage du coût − heure de génération | ↓ |
+| Forecast Accuracy Rate | `(Forecast − Actual) ÷ Forecast` | Seuil de l'organisation |
+| Cost per successful outcome (IA) | Coût de **tous** les runs ÷ runs au niveau de qualité | ↓ |
 
-Un bon KPI ingénieur est **actionnable par l'équipe** qui le reçoit, au bon grain (ressource, job), avec une **tendance** et un **propriétaire**.
+Couverture des engagements, cost of idle, % Resource Utilization, cost per deployment, délai de remédiation, cache hit rate, model fit, SaaS Unit Cost et calculs pas à pas : [fiche KPIs d'ingénierie](04-valeur-prevision/02-kpis-ingenierie.md).
 
 ### 3. Estimer avant de déployer (shift-left)
-
-**Planning & Estimating** = estimer le coût **et la valeur** (et les opportunités d'automatisation, de durabilité, d'optimisation) d'un workload **avant** qu'il n'existe ; mené par **Engineering** avec le soutien du FinOps. Le Framework attend des ingénieurs qu'ils **estiment l'impact coût des changements de code et de configuration**. *Shift Left FinOps* = déplacer les décisions de coût plus tôt dans le cycle de vie produit et ingénierie.
-
-Techniques du Framework : **calculateurs** (bons pour substituer un service, moins pour un environnement entier) · calculateurs **carbone** · comparaison avec une **application similaire** · **extrapolation** des coûts passés (bien pour un changement isolé dans un gros système) · **phasage** des environnements · **trial run** (créer l'environnement en IaC quelques jours, mesurer, détruire ; très réaliste, teste aussi les scripts ; financé par la R&D ou un budget existant).
-
-#### Où se place chaque contrôle dans le SDLC
-
-| Étape | Contrôle coût | Outil / artefact | Qui |
-|---|---|---|---|
-| Idéation, priorisation | Estimation grossière en fourchette, unit cost cible, *affordability* | Calculateur public, comparaison avec un système similaire | Product + Engineering |
-| Conception, revue d'architecture | **Cost model** (coût initial, run rate, coûts récurrents) ; options comparées ; decision record | Azure WAF CO:02, AWS Well-Architected Cost pillar, calculateurs | Architecte, FinOps |
-| PoC / trial run | Valider les **compteurs de facturation** des gros postes (WAF CO:06) | Environnement éphémère en IaC, export de coût | Engineering |
-| Code (IDE) | Prix des ressources pendant l'écriture de l'IaC | Extension IDE Infracost, `infracost price` | Développeur |
-| **Pull request / CI** | **Diff de coût** commenté dans la PR ; politiques (tags, SKU interdits) ; seuil d'approbation si +X €/mois | Infracost en CI (GitHub Actions, Azure DevOps, GitLab), policy as code | Reviewer, plateforme |
-| Release gate, déploiement | Tags obligatoires, budget créé avec la ressource, limites | Azure Policy, budgets en IaC (fiche 05) | Plateforme |
-| Run | Budgets *actual* et *forecasted*, anomalies, unit cost au quotidien | Cost Management, dashboards | Équipe propriétaire |
-| Feedback | **Estimé vs réel**, recalibrage du modèle, CPI | Registre d'estimations | FinOps + Engineering |
-
-Bonnes pratiques :
-- Donner une **fourchette** et un **niveau de confiance**, pas un chiffre unique (Run).
-- Inclure : tarifs réels (remises), coûts partagés et support, **egress**, licences, environnements hors prod, objectifs carbone.
-- Crawl : estimation ponctuelle isolée ; Walk : modèle commun **par gate** mais refait à chaque gate ; Run : la **même estimation suit la décision** de gate en gate, puis est comparée au réel.
-
-#### Limites de l'estimation sur l'IaC
-- Elle voit les **ressources déclarées**, pas l'**usage** : egress, transactions de stockage, DBU consommés, requêtes serverless exigent des hypothèses d'usage (Infracost : fichier ou valeurs d'usage).
-- Elle part des **prix publics** par défaut, pas forcément des remises négociées.
-- Elle ignore ce qui n'est pas en IaC (création manuelle, coûts SaaS, Marketplace).
-- Elle ne dit rien de la **valeur** : un +500 €/mois peut être le bon choix.
-
-#### Calculateurs fournisseurs
-- **Azure Pricing Calculator** : prix publics par service et région, estimation exportable et partageable ; **TCO Calculator** pour comparer on-prem vs Azure.
-- **AWS Pricing Calculator** : version publique + version **dans la console** (GA mai 2025) avec *workload estimates* (types de tarifs : avant remises, après remises, après remises et engagements ; gratuits) et *bill estimates* (repartent de la facture consolidée du mois précédent avec les Savings Plans et RI existants ; 5 gratuits par mois puis 2 $ l'unité).
+- **Planning & Estimating** = estimer le coût **et la valeur** d'un workload **avant** qu'il n'existe ; portée surtout par **Engineering**, soutenue par le FinOps. *Shift-Left FinOps* n'est pas une capability : c'est un pattern qui applique plus tôt les capabilities existantes.
+- Techniques du Framework : calculateurs (substituer un service), calculateurs carbone, application similaire, extrapolation (changement isolé dans un gros système), phasage, **trial run** (environnement IaC lancé brièvement puis détruit).
+- Contrôles le long du SDLC : estimation en fourchette à l'idéation, **cost model** en revue d'architecture (WAF CO:02), trial run, IDE, **diff de coût dans la PR**, budget créé avec la ressource, estimé vs réel au feedback.
+- Limites de l'estimation IaC : elle voit les ressources déclarées, pas l'**usage** ; prix publics par défaut ; rien sur ce qui n'est pas en IaC ni sur la valeur. Ce n'est pas une prévision.
+- Maturité : Crawl = estimation ponctuelle ; Walk = modèle commun refait à chaque gate ; Run = **une** estimation, avec fourchette et confiance, suit la décision.
+- Détail (tableau SDLC, calculateurs Azure et AWS, Infracost, calculs) : [fiche Shift left](04-valeur-prevision/03-shift-left.md).
 
 ### 4. Prévoir à partir des drivers d'usage
-
 La prévision = modèle de la dépense future d'un scope, à partir des estimations, de l'historique et des **changements prévus** ; elle sert de **base au budget**.
 
 | Méthode | Principe | Maturité (Framework) |
 |---|---|---|
 | **Historique** | Prolonger la dépense passée, manuellement | Crawl |
-| **Trend-based** | Tendance (régression, moyenne mobile) ; ajouter la **saisonnalité** (fins de mois, soldes, clôtures) quand elle existe | Walk |
+| **Trend-based** | Régression, moyenne mobile (+ saisonnalité si elle existe) | Walk |
 | **Rolling** | Re-prévision à cadence régulière sur une fenêtre glissante | Walk |
 | **Driver-based** | `Coût = volume du driver prévu × coût unitaire attendu` (+ part fixe) | Run, **combiné** avec rolling et trend |
 
-- **Driver-based = unit economics à l'envers** : sans unit metric fiable, pas de prévision driver-based.
-- Intégrer les **changements prévus** : lancements, migrations, optimisations (Run), achats et **expirations** d'engagements (Walk).
-- Données **amorties et ajustées des remises** (Run).
-- La saisonnalité n'est pas citée sur la page Forecasting actuelle ; c'est une bonne pratique statistique (et l'ancienne page la mentionnait).
-
-KPIs :
-- **Forecast Accuracy Rate (Spend)** = `(Forecast − Actual) ÷ Forecast` ; variantes **Usage** et **Carbon**. Négatif = réel **au-dessus** de la prévision. On compare la valeur absolue au seuil.
-- **Forecast Drift Rate** = `(Nouvelle prévision − Prévision précédente) ÷ Prévision précédente` : stabilité du modèle (changements de priorités, rightsizing, engagements).
-- **Chaque organisation définit son écart acceptable** (page Forecasting actuelle) ; alerter quand il est dépassé.
-- Prévoir l'**usage** (To, requêtes) puis le valoriser permet de séparer l'erreur de volume de l'erreur de prix.
+- **Driver-based = unit economics à l'envers** ; en Run, prévision suivie sur l'usage **amorti et remisé**, avec les opportunités d'optimisation d'usage.
+- **Forecast Accuracy Rate** = `(Forecast − Actual) ÷ Forecast` (Spend, Usage, Carbon) ; négatif = réel au-dessus ; **chaque organisation définit son écart acceptable**. **Forecast Drift Rate** = écart entre deux prévisions successives.
+- Outils natifs (Azure, AWS), saisonnalité, expiration d'engagement, décomposition volume / coût unitaire : [fiche Prévision](04-valeur-prevision/04-prevision.md).
 
 ### 5. Budgets et alertes comme boucle de feedback ingénieur
-
-- Le budget fixe l'**enveloppe** (engagement de financement) ; la prévision dit si on va la tenir.
-- Alerte sur le **réel** (déjà dépensé) et sur le **prévu** (on va dépasser) : sur Azure, `thresholdType` *Actual* ou *Forecasted* dans la notification du budget.
-- Un budget = **par équipe, par environnement, par scope**, créé **en IaC avec la ressource** (fiche 05), routé vers **l'équipe propriétaire** (action group, e-mail, chat), avec un propriétaire et un délai de réponse par seuil (Budgeting Run).
-- Prévoir une **marge** pour le délai des données de facturation : en Run, les seuils déclenchent alerte, gate d'approbation ou *throttle* **avant** le dépassement.
-- Sur Azure, un budget **ne coupe rien** seul : il notifie et peut déclencher un action group (runbook, fonction). Sur AWS, les **Budgets actions** peuvent appliquer une politique IAM/SCP ou arrêter des instances EC2/RDS ; la réponse vendor-neutral reste « le budget est un **signal** ; l'arrêt est une automatisation explicite ».
-- Variance : `(Budget − Actual) ÷ Budget` ; budget vs prévision : `(Budget − Forecast) ÷ Budget`.
+- Le budget fixe l'**enveloppe** ; la prévision dit si on va la tenir. Alerte sur le **réel** (déjà dépensé) et sur le **prévu** (on va dépasser) ; Azure : `thresholdType` = `Actual` ou `Forecasted`.
+- Un budget par équipe, environnement et scope, créé **en IaC avec la ressource**, routé vers l'équipe propriétaire ; chaque seuil a un **propriétaire**, un **délai de réponse** et une **marge** pour le retard des données (Azure : 8 à 24 h, évaluation toutes les 24 h).
+- Un budget **ne coupe rien** seul : Azure → action group ; AWS → Budgets actions ; Databricks → blocage seulement pour Unity Gateway et Genie.
+- Variance : `(Budget − Actual) ÷ Budget` ; seuils max 20/15/12 % (Crawl/Walk/Run).
+- Tout le détail, y compris Azure Cost Management (scopes, 5 seuils, coût non amorti, droits, Bicep), AWS, Databricks et Google Cloud : [fiche Budgets et dashboards](04-valeur-prevision/05-budgets-dashboards.md), **référence de la certification**.
 
 ### 6. Dashboards et showback pour ingénieurs
-
-| Besoin de l'ingénieur | Traduction | Anti-pattern |
-|---|---|---|
-| **Grain fin** | Ressource, job, cluster, environnement | Total par BU ou centre de coût |
-| **Fraîcheur** | Quotidien au minimum ; télémétrie d'usage pour le quasi temps réel | Rapport mensuel après facture |
-| **Actionnable** | Propriétaire, recommandation, impact en €/mois, lien vers la ressource | Liste de coûts sans action |
-| **Contexte** | Coût unitaire à côté des métriques de perf (latence, durée de job) | Coût isolé de la valeur |
-| **Dans ses outils** | PR, IDE, chat, Grafana/notebook, ticket | Portail finance séparé |
-| **Tendance + anomalies** | Courbe, delta vs semaine précédente, alerte | Chiffre instantané |
-
-- **Showback** = montrer le coût aux équipes sans le facturer ; **chargeback** = imputer le coût à leur budget. Showback d'abord pour bâtir la confiance dans les données.
-- KPI associé : **Cost Visibility Delay** (plus il est court, plus l'ingénieur peut corriger tôt).
+- Le dashboard utile à l'ingénieur : **grain fin** (ressource, job), **quotidien**, **actionnable** (propriétaire, recommandation, impact €/mois), coût unitaire **à côté** des métriques de perf, **dans ses outils** (PR, chat, ticket), avec tendance et anomalies.
+- **Showback** (montrer sans facturer) d'abord pour bâtir la confiance ; **chargeback** (imputer au budget) ensuite. KPI associé : **Cost Visibility Delay**.
+- Exemple de tuile et showback classé par impact et effort : [fiche Budgets et dashboards](04-valeur-prevision/05-budgets-dashboards.md).
 
 ### 7. Décider avec les données
+- **Seuil de valeur** par scope (ex. coût par To ≤ 35 €) ; au-delà, revue puis arbitrage. Tant que le revenu marginal > coût marginal, croître est rentable.
+- **Expériences coût vs performance** : une seule variable à la fois, mesurer coût par unité **et** métrique de service, choisir la config **la moins chère qui respecte le SLA/SLO** (*Iron Triangle*). Une feature plus chère qui rapporte plus peut être la bonne décision.
+- Calculs (seuil relatif au revenu, taille de cluster, A/B) : [fiche Décider](04-valeur-prevision/06-decider.md).
 
-- **Seuils de valeur** : fixer une cible par scope (ex. coût par To ≤ 35 €, coût par client ≤ 20 % du revenu par client) ; au-delà, revue ou arbitrage. Analyse marginale : tant que le revenu marginal > coût marginal, croître est rentable.
-- **Expériences coût vs performance** : faire varier une seule variable (taille de cluster, SKU, Photon, tier de stockage), mesurer **coût par unité** *et* métrique de service (durée, latence p95), choisir la config **la moins chère qui respecte le SLA/SLO** (*Iron Triangle* : coût, vitesse, qualité).
-- **Coût d'une feature (A/B)** : feature flag + tag dédié ; comparer coût par utilisateur de la variante vs gain (conversion, rétention). Une feature qui coûte plus mais rapporte plus peut être la bonne décision.
-- Pas de sacrifice d'un **SLA** pour une économie ; la bonne réponse maximise la **valeur**, pas la baisse brute.
-
-### 8. Reporter : savings vs run-rate reduction vs avoidance
-
-| Terme | Définition (Framework / glossaire) | Exemple ingénieur |
-|---|---|---|
-| **Run rate reduction** (souvent appelée *savings*) | Baisse de la dépense **existante** suite à une action directe | Rightsizing d'un cluster : 20 k€ → 14 k€/mois |
-| **Savings** (sens strict du glossaire) | Dépense **inférieure au budget** fixé par la Finance | Fin de trimestre sous budget |
-| **Cost avoidance** | Dépense **future évitée**, pas une baisse du run rate | Diff Infracost en PR : design corrigé de +2 000 € à +500 €/mois avant merge → 1 500 €/mois évités |
-
-- Tenir **séparés** avoidance, savings et cost reduction ; ne **jamais** les additionner sans le dire.
-- Une avoidance crédible exige : **baseline contrefactuelle documentée avant l'action** (Walk), hypothèses de demande stables, preuve de l'intervention, horizon de temps, **validation après coup** (Run).
-- KPI : *Anomaly-Detected Cost Avoidance* (anomalie corrigée avant qu'elle ne coûte).
+### 8. Reporter : run rate reduction, savings, avoidance
+La règle de reporting (savings = baisse visible de la facture, avoidance = dépense future évitée, reportée à part) vit dans [02 — Optimisation de l'usage, § 12 Prioriser et mesurer](02-optimisation-usage.md) ; le sens strict du glossaire (savings = sous le budget), la crédibilité d'une avoidance (baseline **avant** l'action en Walk, validée après coup en Run) et un rapport chiffré sont dans la [fiche Décider](04-valeur-prevision/06-decider.md).
 
 ### 9. Benchmarker les équipes
-
-- Interne : comparer des **unit metrics normalisées** et des **tendances**, pas des totaux (une équipe plus grosse dépense plus). Walk : mécanismes cohérents de comparaison entre équipes ; Run : programmes d'**incitation et de reconnaissance**.
-- **Gamification** (Framework : optionnelle, pour encourager les bons comportements) : leaderboards, badges, « waste hunter du mois ». Les mots *leaderboard* et *scorecard* ne sont pas sur la page ; c'est de la pratique.
-- Risques : métrique truquée (loi de Goodhart), comparaison de scopes non comparables, humiliation publique. Conditions : KPIs clairement définis, données exactes, objectifs transparents, leadership qui soutient.
-- Externe : protéger prix et usage, données agrégées, canaux encadrés (State of FinOps, communauté).
+- Comparer des **unit metrics normalisées** et des **tendances**, pas des totaux. Gamification ou incitations possibles, avec KPIs clairement définis, données exactes, objectifs transparents, leadership qui soutient.
+- Externe : protéger prix et usage. Scorecard et risques (Goodhart) : [fiche Décider](04-valeur-prevision/06-decider.md).
 
 ### 10. Decision record avec le coût
-
-Garder la trace de **pourquoi** une option a été choisie, avec ses chiffres, pour pouvoir comparer au réel. Modèle (ADR enrichi) :
-
-```markdown
-# DR-042 — Ingestion orders : streaming vs batch horaire
-- Statut : accepté · Date : 2026-12-20 · Propriétaire : équipe data-ingest
-- Contexte : volume prévu 160 To/mois (+15 %/trim.), SLO fraîcheur < 2 h
-- Options :
-  | Option | Coût estimé €/mois (fourchette, confiance) | Coût unitaire | Perf / risque |
-  |---|---|---|---|
-  | A. Streaming continu | 9 000–11 000 (moyenne) | ~62 €/To | fraîcheur 5 min |
-  | B. Batch horaire job compute | 4 500–5 500 (haute) | ~31 €/To | fraîcheur 1 h |
-- Décision : B, respecte le SLO au coût unitaire le plus bas
-- Hypothèses : prix publics − remise 15 %, 24 runs/jour, auto-termination 10 min
-- Avoidance revendiquée : baseline A (10 000 €) − B (5 000 €), à valider à M+3
-- Métriques de suivi : coût par To, Pipeline Jobs Waste, fraîcheur p95
-- Revue : M+3 (estimé vs réel, CPI) ; réouvrir si fraîcheur < 15 min exigée
-```
+Garder la trace de **pourquoi** une option a été choisie : options avec fourchette et confiance, coût unitaire, hypothèses, avoidance et sa baseline, métriques de suivi, date de revue. Modèle DR-042 et ses calculs : [fiche Décider](04-valeur-prevision/06-decider.md).
 
 ## Mind map
 ```mermaid
@@ -244,7 +125,7 @@ mindmap
       Coût effectif amorti
       Tendance par scope
     KPIs ingénierie
-      Pourcentage conforme tags
+      Conformité des tags
       Waste et idle
       Pipeline Jobs Waste
       Couverture engagements
@@ -257,13 +138,13 @@ mindmap
       Estimé contre réel
     Prévision
       Historique en Crawl
-      Rolling et trend
+      Rolling et trend en Walk
       Driver based en Run
       Saisonnalité
       Accuracy et drift
     Budgets et dashboards
       Alertes réel et prévu
-      Owner et délai
+      Propriétaire et délai
       Vue ressource quotidienne
       Showback actionnable
     Décider
@@ -275,35 +156,66 @@ mindmap
 ```
 
 ## Cheat codes
-- **« Total monte, unitaire baisse = on gagne »** ; total ↑ + unitaire ↑ = dérive.
-- **« Dénominateur CIMCT »** : Corrélé, Influençable, Mesuré automatiquement, Compris, difficile à Truquer.
-- **« Runs réussis, To traités »** : on divise par ce qui a produit de la valeur, pas par ce qui a été lancé.
-- **« Effectif ou faux »** : unit economics sur `EffectiveCost` amorti, fully loaded en Walk/Run.
-- **« Pas de tag, pas de jointure »** : l'allocation précède les unit metrics.
-- **« Estimer = explorer, prévoir = s'engager »** : Planning & Estimating vs Forecasting.
-- **« Histo → Rolling + Trend → + Driver »** : prévision en Crawl, Walk, Run.
-- **« Driver × unitaire »** : prévision driver-based = volume prévu × coût unitaire.
-- **« Prévu moins réel sur prévu »** ; budget : **« budget moins réel sur budget »**.
-- **« Le diff de coût vit dans la PR »** : shift-left = avant le merge, pas après la facture.
-- **« IaC voit les ressources, pas l'usage »** : egress et consommation demandent des hypothèses.
-- **« PR évitée = avoidance ; facture qui baisse = run rate »**.
-- **« Moins cher qui tient le SLA »** : règle des expériences coût/perf.
-- **« Comparer des unitaires, pas des totaux »** pour benchmarker des équipes.
+- **« Total monte, unitaire baisse = on gagne »**
+  Contraste à réciter : total ↑ et unitaire ↓ = croissance saine ; total ↑ et unitaire ↑ = dérive.
+- **« Runs réussis, To traités »**
+  On divise par ce qui a produit de la valeur, pas par ce qui a été lancé.
+- **« Pas de tag, pas de jointure »**
+  Sans clé commune, le coût ne se joint pas à la télémétrie : l'allocation précède les unit metrics.
+- **« Estimer = explorer, prévoir = s'engager »**
+  Planning & Estimating explore un workload qui n'existe pas ; Forecasting tient un modèle de dépense qui sert de base au budget.
+- **« Le diff de coût vit dans la PR »**
+  Shift-left = chiffrer avant le merge, pas lire la facture après coup.
+- **« PR évitée = avoidance ; facture qui baisse = run rate »**
+  Ce qui n'a jamais été facturé ne baisse pas la facture : on le reporte à part, avec sa baseline.
+- **« Moins cher qui tient le SLA »**
+  Règle des expériences coût/perf : la moins chère qui respecte l'exigence, pas la plus rapide ni la moins chère tout court.
+- **« Le budget sonne, il ne coupe pas »**
+  Un budget est une alarme ; couper demande une automatisation explicite (action group, Budgets actions).
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| (Prévision − Réel) ÷ Prévision | Forecast Accuracy Rate ; négatif = réel au-dessus | On divise par la référence |
+| (Budget − Réel) ÷ Budget | Variance budget vs réel ; négatif = défavorable | Même règle : la référence au dénominateur |
+| 20 / 15 / 12 % | Variance max budget vs réel en Crawl / Walk / Run | Budgeting, pas Forecasting |
+| Volume × coût unitaire (+ fixe) | Prévision driver-based | Unit economics à l'envers |
+| 5 | Notifications max par budget Azure (et 5 e-mails) | |
+| 0,01 % à 1 000 % | Plage de seuil d'un budget Azure | |
+| 8 à 24 h / 24 h / ~1 h | Azure : délai des données / évaluation des budgets / e-mail | Marge à prévoir sous 100 % |
+| 72 h | Délai possible des données Azure en pay-as-you-go | |
+| 3 fois par jour | Mises à jour d'AWS Budgets (8 à 12 h d'écart) | Budgets IA : quelques minutes |
+| 4 seuils, 1 000 budgets | Budgets Databricks : seuils mensuels partagés, max par compte | Prix catalogue USD |
+| 90 jours | Historique recommandé par Azure pour une prévision annuelle ; lookback max | |
+| 1 an | Horizon max de la prévision Azure Cost Analysis | |
+| 80 % | Intervalle de prédiction d'AWS Cost Explorer | |
+| 3 mois (1 mois en MG) | Plage max en granularité quotidienne dans Cost Analysis | |
+| 1 à 3 jours | Trial run (exemple du Framework) | |
+| 5 gratuits puis 2 $ | Bill estimates AWS par mois ; workload estimates gratuits | |
+| ~5 $/mois | Valeur par défaut Infracost par coût d'usage | |
+| 87,66 | COIN de l'exemple officiel : ~12 % d'opportunités | 100 = rien à optimiser |
+| Proche de 1 ou moins | Data Value Density : la plateforme coûte autant ou plus qu'elle ne rapporte | |
+| CPI > 1 | Mieux que le plan | |
+| ~1 mois / 2 jours | Cost Visibility Delay en Crawl / exemple Run (AWS) | |
 
 ## Pièges d'examen
 - Un coût total en hausse n'est pas un problème en soi : regarder le coût unitaire et la valeur.
 - Le **coût par run** peut monter alors que l'efficacité s'améliore (runs plus gros) : vérifier que le dénominateur suit vraiment le coût.
 - Diviser par les runs **lancés** au lieu des runs **réussis** cache le gaspillage.
-- Utiliser le coût **facturé** (BilledCost) pour les unit economics → pics d'achats d'engagement ; prendre l'**EffectiveCost** amorti.
+- Utiliser le coût **facturé** (BilledCost) pour les unit economics → pics d'achats d'engagement ; prendre l'**EffectiveCost** amorti, fully loaded en Walk/Run.
 - Joindre un coût en UTC à une télémétrie en heure locale, ou une journée de facturation non close → coût unitaire faux.
 - La prévision doit intégrer optimisations, expirations d'engagements et lancements, pas seulement la tendance.
+- Driver-based apparaît en **Run**, combiné avec rolling et trend ; historique = Crawl.
 - La page Forecasting actuelle ne fixe pas de pourcentage d'écart : c'est l'organisation qui le définit (20/15/12 = Budgeting).
 - Forecast accuracy et budget variance se divisent par la **référence** (prévision, budget), jamais par le réel.
 - Shift-left = chiffrer **pendant la conception et la PR**, pas analyser la facture après coup.
 - Une estimation Infracost n'est pas une prévision : elle ignore l'usage réel et les remises négociées.
 - Un budget n'est pas un garde-fou bloquant (sauf automatisation explicite) : c'est un signal.
+- Seuil réel à 100 % : avec le délai des données, l'alerte arrive après le dépassement.
 - Un dashboard mensuel par BU n'aide pas l'ingénieur : il faut grain ressource, fraîcheur, propriétaire, action.
 - Créditer une avoidance sans baseline documentée **avant** l'action = Crawl.
+- Additionner run rate reduction et avoidance dans un seul chiffre d'« économies ».
 - Leaderboard sur la dépense totale = mauvaise idée ; comparer des unit metrics et des tendances.
 - « Coût par vCPU » est une resource efficiency metric, pas une business unit metric.
 - IA : le « coût par token » est une métrique d'efficacité de ressource ; la métrique de valeur est le **coût par résultat réussi** (échecs inclus au numérateur), et une moyenne seule cache la variabilité entre runs.
@@ -316,7 +228,7 @@ mindmap
 
 Infracost **ne lit pas Bicep/ARM** (formats listés : Terraform, Terragrunt, CloudFormation, AWS CDK, plan JSON Terraform) → on utilise un mini projet Terraform `azurerm`. Aucune ressource n'est créée : Infracost parse le HCL, **sans identifiants cloud**.
 
-1. **Installer** : `choco install infracost` (ou binaire depuis GitHub Releases), puis `infracost --version`.
+1. **Installer** : `choco install infracost` (ou binaire depuis GitHub Releases), puis `infracost version`.
 2. **S'authentifier** (clé gratuite) : `infracost auth login` (ou l'assistant `infracost setup`).
 3. **Créer** `lab-infracost/main.tf` :
 
@@ -353,14 +265,14 @@ resource "azurerm_managed_disk" "data" {
 }
 ```
 
-4. **Estimation initiale** : `infracost scan ./lab-infracost --currency EUR --json > avant.json` puis `infracost inspect ./lab-infracost --summary`. Noter le coût mensuel par ressource et le total.
-5. **Changer le SKU** : `sku_name = "B1"` et `storage_account_type = "StandardSSD_LRS"`, puis `infracost scan ./lab-infracost --currency EUR --json > apres.json` et de nouveau `inspect --summary`.
-6. **Calculer le diff** : total après − total avant, en €/mois et en %. Dans une PR, l'intégration CI (`infracost ci setup`, GitHub Actions, Azure DevOps) poste ce delta en commentaire.
-7. **Variante CLI historique (v0.10)**, encore présente dans beaucoup de tutoriels et de pipelines :
+4. **Estimation initiale** : dans `lab-infracost`, `infracost scan --currency EUR --json > ../avant.json` puis `infracost inspect --summary` (requête sur le dernier scan). Noter le coût mensuel par ressource et le total.
+5. **Changer le SKU** : `sku_name = "B1"` et `storage_account_type = "StandardSSD_LRS"`, puis `infracost scan --currency EUR --json > ../apres.json` et de nouveau `infracost inspect --summary`.
+6. **Calculer le diff** : total après − total avant, en €/mois et en %. Dans une PR, l'intégration CI (`infracost ci setup`, GitHub Actions, GitLab CI, Azure DevOps) poste ce delta en commentaire.
+7. **Variante CLI historique (0.10)**, encore présente dans beaucoup de tutoriels et de pipelines :
    `infracost breakdown --path . --format json --out-file infracost-base.json` (sur la branche principale) puis `infracost diff --path . --compare-to infracost-base.json` (sur la branche de travail).
 8. **Interpréter** : le diff est une **cost avoidance potentielle** si le changement est fait avant le déploiement ; vérifier que B1 tient la charge (pas de slots, moins de vCPU/mémoire) : la décision dépend du SLA, pas du seul prix.
 
-> La CLI a été refondue (Infracost 2.0 : `scan`, `inspect`, `price`) ; les options exactes évoluent vite (à vérifier avec `infracost scan --help`). Bicep : aucun support listé dans la doc au 2026-12-20.
+> La CLI a été refondue (Infracost 2.0 : `scan`, `inspect`, `price`) et ses options évoluent vite : consulter `infracost scan --help`. Bicep n'est pas dans les formats supportés (doc Infracost, décembre 2026).
 
 ### (b) Requête de coût unitaire : coût par To et par run sur 3 mois (30 min)
 
@@ -433,7 +345,7 @@ Plateforme : 09 = 5 000 ÷ 135 = 37,04 €/To ; 10 = 5 800 ÷ 162 = 35,80 €/To
 3. L'agrégat ne monte que de ~7 % sur 3 mois : il **masque** la dérive de gold. D'où l'intérêt du grain job pour l'ingénieur.
 4. Action : analyser les échecs de gold (Pipeline Jobs Waste), comparer la config avant/après septembre, fixer un seuil (ex. ≤ 55 €/To). Prévision driver-based bronze : 140 × ~28 €/To ≈ **3 940 €**.
 
-**Version Databricks** (esquisse, noms de colonnes à vérifier) : coût = `system.billing.usage` (`usage_metadata.job_id`, `usage_quantity`) joint à `system.billing.list_prices` (`pricing.default`, **prix catalogue**, pas les remises) ; statut des runs = `system.lakeflow.job_run_timeline` (`result_state`) ; To traités = table d'audit du pipeline ou métriques Delta (`DESCRIBE HISTORY` → `operationMetrics`).
+**Version Databricks** (esquisse) : coût = `system.billing.usage` (`usage_metadata.job_id`, `usage_quantity`, `sku_name`) joint à `system.billing.list_prices` sur `sku_name`, `cloud` et la fenêtre de prix (`pricing.default`, **prix catalogue**, pas les remises) ; statut des runs = `system.lakeflow.job_run_timeline` (`result_state`) ; requête complète dans la [fiche KPIs](04-valeur-prevision/02-kpis-ingenierie.md) ; To traités = table d'audit du pipeline ou métriques Delta (`DESCRIBE HISTORY` → `operationMetrics`).
 </details>
 
 ## Questions d'entraînement
@@ -538,7 +450,9 @@ Plateforme : 09 = 5 000 ÷ 135 = 37,04 €/To ; 10 = 5 800 ÷ 162 = 35,80 €/To
 - https://www.finops.org/framework/capabilities/unit-economics/
 - https://www.finops.org/framework/capabilities/planning-estimating/
 - https://www.finops.org/framework/capabilities/forecasting/
+- https://www.finops.org/framework/capabilities/budgeting/
 - https://www.finops.org/framework/capabilities/kpis-benchmarking/
+- https://www.finops.org/assets/terminology/ (unit cost, savings, run rate reduction, avoidance, showback)
 - https://www.finops.org/topic/shift-left-finops/
 - https://www.finops.org/wg/finops-kpis/ (FinOps KPI Library)
 - https://www.finops.org/kpi/computational-waste-percentage/
@@ -552,6 +466,9 @@ Plateforme : 09 = 5 000 ÷ 135 = 37,04 €/To ; 10 = 5 800 ÷ 162 = 35,80 €/To
 - https://github.com/infracost/infracost (Infracost 2.0, formats IaC supportés)
 - https://www.infracost.io/blog/infracost-diff (workflow historique `breakdown` / `diff --compare-to`)
 - https://learn.microsoft.com/en-us/azure/well-architected/cost-optimization/checklist
+- https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets
+- https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis
+- https://learn.microsoft.com/en-us/azure/databricks/admin/account-settings/budgets
 - https://docs.aws.amazon.com/cost-management/latest/userguide/pc-concepts.html
 - https://aws.amazon.com/about-aws/whats-new/2025/05/aws-pricing-calculator-discounts-purchase-commitments
 - https://www.finops.org/wg/finops-for-ai-overview/ (KPIs IA : cost per successful outcome, cache hit rate, model fit)

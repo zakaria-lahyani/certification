@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Outils » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thèmes FCE transposés : **Data**, **Data-Driven Decision Making**, **Automation** (capability *Automation, Tools & Services*).
 
 ## L'essentiel en 5 lignes
-- **FinOps toolkit** Microsoft (open source, **versions mensuelles**) : **FinOps hubs**, **Power BI reports** (5 rapports, 3 jeux : *demo*, *kql*, *storage*), **workbooks** (optimization, governance), **Azure Optimization Engine**, module **PowerShell**, modules **Bicep**, **open data** (pricing units, regions, resource types, services → catégories de service FOCUS, exports d'exemple).
-- **FinOps hubs** : exports Cost Management → **Data Lake Storage Gen2** → **Data Factory** → **Azure Data Explorer** ou **Microsoft Fabric Real-Time Intelligence** (optionnels) ; à partir de **120 $/mois** (ADX une instance ; 300 $ avec Fabric F2) **+ 10 $ par million de dollars** suivi ; versions **0.2+** exigent des exports **FOCUS** (donc pas de MOSA) ; serveur **MCP** pour les agents IA.
-- **Usage dashboards** Databricks : account console → **Usage** → **Setup dashboard**, version **2.0 (Preview)** (prévisions, détail par objet), compte entier ou un workspace, importé dans un workspace UC ; il faut `SELECT` sur `system.billing.usage` et `list_prices` (et d'autres tables pour la v2.0).
-- **SQL alerts** (nouvelle version) : chaque alerte **possède sa requête**, états `OK`, `TRIGGERED`, `ERROR` ; notification (e-mail, webhook) ou **tâche de job** ; utiles sur les requêtes de coût des tables système.
-- **Azure pricing calculator** : estimation **avant déploiement** (shift-left) ; pour Databricks classic, compter **les DBU et les VM** ; le calculateur propose aussi une estimation du coût d'un FinOps hub.
+- **Principe** : la facture Azure fait foi, les tables système donnent le grain par job ; un bon outillage **joint** les deux.
+- **FinOps hubs** : exports FOCUS → Data Lake → Data Factory → Data Explorer ou Fabric ; versions 0.2+ impossibles en pay-as-you-go.
+- **Usage dashboard** Databricks (v2.0 Preview) : importé depuis l'account console ; prix catalogue, sans VM ni DBCU.
+- **SQL alerts** : chaque alerte possède sa requête ; états `OK`, `TRIGGERED`, `ERROR` ; notification ou tâche de job.
+- **Azure pricing calculator** : estimer avant de déployer ; pour Databricks classic, additionner les DBU **et** les VM.
 
-## FinOps hubs
+## FinOps hubs : la plateforme de données FinOps de Microsoft
 
 ### Ce que c'est et pourquoi
 - Plateforme d'analyse de coûts « au-delà de Cost Management » : multi-tenant, années de données, requêtes rapides, intégration d'autres coûts (dont Databricks).
@@ -16,6 +16,7 @@
 - Avantages listés : coûts de plusieurs comptes et tenants, **économies négociées et d'engagement** résumées pour EA et MCA, tendances annuelles en secondes, **MCP server** pour GitHub Copilot ou des agents, Azure Government et 21Vianet, conversion en **Parquet**, compatibilité ascendante des versions de dataset.
 
 ### Architecture et coût
+
 | Composant | Rôle |
 |---|---|
 | Exports Cost Management (FOCUS, prix, reservations…) | Source |
@@ -39,7 +40,7 @@
 - Droits pour les exports : **Cost Management Contributor** (subscription, RG) ; Enterprise Reader, Department Reader ou Account Owner (EA) ; Contributor sur le billing account, billing profile ou invoice section (MCA).
 - Power BI : *Storage Blob Data Reader* (rapports storage) ou *Viewer* sur les bases Hub et Ingestion (rapports KQL).
 - Personnalisation : ne pas modifier les pipelines intégrés ni le conteneur `msexports` ; créer ses propres pipelines Data Factory avec un préfixe ; référencer `finops-hub/main.bicep` dans un module à soi pour garder les mises à jour.
-- Numéro de la dernière version du toolkit : **(à vérifier)** sur GitHub (versions mensuelles).
+- Versions : le toolkit vise une **version mensuelle** (jalons GitHub) ; la plus récente listée dans le changelog Learn au 22/12/2026 est la **v14** (avril 2026).
 
 ### Alternative légère
 Export **FOCUS** chargé directement dans un **workspace Microsoft Fabric** (doc *Create a Fabric workspace for FinOps*) : pas de Data Factory ni d'ADX à opérer, adapté à une petite équipe. Autre voie côté lakehouse : lire les fichiers Parquet de l'export depuis Databricks (via `manifest.json`) et les joindre aux tables système, ce qui donne le **coût complet** DBU + VM dans un même modèle.
@@ -55,6 +56,7 @@ focus.groupBy("ServiceName").sum("EffectiveCost").orderBy("sum(EffectiveCost)", 
 ```
 
 ## Les autres composants du FinOps toolkit
+
 | Composant | À quoi il sert |
 |---|---|
 | **Power BI reports** | 5 rapports (dont *Cost summary*, *Rate optimization*, *Workload optimization*, *Governance*) ; jeux `PowerBI-demo`, `PowerBI-kql` (Data Explorer), `PowerBI-storage` (compte de stockage) ; modèles à personnaliser |
@@ -66,7 +68,7 @@ focus.groupBy("ServiceName").sum("EffectiveCost").orderBy("sum(EffectiveCost)", 
 
 Concept FCE : *build vs buy* d'un outillage FinOps ; un outil open source réduit le coût de licence mais pas le coût d'exploitation (voir [FCE — Outillage](../05-automatisation-gouvernance/07-outillage.md) et [FOCP — Tools and Neighbors](../../../03-finops-practitioner/topics/06-manage-finops-practice/04-tools-and-neighbors.md)).
 
-## Usage dashboards
+## Usage dashboards Databricks
 
 ### Import
 1. Account console → **Usage** → **Setup dashboard**.
@@ -75,10 +77,15 @@ Concept FCE : *build vs buy* d'un outillage FinOps ; un outil open source rédui
 4. Workspace cible (UC, l'account admin doit en être utilisateur) → **Import** ; dashboard AI/BI entièrement personnalisable et publiable, réimportable à chaque nouvelle version.
 
 ### Droits des lecteurs
+
 | Version | Droits |
 |---|---|
 | Toutes | `USE CATALOG` sur `system`, `USE SCHEMA` sur `system.billing`, `SELECT` sur `system.billing.usage` et `system.billing.list_prices` |
-| 2.0 (Preview) en plus | `USE SCHEMA` sur `system.access`, `system.compute`, `system.lakeflow`, `system.serving` ; `SELECT` sur `system.billing.account_prices` (table absente de la liste officielle, à vérifier), `system.access.workspaces_latest`, `system.access.clean_room_events`, `system.compute.clusters`, `system.compute.warehouses`, `system.lakeflow.jobs`, `system.lakeflow.pipelines`, `system.serving.served_entities` |
+| 2.0 (Preview) en plus | `USE SCHEMA` et `SELECT` sur d'autres schémas et tables (liste sous le tableau) |
+
+- Version 2.0, `USE SCHEMA` en plus : `system.access`, `system.compute`, `system.lakeflow`, `system.serving`.
+- Version 2.0, `SELECT` en plus : `system.billing.account_prices` (absente de la liste officielle des tables système, voir [05 — Tables système](05-tables-systeme.md)), `system.access.workspaces_latest`, `system.access.clean_room_events`.
+- Et encore : `system.compute.clusters`, `system.compute.warehouses`, `system.lakeflow.jobs`, `system.lakeflow.pipelines`, `system.serving.served_entities`.
 
 - Contenu par défaut : ventilation par produit, SKU et custom tags, analyse des sources les plus chères ; données soumises à la rétention de `usage`.
 - Autres vues natives : page **Cost** de **Governance Hub** (statut des budgets, part de dépense taggée) ; détail d'un budget (cumul quotidien et seuils).
@@ -88,7 +95,8 @@ Concept FCE : *build vs buy* d'un outillage FinOps ; un outil open source rédui
 2. Widgets : barres (coût par équipe), camembert (serverless / classic), courbe quotidienne colorée par `flag`. Publier.
 3. Comparer au dashboard importé (v2.0, scope workspace).
 
-## SQL alerts
+## Alertes SQL Databricks
+
 | Point | Nouvelle version |
 |---|---|
 | Requête | **Propre à l'alerte** (une requête enregistrée existante ne peut pas être réutilisée) |
@@ -99,16 +107,17 @@ Concept FCE : *build vs buy* d'un outillage FinOps ; un outil open source rédui
 
 Lab G (alerte) : requête 6 filtrée sur `usage_date = current_date() - 1`, condition `flag` = `ANOMALY`, planification quotidienne vers **12:00 UTC** (les données d'usage arrivent en environ 12 h), notification par e-mail. Variante d'automatisation : l'alerte comme **tâche** d'un job dont la tâche suivante met en pause un job coûteux ou ouvre un ticket.
 
-## Pricing calculator
+## Azure pricing calculator : estimer avant de déployer
 
-### Estimer avant de déployer (shift-left)
+### Ce que le calculateur chiffre (shift-left)
 - **Azure pricing calculator** : estimation par service, région, offre (pay-as-you-go, reservation, savings plan) ; exportable et partageable ; base d'une revue d'architecture.
-- **Azure Databricks classic** : compter **deux composantes**, les **DBU** (par workload et tier) et les **VM** (driver + workers), plus disques et stockage ; la page de prix Azure Databricks présente les deux (présentation exacte des lignes dans le calculateur : à vérifier).
+- **Azure Databricks classic** : compter **deux composantes**, les **DBU** (par workload et tier) et les **VM** (driver + workers), plus disques et stockage, que la page de prix Azure Databricks présente toutes deux.
 - **Serverless** : DBU seulement (compute inclus), avec les DBU/h des warehouses et les multiplicateurs ([06 — Modèle de coût](06-modele-de-cout.md)).
 - Le calculateur propose aussi une **estimation de FinOps hub** (lien depuis la doc des hubs).
 - Pour PTU (Foundry) : calculateur de capacité dans le portail Foundry, puis tarif horaire ou reservation.
 
 ### Exemple d'estimation d'un nouveau pipeline
+
 | Hypothèse | Valeur (illustration) |
 |---|---|
 | Job quotidien, 1 driver + 4 workers, 1,5 h | 5 nœuds |
@@ -123,6 +132,7 @@ Lab G (alerte) : requête 6 filtrée sur `usage_date = current_date() - 1`, cond
 Méthode générale : [FCE — Shift left](../04-valeur-prevision/03-shift-left.md) et [FCE — Budgets et dashboards](../04-valeur-prevision/05-budgets-dashboards.md).
 
 ## Assembler la chaîne d'outils
+
 | Étape FinOps | Azure | Databricks | Fiche |
 |---|---|---|---|
 | Ingérer | Exports Cost Management (FOCUS, Parquet) | Tables système (`usage`, `list_prices`) | [01](01-cost-management.md), [05](05-tables-systeme.md) |
@@ -141,12 +151,13 @@ Méthode générale : [FCE — Shift left](../04-valeur-prevision/03-shift-left.
 - Fréquence : l'export Azure et les tables système se rafraîchissent en quelques heures ; recalculer la répartition chaque jour, la réconcilier avec la facture à la clôture mensuelle.
 - Responsabilités : l'équipe FinOps possède le modèle et les définitions ; la plateforme data opère les pipelines ; les équipes produit consomment les dashboards (voir [FCE — Outillage](../05-automatisation-gouvernance/07-outillage.md)).
 
-### Automatiser le déploiement des outils
+### Automatiser le déploiement des outils (FinOps as code)
 - Exports, budgets et hubs en **Bicep** (modules du toolkit, `Microsoft.Consumption/budgets`) ou **Terraform** ; exports aussi par le module **PowerShell** du toolkit.
 - Côté Databricks : dashboards, alertes et jobs de collecte versionnés en **Databricks Asset Bundles** ou avec le provider Terraform Databricks.
 - Mesurer l'outillage lui-même : coût du hub (ADX, stockage), DBU des dashboards et alertes ; un outil FinOps qui coûte plus qu'il ne fait gagner est un anti-pattern.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil |
 |---|---|
 | Analyse ad hoc d'une subscription | **Cost analysis** |
@@ -242,6 +253,7 @@ La facture Azure (exports Cost Management, avec VM, remises et DBCU) fait foi ; 
 
 ## Sources
 - https://learn.microsoft.com/en-us/cloud-computing/finops/toolkit/finops-toolkit-overview — composants du toolkit, versions mensuelles, open data
+- https://learn.microsoft.com/en-us/cloud-computing/finops/toolkit/changelog — v14 (avril 2026), dernière version listée
 - https://learn.microsoft.com/en-us/cloud-computing/finops/toolkit/hubs/finops-hubs-overview — architecture, coûts, MOSA / 0.2+, MCP, droits, rapports Power BI
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports — export FOCUS comme entrée d'un workspace Fabric for FinOps, manifest
 - https://learn.microsoft.com/en-us/azure/databricks/admin/account-settings/usage — usage dashboards, v2.0 Preview, droits

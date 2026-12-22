@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Cost drivers » de la mind map de [01 — Comprendre les coûts et les allouer](../01-comprendre-couts-allocation.md). Domaine officiel : **Data** (thème du cours FCE : comprendre ce qui est facturé), domaine Framework **Understand Usage & Cost** ; prépare *Optimizations* (fiches 02 et 03).
 
 ## L'essentiel en 5 lignes
-- Cinq familles de leviers : **compute** (temps × taille, licences), **stockage** (Go-mois × tier × redondance + transactions + récupération), **transfert de données** (sortie Internet, inter-région, inter-zone, passerelles), **services managés** (tier, unités provisionnées), **support / marketplace**.
-- L'entrée de données est gratuite chez les trois grands ; la **sortie** Internet et le trafic **entre régions** sont payants partout ; **entre zones** : payant sur AWS et GCP (0,01 $ par Go ou GiB), gratuit sur Azure.
-- Une VM Azure arrêtée depuis l'OS reste **Stopped (allocated) = facturée** ; seule *Deallocated* arrête le compute, et les disques restent facturés.
-- NAT Gateway et Private Endpoint facturent **l'heure + le Go traité** : passer par eux pour joindre le stockage du même cloud est une double peine (préférer gateway endpoint ou service endpoint).
-- Premier levier egress : **rapprocher le compute de la donnée** ; puis réduire le volume, choisir le chemin, cacher, router dans la zone.
+- **Principe** : la facture suit cinq leviers (compute, stockage, transfert, services managés, licences et support) ; chacun cache un piège typique d'ingénieur.
+- Réseau : l'entrée est gratuite ; la sortie Internet et l'inter-région sont payantes partout ; l'inter-zone est payant sur AWS et GCP, gratuit sur Azure.
+- VM Azure arrêtée depuis l'OS = *Stopped (allocated)*, toujours facturée ; seul *Deallocated* arrête le compute, et les disques restent facturés.
+- NAT Gateway et Private Endpoint facturent l'heure et le Go traité : pour joindre le stockage, préférer un gateway endpoint ou un service endpoint.
+- Premier levier egress : **rapprocher le compute de la donnée** ; ensuite réduire le volume, choisir le chemin, cacher, garder le trafic dans la zone.
 
 ## Vue d'ensemble
+
 | Levier | Ce qui est facturé | Piège classique pour l'ingénieur | Où le voir en FOCUS |
 |---|---|---|---|
 | **Compute** | Heures / secondes de VM, vCPU, vCore, DBU, au prorata | VM arrêtée depuis l'OS = toujours facturée | `ServiceCategory = 'Compute'`, `SkuPriceDetails.InstanceType`, `CoreCount` |
@@ -27,6 +28,7 @@ Bases Practitioner sur l'optimisation de l'usage et l'architecture : [Usage opti
 - Le **modèle tarifaire** change le prix d'une même heure : on-demand, engagement (réservation, savings plan, CUD), spot. En FOCUS : `PricingCategory` = `Standard`, `Committed`, `Dynamic` (spot, prix variable), `Other`.
 
 ### États de VM Azure et facturation (piège récurrent)
+
 | État | Compute facturé ? | Comment on y arrive |
 |---|---|---|
 | Running | Oui | Démarrage |
@@ -44,6 +46,7 @@ az vm list -d --query "[].{name:name, power:powerState}" -o table
 ```
 
 ### Kubernetes managé : frais de control plane
+
 | Service | Frais fixe par cluster | Particularité |
 |---|---|---|
 | Amazon EKS | **0,10 $/h** (support standard) ; **0,60 $/h** en support étendu | Tiers *Provisioned Control Plane* en plus (XL à 8XL) |
@@ -58,6 +61,7 @@ Ces frais sont un **overhead partagé** du cluster (voir [Kubernetes](06-kuberne
 
 ## Stockage et transactions
 ### Ce qui compose la facture de stockage
+
 | Composante | Unité | Remarque |
 |---|---|---|
 | Capacité | Go-mois × **tier** × **redondance** | LRS < ZRS < GRS ; Hot > Cool > Cold > Archive en prix de capacité |
@@ -78,8 +82,9 @@ Données de 10 To lues intégralement une fois par mois.
 - Cool : 10 000 × 0,010 = 100 € + récupération 10 000 Go × 0,01 = 100 € → **200 €/mois**.
 Conclusion : à ce rythme de lecture, Cool coûte plus cher que Hot. (Prix illustratifs, à remplacer par la grille du fournisseur.)
 
-## Egress et inter AZ
+## Transfert de données : sortie, inter-zones et inter-régions
 ### Patterns de transfert
+
 | Flux | Facturé ? | Remarque |
 |---|---|---|
 | Entrée depuis Internet (ingress) | Non (AWS, Azure, GCP) | Le service qui reçoit (LB, NAT, firewall) peut facturer au Go traité |
@@ -126,6 +131,7 @@ spec:
 Limites du routage topologique : il faut environ **3 endpoints ou plus par zone**, il suppose un trafic proportionnel au CPU allouable de chaque zone et cohabite mal avec l'autoscaling ; une zone qui reçoit tout le trafic peut être surchargée.
 
 ## Services managés
+
 | Type | Unité de facturation | Levier d'ingénieur |
 |---|---|---|
 | Base relationnelle managée | vCore ou DTU × heures, stockage, sauvegardes | Rightsizer le tier ; serverless avec pause automatique pour un usage intermittent |
@@ -136,7 +142,7 @@ Limites du routage topologique : il faut environ **3 endpoints ou plus par zone*
 
 Arbitrage provisionné vs serverless : le provisionné gagne quand l'usage est **régulier et élevé** ; le serverless quand il est **intermittent** ou imprévisible. Le choix se justifie avec l'**Iron Triangle** coût / vitesse / qualité (voir [Iron Triangle](../02-optimisation-usage/01-iron-triangle.md)).
 
-## Trouver les cost drivers dans la donnée (SQL sur FOCUS)
+## Trouver les cost drivers dans la donnée, en SQL sur FOCUS (approfondissement)
 ```sql
 -- Top catégories et sous-catégories (coût amorti, usage du mois)
 SELECT ServiceCategory, ServiceSubcategory,
@@ -165,6 +171,7 @@ GROUP BY ALL ORDER BY effective DESC;
 - Depuis FOCUS 1.5, `ServiceSubcategory` a une valeur **Bare Metal** distincte de **Virtual Machines** : une série historique « Virtual Machines » peut baisser au passage en 1.5 sans changement d'usage.
 
 ## Tableaux de comparaison / de décision
+
 | Symptôme dans la facture | Driver probable | Première action |
 |---|---|---|
 | Ligne « data transfer » qui grimpe avec un nouveau job | Inter-région ou sortie Internet | Rapprocher compute et donnée |

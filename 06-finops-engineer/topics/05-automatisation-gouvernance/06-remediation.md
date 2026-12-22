@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Remédiation » de la mind map de [05 — Automatisation et gouvernance](../05-automatisation-gouvernance.md). Domaine officiel : **Automation** (thème officiel du cours ; liens avec *Optimizations* ; capabilities *Automation, Tools & Services* et *Governance, Policy & Risk*).
 
 ## L'essentiel en 5 lignes
-- Cinq patterns : **événementiel** (création → bus d'événements → fonction), **planifié** (timer → requête → action), **sur seuil** (budget → action group / budget action), **politique** (`modify` / `deployIfNotExists` + tâche de remédiation, AWS Config + SSM), **ChatOps** (proposition → approbation → exécution journalisée).
-- Un budget **n'arrête rien** seul : Azure = budget → **action group** (scopes **subscription et resource group** seulement) → Logic App / runbook / Function ; AWS = **Budgets actions** (IAM policy, SCP, EC2/RDS, automatique ou après approbation) ; GCP = budget → **Pub/Sub** → fonction.
-- **Cloud Custodian** : règles YAML multi-cloud ; Azure `azure-periodic` (cron) et `azure-event-grid` (événements `write`/`delete`) ; AWS `periodic`, `cloudtrail`, `config-rule`… ; `--dryrun` évalue sans agir ; cycle `mark-for-op` → `marked-for-op`.
-- Séquence sûre : **dry-run, notifier, attendre, agir, tracer** ; préférer **stop / scale down** à **delete**, **snapshot** avant suppression, **tag d'exclusion** revu, **plafond d'actions** par exécution.
-- Risques à gouverner : faux positifs, *Service Impact*, **automatisations qui se contredisent** (inventaire et propriétaires), **alert fatigue**, identité d'automatisation trop privilégiée.
+- **Principe** : on remédie par la voie la moins risquée : **dry-run, notifier, attendre, agir, tracer** ; stop avant delete, snapshot avant suppression.
+- Cinq patterns : **événementiel**, **planifié**, **sur seuil** (budget), **politique** (remédiation `modify`, Config + SSM), **ChatOps** (approbation humaine journalisée).
+- Un budget **n'arrête rien** seul : Azure → action group (subscription ou RG) ; AWS → Budgets actions ; GCP → Pub/Sub puis fonction.
+- **Cloud Custodian** : règles YAML multi-cloud, modes planifiés et événementiels, `--dryrun` sans action, cycle `mark-for-op` puis `marked-for-op`.
+- Risques à gouverner : faux positifs, *Service Impact*, automatisations **contradictoires** (inventaire), **alert fatigue**, identité trop privilégiée.
 
-## Événement vers fonction
+## Pattern événementiel : un événement déclenche une fonction
 ### Chaîne type
+
 | Cloud | Source de l'événement | Bus | Exécution |
 |---|---|---|---|
 | Azure | Activity Log (écriture ARM) | **Event Grid** (événements de souscription) | Function, Logic App |
@@ -38,8 +39,9 @@ policies:
 ```
 - Custodian déploie lui-même la fonction Azure et l'abonnement Event Grid ; les fonctions Event Grid écoutent les événements **write** et **delete**.
 - Équivalent AWS : mode `cloudtrail` (événement `RunInstances`, par exemple) avec action de tag.
+- Modes d'exécution de Custodian : sans `mode`, la règle tourne en `pull` (lancée par `custodian run`) ; Azure `azure-periodic` (cron) et `azure-event-grid` ; AWS `periodic`, `cloudtrail`, `config-rule`, `ec2-instance-state`… ; GCP `gcp-audit`, `gcp-periodic`.
 
-## Job planifié
+## Pattern planifié : un job sur minuterie
 ### Chaîne type
 Timer (cron) → requête d'inventaire (Resource Graph, Custodian, tables système, AWS Config) → filtre → action (tag, stop, notify, delete) → rapport.
 
@@ -74,6 +76,7 @@ policies:
         days: 7                     # délai de grâce
       - type: notify                # message au propriétaire (via c7n-mailer)
         template: default
+        subject: Disque orphelin, suppression dans 7 jours
         to: [ resource-owner ]
         transport:
           type: asq
@@ -91,8 +94,8 @@ policies:
       - type: snapshot              # filet de sécurité
       - type: delete
 ```
-- `managedBy: null` = filtre de l'exemple officiel *orphaned-disk* ; actions et filtres de `azure.disk` vérifiés (`mark-for-op`, `marked-for-op`, `snapshot`, `delete`, `notify`, `logic-app`, `webhook`, `offhour`, `cost`, `advisor-recommendation`).
-- Format exact du bloc `notify` / `transport` : à vérifier dans la doc c7n-mailer.
+- `managedBy: null` reprend le filtre de l'exemple officiel *orphaned-disk*. `azure.disk` propose notamment les actions `mark-for-op`, `snapshot`, `delete`, `notify`, `logic-app`, `webhook` et les filtres `marked-for-op`, `offhour`, `cost`, `advisor-recommendation`.
+- Bloc `notify` : `template`, `subject`, `to` (adresse e-mail, ou `resource-owner` = contact lu dans le tag `OwnerContact` de la ressource, ou un tag choisi via `contact_tags` du mailer), `transport` de type `asq` avec l'URL de la file Azure Storage lue par **c7n-mailer**.
 - La seconde règle n'a pas de `mode` : elle tourne en **pull** (lancée par `custodian run`, par exemple depuis un pipeline planifié).
 
 ```bash
@@ -101,87 +104,17 @@ custodian run --dryrun -s out disques.yml   # filtres évalués, actions NON ex�
 custodian report -s out disques.yml --format grid
 ```
 
-## Sur seuil : budgets et alertes as code
-### Azure : budget → action group → automatisation
-```bicep
-targetScope = 'resourceGroup'
+## Sur seuil : un budget déclenche l'automatisation
+Règle : un budget **n'arrête rien** et réagit avec ~24 h de retard ; il sert de **déclencheur** à une automatisation, jamais de disjoncteur temps réel. Propriétés, délais, Bicep et Terraform : [Budgets et dashboards](../04-valeur-prevision/05-budgets-dashboards.md).
 
-param alertEmail string
-param amount int = 1000
-param startDate string = utcNow('yyyy-MM-01')   // 1er du mois courant
-param logicAppId string
-param logicAppCallbackUrl string
-
-resource ag 'Microsoft.Insights/actionGroups@2023-01-01' = {
-  name: 'ag-finops-budget'
-  location: 'global'
-  properties: {
-    groupShortName: 'finopsbud'          // 12 caractères max
-    enabled: true
-    logicAppReceivers: [
-      {
-        name: 'stop-dev-vms'
-        resourceId: logicAppId
-        callbackUrl: logicAppCallbackUrl
-        useCommonAlertSchema: false
-      }
-    ]
-  }
-}
-
-resource budget 'Microsoft.Consumption/budgets@2026-06-01' = {
-  name: 'budget-dev'
-  properties: {
-    category: 'Cost'
-    amount: amount
-    timeGrain: 'Monthly'
-    timePeriod: { startDate: startDate }
-    notifications: {
-      actual80: {
-        enabled: true
-        operator: 'GreaterThanOrEqualTo'
-        threshold: 80
-        thresholdType: 'Actual'
-        contactEmails: [ alertEmail ]
-        contactGroups: [ ag.id ]
-      }
-      forecast100: {
-        enabled: true
-        operator: 'GreaterThan'
-        threshold: 100
-        thresholdType: 'Forecasted'
-        contactEmails: [ alertEmail ]
-        contactGroups: [ ag.id ]
-      }
-    }
-  }
-}
-```
-| Propriété | Règle (doc) |
-|---|---|
-| `timePeriod.startDate` | **1er du mois**, au plus 12 mois dans le futur ; `endDate` par défaut à 10 ans |
-| `timeGrain` | `Monthly`, `Quarterly`, `Annually` ; `BillingMonth`, `BillingQuarter`, `BillingAnnual` pour certains contrats |
-| `threshold` | Toujours un **pourcentage**, entre 0 et 1000 |
-| `thresholdType` | `Actual` ou `Forecasted` |
-| `operator` | `EqualTo`, `GreaterThan`, `GreaterThanOrEqualTo` |
-| `notifications` | **5** au plus par budget |
-| `contactGroups` | Action groups, **uniquement** aux scopes subscription et resource group |
-
-- Scénario officiel Microsoft : budget mensuel de 1 000 $ ; à **80 %**, une Logic App appelle un **runbook Azure Automation** qui arrête les VM du RG *Optional* ; à **100 %**, toutes les VM. L'action group peut aussi appeler directement le runbook si un seul seuil suffit.
-- Limites : *« Resources aren't affected, and your consumption isn't stopped »* ; données disponibles en **8 à 24 h**, budgets évalués **toutes les 24 h**, e-mail en général dans l'heure qui suit : ce n'est **pas** un disjoncteur temps réel. Les budgets évaluent le **coût réel**, **sans amortissement** (achats de réservation inclus, filtrables).
-- Équivalent Terraform : ressources budget du provider `azurerm` (noms selon la version du provider, à vérifier) ou `azapi_resource` sur `Microsoft.Consumption/budgets`. Bases des budgets Azure : fiche AZ-104 [Coûts](../../../04-az-104/topics/01-identites-gouvernance/04-couts.md) ; budgets comme outil de pilotage : [05-budgets-dashboards](../04-valeur-prevision/05-budgets-dashboards.md).
-
-### AWS Budgets actions
-- Actions : appliquer une **IAM policy** ou une **SCP**, cibler des **instances EC2 ou RDS** ; exécution **automatique** ou **après approbation**.
-- Plusieurs actions possibles au même seuil (ex. à 90 % du prévisionnel : IAM `Deny` sur la création d'EC2 + arrêt d'instances ciblées).
-- Depuis le compte de management : SCP sur un autre compte possible, mais **pas** de ciblage EC2/RDS d'un autre compte.
-- Rôle IAM dédié pour que Budgets exécute l'action ; historique des actions sur 60 jours dans la console (CloudTrail au-delà).
-
-### GCP
-- Budget → **notifications programmatiques** sur un topic **Pub/Sub** (plusieurs messages par jour, `costAmount`, `budgetAmount`, `alertThresholdExceeded`, `forecastThresholdExceeded`) → fonction.
-- Livraison *at-least-once* : doublons et désordre possibles, l'action doit être **idempotente**. Un exemple officiel coupe la facturation du projet : radical, réservé aux bacs à sable.
+| Cloud | Chaîne d'automatisation | Point propre à l'automatisation |
+|---|---|---|
+| Azure | Notification `Actual` / `Forecasted` → **action group** → Logic App, runbook Automation, Function | Action group seulement aux scopes subscription et RG ; scénario Microsoft : à 80 % arrêt des VM *Optional*, à 100 % toutes les VM |
+| AWS | **Budgets actions** : IAM policy, SCP, instances EC2/RDS | Automatique ou *requires approval* ; rôle IAM dédié ; historique des actions 60 jours dans la console |
+| GCP | Notifications programmatiques **Pub/Sub** → fonction | Livraison *at-least-once* : action **idempotente** ; couper la facturation du projet reste réservé aux bacs à sable |
 
 ## Politique : remédier à l'échelle
+
 | Cloud | Mécanisme | Point clé |
 |---|---|---|
 | Azure | `modify` / `deployIfNotExists` + **tâche de remédiation** | Identité managée de l'assignation ; sans tâche, l'existant reste non conforme |
@@ -194,7 +127,7 @@ az policy remediation create -n rem-cost-center -g rg-data \
 az policy remediation show -n rem-cost-center -g rg-data --query provisioningState
 ```
 
-## ChatOps approbation
+## ChatOps : proposer, approuver, exécuter
 1. Le job détecte (ex. « 12 disques orphelins dans `rg-data-dev`, 340 €/mois »).
 2. Le bot poste dans le canal de l'**équipe propriétaire** (tag `team`), avec contexte et coût.
 3. Boutons **Approuver / Reporter de 30 jours / Exclure** ; l'exclusion pose le tag avec une date de revue.
@@ -202,7 +135,7 @@ az policy remediation show -n rem-cost-center -g rg-data --query provisioningSta
 - Implémentation : Custodian `logic-app` ou `webhook` vers Teams / Slack, Logic App avec carte adaptative, Lambda + Slack (pratique courante).
 - Bon niveau pour : rightsizing, suppression en prod, règle récente ([02-maturite](02-maturite.md)).
 
-## Dry run et exclusions
+## Dry-run, exclusions et maîtrise des risques
 ### Checklist de mitigation des risques
 - [ ] **Dry-run / report-only** d'abord, avec mesure des faux positifs.
 - [ ] **Hors-prod d'abord**, puis élargir par scope (resource selectors Azure, OU AWS).
@@ -222,6 +155,7 @@ az policy remediation show -n rem-cost-center -g rg-data --query provisioningSta
 - Correctif : inventaire, tag de planification partagé lu par les deux outils, exclusions, tests avant déploiement. Ce n'est pas un problème d'outil mais de **gouvernance**.
 
 ## Tableaux de comparaison / de décision
+
 | Pattern | Chaîne type | Latence | Usage |
 |---|---|---|---|
 | **Événementiel** | Activity Log / CloudTrail / Audit Logs → Event Grid / EventBridge / Eventarc → fonction | Secondes à minutes | Auto-tag `created-by`, correction immédiate |
@@ -240,8 +174,7 @@ az policy remediation show -n rem-cost-center -g rg-data --query provisioningSta
 
 ## Pièges d'examen
 - Croire qu'un budget Azure ou GCP **arrête** les ressources : il notifie ; l'action se branche (action group, Pub/Sub).
-- Action group sur un budget de **management group** : non supporté (subscription et RG seulement).
-- Compter sur un budget comme **disjoncteur temps réel** : données à 8–24 h, évaluation toutes les 24 h.
+- Compter sur un budget comme **disjoncteur temps réel**, ou brancher un action group sur un budget de management group (non supporté).
 - AWS Budgets actions n'agissent **que si elles sont configurées** ; depuis le management account, pas de ciblage EC2/RDS d'un autre compte.
 - Supprimer directement sans **snapshot**, sans délai de grâce, sans notification.
 - Pattern **mensuel** pour un besoin quasi temps réel (`created-by`) : il faut l'événementiel.
@@ -262,10 +195,10 @@ Budget (subscription ou RG) avec notification `Forecasted` → `contactGroups` =
 **Subscription** et **resource group** uniquement.
 </details>
 
-3. Combien de notifications par budget Azure ?
+3. Une AWS Budgets action configurée en *requires approval* : que se passe-t-il au seuil ?
 <details><summary>Réponse</summary>
 
-**5** au plus.
+L'action passe au statut **Requires approval** et attend qu'un humain la lance (*Run action*) : c'est le palier semi-automatique.
 </details>
 
 4. Quelles actions AWS Budgets peut-il exécuter ?
@@ -313,7 +246,6 @@ Livraison **at-least-once** : messages dupliqués ou désordonnés possibles.
 ## Sources
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets — budget qui n'arrête rien, 8–24 h, 24 h, action groups subscription/RG, coût réel sans amortissement
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/cost-management-budget-scenario — scénario 80 % / 100 %, Logic App, runbook Automation
-- https://learn.microsoft.com/en-us/azure/templates/microsoft.consumption/budgets?pivots=deployment-language-bicep — API 2026-06-01, 5 notifications, threshold 0–1000, startDate, contactGroups
 - https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-modify — remédiation de l'existant
 - https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html — budget actions
 - https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-action-review.html — approbation, historique 60 jours

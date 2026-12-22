@@ -5,13 +5,37 @@ Topic officiel du cours : **Automation** (+ liens avec *Data-Driven Decision Mak
 Capabilities : **Automation, Tools & Services** et **Governance, Policy & Risk** (domaine *Manage the FinOps Practice*). Les bases (définitions, 3 volets, guidelines/guardrails/automation) sont dans la fiche FOCP [06 — Manage the FinOps Practice](../../03-finops-practitioner/topics/06-manage-finops-practice.md) ; ici on descend au niveau **ingénieur**.
 Objectif : que la conformité ne dépende **pas** de la bonne volonté individuelle ; le coût est contrôlé **avant** d'être engagé, et ce qui passe quand même est détecté et corrigé automatiquement.
 
+## Le principe
+- **En une phrase :** coder les règles FinOps pour que le coût soit contrôlé avant d'être engagé, et que ce qui passe quand même soit détecté et corrigé automatiquement.
+- **L'image à retenir :** une autoroute. Des glissières partout (guardrails : on roule sans s'arrêter), un péage seulement aux grosses sorties (gates : quelqu'un valide), une dépanneuse pour ce qui sort quand même (remédiation).
+- **La question à se poser à l'examen :** l'action est-elle réversible, fréquente et petite (→ automatique, guardrail) ou irréversible, rare et coûteuse (→ humain, gate) ?
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse (pourquoi) |
+|---|---|
+| « engagement 3 ans », « achat », « irréversible » | Humain dans la boucle, gate Finance (engagement financier irréversible) |
+| « dev », « sandbox », « opt-out », « réversible » | Automatisation complète encadrée (erreur peu coûteuse, rattrapable) |
+| « nouvelle règle », « faux positifs inconnus » | Rapport / dry-run ou warn d'abord (mesurer avant de bloquer) |
+| « bloque des déploiements légitimes » | Repasser en audit/warn, corriger la cause, exception tracée (*Service Impact*) |
+| « sans ralentir les développeurs » | Guardrail automatique + exception tracée (vitesse préservée) |
+| « gros delta de coût dans la PR » | Gate : approbation au-dessus d'un seuil (décision rare et chère) |
+| « en quelques minutes », « identité du créateur » | Pattern événementiel (l'identité est dans l'événement) |
+| « chaque nuit », « disques orphelins » | Job planifié : marquer, notifier, attendre, supprimer |
+| « le budget est dépassé » | Le budget notifie seulement ; l'action passe par action group ou Budgets actions |
+| « exiger un tag » sur AWS | SCP (la tag policy n'évalue pas le non-tagué) |
+| « hériter un tag manquant » sur Azure | `modify` + tâche de remédiation pour l'existant |
+| « deux automatisations se contredisent » | Inventaire et propriétaires des automatisations (gouvernance, pas outil) |
+| « choisir un outil » | Critères écrits, FOCUS, clauses de sortie, décision documentée |
+| « niveau Run » | Politique dans le pipeline et appliquée en direct, pas un meilleur dashboard |
+
 ## Fiches détaillées par sujet
 - [Quoi automatiser](05-automatisation-gouvernance/01-quoi-automatiser.md) — grille réversible/fréquent/petit, ingestion FOCUS, tagging et anomalies, planification et nettoyage, engagements avec humain, plafonds IA, SaaS
 - [Maturité](05-automatisation-gouvernance/02-maturite.md) — manuel, semi-automatique, full auto encadré ; crawl/walk/run des deux capabilities et écart shift-left vs grille
 - [Policy as code](05-automatisation-gouvernance/03-policy-as-code.md) — effets et assignations Azure Policy, SCP, tag policies et AWS Config, org policies GCP, OPA/Conftest, Checkov, Sentinel
 - [Guardrail ou gate](05-automatisation-gouvernance/04-guardrail-ou-gate.md) — guardrail automatique, gate d'approbation ciblé, exceptions tracées (exemptions Azure), Iron Triangle
 - [CI CD](05-automatisation-gouvernance/05-ci-cd.md) — policy check IaC, coût dans la PR (Infracost, guardrails), warn ou fail, runtime comme filet
-- [Remédiation](05-automatisation-gouvernance/06-remediation.md) — patterns événementiel, planifié, sur seuil (budgets as code), politique, ChatOps ; Cloud Custodian ; checklist de risques
+- [Remédiation](05-automatisation-gouvernance/06-remediation.md) — patterns événementiel, planifié, sur seuil (le budget comme déclencheur), politique, ChatOps ; Cloud Custodian ; checklist de risques
 - [Outillage](05-automatisation-gouvernance/07-outillage.md) — natif, tiers, open source, interne ; OpenCost, Custodian, Infracost ; critères officiels et FOCUS ; ROI
 - [Mesure](05-automatisation-gouvernance/08-mesure.md) — KPIs Governance et Tools avec formules et calculs, FPR, Service Impact, culture d'ingénierie
 
@@ -24,258 +48,74 @@ Objectif : que la conformité ne dépende **pas** de la bonne volonté individue
 - **Guardrails** : *« mandatory pathways »* (workflows d'approbation, contrôles d'architecture, blocage automatique). **Automation** : *« encodes policy compliance directly into systems »* (policy as code, détection et remédiation automatiques) ; sa part **croît avec la maturité**.
 - **Policy as code** : les règles sont versionnées, revues (PR), testées et déployées comme du code, avec un historique et un rollback.
 
-Maturité (les deux capabilities, formulations officielles résumées) :
+### 2. Maturité : du script manuel à l'application en direct
 
 | | Crawl | Walk | Run |
 |---|---|---|---|
-| Automation, Tools & Services | Script ou dashboard **lancé à la main** qui repère le gaspillage **après coup** ; pas d'analyse build/buy | Script **planifié** (ex. chaque nuit) mais **pas encore** dans la CI/CD ni le flux de PR ; analyse build/buy de base | Analyse build/buy **documentée**, ROI réel comparé au projeté, réévaluation continue face au marché |
-| Governance, Policy & Risk | Politiques **réactives et manuelles**, conformité vérifiée à la main en revue de design | Politiques standardisées, revues régulières, monitoring outillé, **application encore manuelle** | Conformité **surveillée automatiquement** avec analyse de tendance ; guardrails et automation couvrent la plupart des décisions de routine ; politique appliquée **dans les outils de build et de déploiement** |
+| Automation, Tools & Services | Script ou dashboard **lancé à la main**, gaspillage vu **après coup** ; pas d'analyse build/buy | Script **planifié** (nightly), **pas encore** dans la CI/CD ; build/buy de base | Build/buy **documenté**, ROI réel comparé au projeté, réévaluation continue |
+| Governance, Policy & Risk | Politique documentée, conformité vérifiée **à la main** en revue de design | Politiques standardisées, monitoring outillé, **application encore manuelle** | Politique **dans les outils de build et de déploiement**, conformité surveillée automatiquement |
 
-> ⚠️ Nuance du Framework : la définition *Shift-Left FinOps* donne comme exemples Crawl = script manuel, **Walk = coût en CI/CD avec delta affiché dans la PR**, **Run = application en direct** (throttling, chemins de repli, arrêts planifiés). La grille de maturité, elle, place le nightly hors CI/CD en Walk. À l'examen : **manuel après coup → planifié → intégré au pipeline et appliqué en direct**.
+- Nuance : la définition *Shift-Left FinOps* place le **delta de coût dans la PR** dès Walk et l'**application en direct** (throttling, arrêts planifiés) en Run. Retenir l'ordre : **manuel après coup → planifié → pipeline → en direct**.
+- Trois niveaux opérationnels : **manuel**, **semi-automatisé** (un humain approuve), **entièrement automatisé** encadré. Une règle monte d'un palier à la fois : **rapport / dry-run → approbation → automatique**, hors-prod d'abord. Détail : [Maturité](05-automatisation-gouvernance/02-maturite.md).
 
-### 2. Quoi automatiser : table des candidats
+### 3. Quoi automatiser
 
-| Tâche | Déclencheur | Action automatique | Humain dans la boucle ? |
+Règle : **plus l'action est réversible, fréquente, à faible valeur et à faible rayon d'impact, plus on peut l'automatiser complètement**.
+- Automatique : ingestion des exports FOCUS (fraîcheur surveillée), héritage de tag, `created-by`, routage des anomalies, arrêts nocturnes avec opt-out, plafonds IA, reporting.
+- Semi-automatique : nettoyage des orphelins (délai de grâce), valeur métier d'un tag manquant, rightsizing (PR ou ticket).
+- Humain : **achat d'engagements** (irréversible), suppression et rightsizing **en prod**, qualification d'une anomalie, relèvement d'un plafond IA.
+- Grille, calculs et table complète des candidats : [Quoi automatiser](05-automatisation-gouvernance/01-quoi-automatiser.md).
+
+### 4. Policy as code : un mécanisme par fournisseur
+
+| Besoin | Azure | AWS | GCP |
 |---|---|---|---|
-| **Ingestion des données** de coût | Planifié (quotidien) | Export FOCUS (Azure Cost Management exports, AWS Data Exports, export BigQuery GCP) → lakehouse → modèles | Non (surveiller la fraîcheur et les échecs) |
-| **Tagging à la création** | Événement de création | Hériter du tag du RG/compte (Azure `modify`), ou fonction qui ajoute `created-by` | Non |
-| **Tags manquants / invalides** | Planifié ou politique | Rapport + ticket au propriétaire ; blocage pour le neuf | Oui pour corriger la valeur métier (`cost-center`) |
-| **Alertes d'anomalie** | Détection (quotidienne) | Notifier l'**équipe propriétaire** (ChatOps, ITSM) avec le contexte | Oui : l'humain qualifie l'anomalie |
-| **Budget dépassé / prévu** | Seuil réel ou prévisionnel | Notifier ; en hors-prod : scale down, stop, refus de nouvelles créations | Oui en prod ; peut être automatique en sandbox |
-| **Planification** (dev/test la nuit, week-end) | Horaire | Stop/désallocation, scale-to-zero, redémarrage le matin | Non, avec tag d'exclusion (`schedule=off`) |
-| **Nettoyage** (disques non attachés, IP publiques libres, snapshots anciens) | Planifié | Marquer → notifier → délai de grâce → snapshot → supprimer | Approbation implicite (délai) ou explicite en prod |
-| **Rightsizing** | Planifié (analyse de métriques sur 2–4 semaines) | Recommandation → ticket/PR IaC générée | **Oui** (risque de performance) ; auto possible en hors-prod |
-| **Gestion des engagements** (réservations, savings plans) | Planifié (couverture, utilisation, échéances) | Rapport de couverture, alerte d'expiration, recommandation d'achat | **Oui** pour l'achat (engagement financier **irréversible**) ; renouvellement auto possible si la politique l'autorise |
-| **Plafonds de consommation IA** (tokens, débit) | Par clé d'API / équipe, en continu | Quotas et limites de débit à la passerelle IA, alerte puis throttling au seuil ; une clé d'API par équipe / application pour l'allocation | Oui pour relever un plafond ; limites automatiques contre l'« usage qui s'emballe » (paper *AI FinOps Overview*) |
-| **Récupération de sièges SaaS** | Seuil d'inactivité (ex. 90 jours) | Notifier l'utilisateur puis retirer la licence ; rapport avant renouvellement | Délai de grâce ; critère *Run* de Licensing & SaaS (reclamation automatisée) |
-| **Reporting / showback** | Planifié (mensuel, aligné sur la clôture) | Génération et diffusion des rapports par équipe | Non (revue humaine du contenu) |
+| Exiger un tag à la création | `deny` (*Require a tag on resources*) | **SCP** (`Null` sur `aws:RequestTag/<clé>`) ; *required tag keys* pour l'IaC | Contrainte custom (`'cost_center' in resource.labels`) |
+| Standardiser clés et valeurs | `deny` + `allowedValues` | **Tag policies** (*enforced*) | Contrainte custom (condition CEL) |
+| Corriger ou hériter | `modify` + tâche de remédiation | Config + SSM, EventBridge → Lambda | Eventarc → fonction, IaC |
+| Tester sans bloquer | `audit`, `DoNotEnforce` | Rapport tag policies, AWS Config | **Dry-run** (`dryRunSpec`) |
 
-Règle : **plus l'action est réversible, fréquente, à faible valeur et à faible rayon d'impact, plus on peut l'automatiser complètement**. Achats d'engagements, suppression en prod, rightsizing en prod → humain.
+- **AWS tag policies n'exigent pas la présence d'un tag** : *« Untagged resources… aren't evaluated for compliance »*. Les SCP **n'accordent aucun droit** et ne touchent pas le compte de management.
+- **GCP** : une org policy = **une contrainte**, **héritée** org → folders → projects.
+- **Azure** : `modify` est évalué **avant** `deny` (ordre complet et assignations : [Policy as code](05-automatisation-gouvernance/03-policy-as-code.md)) ; superposition = **« cumulative most restrictive »** ; gouverner au **management group**.
+- Côté IaC : OPA/Conftest, Checkov, Sentinel, PSRule. Côté plateforme data : compute policies Databricks (`dbus_per_hour`, contournées par *unrestricted cluster creation*), détail en [fiche 06](06-azure-databricks-finops/03-gouvernance.md).
 
-### 3. Maturité de l'automatisation (manuel → semi → full)
+### 5. Budgets : un déclencheur lent pour l'automatisation
 
-| Niveau | Fonctionnement | Exemple | Quand |
-|---|---|---|---|
-| **Manuel** | Un humain détecte et agit | Requête Resource Graph lancée à la main | Découverte, règle encore floue |
-| **Semi-automatisé** (*human-in-the-loop*) | L'outil détecte, propose, **un humain approuve** (bouton ChatOps, ticket, PR) | Bot qui poste « 12 disques orphelins, supprimer ? » | Action risquée, règle récente, faux positifs à mesurer |
-| **Entièrement automatisé** | Détection + action sans approbation, avec garde-fous (exclusions, journal, rollback) | Arrêt nocturne des VM taguées `env=dev` | Règle stable, faux positifs faibles, action réversible |
+- Un budget **n'arrête rien** et réagit avec ~24 h de retard : on y branche une automatisation (Azure action group, AWS Budgets actions, GCP Pub/Sub). Référence budgets : [Budgets et dashboards](04-valeur-prevision/05-budgets-dashboards.md) ; chaînes d'automatisation : [Remédiation](05-automatisation-gouvernance/06-remediation.md).
 
-Progression recommandée (pratique courante) : **notification seule / dry-run → approbation → automatique**, en commençant par le hors-prod.
+### 6. CI/CD : garde-fous avant le merge
 
-### 4. Policy as code : équivalences entre fournisseurs
+- Pipeline d'une PR d'infrastructure : **policy check IaC** → **delta de coût** commenté (Infracost) → **seuil** d'approbation → `what-if` / `plan` relu → déploiement.
+- **Warn** pour une règle nouvelle, **fail** pour une violation claire, **gate** pour un gros delta, **exception tracée** pour l'urgence.
+- La politique **runtime** (Azure Policy, SCP, org policy) reste le **filet** : portail, console et scripts échappent à la CI. Détail : [CI CD](05-automatisation-gouvernance/05-ci-cd.md).
 
-| Besoin | Azure | AWS | GCP | IaC / multi-cloud |
-|---|---|---|---|---|
-| **Exiger un tag** à la création | Azure Policy `deny` (built-in *Require a tag on resources*) | **SCP** `Deny` avec condition `Null` sur `aws:RequestTag/<clé>` ; tag policies avec *required tag keys* contrôlées dans CloudFormation/Terraform/Pulumi (nov. 2025 ; hook CloudFormation en mode WARN ou FAIL, provider Terraform AWS ≥ 6.22.0, policy pack Pulumi) | Contrainte d'org policy **custom** sur les labels (ex. `'cost_center' in resource.labels`, dry-run via `dryRunSpec`) ; sinon contrôle IaC | Checkov, OPA/Conftest, Sentinel, PSRule |
-| **Standardiser** clés/valeurs/casse | `deny` avec `allowedValues` | **Tag policies** (AWS Organizations) ; *enforced* = bloque les opérations de tagging non conformes | Contraintes custom (à vérifier) | Règles IaC |
-| **Corriger / hériter** un tag | `modify` (built-in *Inherit a tag from the resource group if missing*) + remédiation | Pas d'héritage natif : tags de stack CloudFormation, ou EventBridge → Lambda | Labels par IaC, ou Eventarc → fonction | Modules IaC avec tags par défaut |
-| **Régions autorisées** | *Allowed locations* (`deny`) | SCP sur `aws:RequestedRegion` | `constraints/gcp.resourceLocations` | Règle IaC |
-| **Tailles / SKU autorisés** | *Allowed virtual machine size SKUs* | SCP sur `ec2:InstanceType` | Contrainte custom (à vérifier) | Règle IaC |
-| **Mode audit sans bloquer** | `audit`, `auditIfNotExists`, `auditAction`, assignation en `enforcementMode: DoNotEnforce` | Rapport de conformité des tag policies, AWS Config rules | **Dry-run** des org policies (violations journalisées, pas bloquées) | `soft_fail` / warn dans la CI |
-| **Protéger de la suppression** | `denyAction` (seule action : `delete`), resource locks | SCP `Deny` sur `*:Delete*` ciblé | — (à vérifier) | — |
-| **Action sur budget** | Budget → **action group** → Function / Logic App / runbook | **AWS Budgets actions** : appliquer une IAM policy ou une **SCP**, cibler des instances EC2/RDS, **automatique ou après approbation** | Budget → **Pub/Sub** → Cloud Function | — |
-| **Remédiation événementielle** | Event Grid / Activity Log → Function | EventBridge (CloudTrail) → Lambda ; Config + SSM Automation | Eventarc / Pub/Sub → Cloud Run functions | Cloud Custodian (mode `event` / `periodic`) |
+### 7. Guardrail ou gate
 
-À retenir :
-- **AWS tag policies n'exigent pas la présence d'un tag** : *« Untagged resources… aren't evaluated for compliance »*. Pour exiger un tag à la création → **SCP** (ou *required tag keys* côté IaC).
-- Les SCP **n'accordent aucun droit** : elles plafonnent les permissions des comptes membres (pas le compte de management).
-- GCP : une org policy = **une contrainte** (list ou boolean, managed ou custom), **héritée** dans la hiérarchie org → folders → projects.
-- Azure Policy : superposition = **« cumulative most restrictive »** ; gouverner au **management group** plutôt que subscription par subscription.
+- **Guardrail** : contrôle **automatique** sur le chemin (*paved road*) qui guide, corrige ou bloque sans jugement humain. **Gate** : point de passage qui exige une **décision explicite** et ajoute de la latence.
+- Décision fréquente, petite, réversible, binaire → guardrail ; rare, grosse, irréversible, contextuelle → gate. Toute règle bloquante a un **chemin d'exception** tracé et daté (Azure : exemption *Waiver* avec `expiresOn`).
+- *The Iron Triangle* : trop de gates protège le coût au prix de la vitesse. Détail : [Guardrail ou gate](05-automatisation-gouvernance/04-guardrail-ou-gate.md).
 
-### 5. Azure Policy en détail
-
-| Effet | Rôle FinOps | Note ingénieur |
-|---|---|---|
-| `audit` / `auditIfNotExists` | Mesurer la non-conformité | Première étape d'un déploiement de règle |
-| `deny` | Bloquer le neuf non conforme | Ne touche pas l'existant (seulement marqué non conforme) |
-| `modify` | Ajouter / remplacer un tag | Évalué **avant** `deny` ; identité managée + `roleDefinitionIds` ; **tâche de remédiation** pour l'existant |
-| `append` | Ajouter un champ | Ancêtre de `modify` pour certains cas |
-| `deployIfNotExists` | Déployer une config manquante (diagnostics, export…) | Évalué **après** la création ; remédiation pour l'existant |
-| `denyAction` / `auditAction` | Empêcher / journaliser une suppression | Seule action supportée : `delete` |
-| `manual` | Attestation manuelle | Conformité déclarée par un humain |
-| `disabled` | Désactiver sans supprimer | Interchangeable avec tout effet |
-
-**Ordre d'évaluation** à la création : `disabled` → `append`/`modify` → `deny` → `audit` → `manual` → `auditIfNotExists` → `denyAction` ; puis, après succès du resource provider, `auditIfNotExists`/`deployIfNotExists`. Conséquence : un `modify` qui **hérite** le tag peut **éviter** qu'un `deny` sur ce même tag se déclenche (c'est voulu, voir le lab).
-
-Exemple de définition custom (mode `Indexed`) : hériter `cost-center` du RG **seulement s'il manque** :
-```json
-{
-  "mode": "Indexed",
-  "parameters": {
-    "tagName": { "type": "String", "defaultValue": "cost-center" }
-  },
-  "policyRule": {
-    "if": {
-      "allOf": [
-        { "field": "[concat('tags[', parameters('tagName'), ']')]", "exists": "false" },
-        { "value": "[resourceGroup().tags[parameters('tagName')]]", "notEquals": "" }
-      ]
-    },
-    "then": {
-      "effect": "modify",
-      "details": {
-        "roleDefinitionIds": [
-          "/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c"
-        ],
-        "operations": [
-          { "operation": "add",
-            "field": "[concat('tags[', parameters('tagName'), ']')]",
-            "value": "[resourceGroup().tags[parameters('tagName')]]" }
-        ]
-      }
-    }
-  }
-}
-```
-- `Indexed` : ne cible que les ressources qui supportent tags et location (ignore les RG) ; une règle qui vise les **RG** doit être en mode `All`.
-- `add` (et non `addOrReplace`) : ne réécrit pas une valeur déjà posée sur la ressource.
-- La 2e condition évite d'écrire une valeur vide si le RG n'a pas le tag.
-- `b24988ac…` = rôle **Contributor** donné à l'identité managée de l'assignation.
-
-Même logique pour les tailles de VM : `deny` si `Microsoft.Compute/virtualMachines/sku.name` n'est pas `in` la liste `allowedSkus` (built-in *Allowed virtual machine size SKUs*).
-
-### 6. Budgets et alertes as code
-
-Exemple Bicep complet (action group + budget avec alerte réelle et prévisionnelle) : voir le **Lab guidé, étape 1**. Points clés de `Microsoft.Consumption/budgets` :
-- `timePeriod.startDate` = **1er du mois**, au plus 12 mois dans le futur ; `timeGrain` : `Monthly`, `Quarterly`, `Annually` (+ `Billing*` pour certains contrats) ; `category: 'Cost'`.
-- `thresholdType` : `Actual` ou `Forecasted`.
-- `threshold` = **pourcentage** du montant (0–1000) ; **5 notifications** max par budget.
-- `contactGroups` = action groups, **uniquement** aux scopes subscription et resource group : c'est le point d'entrée de l'automatisation.
-- Un budget **n'arrête rien** : *« Resources aren't affected, and your consumption isn't stopped »*. Données de coût disponibles en **8–24 h**, budgets évalués **toutes les 24 h** : ce n'est pas un disjoncteur temps réel.
-- Les budgets Azure évaluent le **coût réel** (actual), **sans amortissement** des réservations.
-- Équivalent Terraform : `azurerm_consumption_budget_subscription` / `_resource_group` (à vérifier selon la version du provider).
-
-### 7. Garde-fous Databricks (rappel, détail en fiche 06)
-
-**Compute policies** : types `fixed`, `forbidden`, `allowlist`, `blocklist`, `regex`, `range`, `unlimited`.
-```json
-{
-  "autotermination_minutes": { "type": "fixed", "value": 30, "hidden": true },
-  "autoscale.max_workers":   { "type": "range", "maxValue": 8, "defaultValue": 2 },
-  "dbus_per_hour":           { "type": "range", "maxValue": 20 },
-  "custom_tags.CostCenter":  { "type": "allowlist", "values": ["DATA-01", "DATA-02"] },
-  "node_type_id":            { "type": "allowlist", "values": ["Standard_D4ds_v5", "Standard_D8ds_v5"] }
-}
-```
-- `dbus_per_hour` = attribut **virtuel** qui plafonne le coût horaire (DBU) du cluster. Un utilisateur avec la permission **unrestricted cluster creation** a accès à la politique *Unrestricted* (compute entièrement configurable) : la retirer pour que les politiques s'appliquent vraiment.
-- Nombre max de computes par utilisateur configurable par politique ; déploiement via Terraform/API = versionné.
-
-### 8. CI/CD : garde-fous avant le merge
-
-Pipeline type pour une PR d'infrastructure :
-1. **Policy check** du code IaC : PSRule for Azure (Bicep/ARM), Checkov, OPA/Conftest (Rego), Sentinel (Terraform Cloud/Enterprise) → tag manquant, SKU ou région interdits.
-2. **Estimation du delta de coût** sur le diff (ex. Infracost pour Terraform/CloudFormation) → commentaire dans la PR.
-3. **Seuil** : delta > X €/mois → approbation d'un owner budgétaire (gate ciblé).
-4. `what-if` (Bicep) / `plan` (Terraform) relu avant déploiement.
-5. Après déploiement : la politique **runtime** (Azure Policy, SCP, org policy) reste le **filet** : tout ne passe pas par la CI (portail, scripts, console).
-
-**Fail vs warn** :
-
-| Situation | Choix | Pourquoi |
-|---|---|---|
-| Règle nouvelle, faux positifs inconnus | **Warn** (`soft_fail`, commentaire) | Mesurer avant de bloquer |
-| Violation claire et peu coûteuse à corriger (tag manquant, région interdite) | **Fail** | Corrigé en 1 min par le développeur |
-| Delta de coût faible, dans le budget | Warn / information | Ne pas freiner pour du bruit |
-| Delta de coût élevé | **Gate** : approbation requise | Décision à forte valeur, humaine |
-| Urgence (hotfix) | Chemin d'exception **tracé** (label, approbation) | Ne pas pousser au contournement |
-
-### 9. Guardrail vs gate
-
-- **Guardrail** : contrôle **automatique** intégré au chemin (*paved road*) : il guide, corrige ou bloque sans qu'un humain doive juger. Préserve la vitesse.
-- **Gate** : **point de passage** qui exige une décision explicite (approbation humaine, comité, seuil) avant de continuer. Ajoute de la latence.
-
-| Critère | Plutôt guardrail | Plutôt gate |
-|---|---|---|
-| Fréquence de la décision | Élevée, répétitive | Rare |
-| Valeur / montant | Faible | Élevé (engagement 3 ans, gros delta) |
-| Réversibilité | Réversible | Irréversible |
-| Règle | Claire, binaire | Dépend du contexte |
-| Rayon d'impact | Limité (sandbox, dev) | Prod, multi-équipes |
-| Exemple | Tag hérité, région interdite, auto-shutdown dev | Achat de réservation, nouveau service coûteux en prod |
-
-Lien avec *The Iron Triangle* (coût / vitesse / qualité) : trop de gates = on gagne en contrôle des coûts, on perd en vitesse ; les guardrails automatisés limitent ce compromis.
-
-### 10. Remédiation automatique : patterns
+### 8. Remédiation automatique
 
 | Pattern | Chaîne type | Usage |
 |---|---|---|
-| **Événementiel** | Création de ressource (Activity Log / CloudTrail / Audit Logs) → **Event Grid / EventBridge / Eventarc** → Function / Lambda / Cloud Run | Auto-tag `created-by`, refus ou correction immédiate |
-| **Planifié** | Timer → requête (Resource Graph, Custodian, system tables) → action | Arrêts nocturnes, nettoyage d'orphelins |
-| **Sur seuil** | Budget / alerte → action group → runbook, Logic App, Function ; AWS Budgets actions | Freiner le hors-prod |
-| **Politique** | `modify` / `deployIfNotExists` + tâche de remédiation | Corriger tags et configs à l'échelle |
-| **ChatOps** | Bot (Teams/Slack) propose l'action → bouton approuver/refuser → exécution journalisée | Semi-automatisé, rightsizing, suppression en prod |
+| **Événementiel** | Activity Log / CloudTrail / Audit Logs → Event Grid / EventBridge / Eventarc → fonction | `created-by`, correction immédiate |
+| **Planifié** | Timer → requête → action | Arrêts nocturnes, orphelins |
+| **Sur seuil** | Budget → action group / Budgets actions / Pub/Sub | Freiner le hors-prod |
+| **Politique** | `modify` / `deployIfNotExists` + remédiation ; Config + SSM | Tags et configs à l'échelle |
+| **ChatOps** | Bot → approuver / refuser → exécution journalisée | Semi-automatique, prod |
 
-Exemple **Cloud Custodian** (c7n-azure) : cycle de vie « marquer → attendre → supprimer » des disques orphelins :
-```yaml
-policies:
-  - name: disques-orphelins-marquer
-    resource: azure.disk
-    filters:
-      - type: value
-        key: managedBy          # null = attaché à aucune VM
-        value: null
-      - type: value
-        key: properties.timeCreated
-        value_type: age         # âge en jours
-        op: greater-than
-        value: 14
-      - "tag:finops-exclude": absent   # tag d'exclusion
-    actions:
-      - type: mark-for-op       # pose un tag avec la date d'action
-        op: delete
-        days: 7                 # délai de grâce
+- **Cloud Custodian** : règles YAML multi-cloud, `--dryrun` (filtres sans actions), cycle `mark-for-op` → `marked-for-op`.
+- Garde-fous : dry-run, hors-prod d'abord, propriétaire notifié, délai de grâce, tag d'exclusion revu, stop avant delete, snapshot, plafond d'actions, journal, moindre privilège, **inventaire** des automatisations. Exemples et checklist : [Remédiation](05-automatisation-gouvernance/06-remediation.md).
 
-  - name: disques-orphelins-supprimer
-    resource: azure.disk
-    filters:
-      - type: marked-for-op     # délai écoulé et toujours orphelin
-        op: delete
-      - type: value
-        key: managedBy
-        value: null
-    actions:
-      - type: snapshot          # filet de sécurité avant suppression
-      - type: delete
-```
-- `custodian run --dryrun` : évalue les filtres **sans exécuter** les actions (rapport seul).
-- Modes d'exécution : `pull` (à la demande / planifié), `azure-periodic`, `azure-event-grid` (événementiel) ; AWS : `periodic`, `cloudtrail`, `config-rule` ; GCP : `gcp-audit`, `gcp-periodic`.
-- Notification du propriétaire : action `notify` + c7n-mailer (file Azure Storage), ou `logic-app` / `webhook` vers ChatOps.
+### 9. Outillage
 
-**Checklist de mitigation des risques de l'auto-remédiation** :
-- [ ] **Dry-run / report-only** d'abord, avec mesure des faux positifs.
-- [ ] **Hors-prod d'abord**, puis élargir par scope.
-- [ ] **Propriétaire** identifié (tag `owner`) et **notifié avant** l'action ; **délai de grâce**.
-- [ ] **Tag d'exclusion** documenté (`finops-exclude`, `schedule=off`) et revu périodiquement (éviter l'exclusion « pour toujours »).
-- [ ] Préférer **stop / scale down** à **delete** ; **snapshot / backup** avant suppression ; rollback testé.
-- [ ] **Rayon d'impact limité** : plafond d'actions par exécution (ex. pas plus de 20 ressources), arrêt si dépassé.
-- [ ] **Journalisation** de chaque action (qui, quoi, pourquoi, règle) + rapport.
-- [ ] **Identité à moindre privilège** pour l'automatisation (pas Owner partout).
-- [ ] **Inventaire des automatisations** : éviter les **conflits** (un scheduler arrête, un autre redémarre ; un outil tag, un autre retire).
-- [ ] **Alertes utiles** : regrouper, router vers le propriétaire, seuils pertinents (éviter l'**alert fatigue**).
-- [ ] Revue régulière des règles (KPI faux positifs, *Service Impact*).
+- Quatre familles : **natif** (gratuit, runtime, mono-cloud), **tiers** (multi-cloud, lock-in à contractualiser), **open source** (pas de licence, coût d'exploitation), **interne** (sur mesure, dette).
+- Critères officiels : *functionality, integration complexity, cost, scalability, sustainability* + **interoperability and open standards** (FOCUS) ; Procurement : accès aux données, **exit strategies** ; Finance : coût complet.
+- **OpenCost** = coûts Kubernetes (CNCF Incubating) ; **Cloud Custodian** = règles YAML ; **Infracost** = coût des changements IaC dans la PR. Détail : [Outillage](05-automatisation-gouvernance/07-outillage.md).
 
-### 11. Outillage : natif, tiers, open source
-
-| Catégorie | Exemples | Forces | Limites |
-|---|---|---|---|
-| **Natif fournisseur** | Azure Cost Management + Advisor + Policy ; AWS Cost Explorer, Budgets, Organizations ; GCP Billing, Recommender, org policies | Gratuit ou inclus, intégré, données à jour | Vue mono-cloud, peu de SaaS |
-| **Tiers commercial** | Plateformes du *FinOps Landscape* (finops.org/landscape) | Multi-cloud + SaaS, fonctions avancées, support | Coût, **lock-in** → clauses de sortie et d'accès aux données |
-| **Open source** | **OpenCost** (allocation de coûts Kubernetes, projet CNCF **incubating** depuis oct. 2024, issu de Kubecost) ; **Cloud Custodian** (policy as code multi-cloud, règles YAML, projet CNCF) ; **Infracost** (estimation de coût des changements IaC dans la PR) | Gratuit, extensible, pas de lock-in de licence | Coût d'exploitation et de maintenance interne |
-| **Interne (build)** | Scripts, Functions, notebooks, dashboards maison | Besoin très spécifique, maîtrise totale | Dette, dépendance à quelques personnes, *time to value* |
-
-Critères officiels : *functionality, integration complexity, cost, scalability, sustainability* + **interoperability and open standards** (ex. **FOCUS**) ; Procurement : accès aux données, interopérabilité, **exit strategies** ; Finance : **coût complet de possession** ; Engineering : faisabilité, intégration, sécurité, conformité.
-
-| Situation | Choix probable |
-|---|---|
-| Mono-cloud, démarrage, peu de budget outil | **Natif** |
-| Multi-cloud + SaaS, besoin de vue unifiée rapide | **Buy** (après analyse documentée) |
-| Kubernetes multi-tenant à répartir par namespace | **OpenCost** (ou tiers qui l'intègre) |
-| Politiques de nettoyage multi-cloud en YAML | **Cloud Custodian** |
-| Coût visible dans la PR Terraform | **Infracost** |
-| Besoin unique, compétences data internes (ex. lakehouse FOCUS) | **Build** sur standards ouverts |
-| Dans tous les cas | Décision **documentée**, ROI projeté puis réel, réévaluée |
-
-### 12. Mesurer l'automatisation et la gouvernance (KPIs du Framework)
+### 10. Mesurer l'automatisation et la gouvernance (KPIs du Framework)
 
 | KPI | Définition |
 |---|---|
@@ -288,15 +128,10 @@ Critères officiels : *functionality, integration complexity, cost, scalability,
 | Guardrail Effectiveness | Volume et tendance des exceptions, contournements et provisionnements non conformes |
 | Zero-Utilization Remediation Rate | % de ressources à utilisation nulle traitées dans la fenêtre de gouvernance |
 | Time to Policy Response | Délai entre l'identification d'un manque et la mise en place du contrôle |
-| *Tools & Services* : Automation coverage, cost savings or avoidance vs investment | Part des activités manuelles répétables automatisées ; économies / coûts évités vs coût total de l'outil |
-| *Tools & Services* : idle cost avoided, persona adoption rate, time to value | Coût inactif évité ; adoption par persona ; délai avant la première valeur |
+| *Tools & Services* : couverture et valeur | Part des activités répétables automatisées ; économies ou coûts évités vs investissement total |
+| *Tools & Services* : usage | Coût inactif évité, adoption par persona, *time to value* |
 
-### 13. Culture d'ingénierie
-
-- Principe *Everyone takes ownership for their technology usage* : l'automatisation **route** vers le propriétaire, elle ne remplace pas sa responsabilité.
-- Tag `owner` / `team` obligatoire = condition pour notifier, escalader et refacturer.
-- Les exceptions sont **tracées, datées et revues** ; elles alimentent l'évolution des standards (critère Run).
-- Pas de blâme : un blocage injustifié est un bug de la règle (*False Positive Rate*, *Service Impact*), pas une faute du développeur.
+- Culture : l'automatisation **route** vers le propriétaire (tag `owner`), les exceptions sont tracées et revues, et un blocage injustifié est un **bug de la règle**, pas une faute du développeur. Calculs : [Mesure](05-automatisation-gouvernance/08-mesure.md).
 
 ## Mind map
 ```mermaid
@@ -340,26 +175,48 @@ mindmap
 ```
 
 ## Cheat codes
-- **« Script → nuit → pipeline → en direct »** : crawl, walk, run de l'automatisation (shift-left).
-- **« Réversible, fréquent, petit = auto ; irréversible, rare, gros = humain »** : qui automatiser complètement.
-- **« Dry-run, notifier, attendre, agir, tracer »** : remédiation sûre.
-- **« Audit mesure, Deny bloque, Modify corrige, DINE déploie, denyAction protège »** (DINE = deployIfNotExists).
-- **« Modify passe avant Deny »** : l'héritage de tag évite le blocage.
-- **« Budget alerte, action group agit »** : le budget seul n'arrête rien (et il a jusqu'à ~24 h de retard).
-- **« Tag policy standardise, SCP exige »** (AWS) ; **« une org policy = une contrainte, héritée »** (GCP).
-- **« Policy en CI = tôt, policy runtime = filet »** : les deux sont nécessaires.
-- **« Warn pour mesurer, fail pour le clair, gate pour le gros »**.
-- **« Guardrail = route pavée, gate = barrière »**.
-- **« OpenCost = K8s, Custodian = règles YAML, Infracost = coût en PR »**.
-- **« FFIC-SS + FOCUS »** : Functionality, Fit (integration), Investment (cost), Capacity (scalability), Sustainability, Standards ouverts.
+- **« Script → nuit → pipeline → en direct »**
+  Crawl, Walk, Run de l'automatisation : le coût est vu après coup, puis le lendemain, puis avant le merge, puis pendant l'exécution.
+- **« Réversible, fréquent, petit = auto ; irréversible, rare, gros = humain »**
+  Le tri de ce qu'on automatise complètement ; l'achat d'engagement reste toujours humain.
+- **« Glissière ou péage »**
+  Guardrail = glissière : automatique, on roule sans s'arrêter. Gate = péage : on s'arrête, quelqu'un valide. Le péage se réserve aux grosses sorties.
+- **« Dry-run, notifier, attendre, agir, tracer »**
+  L'ordre d'une remédiation sûre : rapport sans action, propriétaire prévenu, délai de grâce, action réversible de préférence, journal.
+- **« Éteint ? Corrige, bloque, note, protège… puis déploie »**
+  Ordre Azure Policy : `disabled`, puis `append`/`modify`, `deny`, `audit`/`manual`/`auditIfNotExists`, `denyAction` ; après la création, `deployIfNotExists`. D'où : l'héritage de tag passe avant le blocage.
+- **« Tag policy standardise, SCP exige »**
+  Sur AWS, la tag policy uniformise clés et valeurs mais ignore le non-tagué ; seule la SCP refuse une création sans tag.
+- **« Le budget sonne, l'action group agit »**
+  Un budget notifie, jamais il n'arrête ; l'arrêt passe par une automatisation branchée dessus (action group, Budgets actions, Pub/Sub).
+- **« Warn pour mesurer, fail pour le clair, gate pour le gros »**
+  Le réglage d'un contrôle en CI : règle neuve en avertissement, violation évidente bloquée, gros delta soumis à approbation.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 8–24 h | Délai de disponibilité des données de coût Azure | Un budget a un jour de retard |
+| 24 h | Évaluation des budgets Azure ; cycle de réévaluation complet d'Azure Policy | Une fois par jour |
+| ~5 min / ~15 min | Délai d'application d'une assignation Azure Policy / résultat de conformité d'une ressource créée | |
+| 1 | Contrainte par organization policy GCP | Une policy, une contrainte |
+| 6 | Tags max vérifiés par la règle AWS Config `required-tags` | `tag1Key` à `tag6Key` |
+| 6.22.0 | Version minimale du provider Terraform AWS pour les *required tag keys* | |
+| 60 jours | Historique des AWS Budgets actions dans la console | |
+| Oct. 2024 | OpenCost passe CNCF **Incubating** | |
+| 2–4 semaines | Fenêtre de métriques usuelle pour une analyse de rightsizing | |
+| 90 jours | Exemple de seuil d'inactivité pour récupérer un siège SaaS | |
+| 168 h → 60 h | VM dev allumée 12 h × 5 j au lieu de 24 × 7 : **64 %** d'économie | (168 − 60) / 168 |
+| FPR | Faux positifs / violations signalées (ex. 30 / 200 = 15 %) | |
+| ROI | (bénéfices − coût) / coût (ex. (330 − 160) / 160 ≈ 106 %) | |
 
 ## Pièges d'examen
 - L'automatisation **la plus agressive** n'est pas la meilleure réponse : chemin d'exception, faux positifs, délai de grâce, hors-prod d'abord.
 - « Automatiser l'achat de réservations sans validation » → **non** : engagement financier irréversible, humain dans la boucle.
-- Une alerte de budget **n'arrête rien** (Azure, GCP) ; AWS Budgets actions peuvent agir, mais seulement si elles sont **configurées** (automatiques ou après approbation).
-- Sur Azure, les action groups sur budget ne sont supportés qu'aux scopes **subscription et resource group**.
+- Une alerte de budget **n'arrête rien** : l'arrêt exige une automatisation configurée (action group Azure aux scopes subscription/RG, Budgets actions AWS, Pub/Sub GCP). Détail : [Budgets et dashboards](04-valeur-prevision/05-budgets-dashboards.md).
 - AWS **tag policies** n'évaluent pas les ressources **non taguées** : pour exiger un tag, SCP (ou *required tag keys* pour l'IaC).
-- `deny` ne corrige pas l'existant ; `modify` ne corrige l'existant **qu'avec** une tâche de remédiation.
+- `deny` ne corrige pas l'existant ; `modify` ne corrige l'existant **qu'avec** une tâche de remédiation ; `modify` passe **avant** `deny`, donc un tag hérité évite le blocage (c'est voulu).
+- GCP : une org policy applique **une seule contrainte**, héritée ; le **dry-run** journalise les violations sans les refuser.
 - Gouverner **au plus haut scope pertinent** (management group, OU, organisation/folder) plutôt que compte par compte.
 - Les contrôles CI/CD ne couvrent que ce qui passe par la CI : garder la politique runtime.
 - **Bloquer** une nouvelle règle dès le premier jour → risque de *Service Impact* ; commencer en audit/warn.
@@ -367,7 +224,8 @@ mindmap
 - Trop d'alertes non routées → **alert fatigue** : router vers le propriétaire, regrouper, prioriser.
 - Databricks : les compute policies sont contournées par ceux qui ont **unrestricted cluster creation**.
 - *Run* = application **dans le pipeline et en direct**, pas un meilleur dashboard.
-- Choix d'outil : ni « toujours acheter » ni « toujours construire » ; critères documentés, standards ouverts (FOCUS), clauses de sortie.
+- Choix d'outil : ni « toujours acheter » ni « toujours construire » ; critères documentés (fonctionnalité, intégration, coût, scalabilité, durabilité, standards ouverts comme FOCUS), clauses de sortie.
+- Confondre **OpenCost** (coûts Kubernetes), **Cloud Custodian** (règles YAML de nettoyage) et **Infracost** (coût des changements IaC dans la PR).
 
 ## Lab guidé
 **Durée : 60–90 min · Coût : ~0 €** (budgets, action group e-mail, Azure Policy et Resource Graph gratuits ; un disque Standard HDD de 4 GiB supprimé dans l'heure coûte quelques centimes au plus).
@@ -462,7 +320,7 @@ az policy assignment create -n inherit-cost-center --scope $RG_ID \
   --policy $INH -p '{"tagName":{"value":"cost-center"}}' \
   --mi-system-assigned --location $LOC --role Contributor --identity-scope $RG_ID
 ```
-Attendre que les assignations prennent effet (quelques minutes, jusqu'à ~30 min selon la doc, à vérifier), puis :
+Attendre que les assignations prennent effet (environ 5 minutes selon la doc Azure Policy), puis :
 ```bash
 # Test A : nouveau disque sans tag -> modify ajoute cost-center (pas de deny, car modify passe avant)
 az disk create -g $RG -n disk-new --size-gb 4 --sku Standard_LRS
@@ -515,53 +373,14 @@ custodian report -s out unattached-disks.yml --format grid   # détail dans out/
 ```
 ✅ `disk-old` et `disk-new` apparaissent ; aucun tag `finops-candidate` n'a été posé (dry-run).
 
-**Alternative sans installation** : Azure Resource Graph (portail *Resource Graph Explorer* ou CLI) :
-```bash
-az extension add --name resource-graph
-az graph query -q "
-Resources
-| where type =~ 'microsoft.compute/disks'
-| where tostring(properties.diskState) =~ 'Unattached'
-| extend created = todatetime(properties.timeCreated)
-| where created < ago(0d)
-| project name, resourceGroup, sku = tostring(sku.name),
-          sizeGB = toint(properties.diskSizeGB), created,
-          costCenter = tostring(tags['cost-center'])" -o table
-```
+**Alternative sans installation** : la requête Azure Resource Graph de la fiche [Maturité](05-automatisation-gouvernance/02-maturite.md) (disques `Unattached`), dans *Resource Graph Explorer* ou avec `az graph query` (extension `resource-graph`).
 
-### Étape 4 — Contrôle en PR (montré, exécution optionnelle) (10 min)
-`.github/workflows/finops-guardrails.yml` :
-```yaml
-name: finops-guardrails
-on:
-  pull_request:
-    paths: [ 'infra/**' ]
-jobs:
-  policy-and-cost:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      # WARN : nouvelles règles, on mesure les faux positifs
-      - name: Checkov (Bicep) - warn
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          directory: infra
-          framework: bicep
-          soft_fail: true
-
-      # FAIL : règles Azure stables (PSRule for Azure, avec ps-rule.yaml
-      # contenant configuration: AZURE_BICEP_FILE_EXPANSION: true)
-      - name: PSRule for Azure - fail
-        uses: microsoft/ps-rule@v2
-        with:
-          modules: PSRule.Rules.Azure
-          inputPath: infra/
-
-      # Coût dans la PR : Infracost (Terraform) commente le delta ; au-delà
-      # d'un seuil, approbation d'un owner budgétaire (environment reviewers).
-```
-Versions des actions et clé de configuration PSRule : à vérifier au moment du lab. Équivalent Azure DevOps : mêmes outils en tâches de script, avec `continueOnError: true` pour le mode warn.
+### Étape 4 — Contrôle en PR (lecture, 10 min)
+Ouvrir le workflow GitHub Actions de la fiche [CI CD](05-automatisation-gouvernance/05-ci-cd.md) (section « Exemples de pipelines ») et y repérer les trois réglages :
+- **warn** : Checkov avec `soft_fail: true` (pour du Bicep, `framework: bicep`) ;
+- **fail** : PSRule for Azure (`microsoft/ps-rule`, module `PSRule.Rules.Azure`, et `AZURE_BICEP_FILE_EXPANSION: true` dans `ps-rule.yaml` pour lire le Bicep) ou Conftest sur le plan Terraform ;
+- **gate** : Infracost commente le delta ; au-delà du seuil, check requis et approbation d'un owner budgétaire.
+Pour passer une étape en avertissement : `continue-on-error: true` (GitHub), `continueOnError: true` (Azure DevOps) ou, pour PSRule, `execution.break: Never`.
 
 ### Étape 5 — Nettoyage (5 min)
 ```bash
@@ -774,7 +593,7 @@ Vérifier qu'il ne reste pas d'attribution de rôle orpheline de l'identité man
 ## Sources
 Contenu FinOps Foundation sous licence CC BY 4.0, paraphrasé.
 - https://www.finops.org/framework/capabilities/automation-tools-services/
-- https://www.finops.org/framework/capabilities/policy-governance/
+- https://www.finops.org/framework/capabilities/governance-policy-risk/
 - https://www.finops.org/landscape/ (référencé par la page Automation, Tools & Services)
 - https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-basics
 - https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-deny-action

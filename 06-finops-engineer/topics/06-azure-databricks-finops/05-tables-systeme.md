@@ -1,16 +1,18 @@
 # Tables système — FinOps Certified Engineer
-> Fiche détaillée du sujet « Tables systeme » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thèmes FCE transposés : **Data**, **Data-Driven Decision Making**.
+> Fiche détaillée du sujet « Tables système » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thèmes FCE transposés : **Data**, **Data-Driven Decision Making**.
 
 ## L'essentiel en 5 lignes
-- `system.billing.usage` (GA, **globale**, rétention **illimitée**) : une ligne par usage horaire en DBU (ou DSU, octets, tokens…), avec `sku_name`, `custom_tags`, `usage_metadata`, `identity_metadata`, `product_features` ; disponible en général sous **12 h**.
-- `system.billing.list_prices` (globale, illimitée) = historique des **prix catalogue** par SKU (`pricing.default`, `pricing.promotional`, `pricing.effective_list`) : usage × prix = **coût catalogue**, pas la facture.
-- `system.billing.cost` (**Beta**, preview de compte *Cost System Table*) : coût pré-calculé en **USD**, lignes `USAGE` et `ADD_ON`, jointure `related_usage_record_id = usage.record_id` ; sur Azure **list cost seulement** (`effective_cost` et `applicable_discounts` NULL) ; données depuis le **1er janvier 2026**.
-- `system.billing.attributed_cost` (**Beta**, 395 jours) : part estimée de chaque **requête** dans le coût d'un SQL warehouse (`active_usage_quantity`, `active_usage_list_cost`, `granular_tags.query_tags`, `identity_metadata.executed_by`) ; le temps inactif n'est attribué à personne.
-- Corrections = lignes `RETRACTION` (quantité négative) + `RESTATEMENT` : **toujours `SUM(usage_quantity)`** ; `job_id` et `job_run_id` sont **NULL pour un job sur all-purpose** ; aucune table n'inclut les **VM Azure** du classic, le **DBCU**, les crédits ni les taxes.
+- **Principe** : les tables système donnent le **grain d'ingénierie** (job, run, warehouse) au **prix catalogue** ; la facture Azure reste la vérité financière.
+- `system.billing.usage` : usage horaire en DBU, table **globale**, rétention **illimitée**, lignes disponibles en général sous **12 h**.
+- Toujours **`SUM(usage_quantity)`** : une correction ajoute une ligne `RETRACTION` négative, puis une ligne `RESTATEMENT`.
+- `job_id` est **NULL** pour un job lancé sur un cluster all-purpose : seuls job compute et serverless s'attribuent par job.
+- `cost` et `attributed_cost` sont en **Beta** ; sur Azure, `cost` n'a que le list cost ; aucune table n'inclut VM, DBCU, crédits ou taxes.
 
-## Billing usage
+## La table d'usage `system.billing.usage`
+Une ligne par usage horaire, en DBU ou dans une autre unité (DSU, octets, tokens…), avec `sku_name`, `custom_tags` et trois structs de métadonnées.
 
 ### Colonnes principales
+
 | Colonne | Contenu |
 |---|---|
 | `record_id`, `account_id`, `workspace_id` | Identifiants (`workspace_id` NULL pour les endpoints privés serverless) |
@@ -25,6 +27,7 @@
 | `usage_type` | `COMPUTE_TIME`, `STORAGE_SPACE`, `NETWORK_BYTE`, `NETWORK_HOUR`, `API_OPERATION`, `TOKEN`, `GPU_TIME`, `ANSWER` |
 
 ### Structs à connaître
+
 | Struct | Champs utiles | Renseigné pour |
 |---|---|---|
 | `usage_metadata` | `cluster_id` | Compute non serverless |
@@ -45,6 +48,7 @@
 - Plusieurs produits partagent un SKU : serverless jobs, Predictive Optimization et Data Quality Monitoring sont tous facturés sur le SKU **serverless jobs** ; `billing_origin_product` les distingue.
 
 ### Accès et périmètre
+
 | Point | Règle |
 |---|---|
 | Prérequis | Au moins un workspace **Unity Catalog** |
@@ -64,24 +68,27 @@ GRANT SELECT ON TABLE system.billing.list_prices TO `finops-analysts`;
 ```
 Détails d'administration (activation, autres schémas, lineage, query history) : [DE Professional — Tables système](../../../02-databricks-de-professional/topics/04-monitoring-alerting/01-tables-systeme.md).
 
-## List prices
+## Les prix catalogue `system.billing.list_prices`
 
 ### Schéma
+
 | Colonne | Contenu |
 |---|---|
 | `price_start_time`, `price_end_time` | Période de validité (UTC) ; `price_end_time` NULL = prix courant |
 | `sku_name`, `cloud`, `currency_code`, `usage_unit` | SKU, cloud, devise (`USD`), unité |
-| `pricing` | `default` (prix catalogue), `promotional` (promo temporaire pour tous), **`effective_list`** (catalogue et promo résolus : prix à utiliser) |
+| `pricing` | **`default`** (un prix catalogue unique, pour les estimations simples), `promotional` (promo temporaire pour tous), `effective_list` (catalogue et promo résolus) |
 
-Une ligne n'est ajoutée qu'au **changement de prix** : pour un prix à une date, prendre le dernier `price_start_time` ≤ date.
+- Une ligne n'est ajoutée qu'au **changement de prix** : pour un prix à une date, prendre le dernier `price_start_time` ≤ date.
+- Convention de ces fiches : **`pricing.default`**, le champ des exemples de la doc. `pricing.effective_list.default` donne le prix catalogue promotions comprises ; c'est la base de `active_usage_list_cost` dans `attributed_cost`.
 
 ### Vue de base de la fiche parente
+Toutes les requêtes de la fiche parente partent de cette vue (catalog à adapter).
 ```sql
 CREATE SCHEMA IF NOT EXISTS main.finops_lab;
 CREATE OR REPLACE VIEW main.finops_lab.usage_priced AS
 SELECT u.*,
-       lp.pricing.effective_list.default                    AS unit_list_price,
-       u.usage_quantity * lp.pricing.effective_list.default AS list_cost
+       lp.pricing.default                    AS unit_list_price,
+       u.usage_quantity * lp.pricing.default AS list_cost
 FROM system.billing.usage u
 LEFT JOIN system.billing.list_prices lp
   ON  lp.cloud = u.cloud AND lp.sku_name = u.sku_name
@@ -91,6 +98,7 @@ LEFT JOIN system.billing.list_prices lp
 Noms exacts des SKU du compte : `SELECT DISTINCT sku_name FROM system.billing.list_prices WHERE cloud = 'AZURE'`.
 
 ### Ce que le coût catalogue ne dit pas
+
 | Composant du coût complet | Dans `usage × list_prices` ? | Où le trouver |
 |---|---|---|
 | DBU au prix catalogue | Oui | Tables système |
@@ -101,7 +109,7 @@ Noms exacts des SKU du compte : `SELECT DISTINCT sku_name FROM system.billing.li
 
 Au FCE : le **coût complet** = plateforme + infrastructure + remises + amortissement des engagements, dans un jeu normalisé (FOCUS), relié par des métadonnées communes (tags `ClusterId`, `JobId`, custom tags). La source de vérité reste la **facture Azure**.
 
-## Cost Beta
+## Le coût pré-calculé `system.billing.cost` (Beta)
 
 | Élément | Valeur |
 |---|---|
@@ -124,7 +132,7 @@ WHERE u.usage_metadata.job_id IS NOT NULL
 GROUP BY ALL ORDER BY list_cost DESC;
 ```
 
-## Attributed cost Beta
+## Le coût par requête `system.billing.attributed_cost` (Beta)
 - Statut **Beta** ; **395 jours** ; globale ; disponible sous **24 h** ; une ligne par **requête** de SQL warehouse ayant consommé du compute (les requêtes servies par le cache de résultats n'ont pas de ligne).
 - Colonnes : `usage_metadata.sql` (`statement_id`, `warehouse_id`, `client_application`, `query_source` : job, dashboard, alerte, Genie…), `identity_metadata.executed_by`, `active_usage_quantity`, **`active_usage_list_cost`** (prix `effective_list`, sans remises), `granular_tags.query_tags`, `usage_record_ids` (tableau), `custom_tags` du warehouse.
 - Calcul : chaque période facturée du warehouse est répartie entre les requêtes au prorata du **temps d'exécution des tâches** ; part plafonnée à un cluster pendant la durée de la requête ; le **temps inactif** (*unattributed time*) reste non attribué. Donc Σ `active_usage_quantity` ≤ `usage_quantity` du warehouse.
@@ -149,9 +157,9 @@ ORDER BY b.billed_dbus - COALESCE(a.active_dbus, 0) DESC;
 Pour un chargeback **complet** : répartir le total facturé du warehouse au prorata de l'usage actif de chaque équipe (query tag), de préférence par jour ou par heure.
 
 ### `system.billing.account_prices`
-Requise par le **Usage Dashboard v2.0 (Preview)** (`SELECT` exigé), mais **absente** de la liste officielle des tables système au 18/12/2026 : contenu et statut **(à vérifier)**.
+Le **Usage Dashboard v2.0 (Preview)** exige `SELECT` sur cette table, mais elle est **absente** de la liste officielle des tables système (*System tables reference*) : contenu non documenté, ne pas s'en servir comme source de prix.
 
-## SUM des retractions
+## Corrections : toujours sommer
 - Une correction ajoute une ligne `RETRACTION` (mêmes champs, `usage_quantity` **négative**) puis une ligne `RESTATEMENT` (valeurs corrigées) ; parfois une retraction seule si la ligne d'origine n'aurait pas dû exister.
 - Le délai habituel (12 h) ne vaut que pour les lignes `ORIGINAL`.
 - Règle : **`SUM(usage_quantity)`**, jamais `COUNT(*)` ni un filtre `record_type = 'ORIGINAL'`.
@@ -166,55 +174,167 @@ GROUP BY ALL
 HAVING usage_quantity != 0;
 ```
 
-## Requêtes prêtes à l'emploi (fiche parente)
-**1. Coût par job sur 30 jours, avec nom et coût par run**
+## Requêtes prêtes à l'emploi (approfondissement)
+Les huit requêtes de la fiche parente, sur la vue `main.finops_lab.usage_priced` (coût catalogue, `pricing.default`). Le lab de la fiche parente les lance dans cet ordre.
+
+**1. Coût par job sur 30 jours, avec le nom et le coût par run**
 ```sql
 WITH jobs_latest AS (
-  SELECT workspace_id, job_id, name FROM system.lakeflow.jobs
-  QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1)
+  SELECT workspace_id, job_id, name
+  FROM system.lakeflow.jobs
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1
+)
 SELECT u.workspace_id, u.usage_metadata.job_id AS job_id, j.name,
-       COUNT(DISTINCT u.usage_metadata.job_run_id) AS runs,
-       ROUND(SUM(u.list_cost), 2) AS list_cost_usd,
+       COUNT(DISTINCT u.usage_metadata.job_run_id)            AS runs,
+       ROUND(SUM(u.list_cost), 2)                             AS list_cost_usd,
        ROUND(SUM(u.list_cost) / NULLIF(COUNT(DISTINCT u.usage_metadata.job_run_id), 0), 3) AS cost_per_run
 FROM main.finops_lab.usage_priced u
 LEFT JOIN jobs_latest j ON j.workspace_id = u.workspace_id AND j.job_id = u.usage_metadata.job_id
-WHERE u.billing_origin_product = 'JOBS' AND u.usage_date >= current_date() - INTERVAL 30 DAYS
-GROUP BY ALL ORDER BY list_cost_usd DESC LIMIT 50;
+WHERE u.billing_origin_product = 'JOBS'
+  AND u.usage_date >= current_date() - INTERVAL 30 DAYS
+GROUP BY ALL
+ORDER BY list_cost_usd DESC
+LIMIT 50;
 ```
-**2. Coût par équipe et part non taggée** : `coalesce(custom_tags['team'], '(non taggé)')`, `SUM(list_cost)`, part = `SUM(list_cost) / SUM(SUM(list_cost)) OVER ()`.
-**3. Serverless contre classic** : `CASE WHEN product_features.is_serverless THEN 'serverless' WHEN NOT product_features.is_serverless THEN 'classic' ELSE 'sans choix (NULL)' END` ; la part classic **sous-estime** le coût réel (VM facturées par Azure).
-**4. Top 10 des warehouses** : jointure `usage_metadata.warehouse_id` avec la dernière version de `system.compute.warehouses` (`warehouse_size`, `auto_stop_minutes`, `max_clusters`).
-**5. KPI d'allocation** : % du coût sans tag `team` par mois.
+
+**2. Coût par équipe (tag), avec la part non taggée**
 ```sql
-SELECT date_trunc('MONTH', usage_date) AS month, ROUND(SUM(list_cost), 2) AS total_usd,
+SELECT coalesce(custom_tags['team'], '(non taggé)')                AS team,
+       ROUND(SUM(list_cost), 2)                                     AS list_cost_usd,
+       ROUND(100 * SUM(list_cost) / SUM(SUM(list_cost)) OVER (), 1) AS pct
+FROM main.finops_lab.usage_priced
+WHERE usage_date >= current_date() - INTERVAL 30 DAYS
+GROUP BY ALL
+ORDER BY list_cost_usd DESC;
+```
+
+**3. Part serverless contre classic**
+```sql
+SELECT CASE WHEN product_features.is_serverless THEN 'serverless'
+            WHEN NOT product_features.is_serverless THEN 'classic'
+            ELSE 'sans choix (NULL)' END                              AS compute_model,
+       billing_origin_product,
+       ROUND(SUM(list_cost), 2)                                       AS list_cost_usd,
+       ROUND(100 * SUM(list_cost) / SUM(SUM(list_cost)) OVER (), 1)   AS pct
+FROM main.finops_lab.usage_priced
+WHERE usage_date >= current_date() - INTERVAL 30 DAYS
+GROUP BY ALL
+ORDER BY list_cost_usd DESC;
+```
+La part classic **sous-estime** le coût réel : les VM sont facturées par Azure.
+
+**4. Top 10 des SQL warehouses les plus chers, avec leurs réglages**
+```sql
+WITH wh AS (
+  SELECT workspace_id, warehouse_id, warehouse_name, warehouse_type, warehouse_size,
+         auto_stop_minutes, max_clusters
+  FROM system.compute.warehouses
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, warehouse_id ORDER BY change_time DESC) = 1
+)
+SELECT u.workspace_id, u.usage_metadata.warehouse_id AS warehouse_id, wh.warehouse_name,
+       wh.warehouse_type, wh.warehouse_size, wh.auto_stop_minutes, wh.max_clusters,
+       ROUND(SUM(u.usage_quantity), 1) AS dbu,
+       ROUND(SUM(u.list_cost), 2)      AS list_cost_usd
+FROM main.finops_lab.usage_priced u
+LEFT JOIN wh ON wh.workspace_id = u.workspace_id AND wh.warehouse_id = u.usage_metadata.warehouse_id
+WHERE u.usage_metadata.warehouse_id IS NOT NULL
+  AND u.usage_date >= current_date() - INTERVAL 30 DAYS
+GROUP BY ALL
+ORDER BY list_cost_usd DESC
+LIMIT 10;
+```
+Pour aller plus loin : `system.billing.attributed_cost` donne le coût par requête, par utilisateur (`executed_by`) ou par query tag ; une faible part d'usage actif signale un auto stop trop long (requête de la section précédente).
+
+**5. % du coût non taggé, par mois (KPI d'allocation)**
+```sql
+SELECT date_trunc('MONTH', usage_date)                                         AS month,
+       ROUND(SUM(list_cost), 2)                                                AS total_usd,
        ROUND(100 * SUM(CASE WHEN custom_tags['team'] IS NULL THEN list_cost ELSE 0 END)
-             / NULLIF(SUM(list_cost), 0), 1) AS pct_cost_untagged
+             / NULLIF(SUM(list_cost), 0), 1)                                   AS pct_cost_untagged
 FROM main.finops_lab.usage_priced
 WHERE usage_date >= add_months(date_trunc('MONTH', current_date()), -6)
-GROUP BY ALL ORDER BY month;
+GROUP BY ALL
+ORDER BY month;
 ```
-**6. Tendance quotidienne avec drapeau d'anomalie** : moyenne et écart-type sur 28 jours glissants (fenêtre `ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING`, jour courant exclu) ; `ANOMALY` si au moins 14 jours d'historique et coût > moyenne + 3 σ ou > 1,5 × moyenne.
-**7. Jobs sur all-purpose** (requête officielle) : `job_id` étant NULL dans `usage`, exploser `compute_ids` de `system.lakeflow.job_task_run_timeline` et joindre `system.compute.clusters` où `cluster_source` vaut `UI` ou `API`.
+
+**6. Tendance quotidienne avec drapeau d'anomalie** (moyenne et écart-type sur 28 jours glissants, jour courant incomplet exclu ; `ANOMALY` si au moins 14 jours d'historique et coût > moyenne + 3 σ ou > 1,5 × moyenne)
+```sql
+WITH daily AS (
+  SELECT usage_date, SUM(list_cost) AS cost
+  FROM main.finops_lab.usage_priced
+  WHERE usage_date >= current_date() - INTERVAL 120 DAYS
+    AND usage_date <  current_date()
+  GROUP BY usage_date
+),
+stats AS (
+  SELECT usage_date, cost,
+         AVG(cost)    OVER w AS avg_28d,
+         STDDEV(cost) OVER w AS sd_28d,
+         COUNT(*)     OVER w AS n_days
+  FROM daily
+  WINDOW w AS (ORDER BY usage_date ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING)
+)
+SELECT usage_date, ROUND(cost, 2) AS cost, ROUND(avg_28d, 2) AS avg_28d,
+       CASE WHEN n_days >= 14 AND (cost > avg_28d + 3 * sd_28d OR cost > 1.5 * avg_28d)
+            THEN 'ANOMALY' ELSE 'ok' END AS flag
+FROM stats
+ORDER BY usage_date DESC;
+```
+
+**7. Jobs qui tournent sur du all-purpose** (requête officielle : `job_id` étant NULL dans `usage`, on explose `compute_ids` de `system.lakeflow.job_task_run_timeline` et on joint `system.compute.clusters` où `cluster_source` vaut `UI` ou `API`)
 ```sql
 WITH clusters AS (
   SELECT *, ROW_NUMBER() OVER (PARTITION BY workspace_id, cluster_id ORDER BY change_time DESC) AS rn
-  FROM system.compute.clusters WHERE cluster_source = 'UI' OR cluster_source = 'API'
-  QUALIFY rn = 1),
+  FROM system.compute.clusters
+  WHERE cluster_source = 'UI' OR cluster_source = 'API'
+  QUALIFY rn = 1
+),
 job_tasks_exploded AS (
   SELECT workspace_id, job_id, EXPLODE(compute_ids) AS cluster_id
   FROM system.lakeflow.job_task_run_timeline
-  WHERE period_start_time >= current_date() - INTERVAL 30 DAY GROUP BY ALL)
+  WHERE period_start_time >= current_date() - INTERVAL 30 DAY
+  GROUP BY ALL
+)
 SELECT t1.*, t2.cluster_name, t2.owned_by, t2.dbr_version
-FROM job_tasks_exploded t1 JOIN clusters t2 USING (workspace_id, cluster_id);
+FROM job_tasks_exploded t1
+JOIN clusters t2 USING (workspace_id, cluster_id);
 ```
-**8. Coût par run réussi et coût des échecs** : coût par `job_run_id` (usage priced, `JOBS`), état final par `max_by(result_state, period_end_time)` dans `system.lakeflow.job_run_timeline`, puis `SUM(cost) / COUNT_IF(result_state = 'SUCCEEDED')` et `SUM(CASE WHEN result_state <> 'SUCCEEDED' THEN cost END)` = **wasted_cost**. Unit economics : [FCE — Unit economics](../04-valeur-prevision/01-unit-economics.md).
 
-### Labs C, D et H (fiche parente)
+**8. Métrique unitaire : coût par run réussi et coût des échecs**
+```sql
+WITH run_cost AS (
+  SELECT workspace_id, usage_metadata.job_id AS job_id, usage_metadata.job_run_id AS run_id,
+         SUM(list_cost) AS cost
+  FROM main.finops_lab.usage_priced
+  WHERE billing_origin_product = 'JOBS' AND usage_date >= current_date() - INTERVAL 30 DAYS
+  GROUP BY ALL
+),
+run_state AS (
+  SELECT workspace_id, job_id, run_id, max_by(result_state, period_end_time) AS result_state
+  FROM system.lakeflow.job_run_timeline
+  WHERE period_start_time >= current_date() - INTERVAL 31 DAYS
+  GROUP BY ALL
+)
+SELECT c.workspace_id, c.job_id,
+       COUNT(*)                                                       AS runs,
+       COUNT_IF(s.result_state = 'SUCCEEDED')                         AS ok_runs,
+       ROUND(SUM(c.cost), 2)                                          AS total_cost,
+       ROUND(SUM(c.cost) / NULLIF(COUNT_IF(s.result_state = 'SUCCEEDED'), 0), 3) AS cost_per_successful_run,
+       ROUND(SUM(CASE WHEN s.result_state <> 'SUCCEEDED' THEN c.cost ELSE 0 END), 2) AS wasted_cost
+FROM run_cost c
+LEFT JOIN run_state s USING (workspace_id, job_id, run_id)
+GROUP BY ALL
+ORDER BY total_cost DESC;
+```
+Variante sans jointure de prix (Beta) : joindre `system.billing.cost` à `system.billing.usage` (`related_usage_record_id = record_id`) et sommer `list_cost`. Méthode des métriques unitaires : [FCE — Unit economics](../04-valeur-prevision/01-unit-economics.md).
+
+### Labs C, D et H de la fiche parente
 - **C** : warehouse serverless **2X-Small** (4 DBU/h), scaling 1-1, auto stop 5 min, tag `team = finops-lab` ; créer la vue, vérifier `SELECT COUNT(*) FROM system.billing.usage WHERE usage_date >= current_date() - 7`.
 - **D** : requêtes 1 à 7. Attendu : une ligne `(non taggé)` (dette d'allocation) ; `PREDICTIVE_OPTIMIZATION` ou `SQL` côté serverless même sans job ; la liste des jobs à migrer ; puis comparer le total du mois au montant *Azure Databricks* de cost analysis (écart : remises, DBCU, VM).
 - **H** : job serverless lancé 3 fois + un run en échec ; le lendemain, requête 8 : `ok_runs = 3`, `wasted_cost > 0`.
 
 ## Tableaux de comparaison / de décision
+
 | Table | Statut | Contenu clé | Rétention | Portée |
 |---|---|---|---|---|
 | `system.billing.usage` | GA | Usage horaire, métadonnées | Illimitée | Globale |
@@ -261,10 +381,10 @@ Quand le produit n'offre pas le choix entre serverless et classic ; alternative 
 Serverless jobs et job compute ; pas les jobs lancés sur all-purpose.
 </details>
 
-4. Que contient `pricing.effective_list` ?
+4. Quel champ de prix utilisent les requêtes de ces fiches, et que change `pricing.effective_list` ?
 <details><summary>Réponse</summary>
 
-Le prix catalogue effectif, promotions résolues : le prix à utiliser pour calculer un coût catalogue.
+`pricing.default`, le prix catalogue des exemples de la doc. `effective_list` résout catalogue et promotions temporaires.
 </details>
 
 5. Comment joindre `system.billing.cost` à l'usage ?
@@ -306,7 +426,8 @@ Environ 12 h pour les lignes `ORIGINAL` (plus long pour un nouveau workspace).
 ## Sources
 - https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/ — liste, statuts, rétention, global / régional, accès, rétention configurable
 - https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/billing — schéma de `usage`, structs, record types, `budget_policy_id` déprécié
-- https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/pricing — `list_prices`, `pricing`
+- https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/pricing — `list_prices`, `pricing` (`default` dans les exemples officiels)
+- https://docs.databricks.com/aws/en/admin/system-tables/ — liste officielle des tables `system.billing` (sans `account_prices`)
 - https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/cost — `system.billing.cost`, list cost seulement sur Azure, limites
 - https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/attributed-cost — calcul, colonnes, requêtes de chargeback
 - https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/jobs-cost — requêtes officielles de coût des jobs

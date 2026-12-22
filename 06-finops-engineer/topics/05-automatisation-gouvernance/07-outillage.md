@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Outillage » de la mind map de [05 — Automatisation et gouvernance](../05-automatisation-gouvernance.md). Domaine officiel : **Automation** (thème officiel du cours ; liens avec *Partnerships* et *FOCUS* ; capability *Automation, Tools & Services* du domaine *Manage the FinOps Practice*).
 
 ## L'essentiel en 5 lignes
-- Le Framework demande de comparer **natif fournisseur**, **tiers commercial** et **automatisation interne**, puis de **documenter** la recommandation ; ajouter l'**open source** comme quatrième famille côté ingénieur.
-- Critères officiels : *« functionality, integration complexity, cost, scalability, and sustainability »* + **interopérabilité et standards ouverts** (ex. **FOCUS**) ; Procurement exige **accès aux données, interopérabilité, stratégies de sortie** ; Finance modélise le **coût complet**.
-- Trois projets open source à connaître : **OpenCost** (allocation des coûts Kubernetes, projet **CNCF Incubating** depuis octobre 2024), **Cloud Custodian** (policy as code multi-cloud en YAML, projet CNCF), **Infracost** (coût des changements IaC dans la PR).
-- Pas de réponse dogmatique : ni « toujours acheter » ni « toujours construire » ; Run = analyse **détaillée et documentée**, **ROI réel comparé au projeté**, réévaluation continue face au marché.
-- Maturité *Automation, Tools & Services* : Crawl = pas d'analyse build/buy/automate ; Walk = analyse de base pour les gros investissements ; Run = justification documentée pour tout investissement important.
+- **Principe** : choisir un outil, c'est comparer natif, tiers, open source et interne sur des critères écrits, puis **documenter** et réévaluer la décision.
+- Critères officiels : fonctionnalité, complexité d'intégration, coût, scalabilité, durabilité, plus **interopérabilité et standards ouverts** (ex. **FOCUS**).
+- Procurement exige **accès aux données, interopérabilité, stratégies de sortie** ; Finance modélise le **coût complet** ; l'open source coûte en exploitation.
+- **OpenCost** = coûts Kubernetes (CNCF Incubating) ; **Cloud Custodian** = règles YAML multi-cloud ; **Infracost** = coût des changements IaC dans la PR.
+- Maturité : Crawl = pas d'analyse build/buy ; Walk = analyse de base ; Run = analyse documentée, **ROI réel comparé au projeté**, réévaluation continue.
 
-## Natif tiers open source
+## Natif, tiers, open source ou interne
 ### Les quatre familles
+
 | Catégorie | Exemples | Forces | Limites |
 |---|---|---|---|
 | **Natif fournisseur** | Azure Cost Management, Advisor, Azure Policy ; AWS Cost Explorer, Budgets, Organizations, Config ; GCP Billing, Recommender, Organization Policy | Inclus ou gratuit (ex. Organization Policy Service sans frais), intégré, données à jour, contrôle **au runtime** | Vue mono-cloud, peu de SaaS, langages de règles différents par cloud |
@@ -21,6 +22,7 @@
 - Bases build/buy/native et grille pondérée : fiche FOCP [Outils et voisins](../../../03-finops-practitioner/topics/06-manage-finops-practice/04-tools-and-neighbors.md).
 
 ### Couches d'une chaîne FinOps as code
+
 | Couche | Natif Azure | Natif AWS | Natif GCP | Open source / multi-cloud |
 |---|---|---|---|---|
 | Données | Exports Cost Management (FOCUS) | Data Exports (FOCUS) | Export BigQuery | Lakehouse sur **FOCUS** |
@@ -28,11 +30,12 @@
 | Politique IaC | PSRule for Azure | Hook CloudFormation (tag policies) | — | OPA/Conftest, Checkov, Sentinel (commercial) |
 | Coût dans la PR | — | — | — | **Infracost** |
 | Remédiation | Policy remediation, Automation, Functions | Config + SSM, Lambda, Budgets actions | Cloud Run functions | **Cloud Custodian** |
-| Kubernetes | Analyse des coûts AKS (à vérifier) | Split cost allocation EKS (à vérifier) | GKE cost allocation (à vérifier) | **OpenCost** |
+| Kubernetes | Add-on d'analyse des coûts AKS (bâti sur OpenCost) | *Split cost allocation data* pour EKS | *GKE cost allocation* (export BigQuery détaillé) | **OpenCost** |
 | Plateforme data | Compute policies, tables système | — | — | Voir [08-outils](../06-azure-databricks-finops/08-outils.md) |
 
-## OpenCost Custodian Infracost
+## Trois outils open source : OpenCost, Custodian, Infracost
 ### OpenCost
+
 | Élément | Détail |
 |---|---|
 | Rôle | Mesure et **allocation des coûts Kubernetes** (par namespace, déploiement, label, pod) et coûts cloud associés |
@@ -43,10 +46,11 @@
 Allocation Kubernetes détaillée : [06-kubernetes](../01-comprendre-couts-allocation/06-kubernetes.md) et optimisation : [07-kubernetes](../02-optimisation-usage/07-kubernetes.md).
 
 ### Cloud Custodian
+
 | Élément | Détail |
 |---|---|
 | Rôle | Moteur de **règles YAML** : `resource` + `filters` + `actions` ; AWS, Azure, GCP, Kubernetes |
-| Statut | Projet **CNCF** (niveau à vérifier) |
+| Statut | Projet **CNCF Incubating** (accepté en juin 2020, Incubating depuis septembre 2022) |
 | Exécution | `pull` (lancé à la demande ou par un ordonnanceur) ; AWS : `periodic`, `cloudtrail`, `config-rule`, `ec2-instance-state`… ; Azure : `azure-periodic`, `azure-event-grid` ; GCP : `gcp-audit`, `gcp-periodic` |
 | Atouts FinOps | Un **seul langage** multi-cloud, `--dryrun`, cycle `mark-for-op`, filtres `offhour`/`onhour`, `cost`, `advisor-recommendation`, actions `notify`, `snapshot`, `delete` |
 | Limites | Détection **après** la création (sauf mode événementiel), ne remplace pas la politique runtime qui **refuse** |
@@ -54,17 +58,19 @@ Allocation Kubernetes détaillée : [06-kubernetes](../01-comprendre-couts-alloc
 Exemples complets : [06-remediation](06-remediation.md).
 
 ### Infracost
+
 | Élément | Détail |
 |---|---|
 | Rôle | *« shifts cloud costs left »* : coût des changements IaC dans la **PR**, l'IDE ou un agent de code |
 | IaC | Terraform, CloudFormation, AWS CDK |
-| CLI | `infracost scan`, `policies`, `guardrails`, `price` (anciennes versions : `breakdown`, `diff`, `comment`, à vérifier) |
+| CLI | `infracost scan`, `policies`, `guardrails`, `price` ; `breakdown`, `diff`, `comment` = CLI historique, absente de la référence actuelle |
 | Infracost Cloud | **Guardrails** de coût (montant, %, seuil total ; notifier, commenter, bloquer), **FinOps policies** (régions, types préférés), **tagging policies**, suivi du coût évité |
 | Données envoyées | Analyse locale ; *« No cloud credentials or secrets are sent to the API »* |
 
 Usage en pipeline : [05-ci-cd](05-ci-cd.md).
 
 ### Moteurs de politique
+
 | Outil | Licence / modèle | Cible |
 |---|---|---|
 | **OPA** (Rego) + **Conftest** | Open source (OPA est un projet CNCF) | Tout document structuré (plan Terraform, Kubernetes, YAML) |
@@ -72,8 +78,9 @@ Usage en pipeline : [05-ci-cd](05-ci-cd.md).
 | **Sentinel** | Inclus dans HCP Terraform / Terraform Enterprise | Runs Terraform |
 | **PSRule for Azure** | Open source (Microsoft) | ARM, Bicep |
 
-## Critères et FOCUS
+## Critères de choix et rôle de FOCUS
 ### Critères officiels et rôles
+
 | Critère (Framework) | Question d'ingénieur |
 |---|---|
 | **Functionality** | Couvre-t-il nos clouds, SaaS, Kubernetes, IA ? Détecte-t-il **et** agit-il ? |
@@ -85,7 +92,7 @@ Usage en pipeline : [05-ci-cd](05-ci-cd.md).
 
 - Procurement : contrats avec **accès aux données, interopérabilité, standards ouverts, stratégies de sortie**.
 - Engineering : faisabilité, sécurité, conformité, intégrations sûres.
-- Cheat code : **« FFIC-SS + FOCUS »** (Functionality, Fit, Investment, Capacity, Sustainability, Standards).
+- Pas de réponse dogmatique : ni « toujours acheter » ni « toujours construire » ; la grille pondérée et le ROI tranchent.
 
 ### Pourquoi FOCUS est un critère d'outillage
 - **Normalise** les données de facturation entre fournisseurs : une automatisation ou un rapport écrit une fois fonctionne pour tous.
@@ -103,6 +110,7 @@ Usage en pipeline : [05-ci-cd](05-ci-cd.md).
 - Comparé à un tiers à 60 k€/an qui couvre le même besoin avec support : l'écart est faible, la décision se fait sur la **flexibilité** et les **compétences internes**, pas sur la licence seule.
 
 ### Ce qu'aucun outil ne fait à votre place
+
 | Besoin | Pourquoi l'outil ne suffit pas |
 |---|---|
 | Définir la politique | L'outil applique une règle ; la règle vient de *Governance, Policy & Risk* et des personas |
@@ -112,6 +120,7 @@ Usage en pipeline : [05-ci-cd](05-ci-cd.md).
 | Refuser un appel API hors CI | Seule la politique **native** du fournisseur le peut |
 
 ## Sélectionner un outil : démarche
+
 | Étape | Contenu | Personas |
 |---|---|---|
 | 1. Besoins | Capabilities à outiller, Scopes (cloud, SaaS, Kubernetes, IA), contraintes de sécurité | Practitioner, Engineering, Finance, Product |
@@ -151,6 +160,7 @@ Chaque automatisation en production est inscrite dans un **inventaire** (sortie 
 | KPIs | Coût inactif évité, opt-out, incidents |
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Choix probable |
 |---|---|
 | Mono-cloud, démarrage, peu de budget outil | **Natif** |
@@ -247,6 +257,10 @@ Non pour le **refus au runtime** : seul le fournisseur cloud bloque l'appel API 
 - https://www.cncf.io/blog/2024/10/31/opencost-advances-to-the-cncf-incubator/ — OpenCost Incubating
 - https://www.cncf.io/projects/opencost/ — dates d'acceptation (juin 2022) et d'incubation (octobre 2024)
 - https://www.opencost.io/docs/ — périmètre d'OpenCost
+- https://www.cncf.io/projects/cloud-custodian/ — Cloud Custodian Incubating (juin 2020, septembre 2022)
+- https://learn.microsoft.com/en-us/azure/aks/cost-analysis — add-on d'analyse des coûts AKS (OpenCost)
+- https://docs.aws.amazon.com/eks/latest/userguide/cost-monitoring-aws.html — split cost allocation data EKS
+- https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cost-allocations — GKE cost allocation
 - https://cloudcustodian.io/docs/azure/advanced/azurefunctions.html — modes Azure
 - https://cloudcustodian.io/docs/aws/lambda.html — modes AWS et GCP listés dans la documentation
 - https://www.infracost.io/docs/ — IaC supportés, données envoyées

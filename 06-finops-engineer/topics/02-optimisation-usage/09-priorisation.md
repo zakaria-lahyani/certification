@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Priorisation » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Optimizations** et **Data-Driven Decision Making** (thèmes du cours FCE) ; capability **Usage Optimization** (domaine *Optimize Usage & Cost* du Framework), avec le reporting des économies de *KPIs & Benchmarking* (domaine *Quantify Business Value*).
 
 ## L'essentiel en 5 lignes
-- Le Framework demande de *« Determine value versus risk thresholds for each workload to prioritize optimization efforts effectively »* et de classer les opportunités avec une **méthode constante**, en estimant l'**effort** (main-d'œuvre, impact opérationnel, outillage).
-- **Matrice gain × effort** pondérée par le risque : **quick wins** (gain élevé, effort faible) maintenant, **big bets** en roadmap avec business case, **fill-ins** automatisés en masse, **money pits** abandonnés (sous le value threshold).
-- Calculs à connaître : **score = économie mensuelle × facteur de risque ÷ jours d'effort** ; **payback = coût de mise en œuvre ÷ économie mensuelle** ; **COIN = [1 − (opportunités d'économie ÷ coût total)] × 100**.
-- **Savings** = baisse **visible sur la facture** par rapport à une baseline (run rate reduction) ; **cost avoidance** = dépense future évitée, **invisible** sur la facture : réelle, mais **reportée séparément**.
-- Économies calculées sur le **coût effectif** (après remises), pas sur le prix public ; **pas de double comptabilisation** usage + tarif ; **usage avant tarif, avec nuance** : on engage tout de suite la **base stable** post-optimisation.
+- **Principe** : on traite d'abord ce qui rapporte le plus pour le moins d'effort et de risque, et on mesure le résultat réel.
+- **Matrice gain × effort** : quick wins maintenant, big bets en roadmap, fill-ins automatisés, money pits abandonnés sous le value threshold.
+- **Score** = économie mensuelle × facteur de risque ÷ jours ; **payback** = coût de mise en œuvre ÷ économie mensuelle.
+- **Savings** = baisse visible de la facture vs une baseline ; **cost avoidance** = dépense évitée, invisible sur la facture, reportée à part.
+- Économies au **coût effectif**, sans double comptabilisation usage + tarif ; usage avant tarif, mais on engage la base stable sans attendre.
 
 ## Ce que dit le Framework (Usage Optimization)
 ### Responsabilités et activités
+
 | Élément du Framework | Ce que l'ingénieur en fait |
 |---|---|
 | *« Prioritize optimization activities across both production and pre-production environments »* | Un seul backlog, hors prod compris (souvent les quick wins) |
@@ -20,6 +21,7 @@
 | Engineering : *« evaluate the cost, effort, and business impact of optimization opportunities »* avec FinOps et Product | Estimation conjointe, arbitrage par Product |
 
 ### Maturité
+
 | Niveau | Citation | Concrètement |
 |---|---|---|
 | **Crawl** | *« Optimization happens through periodic manual review of resources already running »* | Revue mensuelle, tableur |
@@ -27,6 +29,7 @@
 | **Run** | *« Automation is broadly in place to alert on, action, or clean up idle and wasteful resources »* | Backlog alimenté automatiquement, remédiation ([fiche 05](../05-automatisation-gouvernance/06-remediation.md)) |
 
 ### KPIs de la page
+
 | KPI | Formule | Lecture |
 |---|---|---|
 | **Cost Optimization Index (COIN)** | [1 − (Total Savings Opportunity ÷ Total Cost)] × 100 | 0 à 100, inverse du gaspillage ; 100 = aucune opportunité ouverte |
@@ -36,8 +39,9 @@
 
 Calcul COIN : coût mensuel 100 000 €, opportunités identifiées 9 292 €/mois → [1 − 9 292 ÷ 100 000] × 100 = **90,7**. Après réalisation des quick wins (3 036 €), opportunités restantes 6 256 € → COIN **93,7** (si le coût total ne change pas, à recalculer en pratique).
 
-## Quick wins
+## Prioriser : quick wins et matrice gain × effort
 ### La matrice gain × effort
+
 | | Effort faible | Effort élevé |
 |---|---|---|
 | **Gain élevé** | **Quick wins** → maintenant (orphelins, scheduling, lifecycle) | **Big bets** → roadmap, business case (ré-architecture, ARM, Kubernetes) |
@@ -46,13 +50,13 @@ Calcul COIN : coût mensuel 100 000 €, opportunités identifiées 9 292 €/mo
 Le **risque** module la matrice : un gain élevé sur une base de prod critique n'est pas un quick win si l'intervention exige un redémarrage risqué.
 
 ### Les formules
-- **Score** = économie mensuelle × facteur de risque ÷ effort (jours). Facteurs de la fiche parente : faible **1**, moyen **0,7**, élevé **0,4**.
+- **Score** = économie mensuelle × facteur de risque ÷ effort (jours). Facteurs utilisés dans cette certification : faible **1**, moyen **0,7**, élevé **0,4**.
 - **Coût de mise en œuvre** = jours × taux journalier (600 €/jour dans l'exercice), plus outillage et impact opérationnel si connus.
 - **Payback** (mois) = coût de mise en œuvre ÷ économie mensuelle.
 - **Value threshold** : ex. payback ≤ 6 mois ; au-delà, on ne lance pas **pour le coût seul**.
 
 ### Exercice résolu : prioriser 10 opportunités
-Données de la fiche parente (§ Lab, partie 5). Coût de main-d'œuvre 600 €/jour.
+Données du lab de la fiche de topic (partie 5). Coût de main-d'œuvre 600 €/jour.
 
 | # | Opportunité | Calcul de l'économie (€/mois) | Jours | Risque | Score | Payback |
 |---|---|---|---|---|---|---|
@@ -74,6 +78,7 @@ Décisions :
 - Total retenu : 1 126 + 540 + 600 + 1 280 + 2 336 + 1 400 + 90 + 1 000 = **8 372 €/mois** (≈ 100 k€/an).
 
 ### Estimer l'effort et le risque
+
 | Critère | Risque faible (× 1) | Risque moyen (× 0,7) | Risque élevé (× 0,4) |
 |---|---|---|---|
 | Interruption | Aucune (suppression d'un orphelin notifié) | Redémarrage planifié | Migration, changement d'architecture |
@@ -125,8 +130,9 @@ Calcul : base stable actuelle 20 000 €/mois on-demand ; l'optimisation prévue
 2. Engager tout de suite **14 000 €** d'usage équivalent on-demand (sous le plancher, marge de sécurité) : **4 200 €/mois** de remise dès le premier mois.
 3. Compléter l'engagement quand l'usage optimisé est stabilisé.
 
-## Savings vs avoidance
+## Savings ou cost avoidance : reporter juste
 Définitions et règles du Framework : fiche FOCP [Savings vs Avoidance](../../../03-finops-practitioner/topics/04-quantify-business-value/06-savings-vs-avoidance.md). Ici, l'application aux actions d'ingénierie.
+- Vocabulaire : ce que l'ingénieur appelle *savings* (baisse vs baseline) correspond à la **run rate reduction** du Framework ; au sens strict du glossaire, *savings* = dépense inférieure au budget. Le tableau des trois termes est dans [04 — Valeur et prévision](../04-valeur-prevision.md), section 8.
 
 | Action d'ingénierie | Catégorie | Pourquoi |
 |---|---|---|
@@ -140,12 +146,13 @@ Définitions et règles du Framework : fiche FOCP [Savings vs Avoidance](../../.
 ### Calcul : reporter un trimestre
 - Rightsizing appliqué au début du mois 2 : 4 000 €/mois → effet sur le trimestre = 4 000 × 2 = **8 000 € de savings** ; « annualisé » 48 000 € (ne pas le présenter comme l'effet de l'exercice).
 - Policy de blocage : **3 000 €/mois de cost avoidance** sur la base d'une **baseline contrefactuelle documentée** (le déploiement demandé, chiffré avant blocage), reporté dans une colonne distincte.
-- Question type examen : réponse = **4 000 $ de savings et 3 000 $ de cost avoidance** (Q8 de la fiche parente), jamais 7 000 $ de savings.
+- Question type examen : réponse = **4 000 $ de savings et 3 000 $ de cost avoidance** (question Q8 de la fiche de topic), jamais 7 000 $ de savings.
 
 ### Coût effectif et double comptabilisation
 **Toujours calculer sur le coût effectif** (`EffectiveCost` en FOCUS), pas sur le prix public (`ListCost`) : voir [01 — FOCUS](../01-comprendre-couts-allocation/04-focus.md).
 
 Calcul 1 : usage et tarif sur la même ressource. Workload 10 000 €/mois on-demand ; rightsizing −30 %, puis engagement −25 % sur le reste.
+
 | Méthode | Calcul | Économie |
 |---|---|---|
 | Correcte (séquentielle) | 10 000 → 7 000 → 7 000 × 0,75 = 5 250 | 3 000 (usage) + 1 750 (tarif) = **4 750 €** |
@@ -158,6 +165,7 @@ Calcul 2 : rightsizing d'une VM couverte par une réservation. VM à 1 200 €/m
 - D'où : coordonner rightsizing et portefeuille d'engagements, et reporter au coût effectif constaté sur la facture.
 
 ### Reporter proprement
+
 | Colonne du rapport | Contenu |
 |---|---|
 | Savings (run rate reduction) | Baisse vs baseline, au coût effectif, sur la période réelle |
@@ -167,6 +175,7 @@ Calcul 2 : rightsizing d'une VM couverte par une réservation. VM à 1 200 €/m
 Voir aussi [04 — Décider](../04-valeur-prevision/06-decider.md) pour le reporting et les arbitrages.
 
 ## Tableaux de comparaison / de décision
+
 | Opportunité typique | Quadrant | Action |
 |---|---|---|
 | Orphelins, scheduling hors prod, lifecycle de logs | Quick win | Faire cette semaine, après notification |

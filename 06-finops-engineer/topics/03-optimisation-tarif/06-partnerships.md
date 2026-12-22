@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Partnerships » de la mind map de [03 — Optimiser le tarif](../03-optimisation-tarif.md). Domaine officiel : **Partnerships** (thème du cours) ; capabilities **Rate Optimization** (bloc *Support negotiated discounts*, domaine *Optimize Usage & Cost*) et **Intersecting Disciplines** (domaine *Manage the FinOps Practice*).
 
 ## L'essentiel en 5 lignes
-- Partenaires **externes** : l'**account team** du fournisseur (account manager, solution architects), le **TAM / support**, les **éditeurs d'outils FinOps**, les **MSP / revendeurs / CSP** ; partenaire **communautaire** : la **FinOps Foundation** (Framework, FOCUS, groupes de travail, certifications).
-- Partenaires **internes** : **Procurement** (négocie les contrats et remises), **Finance** (budget, upfront ou mensuel, amortissement), et les disciplines de la capability **Intersecting Disciplines** : ITFM, ITAM / SAM, ITSM, IT Security, Enterprise Architecture, Platform Engineering, DevOps / SRE, Portfolio Management.
-- Rôle de l'engineer : fournir la **prévision** (historique, baseline, saisonnalité, roadmap de migrations et de décommissionnements, contraintes de capacité) ; **Procurement signe**, l'ingénierie rend le montant engagé crédible et évite le **shortfall**.
-- Un fournisseur est un **partenaire, pas un arbitre neutre** : ses recommandations (quantité, terme, montant de commit) se valident avec ses propres données et sa roadmap.
-- Leviers contractuels : remise négociée (**AWS Private Pricing** dès 500 000 $/an, **Azure MACC**), achats **Marketplace** qui comptent dans l'engagement (Azure : *Azure benefit eligible* à **100 %**), **crédits** qui expirent (FOCUS `ChargeCategory = Credit`).
+- **Principe** : l'engineer ne signe pas les contrats, il les rend **crédibles** : prévisions, roadmap et contraintes que Procurement transforme en engagement sans shortfall.
+- Partenaires externes : **account team**, **TAM / support**, **éditeurs d'outils**, **MSP / CSP** ; partenaire communautaire : la **FinOps Foundation** (Framework, FOCUS, certifications).
+- Partenaires internes : **Procurement**, **Finance** et les disciplines d'*Intersecting Disciplines* (ITFM, ITAM, ITSM, sécurité, architecture, plateforme, SRE, portefeuille).
+- Le fournisseur est un **partenaire, pas un arbitre neutre** : valider ses recommandations (quantité, terme, montant de commit) avec ses données et sa roadmap.
+- Contrats : **AWS Private Pricing** (dès 500 000 $/an), **MACC**, commit Google ; les achats **Marketplace** éligibles comptent dans l'engagement ; les **crédits** expirent.
 
 ## Vue d'ensemble
+
 | Partenaire | Apporte | Ce que l'engineer lui fournit / en attend |
 |---|---|---|
 | **Account team** du fournisseur | Roadmap produits (souvent sous NDA), revues d'architecture, programmes de migration et crédits, prix privés | Plans d'architecture, vagues de migration, besoins de capacité ; challenger les recommandations |
@@ -20,17 +21,18 @@
 | **ITAM / SAM** | Positions de licences (SA, BYOL, Hybrid Benefit) | Inventaire VMs et cœurs |
 | **FinOps Foundation** | Framework, FOCUS, communauté, certifications | Retours d'expérience, contributions |
 
-## Account team et TAM
+## Account team et TAM : les partenaires chez le fournisseur
 ### L'account team du fournisseur
 - **Account manager** : relation commerciale, contrats, prix privés, programmes (migration, crédits) ; point d'entrée pour AWS Private Pricing (*« Reach out to your AWS Account Manager or AWS Resell Partner »*).
 - **Solution architects** : revues d'architecture (piliers *Cost Optimization* des cadres *Well-Architected* AWS et Azure, et cadre d'architecture Google), choix de services, plans de migration.
 - **Roadmap produits** : nouvelles générations d'instances, nouveaux savings plans (ex. Database Savings Plans AWS en décembre 2025, élargis à OpenSearch et Neptune Analytics en mars 2026), fins de vie. Information souvent sous **NDA** : elle change la décision 1 an / 3 ans.
 
 ### TAM et support
-- Plans de support avancés (Enterprise chez AWS, Unified chez Microsoft, Premium chez Google ; périmètres exacts à vérifier) : **TAM** (*Technical Account Manager*), revues périodiques de coût et d'opérations, escalade.
+- Les plans de support avancés (AWS Enterprise Support, Microsoft Unified, Google Cloud Premium Support) donnent un interlocuteur technique dédié (**TAM**, *Technical Account Manager*), des revues périodiques et l'escalade ; le périmètre exact se lit dans le contrat de support.
 - Demandes typiques de l'engineer : **quotas** (y compris quotas Spot séparés chez Azure), capacité GPU, retours sur un produit, incident de facturation.
 
 ### Challenger le fournisseur
+
 | Recommandation du fournisseur | Vérification de l'engineer |
 |---|---|
 | « Achetez 6 reservations 3 ans » (Advisor) | Scope (une seule subscription), terme par défaut **3 ans**, roadmap, achats récents (attendre 3 jours) |
@@ -38,12 +40,26 @@
 | « Migrez vers ce service » | TCO complet (développement, exploitation, licences), pas seulement le prix unitaire |
 | « Prenez du provisioned throughput » (IA) | Utilisation de rentabilité modélisée, dimensionnement sur le plancher |
 
-## Procurement et Finance
+## Procurement et Finance : négocier et financer
 ### Procurement : la négociation
 - Le Framework : les remises négociées sont **gérées par Procurement**, en collaboration avec les autres personas ; FinOps suit la consommation **historique et projetée**.
-- Types de contrats : **AWS Private Pricing** (ex-EDP, souvent appelé PPA) dès **500 000 $/an**, remise sur plus de 200 services, qui croît avec l'engagement ; **Azure MACC** ; commit Google (conditions selon contrat, à vérifier).
+- Types de contrats : **AWS Private Pricing** (ex-EDP, souvent appelé PPA) dès **500 000 $/an**, remise sur plus de 200 services, qui croît avec l'engagement ; **Azure MACC** ; commit Google (*Minimum Commitment* du contrat).
 - Ce qui compte dans l'engagement : AWS = services éligibles, **Savings Plans**, **Support**, Marketplace qualifié ; Azure = services Azure + Marketplace *Azure benefit eligible* acheté via le portail Azure sur une subscription du contrat (**100 %** du montant hors taxes) ; **pas** les achats Marketplace par carte, **ni** ceux payés par Azure Prepayment, **ni** les licences utilisées en hybride ou on-premises.
-- AWS Marketplace : la part qui compte dans l'engagement peut être **plafonnée** contractuellement (souvent citée ~25 %) et l'éligibilité a été resserrée (logiciels déployés sur AWS) : sources secondaires, **à vérifier** dans chaque contrat.
+- Détail par fournisseur : [Marketplaces](#marketplaces--faire-compter-les-achats-tiers-dans-lengagement).
+
+### Les leviers d'une négociation
+Une remise négociée n'est pas qu'un pourcentage. Points que Procurement négocie, à partir des données de l'ingénierie :
+
+| Levier | Question à poser | Apport de l'engineer |
+|---|---|---|
+| **Montant engagé** | Quel volume est sûr, scénario de baisse compris ? | Baseline, prévision, scénarios de risque |
+| **Durée** | 1, 3 ou 5 ans ? | Durée de vie probable des charges (roadmap) |
+| **Profil annuel** | Engagement constant ou croissant par année ? | Calendrier des migrations |
+| **Ce qui compte** | Marketplace, support, savings plans comptent-ils ? | Achats tiers prévus (outils, SaaS) |
+| **Shortfall** | Que se passe-t-il si l'engagement n'est pas atteint ? | Marge de sécurité calculée |
+| **Programmes** | Crédits de migration, revues d'architecture, accès aux équipes produit ? | Plan de migration, besoins de capacité (GPU) |
+
+Règle : le commit se dimensionne sur la **prévision prudente**, pas sur l'objectif de croissance ; la remise supplémentaire d'un commit plus gros ne compense pas un shortfall.
 
 ### Les données que l'engineer prépare
 1. **Historique d'usage** par service, région, compte, sur 12 mois ou plus.
@@ -72,10 +88,22 @@ Dépense actuelle 2,4 M$/an, croissance prévue 15 %/an : 2,40 + 2,76 + 3,17 = *
 - FOCUS : `ChargeCategory = Credit` (*« charges granted by the service provider for various scenarios e.g., promotional credits »*) ; les tracer à part.
 - Calcul : ODE 500 000 $, dépense avec engagements 420 000 $ (ESR 16 %), crédits 50 000 $. Inclure les crédits donnerait 1 − 370 000 ÷ 500 000 = **26 %** : un ESR gonflé qui disparaîtra à l'expiration. Rapporter l'ESR **hors crédits** et les crédits séparément.
 
-## Outils et MSP
+## Marketplaces : faire compter les achats tiers dans l'engagement
+Acheter un logiciel tiers via la **marketplace du fournisseur** peut faire compter la dépense dans le commit, et donc réduire le risque de shortfall. Trois conditions : offre **éligible**, **bon canal** d'achat, règle du **contrat**.
+
+| Fournisseur | Ce qui compte | Pièges |
+|---|---|---|
+| AWS (Private Pricing) | Achats Marketplace **qualifiés** | Part éligible fixée par le contrat |
+| Azure (MACC) | Offres *Azure benefit eligible* (badge), achetées **via le portail Azure** sur une subscription du contrat : **100 %** du montant hors taxes | Pas par carte, pas via Azure Prepayment, pas les licences utilisées en hybride ou on-premises |
+| Google Cloud (Minimum Commitment) | **100 %** des achats Cloud Marketplace, sauf exclusions | Exclus : Google Maps, Google Ads, services hors Google Cloud, revendeur sans *opt-in* de l'éditeur, services du client lui-même, services professionnels |
+
+- Réflexe d'examen : avant un achat tiers sous commit, vérifier l'**éligibilité** et le **canal** ; ne pas acheter un outil inutile pour combler un shortfall.
+- Exemple chiffré : [Calcul : poids du Marketplace dans un MACC](#calcul--poids-du-marketplace-dans-un-macc).
+
+## Éditeurs d'outils, MSP et CSP
 ### Éditeurs d'outils FinOps
 - Apportent : agrégation multi-cloud, normalisation (FOCUS), recommandations de rightsizing et d'engagements, **achat automatisé** d'engagements, rapports d'allocation.
-- Modèle de prix à examiner : abonnement, pourcentage de la dépense ou **pourcentage des économies** (modèle courant, à vérifier contrat par contrat) ; un outil payé sur les économies a intérêt à maximiser la couverture, pas forcément l'ESR.
+- Modèle de prix à lire dans le contrat : abonnement, pourcentage de la dépense ou **pourcentage des économies** ; un outil payé sur les économies a intérêt à maximiser la couverture, pas forcément l'ESR.
 - **FinOps Certified Platform** : certification des outils construits par des membres de la Foundation ; évaluation sur preuves publiques et démo enregistrée, points par capability du Framework (ex. Rate Optimization : 5 points), seuil de **90 %** des points ; critère supplémentaire **FOCUS Adoption** (10 points) ; exigence de personnes certifiées (ex. moins de 100 salariés : 5 FinOps Certified Practitioners, 1 FinOps Certified Professional, 2 FinOps Certified FOCUS Analysts).
 - Ce que l'engineer fournit à l'outil : exports de coûts (idéalement **FOCUS**), tags conformes, accès en lecture, intégration aux pipelines CI/CD et aux tickets.
 - Bases FOCP : [Tools and neighbors](../../../03-finops-practitioner/topics/06-manage-finops-practice/04-tools-and-neighbors.md) ; outillage d'ingénierie : [Outillage](../05-automatisation-gouvernance/07-outillage.md).
@@ -87,6 +115,7 @@ Dépense actuelle 2,4 M$/an, croissance prévue 15 %/an : 2,40 + 2,76 + 3,17 = *
 - Points de vigilance : accès aux **données de facturation détaillées** (sinon pas d'allocation ni d'ESR fiables), propriété des engagements, marge du revendeur dans les prix affichés.
 
 ### Choisir le bon partenaire
+
 | Besoin | Partenaire |
 |---|---|
 | Comprendre une hausse de prix ou un nouveau produit | Account team |
@@ -96,7 +125,7 @@ Dépense actuelle 2,4 M$/an, croissance prévue 15 %/an : 2,40 + 2,76 + 3,17 = *
 | Renégocier le contrat | Procurement, avec les données d'ingénierie |
 | Positions de licences avant d'activer Hybrid Benefit | ITAM / SAM |
 
-## FinOps Foundation
+## FinOps Foundation : le partenaire communautaire
 - **FinOps Framework** : principes, personas, capabilities, maturité ; licence **CC BY 4.0**.
 - **FOCUS** (*FinOps Open Cost and Usage Specification*), projet de la Linux Foundation : version **1.5** listée comme la plus récente sur focus.finops.org (déc. 2026) ; jeux de données *Cost and Usage*, *Billing Period*, *Contract Commitment* (depuis 1.3), *Invoice Detail*, *SKU Price* ; colonne `ContractApplied` qui relie une charge aux engagements contractuels. Détail : [FOCUS](../01-comprendre-couts-allocation/04-focus.md).
 - **Groupes de travail** (*working groups*) : publications comme *Commitment Discounts Overview*, *How to calculate ESR*, *FinOps for AI Overview*, utilisées dans ces fiches.
@@ -129,6 +158,7 @@ Dépense actuelle 2,4 M$/an, croissance prévue 15 %/an : 2,40 + 2,76 + 3,17 = *
 - **Tag compliance**, % de coûts conformes à la politique de tags, % de coûts non alloués ou non tagués.
 
 ## Mise en pratique : qui fait quoi dans un achat d'engagement
+
 | Étape | Engineering | FinOps central | Finance | Procurement | Account team |
 |---|---|---|---|---|---|
 | Mesurer la baseline horaire | Contribue (contexte des charges) | **Responsable** | Informée | — | Peut fournir des analyses |
@@ -153,6 +183,7 @@ MACC de 3 M$ sur 3 ans ; consommation Azure prévue 2,8 M$ ; achat prévu d'une 
 - Achetée par carte sur le site Marketplace, ou directement chez l'éditeur : 2,8 M$ → **shortfall de 200 k$** à payer.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Avec qui | Livrable de l'engineer |
 |---|---|---|
 | Renouvellement du commit d'entreprise | Procurement + Finance | Historique, baseline, prévision 3 ans, scénarios de risque |
@@ -223,17 +254,26 @@ Parmi : **ITFM, ITAM / SAM, ITSM, IT Security, Enterprise Architecture, Platform
 **90 %** des points possibles (critères requis et supplémentaires).
 </details>
 
-9. Pourquoi challenger une recommandation du fournisseur ?
+9. Un achat Google Cloud Marketplace d'un service qui ne tourne pas sur Google Cloud compte-t-il dans le *Minimum Commitment* ?
+<details><summary>Réponse</summary>
+
+**Non** : les services hors Google Cloud font partie des exclusions (comme Google Maps, Google Ads et les services professionnels).
+</details>
+
+10. Pourquoi challenger une recommandation du fournisseur ?
 <details><summary>Réponse</summary>
 
 Parce qu'il **vend aussi** : la recommandation ignore souvent la roadmap, le bon scope ou le terme adapté.
 </details>
 
-10. Quel jeu de données FOCUS décrit les termes des contrats d'engagement ?
+11. Quel jeu de données FOCUS décrit les termes des contrats d'engagement ?
 <details><summary>Réponse</summary>
 
 **Contract Commitment** (depuis FOCUS 1.3), relié aux charges par `ContractApplied`.
 </details>
+
+## Points non confirmés
+- Plafond de la part Marketplace dans un contrat AWS Private Pricing (souvent cité ~25 %) et resserrement de l'éligibilité aux logiciels déployés sur AWS : sources secondaires seulement.
 
 ## Sources
 - https://www.finops.org/framework/capabilities/rate-optimization/ — Support negotiated discounts, Procurement, personas
@@ -245,6 +285,7 @@ Parce qu'il **vend aussi** : la recommandation ignore souvent la roadmap, le bon
 - https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/charge-category/ — valeur Credit
 - https://d1.awsstatic.com/onedam/marketing-channels/website/aws/en_US/pricing/approved/pdfs/aws-private-pricing-overview-2026.pdf — AWS Private Pricing, 500 K$/an, ce qui compte dans l'engagement
 - https://learn.microsoft.com/en-us/marketplace/azure-consumption-commitment-benefit — MACC, Marketplace à 100 %, exclusions
+- https://docs.cloud.google.com/marketplace/docs/commit-drawdown — Google Cloud Marketplace : 100 % comptés dans le Minimum Commitment, exclusions
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/exchange-and-refund-azure-reservations — CSP via partenaire, 50 000 USD par client
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/prepare-buy-reservation — achat CSP via Partner Center
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/reserved-instance-purchase-recommendations — limites d'Advisor

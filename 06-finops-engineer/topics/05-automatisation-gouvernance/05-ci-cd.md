@@ -2,14 +2,17 @@
 > Fiche détaillée du sujet « CI CD » de la mind map de [05 — Automatisation et gouvernance](../05-automatisation-gouvernance.md). Domaine officiel : **Automation** (thème officiel du cours ; capabilities *Automation, Tools & Services* et *Governance, Policy & Risk*).
 
 ## L'essentiel en 5 lignes
-- La CI/CD est le lieu du **shift-left** : *« the tooling surfaces a cost signal or blocks an action before the cost is incurred, not after »* ; le Framework cite comme Walk des **pull requests qui affichent le delta de coût**.
-- Pipeline type d'une PR d'infrastructure : **policy check** du code IaC (Checkov, OPA/Conftest, Sentinel, PSRule) → **estimation du delta de coût** (Infracost) commentée dans la PR → **seuil** au-delà duquel un owner budgétaire approuve → `what-if` / `plan` relu → déploiement.
-- **Warn** pour mesurer une règle nouvelle, **fail** pour une violation claire et facile à corriger, **gate** (approbation) pour un gros delta, chemin d'**exception tracé** pour l'urgence.
-- La CI ne voit que **ce qui passe par la CI** : portail, console, scripts → la politique **runtime** (Azure Policy, SCP, org policy) reste le **filet**.
-- Le delta de coût est un **signal de valeur**, pas un veto : une PR qui augmente le coût peut être la bonne décision ; une PR qui le baisse ne dispense pas de revue.
+- **Principe** : la CI/CD est le lieu du **shift-left** : le coût s'affiche, ou l'action est bloquée, **avant** l'engagement (Walk = delta en PR).
+- Pipeline d'une PR d'infra : **policy check IaC** → **delta de coût** commenté → **seuil** d'approbation → `what-if` / `plan` relu → déploiement.
+- **Warn** pour mesurer une règle nouvelle, **fail** pour une violation claire, **gate** pour un gros delta, **exception tracée** pour l'urgence.
+- La CI ne voit que ce qui passe par elle : portail, console et scripts y échappent ; la politique **runtime** reste le **filet**.
+- Le delta de coût est un **signal de valeur**, pas un veto : une hausse peut être juste, une baisse exige quand même une revue.
 
-## Policy check IaC
+## Contrôle de politique sur le code IaC
+- Définition officielle du *Shift-Left FinOps* : *« the tooling surfaces a cost signal or blocks an action before the cost is incurred, not after »*. Le Framework cite en Walk des **pull requests qui affichent le delta de coût**.
+
 ### Où et quoi vérifier
+
 | Étape | Outil | Exemples de règles FinOps |
 |---|---|---|
 | Pré-commit / IDE | Checkov, extension Infracost, linters | Tag manquant, SKU hors catalogue, avant même la PR |
@@ -28,19 +31,21 @@
 ### Azure : conformité comme étape de pipeline
 - Action GitHub `azure/policy-compliance-scan` : lance un scan de conformité sur des scopes et peut **conditionner le workflow** à l'état de conformité (utile après déploiement ou en planifié).
 
-## Coût dans la PR
+## Le coût dans la pull request
 ### Infracost
+
 | Élément | Détail (doc actuelle) |
 |---|---|
 | Rôle | *« shifts cloud costs left—into your engineering workflow »* : coût des changements IaC visible dans la PR |
 | IaC supportés | **Terraform**, **CloudFormation**, **AWS CDK** ; clouds AWS, Azure, Google Cloud |
 | Fonctionnement | Analyse **locale** du projet pour les types et quantités, prix via l'API Infracost ; *« No cloud credentials or secrets are sent to the API »* |
 | CLI actuelle | `infracost setup`, `infracost scan ./terraform` (coût, violations de politiques FinOps, tags), `infracost policies`, `infracost guardrails`, `infracost price < snippet.tf` |
-| Anciennes commandes | `infracost breakdown`, `infracost diff`, `infracost comment` (CLI historique, absentes de la doc actuelle, à vérifier selon la version installée) |
+| Anciennes commandes | `infracost breakdown`, `infracost diff`, `infracost comment` : CLI historique, absentes de la référence actuelle des commandes |
 | Commentaire de PR | *« the cost diff, FinOps policy violations, and tagging issues »* introduits par le changement |
 | Intégrations | GitHub Actions, GitLab CI, Azure DevOps, et d'autres |
 
 ### Guardrails de coût Infracost (Infracost Cloud)
+
 | Déclencheur | Exemple | Remarque |
 |---|---|---|
 | **Cost change** | PR qui ajoute > 2 000 $/mois | Montant absolu |
@@ -59,11 +64,14 @@ Actions : **notifier** (e-mail, Slack, Teams), **commentaire de PR** (recommand�
 - Bicep / ARM : `what-if` montre les changements mais **pas le coût** ; estimation via l'**Azure Retail Prices API** ou la calculatrice (pratique courante).
 - Estimation avant déploiement plus largement (revue d'architecture, calculateur) : [03-shift-left](../04-valeur-prevision/03-shift-left.md).
 
-## Warn ou fail
+## Avertir ou bloquer : warn ou fail
 ### Les interrupteurs par outil
+
 | Outil | Avertir (non bloquant) | Bloquer |
 |---|---|---|
 | Checkov | `soft_fail: true` (*« do not return an error code if there are failed checks »*) | Par défaut (code d'erreur) |
+| PSRule for Azure | Option `execution.break: Never` (dans `ps-rule.yaml`) | Par défaut (`OnError` : une règle de sévérité Error en échec) |
+| GitHub Actions (toute étape) | `continue-on-error: true` | Étape en échec |
 | Conftest | Règle `warn` | Règle `deny` / `violation` |
 | Sentinel | *advisory* | *soft-mandatory* (override possible), *hard-mandatory* |
 | Hook CloudFormation tag policies | `FailureMode: WARN` | `FailureMode: FAIL` |
@@ -72,6 +80,7 @@ Actions : **notifier** (e-mail, Slack, Teams), **commentaire de PR** (recommand�
 | Azure Policy (runtime) | `audit`, `DoNotEnforce` | `deny` |
 
 ### Décider
+
 | Situation | Choix | Pourquoi |
 |---|---|---|
 | Règle nouvelle, faux positifs inconnus | **Warn** | Mesurer avant de bloquer |
@@ -83,7 +92,27 @@ Actions : **notifier** (e-mail, Slack, Teams), **commentaire de PR** (recommand�
 - Progression type d'une règle : warn 2 à 4 semaines → mesure du *False Positive Rate* et du nombre de PR touchées → correction des faux positifs → fail.
 - Un fail doit dire **comment corriger** (message explicite, lien vers le module conforme).
 
-### Exemple de workflow GitHub Actions
+### Faire respecter les checks
+- **Protection de branche** : checks marqués **requis**, revue obligatoire, pas de push direct sur `main`.
+- **CODEOWNERS** : les fichiers de politique (`policy/`, définitions Azure Policy) exigent l'approbation de l'équipe plateforme ou FinOps.
+- Les **politiques elles-mêmes** passent par le pipeline : test des règles Rego, déploiement des définitions et assignations Azure Policy en Bicep, d'abord en `DoNotEnforce`.
+
+### Scénario de déploiement d'une nouvelle règle CI
+
+| Semaine | Mode | Mesure | Décision |
+|---|---|---|---|
+| 1–2 | Warn sur tous les dépôts | 180 PR analysées, 27 signalées, 6 faux positifs (FPR = 22 %) | Corriger la règle (exclure les modules de test) |
+| 3 | Warn | 160 PR, 14 signalées, 1 faux positif (7 %) | Préparer le passage en fail, communiquer |
+| 4+ | **Fail** + chemin d'exception (label + approbation) | *Breach Rate* au premier passage en baisse | Revue mensuelle |
+
+### Après le merge
+1. `what-if` / `plan` relu dans la PR ou à l'étape de déploiement.
+2. Déploiement par identité de pipeline à moindre privilège.
+3. Politique **runtime** : refuse ce qui aurait contourné la CI.
+4. Scan de conformité planifié et rapport (KPI *Breach Rate*, [08-mesure](08-mesure.md)).
+
+## Exemples de pipelines (approfondissement)
+### Workflow GitHub Actions (Terraform et Bicep)
 ```yaml
 name: finops-guardrails
 on:
@@ -111,13 +140,22 @@ jobs:
       - name: Conftest - fail sur deny
         run: conftest test tfplan.json --policy policy/
 
+      # FAIL : règles Azure stables sur le Bicep (PSRule for Azure ;
+      # ps-rule.yaml : configuration: AZURE_BICEP_FILE_EXPANSION: true)
+      - name: PSRule for Azure - fail
+        uses: microsoft/ps-rule@v2
+        with:
+          modules: PSRule.Rules.Azure
+          inputPath: infra/
+
       # COÛT : commentaire Infracost ; au-delà du seuil, check requis
       # en échec -> approbation d'un owner budgétaire (guardrail Infracost)
 ```
-- Versions d'actions et installation de Terraform / Conftest / Infracost à adapter (à vérifier au moment de l'usage).
+- Épingler une version précise de chaque action ; l'installation de Terraform, Conftest et Infracost dans le job n'est pas montrée.
+- Pour du Bicep, Checkov prend `framework: bicep`.
 - La protection de branche doit rendre les checks **requis**, sinon un fail n'empêche pas le merge.
 
-### Équivalent Azure DevOps (esquisse)
+### Équivalent Azure DevOps
 ```yaml
 trigger: none
 pr:
@@ -137,27 +175,10 @@ steps:
     continueOnError: false
 ```
 - `--soft-fail` côté CLI Checkov équivaut à `soft_fail: true` de l'action GitHub ; `continueOnError: true` rendrait une étape non bloquante.
-- Le `what-if` exige une connexion Azure (service connection) ; esquisse à adapter (à vérifier).
-
-### Faire respecter les checks
-- **Protection de branche** : checks marqués **requis**, revue obligatoire, pas de push direct sur `main`.
-- **CODEOWNERS** : les fichiers de politique (`policy/`, définitions Azure Policy) exigent l'approbation de l'équipe plateforme ou FinOps.
-- Les **politiques elles-mêmes** passent par le pipeline : test des règles Rego, déploiement des définitions et assignations Azure Policy en Bicep, d'abord en `DoNotEnforce`.
-
-### Scénario de déploiement d'une nouvelle règle CI
-| Semaine | Mode | Mesure | Décision |
-|---|---|---|---|
-| 1–2 | Warn sur tous les dépôts | 180 PR analysées, 27 signalées, 6 faux positifs (FPR = 22 %) | Corriger la règle (exclure les modules de test) |
-| 3 | Warn | 160 PR, 14 signalées, 1 faux positif (7 %) | Préparer le passage en fail, communiquer |
-| 4+ | **Fail** + chemin d'exception (label + approbation) | *Breach Rate* au premier passage en baisse | Revue mensuelle |
-
-### Après le merge
-1. `what-if` / `plan` relu dans la PR ou à l'étape de déploiement.
-2. Déploiement par identité de pipeline à moindre privilège.
-3. Politique **runtime** : refuse ce qui aurait contourné la CI.
-4. Scan de conformité planifié et rapport (KPI *Breach Rate*, [08-mesure](08-mesure.md)).
+- Le `what-if` exige une session Azure : dans Azure DevOps, tâche `AzureCLI@2` avec une service connection ; l'étape `script` ci-dessus suppose une session déjà ouverte.
 
 ## Tableaux de comparaison / de décision
+
 | | Contrôle CI/CD | Politique runtime |
 |---|---|---|
 | Quand | Avant le merge / déploiement | À l'appel API de création ou modification |
@@ -250,7 +271,7 @@ Le plan **résout** variables, modules et valeurs par défaut : il montre ce qui
 
 ## Sources
 - https://www.finops.org/framework/capabilities/automation-tools-services/ — Shift-Left FinOps, Walk = coût en CI/CD avec delta dans la PR
-- https://www.finops.org/framework/capabilities/policy-governance/ — politique dans le pipeline avant merge ou déploiement
+- https://www.finops.org/framework/capabilities/governance-policy-risk/ — politique dans le pipeline avant merge ou déploiement
 - https://www.infracost.io/docs/ — IaC supportés, analyse locale, commentaire de PR, intégrations CI
 - https://www.infracost.io/docs/features/cli_commands/ — commandes `scan`, `policies`, `guardrails`, `price`
 - https://www.infracost.io/docs/infracost_cloud/guardrails/ — déclencheurs, actions, blocage, coût évité

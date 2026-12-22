@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Application » de la mind map de [03 — Optimiser le tarif](../03-optimisation-tarif.md). Domaine officiel : **Optimizations** (thème du cours, côté tarif) ; capability **Rate Optimization** du domaine *Optimize Usage & Cost*.
 
 ## L'essentiel en 5 lignes
-- Un engagement s'applique **heure par heure**, automatiquement, à l'usage éligible qui tourne : *use-it-or-lose-it*, l'heure non consommée est **perdue** (exceptions : DBCU Databricks consommables sur tout le terme, Flexible Savings Plans Google sur une fenêtre **mensuelle**).
-- **Resource-based avant spend-based** chez les trois fournisseurs : RI → EC2 Instance SP → Compute SP (AWS) ; reservations → savings plans (Azure) ; resource-based CUD → flex CUD → on-demand (Google). Raison : le plus restrictif ne peut servir qu'à cet usage, l'appliquer d'abord réduit le vide.
-- À l'intérieur d'un plan spend-based : usage au **plus fort % de remise d'abord** ; Azure applique aussi le **3 ans avant le 1 an** et le **scope le plus restreint d'abord**, et recalcule sur une fenêtre glissante de **48 h**.
-- **Scope** : AWS = compte acheteur d'abord, puis l'organisation selon les préférences de partage ; Azure = **RG → subscription → management group → shared**, rescope gratuit ; Google = projet ou billing account (partage par défaut pour les comptes créés depuis le **16/06/2026**).
-- **Flexibilité de taille** : AWS **normalization factors** (small = 1, large = 4, xlarge = 8…) pour les RI **régionales**, appliquées de la plus petite à la plus grande taille ; Azure **ratios** dans un *instance size flexibility group* ; Google CUD en vCPU / mémoire, sans notion de taille.
+- **Principe** : un engagement s'applique seul, **heure par heure**, à l'usage éligible ; l'heure non consommée est **perdue** (*use-it-or-lose-it*).
+- **Resource-based avant spend-based** chez les trois fournisseurs : le plus restrictif ne sert qu'à cet usage, l'appliquer d'abord réduit le vide.
+- Dans un savings plan : usage au **plus fort % de remise** d'abord ; Azure ajoute **3 ans avant 1 an** et **scope restreint d'abord**.
+- **Scope partagé** = meilleure utilisation, allocation moins lisible. Azure traite **RG → subscription → management group → shared** ; rescoper est gratuit.
+- **Flexibilité de taille** : AWS *normalization factors* (RI régionales), Azure *ratios* par groupe, Google en vCPU et mémoire, sans notion de taille.
 
 ## Vue d'ensemble
+
 | | AWS | Azure | Google Cloud |
 |---|---|---|---|
 | Granularité | Horaire ; l'heure non consommée ne se reporte pas | Horaire, *use-it-or-lose-it* ; recalcul sur **48 h** | Horaire (flex CUD) ; **mensuelle** pour les FSP |
@@ -18,7 +19,7 @@
 | Scope | Compte acheteur, puis organisation (open / group / level sharing) | RG, subscription, management group, shared | Projet (resource-based) ou billing account |
 | Taille | Normalization factor (RI régionale) | Ratio (*instance size flexibility*) | vCPU / mémoire |
 
-## Resource avant spend
+## Resource-based avant spend-based
 ### Règle
 - **AWS** : *« Savings Plans apply to your usage after the Amazon EC2 Reserved Instances (RI) are applied »* ; *« EC2 Instance Savings Plans are applied before Compute Savings Plans because Compute Savings Plans have broader applicability »*.
 - **Azure** : *« Because reservation benefits are more restrictive than savings plan benefits and usually offer greater discounts, Azure applies reservation benefits first »*. Si une VM éligible au savings plan a une reservation compatible disponible, c'est la reservation qui est consommée.
@@ -49,7 +50,7 @@ Usage : 10 instances X (1,00 $/h on-demand, Compute SP 0,70 $), Fargate 20 $ ODE
 - Coût de l'heure = 1,80 + 12 + 9,60 + 10 = **33,40 $** → ESR = 1 − 33,40 ÷ 40 = **16,5 %**.
 - Coverage = (4 + 6 + 10,40) ÷ 40 = **51 %** ; utilisation du SP = **100 %**.
 
-## Plus forte remise d'abord
+## Dans un plan : la plus forte remise d'abord
 ### Dans un savings plan
 - **AWS** : *« Your Savings Plans apply to the usage with the highest savings percentage first »* ; à égalité, à l'usage dont le **taux SP est le plus bas**. Le plan s'applique jusqu'à épuisement de l'engagement ou de l'usage éligible.
 - **Azure** : *« Azure first applies the benefit to the product with the greatest savings plan discount »* ; Azure multiplie le taux du plan par l'usage et le déduit de l'engagement horaire, jusqu'à épuisement.
@@ -70,7 +71,7 @@ Le calcul d'une heure intègre l'usage arrivé **jusqu'à 48 h après** : pendan
 - Flexible Savings Plans : engagement sur une **fenêtre mensuelle**, usage évalué heure par heure ; FSP acheté = début à l'heure suivante ; au-delà de l'engagement du mois, tarif on-demand.
 - Resource-based CUD : démarre le **lendemain à 0 h** (heure du Pacifique).
 
-## Scope partagé
+## Le scope : où la remise peut s'appliquer
 ### AWS
 - RI et SP s'appliquent **d'abord au compte qui les possède**, puis aux autres comptes de l'organisation selon les préférences de partage :
 
@@ -85,6 +86,7 @@ Le calcul d'une heure intègre l'usage arrivé **jusqu'à 48 h après** : pendan
 - Désactiver le partage pour un compte : le compte ne reçoit plus et ne donne plus de remise ; utile pour isoler une entité juridique, coûteux en utilisation.
 
 ### Azure
+
 | Scope | Applique la remise à | Ordre de traitement |
 |---|---|---|
 | **Single resource group** | Ressources du RG | 1 |
@@ -110,6 +112,7 @@ Update-AzReservation -ReservationOrderId <order-id> -ReservationId <new-res-id> 
 - Attribution du bénéfice : *proportionnelle* ou *priorisée* pour le resource-based, proportionnelle seulement pour le spend-based.
 
 ### Arbitrage du scope
+
 | Scope large (shared, organisation) | Scope étroit (RG, compte, projet) |
 |---|---|
 | **Utilisation maximale** : plus d'usage candidat | Remise attribuée à l'équipe qui a justifié l'achat |
@@ -118,7 +121,7 @@ Update-AzReservation -ReservationOrderId <order-id> -ReservationId <new-res-id> 
 
 La règle d'allocation qui compense la dispersion du bénéfice est traitée dans [Portefeuille](04-portefeuille.md).
 
-## Size flexibility
+## Flexibilité de taille
 ### AWS : normalization factors
 Une RI **régionale** s'applique à toute la **famille**, quelle que soit la taille, de la **plus petite à la plus grande**, selon le facteur de normalisation. Attributs à faire correspondre : famille, tenancy, plateforme.
 
@@ -152,6 +155,7 @@ Une équipe détient 4 RI régionales m5.xlarge (4 × 8 = 32 unités). Après ri
 - Si elle passe en m6i (autre famille), la RI m5 est **vide** : seul un Compute SP (ou une Convertible RI échangée) suit le changement de famille.
 
 ## Ce que voit la donnée (FOCUS)
+
 | Ligne | Colonnes |
 |---|---|
 | Usage couvert | `PricingCategory = Committed`, `CommitmentDiscountStatus = Used`, `CommitmentDiscountId` renseigné, `BilledCost = 0`, `EffectiveCost` = coût amorti |
@@ -162,6 +166,7 @@ Une équipe détient 4 RI régionales m5.xlarge (4 × 8 = 32 unités). Après ri
 Calculs détaillés dans [Métriques](03-metriques.md) ; colonnes dans [FOCUS](../01-comprendre-couts-allocation/04-focus.md).
 
 ## Tableaux de comparaison / de décision
+
 | Question | Réponse |
 |---|---|
 | RI et SP peuvent couvrir la même instance : lequel s'applique ? | La **RI** (resource-based d'abord) |

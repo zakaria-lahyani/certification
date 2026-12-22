@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « KPIs ingénierie » de la mind map de [04 — Valeur, estimation et prévision](../04-valeur-prevision.md). Domaine officiel : **Data-Driven Decision Making** (thème du cours FCE) ; capability *KPIs & Benchmarking* et FinOps KPI Library.
 
 ## L'essentiel en 5 lignes
-- La **FinOps KPI Library** donne pour chaque KPI une définition, une **formule**, des sources de données et les capabilities liées, mais **presque jamais de cible chiffrée** : la cible est fixée par l'organisation et durcit avec la maturité.
-- **Allocation** : `% coûts conformes à la politique de tags = coût effectif des ressources conformes ÷ coût effectif total × 100` (exige une politique de tags établie) ; son miroir, le % non tagué ou non alloué, doit baisser.
-- **Gaspillage data** : *Computational Waste Percentage* = (unités des jobs en échec + idle + *technical spillage*) ÷ unités totales × 100 ; *Pipeline Jobs Waste* = coût des jobs Failed / Error / Cancelled / Timed out ÷ coût total des jobs.
-- **Tarif** : couverture des engagements (KPI Library : compute hors Spot, mois précédent), *Effective Savings Rate* = `1 − (dépense réelle remisée ÷ équivalent on-demand)` ; **COIN** = `[1 − (opportunités d'économies ÷ coût total)] × 100`, score 0-100.
-- Un bon KPI ingénieur est **actionnable par l'équipe qui le reçoit**, au bon grain (ressource, job), avec une **tendance** et un **propriétaire**.
+- **Principe** : un KPI d'ingénieur sert s'il est actionnable par l'équipe, au bon grain, avec tendance et propriétaire ; la cible vient de l'organisation.
+- **KPI Library** : définition, formule, sources et capabilities liées pour chaque KPI, mais **presque jamais de cible chiffrée**, qui durcit avec la maturité.
+- **Allocation** : % de coût effectif conforme à la politique de tags (↑) ; son miroir, le % non tagué ou non alloué, doit baisser.
+- **Gaspillage data** : *Computational Waste* additionne échecs, idle et spillage ; *Pipeline Jobs Waste* rapporte le coût des jobs ratés ou annulés au total.
+- **Tarif** : couverture et utilisation s'équilibrent ; ESR = `1 − (dépense remisée ÷ on-demand)` ; COIN = `[1 − (opportunités ÷ coût)] × 100`.
 
 ## Ce qu'est un KPI d'ingénierie
+
 | Qualité | Concrètement | Anti-pattern |
 |---|---|---|
 | Actionnable | L'équipe contrôle le levier (taille de cluster, auto-termination, retries) | KPI de dépense totale de la BU |
@@ -20,9 +21,10 @@
 - Capability *KPIs & Benchmarking* : l'Engineering crée des systèmes qui **émettent automatiquement une télémétrie de benchmarking exacte**, contribue des données d'utilisation, de performance, d'efficacité et de durabilité, signale les problèmes de qualité de données.
 - Bases Practitioner : [fiche FOCP KPIs & Benchmarking](../../../03-finops-practitioner/topics/04-quantify-business-value/04-kpis-benchmarking.md). Mesure de l'automatisation elle-même : [Mesure](../05-automatisation-gouvernance/08-mesure.md).
 
-## Pourcentage conforme tags
+## Conformité au tagging
 
 ### Formules
+
 | KPI (KPI Library) | Formule | Sens |
 |---|---|---|
 | *Percentage of CSP Cloud Costs that are Tagging Policy Compliant* | `(Total Effective Costs Associated with Tagging Policy Compliant CSP Cloud Resources / Total CSP Cloud Effective Costs) × 100`, sur une période | ↑ |
@@ -40,7 +42,7 @@ Mois de novembre, coût effectif total **100 000 €** dont 3 000 € non taggab
 - Cible typique qui durcit : 80 % en Crawl, 90 % en Walk, 95 % et plus en Run (ordres de grandeur de pratique, non officiels).
 - Sur Azure, les tags ne sont pas hérités du groupe de ressources dans les données de coût, sauf activation de l'**héritage de tags** ; un tag n'apparaît que sur les données postérieures à sa pose.
 
-## Waste et idle
+## Gaspillage et coût de l'idle
 
 ### Computational Waste Percentage (KPI Library)
 - Formule : `((Unit Consumed by Failed Jobs + Idle Time + Technical Spillage) / Total Compute Units Consumed) × 100`.
@@ -48,6 +50,7 @@ Mois de novembre, coût effectif total **100 000 €** dont 3 000 € non taggab
 - Capabilities liées : *Anomaly Management*, *Reporting & Analytics*, *Usage Optimization*.
 
 Calcul : un workspace consomme **10 000 DBU** sur le mois.
+
 | Composante | DBU |
 |---|---|
 | Jobs en échec | 600 |
@@ -69,7 +72,7 @@ Coût des heures où la ressource est allouée mais sous un seuil d'utilisation.
 - `Ressource utilisée ÷ ressource provisionnée` (CPU p95, mémoire) ; trop bas = surdimensionné ([Rightsizing](../02-optimisation-usage/02-rightsizing.md)).
 - Exemple : 16 vCPU provisionnés, p95 = 4 vCPU → **25 %** : candidat à une taille inférieure, sous réserve des pics et de la mémoire.
 
-## Pipeline Jobs Waste
+## Pipeline Jobs Waste : le coût des jobs ratés
 
 ### Définition
 - Formule (KPI Library) : `Pipeline Jobs Waste = (Failed || Error || Cancelled || Timed_out) Job Cost / Total Job Cost`.
@@ -80,6 +83,7 @@ Coût des heures où la ressource est allouée mais sous un seuil d'utilisation.
 
 ### Calcul pas à pas
 Coût total des jobs de prod en novembre : **12 000 €**.
+
 | Statut | Coût |
 |---|---|
 | Succeeded | 11 400 € |
@@ -117,9 +121,10 @@ FROM run_cost c JOIN run_state s USING (job_id, run_id);
 ```
 - `pricing.default` = prix catalogue : le ratio reste juste si les remises sont uniformes. Colonnes et pièges des tables système : [tables système](../06-azure-databricks-finops/05-tables-systeme.md).
 
-## Couverture engagements
+## Couverture des engagements et ESR
 
 ### Couverture, utilisation, ESR
+
 | KPI | Formule | Lecture |
 |---|---|---|
 | *Percent of Compute Spend Covered by Commitment Discounts* (KPI Library) | `Compute Cost after Commitment Discount / On-Demand Compute Cost`, compute **hors Spot**, **mois précédent**, données CSP (formule telle que publiée) | La définition usuelle : dépense éligible couverte ÷ dépense éligible |
@@ -135,7 +140,7 @@ Compute du mois (hors Spot) : équivalent on-demand **100 000 €**.
 - Règle : **couverture et utilisation s'équilibrent** ; viser 100 % de couverture fait chuter l'utilisation quand l'usage baisse. On optimise l'usage **avant** d'engager la base stable, sans attendre une optimisation parfaite.
 - Détails des métriques tarifaires : [Métriques tarif](../03-optimisation-tarif/03-metriques.md).
 
-## COIN
+## COIN : indice d'optimisation des coûts
 
 ### Définition et exemple officiel
 - *Cost Optimization Index* : `COIN Score = [1 − (Total Savings Opportunity / Total Cost)] × 100`, score de **0 à 100** (↑), présenté comme un repère objectif d'efficacité ; pas de cible officielle.
@@ -148,6 +153,7 @@ Compute du mois (hors Spot) : équivalent on-demand **100 000 €**.
 - Limite : dépend de la **qualité des recommandations** ; un outil qui en détecte moins donne un meilleur score.
 
 ## Les autres KPIs du topic
+
 | KPI | Formule | Lecture / repère |
 |---|---|---|
 | **Tendance du coût unitaire** | (Coût unitaire M − M-1) ÷ M-1 | ↓ ou stable à volume croissant ; bronze : 28,33 → 28,13 €/To = **−0,7 %** |
@@ -161,6 +167,7 @@ Compute du mois (hors Spot) : équivalent on-demand **100 000 €**.
 Exemple *Cost Visibility Delay* : coût généré le 3 nov. à 10 h UTC, visible dans le dashboard de l'équipe le 4 nov. à 18 h UTC → **32 h**.
 
 ### KPIs IA (paper *FinOps for AI Overview*, exemples illustratifs)
+
 | KPI | Formule | Exemple officiel |
 |---|---|---|
 | Cost per inference | `Total inference cost / Number of inference requests` | 5 000 $ ÷ 100 000 = **0,05 $** |
@@ -171,7 +178,8 @@ Exemple *Cost Visibility Delay* : coût généré le 3 nov. à 10 h UTC, visible
 
 Le paper demande de reporter ces KPIs en **distributions** car le coût varie d'un run à l'autre (médiane et p95 sont un choix de pratique). Leviers : [IA et GenAI](../02-optimisation-usage/08-ia-genai.md).
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
+
 | Symptôme | KPI à regarder en premier |
 |---|---|
 | Impossible de calculer un coût par équipe | % conforme tags, % non alloué |

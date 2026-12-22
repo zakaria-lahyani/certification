@@ -1,14 +1,14 @@
 # Glossaire — FinOps Certified Engineer
 
-Les termes techniques du FCE. Les termes de base du Framework (principes, personas, phases, maturité, capabilities, showback/chargeback) sont dans le [glossaire FOCP](../03-finops-practitioner/glossaire.md) et ne sont pas répétés ici. Le numéro renvoie à la [fiche topic](README.md#fiches-par-topic).
+Les termes techniques du FCE. Les termes de base du Framework (principes, personas, phases, maturité, capabilities, showback/chargeback) sont dans le [glossaire FOCP](../03-finops-practitioner/glossaire.md) et ne sont pas répétés ici. Le numéro renvoie à la [fiche topic](README.md#fiches-par-topic) ; « NN/MM » renvoie à la fiche détaillée de référence. Dates de retrait et renommages : [fiche de synthèse](fiche-synthese.md#retraits-et-renommages).
 
 ## Thèmes officiels du cours
 
 | Terme | Définition courte | Fiche |
 |---|---|---|
-| **Cloud Journey for Organizations** | L'évolution des besoins FinOps avec l'adoption du cloud : de la console d'un seul compte aux données normalisées multi-fournisseurs et automatisées | 01 |
-| **The Iron Triangle** | Arbitrage entre coût, vitesse (délai) et qualité (performance, fiabilité) : améliorer l'un se paie sur les autres | 02 |
-| **Partnerships** | Collaboration avec les fournisseurs cloud, les éditeurs d'outils, les MSP et, en interne, Procurement et Finance | 03 |
+| **Cloud Journey for Organizations** | L'évolution des besoins FinOps avec l'adoption du cloud : la dépense devient variable et décidée par les ingénieurs (capex → opex) ; de la console d'un seul compte aux données normalisées multi-fournisseurs et automatisées | [01/01](topics/01-comprendre-couts-allocation/01-cloud-journey.md) |
+| **The Iron Triangle** | Arbitrage entre coût, vitesse (délai) et qualité (performance, fiabilité) : améliorer l'un se paie sur les autres ; un arbitrage conscient, documenté et revu est légitime | [02/01](topics/02-optimisation-usage/01-iron-triangle.md) |
+| **Partnerships** | Collaboration avec les fournisseurs cloud, les éditeurs d'outils, les MSP et, en interne, Procurement et Finance | [03/06](topics/03-optimisation-tarif/06-partnerships.md) |
 | **Data-Driven Decision Making** | Décider à partir de données de coût et d'usage : unit economics, estimation, prévision, expériences | 04 |
 
 ## Données et FOCUS
@@ -28,7 +28,8 @@ Les termes techniques du FCE. Les termes de base du Framework (principes, person
 | **Colonne `x_`** | Colonne propre à un fournisseur ou à l'organisation, hors spécification | 01 |
 | **FOCUS converter / validator** | Outils open source pour convertir un export natif en FOCUS et vérifier la conformité d'un jeu de données | 01 |
 | **Cost and usage export** | Export détaillé (horaire ou quotidien, au grain ressource) des coûts vers un stockage ; un export quotidien du mois en cours se remplace, il ne s'ajoute pas | 01, 06 |
-| **Manifest** | Fichier qui décrit les partitions d'un export ; on lit l'export à partir de lui | 06 |
+| **Manifest** | Fichier qui décrit les partitions d'un export ; on lit l'export à partir de lui | 01, 06 |
+| **AWS Data Exports** | Service d'export AWS (CUR 2.0, FOCUS 1.0 et 1.2) : première livraison sous 24 h, puis rafraîchi **au moins une fois par jour** (le « jusqu'à 3 fois par jour » vient du CUR legacy) | 01 |
 | **Egress / data transfer** | Trafic sortant facturé : vers Internet, entre régions, entre zones (selon le fournisseur), via NAT | 01, 02 |
 
 ## Allocation
@@ -43,13 +44,14 @@ Les termes techniques du FCE. Les termes de base du Framework (principes, person
 | **Requests / limits** | Ressources réservées / maximales d'un conteneur Kubernetes ; les requests déterminent la taille des nœuds | 01, 02 |
 | **Idle cost** | Capacité payée mais non demandée (cluster, pool) ; allouée au prorata ou portée comme coût de plateforme | 01 |
 | **max(request, usage)** | Règle d'allocation Kubernetes qui facture à l'équipe le plus grand des deux | 01 |
-| **OpenCost** | Projet open source (CNCF) d'allocation des coûts Kubernetes | 01, 05 |
+| **OpenCost** | Projet open source (CNCF Incubating depuis oct. 2024) d'allocation des coûts Kubernetes | 01, 05 |
 
 ## Optimisation de l'usage
 
 | Terme | Définition courte | Fiche |
 |---|---|---|
-| **Rightsizing** | Ajuster la taille d'une ressource à son usage réel (p95 CPU, p99 mémoire) | 02 |
+| **Rightsizing** | Ajuster la taille d'une ressource à son usage réel (p95 CPU, p99 mémoire) | [02/02](topics/02-optimisation-usage/02-rightsizing.md) |
+| **Azure Advisor** | Recommandations Azure (rightsizing, arrêt) : cibles 40 % CPU p95 / 60 % mémoire p99 en user-facing, lookback 7 j par défaut ; chiffre aux tarifs publics, sans engagements | [02/02](topics/02-optimisation-usage/02-rightsizing.md) |
 | **Scheduling** | Éteindre les ressources hors des heures d'usage (dev la nuit et le week-end) | 02 |
 | **Scale-to-zero** | Capacité d'un service à ne rien coûter en compute quand il ne reçoit rien | 02 |
 | **Orphaned resource** | Ressource sans usage ni propriétaire actif (disque détaché, IP, snapshot) | 02 |
@@ -95,11 +97,13 @@ Les termes techniques du FCE. Les termes de base du Framework (principes, person
 | **Resource-based / spend-based** | Engagement sur un type de ressource précis / sur un montant horaire, plus flexible et moins remisé | 03 |
 | **Coverage** | Usage éligible couvert par des engagements ÷ usage éligible total | 03 |
 | **Utilization** | Engagement consommé ÷ engagement acheté | 03 |
-| **ESR** | *Effective Savings Rate* = 1 − dépense réelle ÷ équivalent on-demand (version FOCUS : (ContractedCost − EffectiveCost) ÷ ContractedCost) | 03 |
+| **ESR** | *Effective Savings Rate* officiel = (ContractedCost − EffectiveCost) ÷ ContractedCost : économies des **engagements** seuls, inutilisés compris ; forme Framework : 1 − dépense réelle ÷ équivalent on-demand (même chiffre sans remise négociée) | [03/03](topics/03-optimisation-tarif/03-metriques.md) |
+| **Taux d'économie total** | (ListCost − EffectiveCost) ÷ ListCost : **toutes** les remises (négociées + engagements) ; ce n'est pas l'ESR | [03/03](topics/03-optimisation-tarif/03-metriques.md) |
 | **Break-even** | Moment ou taux d'utilisation à partir duquel l'engagement devient rentable | 03 |
 | **Laddering** | Achats d'engagements échelonnés pour étaler les expirations | 03 |
 | **Spot / preemptible** | Capacité excédentaire très remisée, interruptible à tout moment | 03 |
 | **Negotiated discount / enterprise commit** | Remise contractuelle contre un engagement de dépense globale ; risque de *shortfall* | 03 |
+| **AWS Private Pricing** | Remise négociée AWS (ex-EDP, souvent appelée PPA) contre un engagement à partir de **500 000 $/an** | [03/06](topics/03-optimisation-tarif/06-partnerships.md) |
 | **Shortfall** | Montant à payer quand l'engagement de dépense contractuel n'est pas atteint | 03 |
 | **BYOL** | *Bring Your Own License* : réutiliser des licences existantes dans le cloud (Hybrid Benefit chez Azure) | 03, 06 |
 
@@ -113,6 +117,7 @@ Les termes techniques du FCE. Les termes de base du Framework (principes, person
 | **Forecasting** | Prévoir la dépense future à partir de l'historique et des moteurs d'usage (s'engager) | 04 |
 | **Driver-based forecast** | Prévision = volume prévu du moteur métier × coût unitaire | 04 |
 | **Forecast accuracy / variance** | (prévu − réel) ÷ prévu | 04 |
+| **Budget / forecasted alert** | Enveloppe de dépense qui **alerte** (sur le réel ou le prévu) mais n'arrête rien ; l'action passe par un action group ou des Budgets actions | [04/05](topics/04-valeur-prevision/05-budgets-dashboards.md) |
 | **Shift-left FinOps** | Intégrer le coût dès la conception et la PR plutôt qu'après la facture | 04, 05 |
 
 ## Automation et gouvernance
@@ -122,20 +127,23 @@ Les termes techniques du FCE. Les termes de base du Framework (principes, person
 | **Policy as code** | Règles de conformité versionnées et appliquées automatiquement (Azure Policy, AWS SCP, GCP org policies, OPA) | 05 |
 | **Guardrail / gate** | Contrôle **automatique** intégré au chemin (route pavée) qui guide, corrige ou bloque sans jugement humain / point de passage qui exige une **décision humaine explicite** (approbation, seuil) | 05 |
 | **audit / deny / modify / deployIfNotExists / denyAction** | Effets Azure Policy : mesurer / bloquer / corriger / déployer ce qui manque / protéger contre une action | 05 |
+| **Ordre d'évaluation Azure Policy** | `disabled` → `append` / `modify` → `deny` → `audit` → `manual` → `auditIfNotExists` → `denyAction`, puis après le resource provider : `auditIfNotExists` et `deployIfNotExists` ; « modify passe avant deny » | [05/03](topics/05-automatisation-gouvernance/03-policy-as-code.md) |
 | **Remediation task** | Tâche qui applique une politique `modify` ou `deployIfNotExists` aux ressources existantes | 05 |
 | **Tag policy / SCP** | AWS : standardiser les valeurs de tags / interdire des actions (dont la création sans tag) | 05 |
 | **Dry-run** | Exécution en mode rapport, sans action, pour mesurer l'impact d'une règle | 05 |
-| **Infracost** | Outil qui estime le coût d'un changement Terraform et l'affiche dans la PR | 04, 05 |
-| **Cloud Custodian** | Moteur open source de règles YAML pour détecter et corriger les ressources non conformes | 05 |
+| **Infracost** | Outil qui estime le coût d'un changement Terraform et l'affiche dans la PR ; `breakdown`, `diff` et `comment` ne figurent plus dans la référence CLI actuelle (`scan`, `price`…) | 04, 05 |
+| **Cloud Custodian** | Moteur open source (CNCF Incubating) de règles YAML pour détecter et corriger les ressources non conformes | 05 |
 | **Alert fatigue** | Trop d'alertes non routées, ignorées par les équipes | 05 |
-| **Action group** | Azure : cible d'une alerte (e-mail, webhook, function, runbook) qui permet d'agir | 05, 06 |
+| **Action group** | Azure : cible d'une alerte (e-mail, webhook, function, runbook) qui permet d'agir | [04/05](topics/04-valeur-prevision/05-budgets-dashboards.md), 05, 06 |
 
 ## Azure et Databricks (fiche 06, hors examen)
 
 | Terme | Définition courte | Fiche |
 |---|---|---|
-| **DBU / DBCU** | Unité de consommation Databricks / pré-achat de DBU (non remboursable, ne couvre pas les VM) | 06 |
-| **system.billing.usage / list_prices / cost** | Tables système Databricks d'usage, de prix catalogue et de coût (au prix catalogue) | 06 |
+| **Reservation / savings plan (Azure)** | Engagement sur une ressource (appliqué en premier) / engagement horaire en dollars ; ne s'appliquent pas au serverless Databricks | [06/02](topics/06-azure-databricks-finops/02-engagements-azure.md) |
+| **DBU / DBCU** | Unité de consommation Databricks / pré-achat de DBU (tous workloads, serverless compris ; non remboursable, ne couvre pas les VM) | [06/02](topics/06-azure-databricks-finops/02-engagements-azure.md) |
+| **Photon** | Moteur Databricks : plus de DBU par heure, mais peut coûter moins au total si le job finit vite ; on juge sur le coût par run | 06 |
+| **system.billing.usage / list_prices / cost** | Tables système Databricks d'usage, de prix catalogue et de coût (au prix catalogue) ; prix pris dans `pricing.default` | 06 |
 | **Compute policy / serverless usage policy** | Garde-fous du compute classique / attribution (tags) du serverless, ex-*budget policy* | 06 |
 | **Actual / amortized cost** | Équivalents Azure de BilledCost / EffectiveCost | 06 |
 | **Cost allocation rules** | Répartition des coûts partagés dans Cost Management (EA / MCA), sans effet sur la facture | 06 |

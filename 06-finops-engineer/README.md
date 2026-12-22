@@ -10,13 +10,13 @@
 | Durée | ~60 min |
 | Score de réussite | 75 % |
 | Surveillance | **Non surveillé**, en ligne |
-| Tentatives | 3, dans les 12 mois suivant l'achat |
-| Prix | 325 USD l'examen seul ; cours en autonomie + examen ~500 USD (à vérifier au moment de l'achat) |
+| Tentatives | 12 mois pour réussir à partir de l'achat ; nombre de tentatives **à confirmer à l'inscription** (le « 3 tentatives » figure sur la page FOCP, pas sur celle du FCE) |
+| Prix | **À confirmer à l'inscription** : 325 USD l'examen seul et ~500 USD cours + examen selon des sources secondaires (Flexera, DevOpsCube), non confirmés sur learn.finops.org |
 | Prérequis | Aucun formel ; FOCP non obligatoire mais acquis dans ce plan |
 | Niveau | Intermédiaire, technique ; **neutre vis-à-vis des fournisseurs** (multi-cloud) |
-| Validité | 2 ans ; examen de recertification séparé (source secondaire) |
+| Validité | 24 mois (extrait de la page learn.finops.org) ; examen de recertification séparé (source secondaire) |
 
-Sources (déc. 2026) : la page officielle [exam only](https://learn.finops.org/finops-certified-engineer-certification-exam-only) pour le format, le prix et les tentatives, et la page [contenu du cours](https://learn.finops.org/finops-certified-engineer-course-materials) pour les thèmes. learn.finops.org bloque les accès automatisés : ces informations viennent des extraits de recherche de ces pages. La validité vient d'un guide tiers ([FinOps Weekly](https://finopsweekly.com/blog/finops-certified-engineer-fce-complete-certification-guide/)).
+Sources (vérifiées le 22 déc. 2026) : la page officielle de l'[examen FCE](https://learn.finops.org/finops-certified-engineer-certification-exam) (12 mois pour réussir, non surveillé, validité 24 mois) et la page [contenu du cours](https://learn.finops.org/finops-certified-engineer-course-materials) pour les thèmes. learn.finops.org bloque les accès automatisés et finops.org n'a pas de page FCE avec prix ou tentatives : ces informations viennent des extraits de recherche. Le prix vient de sources secondaires ([Flexera](https://www.flexera.com/blog/finops/finops-certifications/)) ; le nombre de questions et la durée aussi (à confirmer à l'inscription). Guide tiers : [FinOps Weekly](https://finopsweekly.com/blog/finops-certified-engineer-fce-complete-certification-guide/).
 
 ### Thèmes officiels du cours
 Introduction · **Cloud Journey for Organizations** · **Data** · **FOCUS** · **Sustainability** · **Partnerships** · **The Iron Triangle** · **Optimizations** · **Automation** · **Data-Driven Decision Making** · Conclusion (+ préparation à l'examen, optionnelle).
@@ -53,7 +53,7 @@ Aucune pondération n'est publiée. **Première tâche après l'achat : copier i
 
 ### Optimiser le tarif
 - [ ] Réservations vs savings plans vs spot : engagement, flexibilité, risque
-- [ ] Couverture vs utilisation ; taux de remise effectif ; amortissement
+- [ ] Couverture vs utilisation ; ESR (engagements seuls, base `ContractedCost`) vs taux d'économie total (base `ListCost`) ; amortissement
 - [ ] Hybrid Benefit et licences BYOL
 
 ### Thèmes officiels ajoutés (absents de la première version)
@@ -96,6 +96,8 @@ Chaque fiche a été vérifiée en décembre 2026 sur le FinOps Framework (finop
 
 **Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/03-optimisation-tarif/03-metriques.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (mise en œuvre : colonnes FOCUS, requêtes, policy as code, CI/CD, calculs chiffrés pas à pas), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 45 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
 
+**Organisation des fiches** : chaque fiche de topic commence par « **Le principe** » (une phrase, une image, la question à se poser, un arbre de décision) ; la section « **Chiffres à connaître** » regroupe les chiffres du topic (tous réunis dans la [carte des chiffres](fiche-synthese.md#carte-des-chiffres)) ; les sections marquées « **(approfondissement)** » se sautent en révision de dernière minute.
+
 | Topic | Fiches détaillées |
 |---|---|
 | [01 — Comprendre les coûts et les allouer](topics/01-comprendre-couts-allocation.md) | 7 : cloud journey, cost drivers, données de facturation, FOCUS, allocation, Kubernetes, anomalies |
@@ -107,6 +109,6 @@ Chaque fiche a été vérifiée en décembre 2026 sur le FinOps Framework (finop
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 50 questions neutres, réparties sur les thèmes officiels, dont 9 calculs et 4 « Choose two » ; à passer le lun. 1 nov. (J-4).
-- [Fiche de synthèse](fiche-synthese.md) : le condensé à relire à J-2 (réflexes, FOCUS, formules, calculs types).
+- [Fiche de synthèse](fiche-synthese.md) : le condensé à relire à J-2 (principes en une page, réflexes, FOCUS, formules, calculs types, carte des chiffres, retraits et renommages).
 - [Glossaire](glossaire.md) : les termes techniques du FCE ; les bases sont dans le [glossaire FOCP](../03-finops-practitioner/glossaire.md).
 - [Suivi](suivi.md) : diagnostic par fiche, score par thème, fiche d'erreurs.

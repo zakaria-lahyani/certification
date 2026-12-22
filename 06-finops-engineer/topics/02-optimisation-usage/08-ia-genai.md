@@ -1,14 +1,15 @@
 # IA et GenAI — FinOps Certified Engineer
-> Fiche détaillée du sujet « IA et GenAI » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Optimizations** (thème du cours FCE), avec des KPIs de **Data-Driven Decision Making** ; Framework : catégorie technologique **AI**, capabilities **Usage Optimization** et **Rate Optimization** (domaine *Optimize Usage & Cost*). Le contenu exact du cours FCE sur l'IA n'a pas pu être consulté (à vérifier) : la source principale est le paper *AI FinOps Overview* de la FinOps Foundation.
+> Fiche détaillée du sujet « IA et GenAI » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Optimizations** (thème du cours FCE), avec des KPIs de **Data-Driven Decision Making** ; Framework : catégorie technologique **AI**, capabilities **Usage Optimization** et **Rate Optimization** (domaine *Optimize Usage & Cost*). Le plan publié du cours FCE ne comporte pas de module IA dédié : cette fiche s'appuie sur le paper *AI FinOps Overview* de la FinOps Foundation et sur le Framework.
 
 ## L'essentiel en 5 lignes
-- **Tokens** : facturés en **entrée** et en **sortie** (sortie plus chère en général) ; *« The tokens a user types are not always the tokens billed »* : system prompt, historique et contenu récupéré (RAG) sont facturés à chaque appel.
-- **Choix du modèle** : définir le niveau de qualité, puis *« choose the least expensive one that meets them »* ; **router** les requêtes simples vers des petits modèles ; distillation, quantization, pruning.
-- **Provisioned capacity** = *« Fixed block of throughput, billed whether used or not »* : modéliser l'**utilisation de bascule** avant d'acheter ; on provisionne le **plancher stable**, le reste en pay-as-you-go (spillover).
-- **KPIs** (paper) : cost per inference, cost per million tokens, **cost per successful outcome** = coût de **tous** les runs ÷ runs au niveau de qualité, **cache hit rate** = lectures cache ÷ (lectures + écritures cache + entrées non cachées), **model fit** = requêtes sur modèles surqualifiés ÷ total ; reporter en **distributions**.
-- **Allocation** : *« map each API key to one team, application, and cost center »*, proxy / gateway quand les tags manquent ; **TCA** (*Total Cost of AI*) : un taux « fully loaded » par chemin de livraison incluant travail plateforme et **gaspillage idle et engagé** ; *« Labor is the largest and least visible part of TCA »*.
+- **Principe** : payer le moins de tokens possible, sur le plus petit modèle qui tient la qualité, et ne réserver que le débit stable.
+- **Tokens** facturés en entrée et en sortie (sortie plus chère) ; system prompt, historique et contexte RAG sont refacturés à chaque appel.
+- **Choix du modèle** : le moins cher qui atteint le niveau de qualité ; **routage** des requêtes simples ; prompt caching et batch en plus.
+- **Débit provisionné** : payé utilisé ou non ; on provisionne le **plancher stable**, le reste en pay-as-you-go (spillover).
+- **KPI de tête** : coût par résultat réussi = coût de tous les runs ÷ runs réussis ; allocation par clé d'API.
 
 ## Les drivers de coût de l'IA
+
 | Canal | Unité de facturation | Exemples |
 |---|---|---|
 | **API de modèles** (on-demand) | Tokens d'entrée / de sortie, appels, parfois images ou secondes d'audio | Azure OpenAI dans Foundry, Amazon Bedrock, Vertex AI, API directes des éditeurs |
@@ -20,8 +21,10 @@
 - **Training vs inference** : l'entraînement et le fine-tuning consomment surtout des **heures GPU** (ponctuel, planifiable) ; l'inférence est **récurrente** et suit le trafic. Le paper propose des valeurs de tag de workload : `Model_Training`, `Model_Inference`, `Batch_Inference`.
 - Séparer aussi **production** et **expérimentation** : l'expérimental doit avoir un budget, un propriétaire et une fin de vie.
 
-## Tokens entrée et sortie
+## Tokens d'entrée et de sortie
 ### Anatomie d'un appel facturé
+Le paper le résume : *« The tokens a user types are not always the tokens billed »*.
+
 Assistant de support, modèle « L » (grand) : **3 $ par million de tokens d'entrée, 15 $ par million de sortie** (prix fictifs, ratio sortie/entrée de 5 courant mais variable).
 
 | Partie de la requête | Tokens |
@@ -39,6 +42,7 @@ Assistant de support, modèle « L » (grand) : **3 $ par million de tokens d'en
 4. L'utilisateur a tapé 500 tokens ; on en facture **8 000** en entrée, soit 16 fois plus.
 
 ### Réduire les tokens sans dégrader la qualité
+
 | Levier | Action | Exemple |
 |---|---|---|
 | **System prompt** | Le raccourcir, retirer les exemples inutiles, le rendre **stable** pour le cache | 2 000 → stable, mis en cache |
@@ -50,7 +54,7 @@ Assistant de support, modèle « L » (grand) : **3 $ par million de tokens d'en
 Après réduction : entrée 2 000 + 1 000 + 1 000 + 500 = 4 500 tokens → 0,0135 $ ; sortie 350 → 0,00525 $ ; total **0,01875 $** par requête, soit **−40,5 %**.
 
 ### Prompt caching
-- Le fournisseur réutilise le calcul d'un **préfixe identique** de prompt ; les tokens lus depuis le cache sont facturés bien moins cher que l'entrée normale (ex. sur la page Bedrock : 3,00 $ l'entrée et 0,30 $ la lecture de cache pour un modèle, soit −90 %) ; l'**écriture** en cache peut coûter plus que l'entrée normale selon le fournisseur (à vérifier par modèle).
+- Le fournisseur réutilise le calcul d'un **préfixe identique** de prompt ; les tokens lus depuis le cache sont facturés bien moins cher que l'entrée normale (ex. sur la page Bedrock : 3,00 $ l'entrée et 0,30 $ la lecture de cache pour un modèle, soit −90 %) ; selon le fournisseur et le modèle, l'**écriture** en cache est facturée au prix de l'entrée normale ou plus cher : le gain dépend du taux de lecture.
 - La **structure du prompt** décide : contenu stable (instructions, outils, documents de référence) **au début**, contenu variable (question, horodatage) **à la fin**. Un horodatage en tête de prompt casse le cache.
 
 Calcul (prix fictifs : lecture cache 0,30 $/M, écriture 3,75 $/M, préfixe de 2 000 tokens lu depuis le cache dans 90 % des requêtes, écrit dans 10 %) :
@@ -63,9 +67,9 @@ Calcul (prix fictifs : lecture cache 0,30 $/M, écriture 3,75 $/M, préfixe de 2
 - Calcul : 200 000 documents/mois, 20 000 tokens en entrée et 1 000 en sortie sur le modèle L → 0,06 + 0,015 = 0,075 $ par document = **15 000 $/mois** ; en batch à −50 % : **7 500 $/mois**.
 - Autres niveaux de service Bedrock : **Flex** à −50 % du Standard, **Priority** à +75 % (latence) ; Foundry : *priority processing* au tarif priorité.
 
-## Plus petit modèle suffisant
+## Le plus petit modèle suffisant
 ### La règle
-Définir les critères de qualité (jeu d'évaluation, taux de réussite attendu), puis choisir **le modèle le moins cher qui les atteint**. Le modèle le plus puissant partout est la mauvaise réponse d'examen.
+Définir les critères de qualité (jeu d'évaluation, taux de réussite attendu), puis choisir **le modèle le moins cher qui les atteint** (paper : *« choose the least expensive one that meets them »*). Le modèle le plus puissant partout est la mauvaise réponse d'examen.
 
 | Levier | Principe |
 |---|---|
@@ -86,7 +90,7 @@ Hypothèses : 70 % de requêtes simples (FAQ). Modèle « S » : 0,25 $/M en ent
 
 ### Coût par résultat réussi : le vrai juge
 **Cost per successful outcome = coût total de tous les runs ÷ runs qui atteignent le niveau de qualité.**
-- Exemple de la fiche parente : 10 000 jobs, 4 000 $, 8 000 réussis → 4 000 ÷ 8 000 = **0,50 $** (et non 0,40 $ par job lancé).
+- Exemple de référence (question Q14 de la fiche de topic) : 10 000 jobs, 4 000 $, 8 000 réussis → 4 000 ÷ 8 000 = **0,50 $** (et non 0,40 $ par job lancé).
 - Comparaison de modèles avec revue humaine des échecs (0,20 $ par échec, fictif), pour 100 runs :
 
 | Modèle | Coût des runs | Taux de réussite | Revue des échecs | Coût complet ÷ réussites |
@@ -98,8 +102,9 @@ Au seul coût des runs, S coûte 4 fois moins par run et 2,5 fois moins par réu
 
 - Les coûts IA varient d'un run à l'autre : *« report them as distributions »* (médiane, p95) et le coût par résultat réussi **en fourchette**, pas une moyenne seule.
 
-## Débit provisionné si stable
+## Débit provisionné seulement si le trafic est stable
 ### Les modèles de tarification
+
 | Modèle | Principe | Risque |
 |---|---|---|
 | **On-demand / pay-as-you-go** | Au token, à l'appel ou à l'heure | Usage qui s'emballe sans limites ni monitoring |
@@ -132,8 +137,9 @@ Prix fictifs : on-demand **8 $ par million** de tokens (mélange entrée/sortie)
 4. **Resource utilization efficiency** = capacité utilisée ÷ provisionnée : B = 2 800 ÷ 3 000 ≈ **93 %**, C = **58 %**. Même logique que « couvrir le plancher » des engagements ([fiche 03](../03-optimisation-tarif/04-portefeuille.md)).
 5. Avant d'engager : l'usage doit être **compris et stable**, et le modèle ne doit pas changer dans la durée de l'engagement.
 
-## GPU : entraînement et inférence auto-hébergés
+## GPU : entraînement et inférence auto-hébergés (approfondissement)
 ### Mesurer la bonne utilisation (paper FinOps *Optimizing GPU Utilization on AWS*)
+
 | Métrique | Ce qu'elle dit | Piège |
 |---|---|---|
 | **GPU utilization** | % du temps où au moins un kernel tourne | Peut être élevée avec des SM presque vides |
@@ -155,6 +161,7 @@ Prix fictifs : on-demand **8 $ par million** de tokens (mélange entrée/sortie)
 3. Seuls **86 400 $** (inactivité évitable) sont une cible d'optimisation ; le reste est une marge de disponibilité **voulue**.
 
 ### Leviers GPU
+
 | Levier | Détail |
 |---|---|
 | **Arrêt de l'inactif** | Notebooks oubliés, GPU gardés entre deux entraînements ; arrêt auto mesuré sur des **métriques GPU** (une vérification CPU rate l'inactivité GPU) |
@@ -169,6 +176,7 @@ Prix fictifs : on-demand **8 $ par million** de tokens (mélange entrée/sortie)
 Calcul entraînement : 4 nœuds × 8 GPU × 100 h = 3 200 heures GPU à 4 $ = **12 800 $** on-demand ; en spot à −60 % avec 15 % de calcul refait : 3 200 × 1,15 × 1,60 = **5 888 $** (−54 %).
 
 ## KPIs du paper *AI FinOps Overview*
+
 | KPI | Formule |
 |---|---|
 | **Cost per inference** | Coût total d'inférence ÷ nombre de requêtes d'inférence |
@@ -187,7 +195,7 @@ Calcul entraînement : 4 nœuds × 8 GPU × 100 h = 3 200 heures GPU à 4 $ = **
 ## Allocation et Total Cost of AI
 ### Allouer quand il n'y a pas de tags
 - Les nouveaux SKU et les factures directes des éditeurs de modèles n'ont souvent **pas de tags** → instrumentation par l'ingénierie.
-- **Une clé d'API par équipe, application et centre de coût** ; fonctions d'attribution du fournisseur ou **proxy / passerelle** (*AI gateway*) qui journalise l'appelant et les tokens.
+- **Une clé d'API par équipe, application et centre de coût** (paper : *« map each API key to one team, application, and cost center »*) ; fonctions d'attribution du fournisseur ou **proxy / passerelle** (*AI gateway*) qui journalise l'appelant et les tokens.
 - **Showback avant chargeback** pour les modèles et capacités partagés.
 - FOCUS 1.5 (ratifié le 3 décembre 2026) supporte l'*AI Model Billing* : dans `SkuPriceDetails`, propriétés de modèle `ModelDeveloper`, `ModelFamily`, `ModelId` (propre au fournisseur, risqué comme clé de jointure), `ModelVersion`, et de tokens `TokenDirection` (entrée / sortie) et `TokenCacheAction` (lu dans le cache, écrit, non caché) ; colonnes **Principal ID** (`PrincipalId`, utilisateur ou compte de service, stable malgré la rotation des clés : colonne de regroupement) et **Credential ID** (`CredentialId`, ex. clé d'API : colonne d'audit). Détail : [01 — FOCUS](../01-comprendre-couts-allocation/04-focus.md).
 
@@ -198,6 +206,7 @@ Modèle en deux étapes reliées par l'allocation :
 3. **Étape 2 : TCA du produit** = consommation IA (runtime, build et maintenance, agents et assistants de l'équipe) + coûts propres au produit (équipe de livraison, logiciels et infrastructure adjacents, tests hors prod, audit, **revue humaine**).
 
 Calcul (chiffres fictifs, la page ne donne pas d'exemple chiffré) : passerelle LLM interne, 5 000 M tokens livrés par mois.
+
 | Pool de coût | $ / mois |
 |---|---|
 | Consommation directe (tokens) | 40 000 |
@@ -207,9 +216,12 @@ Calcul (chiffres fictifs, la page ne donne pas d'exemple chiffré) : passerelle 
 | Gaspillage idle et engagé (débit réservé inutilisé) | 5 000 |
 | **Total** | **85 000** |
 
+Le paper insiste : *« Labor is the largest and least visible part of TCA »*.
+
 Taux fully loaded = 85 000 ÷ 5 000 = **17 $/M**, contre 8 $/M en ne regardant que les tokens. Un produit qui consomme 1 200 M tokens se voit allouer 1 200 × 17 = **20 400 $**, avant ses coûts propres. Conseil du paper : *« Start with one rate card and one product this quarter »*.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Levier |
 |---|---|
 | Facture tokens qui triple, requêtes surtout simples | Routage vers un petit modèle + contrôle qualité |

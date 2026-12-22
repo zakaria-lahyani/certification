@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Données de facturation » de la mind map de [01 — Comprendre les coûts et les allouer](../01-comprendre-couts-allocation.md). Domaine officiel : **Data** (thème du cours FCE), capability **Data Ingestion** du domaine *Understand Usage & Cost*.
 
 ## L'essentiel en 5 lignes
-- Une ligne de facturation = (compte, ressource, meter / SKU, période de charge) ; granularité horaire, quotidienne ou mensuelle selon l'export ; la donnée récente est **estimée** et se stabilise ensuite (Azure : charges tardives jusqu'à **72 h** après la clôture du mois).
-- **Billed** = ce que dit la facture (trésorerie, rapprochement) ; **amortized** = engagements étalés sur leur durée (showback, unit economics, forecast). En FOCUS : `BilledCost` vs `EffectiveCost`.
-- Les exports quotidiens réécrivent le **mois en cours** (month-to-date) : le pipeline doit **remplacer la partition du mois**, pas l'ajouter, sinon le coût est compté plusieurs fois.
-- Exports natifs : AWS **Data Exports** (CUR 2.0, FOCUS 1.0 et 1.2 with AWS columns), Azure **Cost Management exports** (actual, amortized, FOCUS 1.2-preview), GCP **Cloud Billing export to BigQuery** (standard, detailed, pricing, FOCUS en preview).
-- Pipeline : **ingest → normalize (FOCUS) → enrich (tags, CMDB) → store (partitionné, idempotent) → serve** ; contrôles : Σ `BilledCost` = facture, fraîcheur, volume de lignes, % non tagué.
+- **Principe** : un export de coût est une photo du mois à date, réécrite chaque jour ; le pipeline remplace le mois, puis rapproche la facture.
+- **Billed** (`BilledCost`) = facture et trésorerie ; **amorti** (`EffectiveCost`) = engagements étalés, pour le showback, les unit economics et la prévision.
+- La donnée récente est **estimée** : Azure ajoute des charges tardives jusqu'à **72 h** après clôture ; AWS peut réviser le mois précédent pendant deux semaines.
+- Exports natifs : AWS Data Exports (CUR 2.0, FOCUS 1.0 et 1.2), Azure Cost Management exports (FOCUS 1.2-preview), GCP export BigQuery (FOCUS en preview).
+- Pipeline : ingest → normalize (FOCUS) → enrich → store → serve ; contrôles : Σ `BilledCost` = facture, fraîcheur, volume de lignes, % non tagué.
 
 ## Comment fonctionne une donnée de facturation
 ### Granularité et stabilité
@@ -16,6 +16,7 @@
 - **Délais de disponibilité** : Azure, données de coût généralement disponibles en 8 à 24 h ; AWS, première livraison d'un export jusqu'à 24 h après sa création puis rafraîchissement au moins quotidien ; GCP, export alimenté plusieurs fois par jour.
 
 ### Période de charge vs période de facturation
+
 | Colonne FOCUS | Sens | Usage |
 |---|---|---|
 | `ChargePeriodStart/End` | Quand l'usage a eu lieu | Tendances, anomalies, unit economics |
@@ -23,7 +24,7 @@
 
 Une correction de janvier publiée en mars a un `BillingPeriodStart` en mars : filtrer sur la mauvaise colonne déplace des coûts d'un mois à l'autre.
 
-## Billed vs amorti
+## Coût facturé ou coût amorti
 Rappel détaillé (définitions FOCUS, égalité des sommes) : fiche FOCP [FOCUS](../../../03-finops-practitioner/topics/03-understand-usage-cost/02-focus.md). Vue ingénieur :
 
 | Besoin | Base | Export à utiliser |
@@ -36,6 +37,7 @@ Rappel détaillé (définitions FOCUS, égalité des sommes) : fiche FOCP [FOCUS
 
 ### Exemple pas à pas
 Savings plan 1 an payé d'avance le 1er mars : **12 000 €**, couvre des VM.
+
 | Mois | Billed (facture) | Amortized (`EffectiveCost`) |
 |---|---|---|
 | Mars | 12 000 (achat) + 0 (usage couvert) | 1 000 |
@@ -45,14 +47,40 @@ Savings plan 1 an payé d'avance le 1er mars : **12 000 €**, couvre des VM.
 Un dashboard d'équipe en billed montrerait 12 000 € en mars puis 0 : inutilisable pour le showback. Un dashboard de trésorerie en amortized raterait le décaissement de mars.
 
 ## Exports natifs
-| Fournisseur | Export | Points clés vérifiés |
+
+| Fournisseur | Export et jeux de données | Destination et rafraîchissement |
 |---|---|---|
-| **AWS** | **Data Exports** : *CUR 2.0*, *FOCUS 1.0 with AWS columns*, *FOCUS 1.2 with AWS columns*, *Cost optimization recommendations*, *Cost and usage dashboard*, *Carbon emissions* | Vers S3 ; première livraison sous 24 h, puis rafraîchi **au moins une fois par jour** (carbone : mensuel) ; limites par table : **5** exports CUR 2.0, **2** par table FOCUS ; création console (choix de table) ou SDK / CLI (requête SQL de sélection de colonnes et filtres) ; CUR 2.0 : options *resource IDs* et *split cost allocation data* |
-| **Azure** | **Cost Management exports** : *Cost and usage details (actual)*, *(amortized)*, *(FOCUS)*, *(usage only)* (existant seulement), *Price sheet*, *Reservation details / recommendations / transactions* | Vers un storage account ; CSV (None / Gzip) ou **Parquet** (None / **Snappy**) ; **partitionnement** toujours actif (fichiers < 1 Go non compressés) + `manifest.json` ; **overwrite** activé par défaut ; FOCUS = actual **et** amortized dans un seul jeu, version **1.2-preview** ; FOCUS non disponible au scope management group ni pour les subscriptions MOSP (pay-as-you-go) |
-| **GCP** | **Cloud Billing export to BigQuery** : *Standard usage cost*, *Detailed usage cost* (niveau ressource), *Pricing*, *CUD metadata* (preview), **FOCUS usage cost (preview)** | Alimenté plusieurs fois par jour ; dataset multi-région US / EU : données depuis le **début du mois précédent** (backfill jusqu'à 5 jours) ; dataset régional : **aucune** donnée rétroactive ; pricing jamais rétroactif ; changer de dataset ne recopie pas l'historique |
+| **AWS** | **Data Exports** : *CUR 2.0*, *FOCUS 1.0 with AWS columns*, *FOCUS 1.2 with AWS columns*, *Cost optimization recommendations*, *Cost and usage dashboard*, *Carbon emissions* | S3 ; première livraison sous 24 h, puis à chaque mise à jour des données source, **au moins une fois par jour** (carbone : au moins une fois par mois) |
+| **Azure** | **Cost Management exports** : *Cost and usage details* (actual), (amortized), (**FOCUS**), (usage only, existant seulement), *Price sheet*, *Reservation details / recommendations / transactions* | Storage account ; daily month-to-date ou mensuel ; **overwrite** activé par défaut |
+| **GCP** | **Cloud Billing export to BigQuery** : *Standard usage cost*, *Detailed usage cost* (niveau ressource), *Pricing*, *CUD metadata* (preview), **FOCUS usage cost** (preview) | BigQuery ; alimenté plusieurs fois par jour |
 | **SaaS** | Databricks `system.billing.usage` + `system.billing.list_prices` ; Snowflake, MongoDB, etc. | Plusieurs éditeurs publient aussi du FOCUS ; voir [Tables système Databricks](../../../02-databricks-de-professional/topics/04-monitoring-alerting/01-tables-systeme.md) |
 
-### Azure : fréquences et rattrapage
+Points clés par fournisseur :
+- **AWS** : limites par table, **5** exports CUR 2.0 et **2** par table FOCUS ; création en console (choix de la table) ou par SDK / CLI (requête SQL de sélection de colonnes et de filtres) ; CUR 2.0 propose les options *resource IDs* et *split cost allocation data* (conteneurs ECS / EKS, réseau NAT et peering, préfixes S3).
+- **AWS** : le « jusqu'à trois fois par jour » est une capacité du **CUR legacy** ; pour Data Exports, la doc ne garantit que « au moins une fois par jour », et le rythme réel peut varier.
+- **Azure** : CSV (None / Gzip) ou **Parquet** (None / **Snappy**) ; **partitionnement** toujours actif (fichiers < 1 Go non compressés) avec un `manifest.json`.
+- **Azure** : l'export FOCUS réunit actual **et** amortized dans un seul jeu, version **1.2-preview** ; il n'existe ni au scope management group ni pour les subscriptions MOSP (pay-as-you-go).
+- **GCP** : dataset multi-région US / EU, données depuis le **début du mois précédent** (backfill jusqu'à 5 jours) ; dataset régional, **aucune** donnée rétroactive ; pricing jamais rétroactif ; changer de dataset ne recopie pas l'historique.
+
+### Décision : quel export pour quel besoin ?
+
+| Besoin | Export conseillé | Pourquoi |
+|---|---|---|
+| Rapprocher la facture Azure / AWS | Actual / CUR 2.0 (`BilledCost` si FOCUS) | Correspond au montant payable |
+| Showback par équipe avec réservations / savings plans | Amortized ou **FOCUS** (`EffectiveCost`) | Étale les engagements |
+| Vue multi-cloud homogène | **FOCUS** de chaque fournisseur | Même schéma, même sémantique |
+| Coût par ressource / par pod | CUR 2.0 *resource IDs* + *split cost allocation* ; GCP *detailed* ; Azure FOCUS (`ResourceId`) | Granularité ressource |
+| Coût d'une architecture avant déploiement | Price sheet / Pricing export (FOCUS 1.5 : dataset *SKU Price*, preview) | Prix négociés |
+| Piloter les engagements | Reservation details / transactions, CUD metadata, colonnes `CommitmentDiscount*` | Couverture et utilisation |
+
+## Détails des exports AWS et Azure (approfondissement)
+### AWS : livraison, partitions et rafraîchissement
+- Chemin : `s3://<bucket>/<prefix>/<export>/data/BILLING_PERIOD=YYYY-MM/` ; un `Manifest.json` par partition, livré **après** tous les fichiers de données.
+- **Overwrite** : seule la dernière version du mois est gardée. **Create new** : chaque rafraîchissement reste dans un sous-dossier `<timestamp>-<execution-id>` (plus de stockage).
+- Le mois en cours est rafraîchi jusqu'à sa fin ; AWS peut encore mettre à jour le mois précédent pendant les **deux semaines** qui suivent sa clôture : le pipeline doit alors remplacer cette partition aussi.
+
+### Azure : fréquences, rattrapage et manifest
+
 | Jeu de données | Fréquences proposées |
 |---|---|
 | Cost and usage details (actual, amortized, FOCUS) | One-time, **daily month-to-date**, monthly (mois précédent), monthly (mois de facturation précédent) |
@@ -81,17 +109,8 @@ Un dashboard d'équipe en billed montrerait 12 000 € en mars puis 0 : inutilis
 ```
 (extrait raccourci de l'exemple de la documentation Microsoft)
 
-### Décision : quel export pour quel besoin ?
-| Besoin | Export conseillé | Pourquoi |
-|---|---|---|
-| Rapprocher la facture Azure / AWS | Actual / CUR 2.0 (`BilledCost` si FOCUS) | Correspond au montant payable |
-| Showback par équipe avec réservations / savings plans | Amortized ou **FOCUS** (`EffectiveCost`) | Étale les engagements |
-| Vue multi-cloud homogène | **FOCUS** de chaque fournisseur | Même schéma, même sémantique |
-| Coût par ressource / par pod | CUR 2.0 *resource IDs* + *split cost allocation* ; GCP *detailed* ; Azure FOCUS (`ResourceId`) | Granularité ressource |
-| Coût d'une architecture avant déploiement | Price sheet / Pricing export (FOCUS 1.5 : dataset *SKU Price*, preview) | Prix négociés |
-| Piloter les engagements | Reservation details / transactions, CUD metadata, colonnes `CommitmentDiscount*` | Couverture et utilisation |
+## Pipeline : ingérer, normaliser, enrichir, stocker, servir
 
-## Pipeline ingest normalize enrich
 | Étape | Ce qu'on fait | Choix d'ingénieur / pièges |
 |---|---|---|
 | **Ingest** | Exports natifs vers S3 / ADLS / BigQuery, ou API | Lire le `manifest.json` ; respecter l'overwrite ; idempotence ; alerte si un export manque |
@@ -150,6 +169,7 @@ FROM focus_costs GROUP BY ALL ORDER BY d DESC LIMIT 14;
 Autres contrôles : % du coût non tagué, présence de la donnée de J-1, ETL Processing Time < intervalle de mise à jour, **FOCUS validator** sur les jeux convertis.
 
 ### KPIs Data Ingestion (formules officielles)
+
 | KPI | Formule |
 |---|---|
 | Cost Visibility Delay | Time of Displaying Cost − Time of Cost Generation |
@@ -160,6 +180,7 @@ Autres contrôles : % du coût non tagué, présence de la donnée de J-1, ETL P
 Cibles citées par la page : données de facturation **au moins une fois par jour**, problème de données investigué sous **1 jour ouvré**.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse |
 |---|---|
 | Coût du mois multiplié après quelques jours de pipeline | Exports daily **ajoutés** au lieu de remplacés |
@@ -178,6 +199,7 @@ Cibles citées par la page : données de facturation **au moins une fois par jou
 - Deviner les noms des fichiers partitionnés au lieu de lire le `manifest.json`.
 - Croire que l'export FOCUS Azure existe au scope management group ou pour une subscription pay-as-you-go : non.
 - Croire qu'un export GCP activé tard récupère tout l'historique : non.
+- Croire qu'AWS Data Exports garantit trois rafraîchissements par jour : la doc garantit **au moins un** ; le « jusqu'à 3 » vient du CUR legacy.
 - Construire un pipeline sans contrôle de rapprochement : on ne détecte ni doublon ni trou.
 - Confondre « FOCUS export natif » et « FOCUS converter » : le premier est produit par le fournisseur, le second est un outil de conversion.
 
@@ -244,7 +266,9 @@ Le coût **actual** : ils n'incluent pas l'amortissement.
 
 ## Sources
 - https://docs.aws.amazon.com/cur/latest/userguide/dataexports-create.html — types de tables, limites par table, livraison sous 24 h, rafraîchissement au moins quotidien
-- https://docs.aws.amazon.com/cur/latest/userguide/split-cost-allocation-data.html — split cost allocation dans CUR
+- https://docs.aws.amazon.com/cur/latest/userguide/split-cost-allocation-data.html — split cost allocation dans CUR (conteneurs, réseau, S3)
+- https://docs.aws.amazon.com/cur/latest/userguide/dataexports-export-delivery.html — chemins et partitions, manifest, overwrite ou create new, rafraîchissement au moins quotidien, mois précédent révisable deux semaines
+- https://docs.aws.amazon.com/cur/latest/userguide/what-is-cur.html — CUR legacy : mise à jour jusqu'à trois fois par jour
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports — jeux de données, formats, partitionnement, manifest, overwrite, 72 h, rattrapage 13 mois / 7 ans, limites FOCUS
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/dataset-schema/schema-index — FOCUS 1.2-preview
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets — données en 8 à 24 h, budgets en coût actual sans amortissement

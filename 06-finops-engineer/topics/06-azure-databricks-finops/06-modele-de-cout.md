@@ -1,20 +1,21 @@
 # Modèle de coût — FinOps Certified Engineer
-> Fiche détaillée du sujet « Modele de cout » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thèmes FCE transposés : **Cloud Journey for Organizations** (cost drivers), **The Iron Triangle**.
+> Fiche détaillée du sujet « Modèle de coût » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thèmes FCE transposés : **Cloud Journey for Organizations** (cost drivers), **The Iron Triangle**.
 
 ## L'essentiel en 5 lignes
-- **Classic** (all-purpose, jobs, pipelines, warehouses classic et pro) = **DBU** (Databricks, `system.billing.usage`) **+ VM, disques, réseau** (Azure, dans le managed RG) ; **serverless** (notebooks, jobs, pipelines, SQL serverless, model serving) = des DBU qui **incluent** le compute.
-- Le **tarif d'un DBU dépend du SKU** : all-purpose > jobs ; les DBU affichés incluent déjà les **multiplicateurs** (Data Quality Monitoring 2×, Data Classification 3×, Predictive Optimization 1× sur le SKU serverless jobs).
-- **SQL Serverless** en DBU/h : 2X-Small **4**, X-Small 6, Small 12, Medium 24, Large 40, X-Large **80**, 2X-Large 144, 3X-Large 272, 4X-Large 528 ; taille par défaut **X-Large** ; auto stop serverless **10 min** par défaut (5 min mini en UI, **1 min** par l'API), pro et classic **45 min** (10 min mini) ; **1 cluster pour 10 requêtes concurrentes**.
-- **Photon** (activé par défaut sur DBR 9.1 LTS+) **augmente les DBU par heure** : il ne vaut que s'il baisse le **coût par run** (taux × durée) ou si la vitesse a une valeur métier.
-- Serverless jobs et pipelines : mode **performance-optimized** (défaut, démarrage < 1 min) contre **standard** (démarrage 4 à 6 min, **moins de DBU**, même prix par DBU) ; pools : instances inactives **sans DBU** mais **VM facturée**.
+- **Principe** : coût d'un workload = **taux** (DBU par heure selon SKU, taille, Photon) × **durée**, plus les VM Azure en classic.
+- **Classic** = DBU (Databricks) + VM, disques, réseau (Azure, managed RG) ; **serverless** = des DBU qui **incluent** le compute.
+- Le tarif d'un DBU dépend du **SKU** (all-purpose > jobs) ; les DBU affichés incluent déjà les **multiplicateurs** (Data Quality Monitoring 2×).
+- SQL warehouse : **X-Large** (80 DBU/h) par défaut, à réduire ; la **taille** règle la vitesse d'une requête, **max clusters** la concurrence.
+- **Photon** consomme plus de DBU par heure, mais coûte moins au total si le job finit assez vite : décider au **coût par run**.
 
-## Classic DBU plus VM
+## Classic : DBU plus VM Azure
 
 ### Les deux factures d'un cluster classic
+
 | Composant | Facturé par | Où le voir | Couvert par |
 |---|---|---|---|
 | **DBU** (unité de traitement Databricks) | Meter *Azure Databricks* sur la facture Azure | `system.billing.usage`, cost analysis (meter Databricks) | **DBCU** |
-| **VM** (driver + workers) | Azure | Managed RG du workspace, tags `ClusterId`, `JobId`… | Reservation / savings plan (à vérifier), spot |
+| **VM** (driver + workers) | Azure | Managed RG du workspace, tags `ClusterId`, `JobId`… | Reservation ou savings plan compute (usage `Microsoft.Compute`), spot (jamais réservé) |
 | **Disques managés** (dont autoscaling local storage jusqu'à 5 To par VM) | Azure | Managed RG | — |
 | **IP publiques, NAT, egress** | Azure | Managed RG ou VNet injecté | — |
 | **Stockage** des données (ADLS) | Azure | Compte de stockage | Reservations de stockage |
@@ -39,7 +40,7 @@ Job de 2 h sur 1 driver + 4 workers *Standard_D8ds_v5*. Hypothèses d'illustrati
 - Les tags d'un cluster lancé depuis un pool ne vont **pas** sur les VM (seuls workspace et pool) : mauvais pour le chargeback (voir [03 — Gouvernance](03-gouvernance.md)).
 - Ne pas mettre le **driver** dans un pool de spots.
 
-## Serverless tout inclus
+## Serverless : le compute inclus dans le DBU
 
 ### Ce que couvre le DBU serverless
 - Le DBU serverless **inclut** les VM : rien dans le managed RG, tout dans `system.billing.usage` (`product_features.is_serverless = true`, `sku_name LIKE '%SERVERLESS%'`).
@@ -48,6 +49,7 @@ Job de 2 h sur 1 driver + 4 workers *Standard_D8ds_v5*. Hypothèses d'illustrati
 - Attribution par **serverless usage policies** (tags), pas par compute policies.
 
 ### Multiplicateurs (SKU Automated Serverless et autres)
+
 | SKU | Produit | Multiplicateur DBU |
 |---|---|---|
 | Automated Serverless | Serverless Jobs, Serverless Declarative Pipelines, **Predictive Optimization**, Fine-Grained Access Control, MV et streaming tables de Databricks SQL | **1×** |
@@ -59,7 +61,8 @@ Job de 2 h sur 1 driver + 4 workers *Standard_D8ds_v5*. Hypothèses d'illustrati
 
 - Les DBU affichés sur la facture **et** dans les tables système incluent **déjà** le multiplicateur (5 DBU de job de monitoring → 10 DBU facturés).
 
-### Performance modes (serverless jobs et pipelines)
+### Modes de performance (serverless jobs et pipelines)
+
 | | Performance-optimized (**défaut**) | Standard |
 |---|---|---|
 | Démarrage | En général **< 1 min** (pool chaud) | En général **4 à 6 min** (pas un maximum) |
@@ -75,6 +78,7 @@ Job de 2 h sur 1 driver + 4 workers *Standard_D8ds_v5*. Hypothèses d'illustrati
 - Apparaît dans la part serverless même sans aucun job serverless (lab D de la fiche parente). Détails techniques : [DE Professional — Plateforme](../../../02-databricks-de-professional/topics/05-cost-performance/01-plateforme.md).
 
 ### IA : model serving et foundation models
+
 | Offre Databricks | Facturation | Dans `usage` |
 |---|---|---|
 | CPU model serving | 1 requête concurrente / h = **1 DBU/h** | `MODEL_SERVING` |
@@ -94,14 +98,16 @@ WHERE billing_origin_product = 'MODEL_SERVING'
 GROUP BY ALL ORDER BY dbu DESC;
 ```
 
-## Warehouse taille et auto stop
+## SQL warehouses : taille et auto stop
 
 ### SQL Serverless (DBU/h)
+
 | Taille | 2X-Small | X-Small | Small | Medium | Large | X-Large | 2X-Large | 3X-Large | 4X-Large |
 |---|---|---|---|---|---|---|---|---|---|
 | DBU/h | 4 | 6 | 12 | 24 | 40 | 80 | 144 | 272 | 528 |
 
 ### Réglages et leur effet sur le coût
+
 | Réglage | Défaut | Effet |
 |---|---|---|
 | **Cluster size** | **X-Large** | Vitesse d'**une** requête (latence) ; à réduire d'abord |
@@ -116,15 +122,17 @@ GROUP BY ALL ORDER BY dbu DESC;
 ### Exemple chiffré : réduire la taille par défaut
 Warehouse serverless laissé en X-Large (80 DBU/h), actif 6 h par jour ouvré plus 10 min d'auto stop après chaque session (3 sessions par jour) : (6 + 0,5) × 80 = **520 DBU/jour**. En Small (12 DBU/h), si les requêtes tiennent leur SLA en 8 h au lieu de 6 : (8 + 0,5) × 12 = **102 DBU/jour**, soit −80 %. Si les requêtes deviennent trop lentes, monter d'un cran (Medium, 24 DBU/h), et ajouter des clusters seulement si la **concurrence** sature.
 
-## Photon plus de DBU
+## Photon : plus de DBU par heure, coût par run à mesurer
 
 ### Règle de décision (Iron Triangle)
-- Photon accélère SQL et DataFrame, sans changement de code, mais le compute Photon consomme **plus de DBU par heure**.
-- Coût par run = **taux horaire × durée** : on garde Photon s'il baisse ce produit, ou si la vitesse sert le métier (SLA, fraîcheur).
-- Recommandation doc : évaluer les jobs réguliers pour voir s'ils sont **non seulement plus rapides mais aussi moins chers** avec Photon.
-- Photon augmente aussi la consommation du **DBCU**.
+**Règle de référence** : Photon consomme **plus de DBU par heure**, mais il peut **coûter moins au total** si le job finit assez vite. On compare le **coût par run** (taux × durée), jamais le taux seul ni la durée seule.
+- Photon accélère SQL et DataFrame sans changement de code ; il est activé par défaut sur le compute classic (DBR 9.1 LTS et plus) et inclus sur le serverless et les SQL warehouses.
+- La doc Databricks : les types d'instance Photon consomment les DBU **à un autre taux** ; l'accélération « peut entraîner des économies importantes » ; évaluer les jobs réguliers pour voir s'ils sont **non seulement plus rapides mais aussi moins chers**.
+- On garde Photon s'il baisse le coût par run, ou si la vitesse sert le métier (SLA, fraîcheur).
+- Photon augmente aussi la consommation du **DBCU** (plus de DBU décomptés).
 
 ### Exemple chiffré (Q4 de la fiche parente)
+
 | | Sans Photon | Avec Photon |
 |---|---|---|
 | Taux | 1 (référence) | **2×** les unités par heure |
@@ -134,6 +142,7 @@ Warehouse serverless laissé en X-Large (80 DBU/h), actif 6 h par jour ouvré pl
 Point mort : Photon est neutre si la durée tombe à 1 / 2 = **50 %** avec un taux doublé ; il faut plus de −50 % de durée pour qu'il soit moins cher. Mesure : `product_features.is_photon` et coût par run avant / après (requête 1 de [05 — Tables système](05-tables-systeme.md)).
 
 ### Les trois sommets du triangle sur Databricks
+
 | Arbitrage | Coût | Vitesse | Qualité / fiabilité |
 |---|---|---|---|
 | Photon | Plus de DBU/h | Plus rapide | — |
@@ -144,7 +153,7 @@ Point mort : Photon est neutre si la durée tombe à 1 / 2 = **50 %** avec un ta
 
 Voir [FCE — Iron Triangle](../02-optimisation-usage/01-iron-triangle.md) et [FCE — Cost drivers](../01-comprendre-couts-allocation/02-cost-drivers.md).
 
-## Lire le modèle dans les données
+## Lire le modèle dans les données (approfondissement)
 
 ### Répartition par type de compute (30 derniers jours)
 Première requête d'un diagnostic : quelle part des DBU va à l'interactif (all-purpose), aux jobs, au SQL, au serverless. Elle se lit avec la réserve habituelle : prix catalogue, VM du classic absentes.
@@ -158,7 +167,7 @@ SELECT CASE
          ELSE 'autre'
        END AS compute_family,
        u.billing_origin_product,
-       ROUND(SUM(u.usage_quantity * p.pricing.effective_list.default), 2) AS list_cost
+       ROUND(SUM(u.usage_quantity * p.pricing.default), 2) AS list_cost
 FROM system.billing.usage u
 JOIN system.billing.list_prices p
   ON u.sku_name = p.sku_name AND u.cloud = p.cloud
@@ -173,12 +182,13 @@ GROUP BY ALL ORDER BY list_cost DESC;
 - Pour le coût complet du classic, joindre l'export FOCUS du **managed RG** (voir [01 — Cost Management](01-cost-management.md)).
 
 ## Tableaux de comparaison / de décision
+
 | | Classic | Serverless |
 |---|---|---|
 | Ce qu'on paie | DBU + VM + disques + réseau | DBU (compute inclus) |
 | Où | `usage` + facture Azure (managed RG) | `usage` (et ligne Databricks de la facture) |
 | Inactivité | Payée jusqu'à l'auto-termination (DBU + VM) | Quasi nulle (arrêt rapide) |
-| Engagements | DBCU (DBU) + engagements VM (à vérifier) + spot | DBCU |
+| Engagements | DBCU (DBU) + reservations ou savings plans de VM + spot | DBCU |
 | Attribution | Tags de cluster (+ propagation VM), compute policies | Usage policies |
 | Contrôle fin (types d'instance, GPU, réseau) | Oui | Selon le support |
 
@@ -195,7 +205,7 @@ GROUP BY ALL ORDER BY list_cost DESC;
 - Laisser un warehouse en **X-Large** par défaut.
 - Confondre **taille** (vitesse d'une requête) et **max clusters** (concurrence).
 - Confondre l'auto stop d'un warehouse et l'auto-termination d'un cluster (minimums et défauts différents).
-- Dire « Photon = moins cher » : il est plus rapide, et parfois plus cher par run.
+- Dire « Photon = moins cher » ou « Photon = plus cher » : il consomme plus de DBU par heure ; le verdict vient du coût par run.
 - Oublier que les DBU affichés incluent déjà les multiplicateurs.
 - Penser que le mode standard a un prix par DBU plus bas : même prix, moins de DBU.
 - Supposer que le serverless crée des VM dans le managed RG.
@@ -261,6 +271,9 @@ Pas de DBU, mais les VM restent facturées par Azure.
 - https://learn.microsoft.com/en-us/azure/databricks/compute/sql-warehouse/create — taille X-Large, auto stop, 10 requêtes par cluster, recyclage 24 h
 - https://learn.microsoft.com/en-us/azure/databricks/compute/serverless/performance-modes — standard vs performance-optimized, 4 à 6 min, `performance_target`
 - https://learn.microsoft.com/en-us/azure/databricks/compute/configure — Photon par défaut DBR 9.1 LTS+, autoscaling local storage, pools et tags
+- https://docs.databricks.com/aws/en/compute/photon — taux de DBU propre aux instances Photon, Photon inclus sur serverless et warehouses
+- https://docs.databricks.com/aws/en/lakehouse-architecture/cost-optimization/best-practices — « not only faster but also cheaper with Photon »
+- https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/understand-vm-reservation-charges — remise de reservation sur tout usage de VM `Microsoft.Compute`, pas de reservation pour les Spot VMs
 - https://learn.microsoft.com/en-us/azure/databricks/lakehouse-architecture/cost-optimization/best-practices — pools sans DBU, Photon à évaluer, DBU + VM, serverless inclut la VM
 - https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/billing — `billing_origin_product`, `product_features`, SKU partagé
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/prepay-databricks-reserved-capacity — ratios de prix catalogue, Photon augmente les DBU

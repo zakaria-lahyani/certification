@@ -2,28 +2,30 @@
 > Fiche détaillée du sujet « Shift left » de la mind map de [04 — Valeur, estimation et prévision](../04-valeur-prevision.md). Domaine officiel : **Data-Driven Decision Making** (thème du cours FCE) ; capability *Planning & Estimating* du domaine Framework *Quantify Business Value*, avec *Automation* pour l'outillage en CI.
 
 ## L'essentiel en 5 lignes
-- **Planning & Estimating** = estimation et exploration du **coût et de la valeur** potentiels d'un workload **avant** qu'il n'existe ; menée par **Engineering**, soutenue par le FinOps ; elle est exploratoire et alimente *Forecasting* (modèle plus détaillé et maintenu).
-- **Shift-Left FinOps** = quantifier et qualifier les décisions **plus tôt**, avant que des mesures réactives ne soient nécessaires ; ce n'est **pas une capability** mais un **pattern** d'application des capabilities existantes (Planning & Estimating, Governance, Automation).
-- **Techniques du Framework** : calculateurs (bons pour substituer un service), calculateurs carbone, application similaire, extrapolation des coûts passés (changement isolé dans un gros système), phasage, **trial run** (environnement IaC lancé 1 à 3 jours puis détruit).
-- **Le diff de coût vit dans la PR** : une estimation IaC en CI (ex. Infracost) commente le delta €/mois avant le merge ; elle voit les **ressources déclarées**, pas l'**usage**, et part des prix publics par défaut.
-- **Maturité** : Crawl = estimation ponctuelle isolée ; Walk = modèle commun **par gate** mais refait à chaque gate ; Run = **une seule estimation** suit la décision de gate en gate, avec **fourchette et niveau de confiance**, puis est comparée au réel.
+- **Principe** : chiffrer coût et valeur **avant** de construire, quand changer coûte le moins : conception, revue d'architecture, pull request.
+- **Planning & Estimating** : estimation exploratoire d'un workload qui n'existe pas encore, portée surtout par Engineering avec le FinOps ; elle alimente le Forecasting.
+- **Shift-Left FinOps** n'est **pas une capability** : c'est un pattern qui applique plus tôt Planning & Estimating, Governance et Automation.
+- **Le diff de coût vit dans la PR** : l'outil IaC (ex. Infracost) voit les ressources déclarées, pas l'usage, et part des prix publics.
+- **Maturité** : Crawl, estimation ponctuelle ; Walk, modèle refait à chaque gate ; Run, une estimation avec fourchette et confiance suit la décision.
 
 ## Définitions et place dans le cycle
 
 ### Ce que dit le Framework
 - Planning & Estimating : estimer ce qu'un workload peut **coûter** et ce qu'il peut **rapporter** (y compris opportunités d'automatisation, de durabilité, d'optimisation) dans un modèle technologique donné, avant sa construction.
+- Portage : surtout les personas **Engineering**, soutenues par le FinOps ; Engineering **mène** l'estimation dans son périmètre ; Product, Finance ou Leadership interviennent pour les estimations importantes, complexes ou qui demandent un budget d'essai.
 - Responsabilités **Engineering** : estimer l'**impact coût des changements de code et de configuration** ; savoir quels scénarios considérer et quand une nouvelle estimation modifie une prévision existante ; obtenir l'approbation pour les changements qui affectent la dépense ou les budgets ; concevoir l'infrastructure en pensant coût, optimisation et carbone.
 - Sorties : estimations de coût, de carbone et de délai **par scénario**, recommandations comparant les scénarios, risques et **niveaux de confiance**, scorecard de qualité des données.
 - Page *Shift-Left FinOps* : ramener coût, valeur, conception, propriété et mesures de succès **dans les décisions tôt** ; on peut commencer à **un seul point de décision** (priorisation produit, renouvellement de contrat) ; attention, bloquer les développeurs **au mauvais moment** provoque rejet et ressentiment.
 - Bases Practitioner : [fiche FOCP Planning & Estimating](../../../03-finops-practitioner/topics/04-quantify-business-value/01-planning-estimating.md).
 
 ### Où se place chaque contrôle dans le SDLC
+
 | Étape | Contrôle coût | Outil / artefact | Qui |
 |---|---|---|---|
 | Idéation, priorisation | Estimation grossière en fourchette, coût unitaire cible, *affordability* | Calculateur public, comparaison avec un système similaire | Product + Engineering |
 | Conception, revue d'architecture | **Cost model** (coût initial, run rate, coûts récurrents) ; options comparées ; decision record | Azure WAF CO:02, AWS Well-Architected (pilier Cost), calculateurs | Architecte, FinOps |
 | PoC / trial run | Valider les **compteurs de facturation** des gros postes (WAF CO:06) | Environnement éphémère en IaC, export de coût | Engineering |
-| Code (IDE) | Prix des ressources pendant l'écriture de l'IaC | Extension IDE Infracost | Développeur |
+| Code (IDE) | Prix des ressources pendant l'écriture de l'IaC | Extension IDE Infracost, `infracost price` | Développeur |
 | **Pull request / CI** | **Diff de coût** commenté ; politiques (tags, SKU interdits) ; seuil d'approbation si +X €/mois | Infracost en CI (GitHub Actions, GitLab CI, Azure DevOps), policy as code | Reviewer, plateforme |
 | Release gate, déploiement | Tags obligatoires, budget créé avec la ressource, limites | Azure Policy, budgets en IaC | Plateforme |
 | Run | Budgets *actual* et *forecasted*, anomalies, unit cost au quotidien | Cost Management, dashboards | Équipe propriétaire |
@@ -31,21 +33,22 @@
 
 Garde-fous et gates en CI/CD : [Guardrail ou gate](../05-automatisation-gouvernance/04-guardrail-ou-gate.md), [CI/CD](../05-automatisation-gouvernance/05-ci-cd.md), [Policy as code](../05-automatisation-gouvernance/03-policy-as-code.md).
 
-## Calculateurs
+## Techniques d'estimation et calculateurs
 
 ### Techniques d'estimation du Framework
+
 | Technique | Bon pour | Limite |
 |---|---|---|
 | **Calculateurs** (fournisseur, tiers) | Substituer un service par un autre | Pas pour une application entière ou un environnement qui n'existe pas encore |
-| **Calculateurs carbone** | Empreinte actuelle (outils fournisseurs ou tiers) | Estimation, pas mesure |
-| **Application similaire** | Point de départ quand les architectures sont homogènes | Exige un système comparable |
+| **Calculateurs carbone** | Empreinte **actuelle** (outils fournisseurs ou tiers) | Ne projettent pas l'empreinte future |
+| **Application similaire** | Point de départ quand les architectures sont homogènes | Point de départ, pas estimation finale ; exige un système comparable |
 | **Extrapolation des coûts passés** | Changement isolé dans un gros système | Pas pour un système nouveau |
 | **Phasage** (*expectations of future plans*) | Ressources lancées progressivement | Évite de surestimer la dépense initiale |
-| **Trial run** | Très réaliste | Coûte un peu ; financement R&D ou budget existant |
+| **Trial run** | Très réaliste ; teste aussi les scripts de déploiement | Coûte un peu ; financement R&D ou budget existant (la Finance peut financer l'essai) |
 
 ### Calculateurs fournisseurs
 - **Azure Pricing Calculator** : coût horaire ou mensuel par service et région à partir des prix publics ; estimation exportable et partageable. **TCO Calculator** : comparer on-prem vs Azure.
-- **AWS Pricing Calculator** : version publique (calculator.aws, sans compte, gratuite) et version **dans la console** :
+- **AWS Pricing Calculator** : version publique (calculator.aws, sans compte, gratuite) et version **dans la console** (GA mai 2025, avec vos remises et engagements) :
   - *Workload estimate* : usage **incrémental** à modéliser ; ne modélise pas les engagements ; **gratuit**.
   - *Bill estimate* : part du dernier *anniversary bill* (usage **et** engagements existants) + un *bill scenario* ; réservé aux comptes de gestion et autonomes ; **5 gratuits par mois**, puis **2 $** l'estimation.
   - Taux : *before discount* (on-demand public) ou *after discount* (vos remises).
@@ -56,7 +59,7 @@ Un service atteint 10 000 €/mois à pleine charge ; lancement à 20 % du trafi
 - Estimation phasée : 2 000 + 5 000 + 10 000 = **17 000 €** (−43 %).
 - Le phasage s'applique aux ressources **à la consommation** ; une base de données provisionnée coûte souvent son plein tarif dès le mois 1.
 
-## Revue architecture
+## Revue d'architecture et cost model
 
 ### Le cost model (Azure WAF CO:02)
 - Recommandation : *« Create and maintain a cost model »* qui estime le **coût initial**, les **run rates** et les **coûts récurrents** ; négocier un budget qui couvre le modèle avec une **marge** pour les dépenses imprévues.
@@ -66,6 +69,7 @@ Un service atteint 10 000 €/mois à pleine charge ; lancement à 20 % du trafi
 - Revoir le modèle **avant et après** chaque changement de conception.
 
 ### Autres checklists utiles en revue
+
 | Code WAF | Recommandation | Usage en shift-left |
 |---|---|---|
 | CO:03 | Collecter les coûts **quotidiens** ; coûts incurred et amortis, tendances, prévisions ; alertes et anomalies | Prévoir la donnée avant le go-live |
@@ -78,24 +82,38 @@ Un service atteint 10 000 €/mois à pleine charge ; lancement à 20 % du trafi
 - Lister les **hypothèses** (volumes, runs par jour, rétention) : ce sont elles qu'on vérifiera au feedback.
 - Comparer au moins deux options et consigner le choix dans un decision record ([Décider](06-decider.md)).
 
-## Diff IaC en PR
+## Diff de coût IaC dans la pull request
 
 ### Principe
 - L'estimation est produite **avant le merge**, au moment où changer coûte le moins ; le commentaire de PR affiche le **delta de coût mensuel**, les violations de politiques FinOps et les problèmes de tags.
 - Seuil d'approbation : par exemple, revue FinOps obligatoire si le delta dépasse **+500 €/mois** ou **+10 %** du coût du projet (seuils internes, à définir).
 - Le chiffre évité est une **cost avoidance** potentielle, à reporter séparément des savings ([Décider](06-decider.md)).
 
-### Infracost (outil de référence du marché)
-| Élément | État vérifié (doc, déc. 2026) |
+### Limites de l'estimation sur l'IaC
+- Elle voit les **ressources déclarées**, pas l'**usage** : egress, transactions de stockage, DBU consommés, requêtes serverless exigent des hypothèses d'usage.
+- Elle part des **prix publics** par défaut, pas forcément des remises négociées.
+- Elle ignore ce qui n'est pas en IaC (création manuelle, SaaS, Marketplace).
+- Elle ne dit rien de la **valeur** : un +500 €/mois peut être le bon choix.
+- Ce n'est **pas une prévision** : la prévision part des données réelles amorties et des drivers ([Prévision](04-prevision.md)).
+
+### Calcul : diff de PR
+Le premier commit d'une PR ajoute **+2 000 €/mois** (cluster sur-dimensionné et disques Premium). Après revue, le développeur passe à une taille inférieure et à des disques Standard SSD : delta final **+500 €/mois**.
+- Avoidance = 2 000 − 500 = **1 500 €/mois**, soit **18 000 €/an**, à documenter avec la baseline de 2 000 € (capturée **avant** l'action) et à valider après coup.
+- La facture existante n'a pas baissé : ce n'est **ni** une réduction du run rate **ni** une économie.
+
+## Infracost en pratique (approfondissement)
+Outil de référence du marché pour le diff de coût en PR.
+
+| Élément | Doc Infracost (déc. 2026) |
 |---|---|
 | Formats | **Terraform**, Terragrunt, CloudFormation, AWS CDK, plan JSON Terraform (`terraform show -json`) ; **Bicep et ARM non listés** |
 | Clouds | AWS, Azure, Google Cloud |
-| Commandes | `infracost setup` (authentification, éditeur, CI), `infracost scan` (analyse d'un projet), `infracost inspect` (détail par ressource) ; Infracost **2.0** a refondu la CLI |
+| Commandes | `infracost setup` (authentification, éditeur, CI), `infracost scan` (analyse d'un projet), `infracost inspect` (requêtes sur le dernier scan), `infracost price` (prix d'un extrait IaC) ; Infracost **2.0** a refondu la CLI |
 | Identifiants cloud | Aucun : l'outil parse le code, aucun secret envoyé à l'API |
 | CI | Guides pour GitHub Actions, GitLab CI, Azure DevOps ; commentaire automatique de PR |
 | Usage | Coûts à l'usage marqués `*` ; valeurs par défaut prévues pour afficher environ **5 $/mois** par coût d'usage ; surcharge via `infracost-usage.yml` (référencé dans `infracost.yml` par `usage_file`) ou via Infracost Cloud (payant) |
 
-Workflow historique (CLI v0.10, encore très présent dans les tutoriels et pipelines) :
+Workflow historique (CLI 0.10, encore très présent dans les tutoriels et pipelines) :
 ```bash
 # Branche principale : baseline
 infracost breakdown --path . --format json --out-file infracost-base.json
@@ -115,25 +133,13 @@ resource_usage:
   azurerm_storage_account.landing:
     storage_gb: 8000
 ```
-Les clés exactes de chaque ressource sont dans le fichier modèle du dépôt (à vérifier par type de ressource).
-
-### Limites de l'estimation sur l'IaC
-- Elle voit les **ressources déclarées**, pas l'**usage** : egress, transactions de stockage, DBU consommés, requêtes serverless exigent des hypothèses d'usage.
-- Elle part des **prix publics** par défaut, pas forcément des remises négociées.
-- Elle ignore ce qui n'est pas en IaC (création manuelle, SaaS, Marketplace).
-- Elle ne dit rien de la **valeur** : un +500 €/mois peut être le bon choix.
-- Ce n'est **pas une prévision** : la prévision part des données réelles amorties et des drivers ([Prévision](04-prevision.md)).
-
-### Calcul : diff de PR
-Le premier commit d'une PR ajoute **+2 000 €/mois** (cluster sur-dimensionné et disques Premium). Après revue, le développeur passe à une taille inférieure et à des disques Standard SSD : delta final **+500 €/mois**.
-- Avoidance = 2 000 − 500 = **1 500 €/mois**, soit **18 000 €/an**, à documenter avec la baseline de 2 000 € (capturée **avant** l'action) et à valider après coup.
-- La facture existante n'a pas baissé : ce n'est **ni** une réduction du run rate **ni** une économie.
+Les clés d'usage diffèrent selon le type de ressource : la page *Usage-based resources* de la doc Infracost les liste.
 
 ## Trial run mesuré
 
 ### Méthode
 1. Créer l'environnement en **IaC** (aussi un test des scripts de déploiement).
-2. Le faire tourner **1 à 3 jours** avec une charge représentative (rejouer un échantillon de données réelles).
+2. Le faire tourner brièvement (le Framework cite **1 à 3 jours** comme exemple) avec une charge représentative (rejouer un échantillon de données réelles).
 3. Taguer toutes les ressources (`trial=orders-v2`) pour isoler le coût.
 4. Attendre la clôture des données de coût (Azure : en général 8 à 24 h, jusqu'à 72 h en pay-as-you-go), puis lire le coût par compteur.
 5. **Détruire** l'environnement et extrapoler.
@@ -146,7 +152,7 @@ Trial de 3 jours : **180 €** au total, dont 30 € de mise en place le jour 1 
 - Volume prévu en prod : 2 To/jour → 2 × 33,3 × 30 ≈ **2 000 €/mois**, à confronter au cost model (et au constat que certaines parts sont fixes).
 - Le trial révèle aussi les compteurs inattendus (transactions de stockage, logs) que le calculateur ne montrait pas : c'est l'objet de WAF CO:06.
 
-## Estimé contre réel
+## Comparer l'estimé au réel
 
 ### Boucle de feedback
 - Run : estimations reliées à une **source unique de vérité** avec flux automatisés ; elles alimentent les prévisions rolling et driver-based ; la **même estimation** suit la décision de gate en gate.
@@ -161,13 +167,15 @@ Estimation : 4 500 à 5 500 €/mois (centre 5 000 €, confiance haute). Réel 
 4. Action : recalibrer le modèle (volume et coût unitaire), documenter dans le decision record.
 
 ### Maturité Planning & Estimating
+
 | Niveau | Estimation |
 |---|---|
 | **Crawl** | Patterns simples ; un seul propriétaire produit une estimation **ponctuelle**, grossière, sans méthode ni registre partagé ; surtout manuelle ; carbone via les outils fournisseurs |
 | **Walk** | Patterns et techniques variés ; **modèle commun par gate**, mais refait à chaque gate ; niveau service ; optimisation tarifaire et cibles carbone incluses ; revue régulière de l'exactitude |
 | **Run** | Méthode partagée et registre léger portant **une** estimation de gate en gate, avec **fourchette et confiance** ; coûts partagés, plateforme, support et durabilité inclus ; alimente les prévisions rolling et driver-based ; flux automatisés |
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
+
 | Besoin | Outil ou technique |
 |---|---|
 | Remplacer un SKU de base de données par un autre | Calculateur |
@@ -197,10 +205,10 @@ Estimation : 4 500 à 5 500 €/mois (centre 5 000 €, confiance haute). Réel 
 - Bloquer une PR sans seuil clair ni explication : effet contre-productif (moment de blocage mal choisi).
 
 ## Questions flash
-1. Qui mène *Planning & Estimating* ?
+1. Qui porte *Planning & Estimating* ?
 <details><summary>Réponse</summary>
 
-Engineering, avec le soutien du FinOps.
+Surtout les personas Engineering, soutenues par le FinOps ; Product, Finance ou Leadership s'ajoutent pour les estimations importantes ou complexes.
 </details>
 
 2. Shift-Left FinOps est-il une capability ?
@@ -218,7 +226,7 @@ Extrapolation des coûts passés.
 4. Durée de trial run suggérée par le Framework ?
 <details><summary>Réponse</summary>
 
-1 à 3 jours, puis destruction (souvent en IaC).
+Brièvement, « peut-être 1 à 3 jours » (exemple du Framework), puis destruction ; souvent en IaC.
 </details>
 
 5. Trois composantes d'un cost model selon WAF CO:02 ?

@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Architecture » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Optimizations** (thème du cours FCE, côté usage) ; capability **Architecting & Workload Placement** et, pour les licences, **Licensing & SaaS** (domaine *Optimize Usage & Cost* du Framework).
 
 ## L'essentiel en 5 lignes
-- **Architecting & Workload Placement** = *« Designing and modernizing solutions with cost awareness and efficiency to maximize business value »* ; le modèle de décision pèse **coût, valeur, souveraineté, résilience et durabilité** (critère Walk), avec les effets de second ordre (dépendances, intégration, **déplacement de données**, outillage, compétences).
-- **Irrégulier → serverless, stable et fort → provisionné + engagement, interruptible → spot** ; le **point de bascule** = coût fixe mensuel du provisionné ÷ coût variable unitaire du serverless.
-- **Serverless FaaS** : facturé en **requêtes + durée × mémoire** (Go-seconde) ; AWS Lambda : **0,20 $ par million de requêtes** et **0,0000166667 $/Go-s** (x86, premier palier) ; la mémoire fixe aussi le CPU ; *provisioned concurrency* payée même sans trafic.
-- **ARM / génération récente** : Graviton *« up to 20% less »* que l'x86 comparable et *« up to 60% less energy »* (page AWS actuelle) ; Cobalt 100 annoncé *« up to 50% better price performance »* que la génération Arm Azure précédente ; il faut recompiler, tester et vérifier les **engagements resource-based**.
-- **Spot** : remise jusqu'à **90 %** (AWS) / **91 %** (Google Cloud) ; préavis **2 min** (AWS), **30 s** (Azure), **0 s par défaut ou 120 s recommandées + arrêt ≤ 30 s** (Google Cloud) ; aucun SLA ; checkpointing, diversité de tailles, workload sans état ou rejouable.
+- **Principe** : le modèle de facturation doit épouser le profil de charge ; irrégulier → serverless, stable → provisionné engagé, interruptible → spot.
+- **Point de bascule** = coût fixe mensuel du provisionné ÷ coût variable unitaire du serverless ; en dessous serverless, au-dessus provisionné.
+- **FaaS** : facturé en requêtes + durée × mémoire (Go-seconde) ; la mémoire fixe aussi le CPU ; la concurrence préchauffée se paie sans trafic.
+- **ARM / génération récente** : Graviton jusqu'à 20 % de coût en moins que l'x86 comparable ; recompiler, tester, vérifier les engagements resource-based.
+- **Spot** : jusqu'à 90 % de remise ; préavis 2 min AWS, 30 s Azure, 0 s ou 120 s puis arrêt sous 30 s Google.
 
 ## Architecting & Workload Placement : la capability vue par l'ingénieur
 Rappel des bases (définition, Crawl/Walk/Run, personas) : fiche FOCP [Architecting & Workload Placement](../../../03-finops-practitioner/topics/05-optimize-usage-cost/01-architecting-placement.md). Ici, ce que l'ingénieur doit **faire**.
@@ -17,6 +17,7 @@ Rappel des bases (définition, Crawl/Walk/Run, personas) : fiche FOCP [Architect
 - Coûts à modéliser : infrastructure, **support et exploitation** (*run cost*), coût de **migration / transition**.
 
 ### Responsabilités Engineering (page Framework)
+
 | Responsabilité | Traduction concrète |
 |---|---|
 | Évaluer les options de conception et de placement face aux exigences opérationnelles et métier | Comparer 2 à 3 architectures chiffrées dans le design doc |
@@ -27,6 +28,7 @@ Rappel des bases (définition, Crawl/Walk/Run, personas) : fiche FOCP [Architect
 | Coordonner la mise en œuvre pour minimiser le risque | Bascule progressive, rollback |
 
 ### Maturité
+
 | Niveau | Signe |
 |---|---|
 | **Crawl** | Décisions au cas par cas, règles empiriques, **aucun modèle d'arbitrage documenté**, revues déclenchées par un besoin ponctuel |
@@ -44,8 +46,9 @@ KPIs « mesures de succès » cités : tendance du **coût unitaire**, réalisat
 - Régions moins chères pour la préproduction si les exigences le permettent ; services qui augmentent la **densité**.
 - Préférer l'**actif-actif** à l'actif-passif quand les ressources sont de toute façon payées.
 
-## Serverless si irrégulier
+## Serverless pour la charge irrégulière
 ### Les modèles de coût
+
 | Modèle | Unités facturées | Coût caché / piège |
 |---|---|---|
 | **Functions (FaaS)** | **Requêtes** + **durée × mémoire allouée** (Go-seconde) | Mémoire = CPU : trop petite = plus lente, pas forcément moins chère ; *provisioned concurrency* / instances préchauffées payées sans trafic |
@@ -55,13 +58,14 @@ KPIs « mesures de succès » cités : tendance du **coût unitaire**, réalisat
 | **VM provisionnée** | Heure de VM + disques + licences | Payée à 0 % comme à 100 % d'utilisation |
 
 ### AWS Lambda : la grille de référence (page de prix, décembre 2026)
+
 | Élément | Valeur |
 |---|---|
 | Requêtes | **0,20 $ par million** |
 | Durée (x86, premier palier) | **0,0000166667 $ par Go-seconde** |
 | Mémoire configurable | **128 Mo à 10 240 Mo**, par pas de 1 Mo |
 | Free tier mensuel | **1 million de requêtes** et **400 000 Go-s** |
-| Provisioned Concurrency | **0,0000041667 $ par Go-seconde** de concurrence configurée |
+| Provisioned Concurrency | **0,0000041667 $ par Go-seconde** de concurrence configurée ; durée d'exécution alors à **0,0000097222 $ par Go-seconde** |
 
 ### Calcul pas à pas : coût d'une requête FaaS
 Fonction de **512 Mo** (0,5 Go), **200 ms** par appel, hors free tier :
@@ -71,13 +75,14 @@ Fonction de **512 Mo** (0,5 Go), **200 ms** par appel, hors free tier :
 
 ### Point de bascule serverless / provisionné
 **Bascule = coût fixe mensuel du provisionné ÷ coût variable par unité du serverless.**
-- Exemple de la fiche parente : 1 500 $/mois provisionné contre 200 $ par million de requêtes → 1 500 ÷ 200 = **7,5 M requêtes/mois**.
+- Exemple de référence : 1 500 $/mois provisionné contre 200 $ par million de requêtes → 1 500 ÷ 200 = **7,5 M requêtes/mois**.
 - Exemple Lambda ci-dessus face à un conteneur provisionné à **150 $/mois** (prix fictif) : 150 ÷ 0,0000018667 ≈ **80 M appels/mois**, soit environ **31 appels/s en moyenne** (80 M ÷ 2 628 000 s dans 730 h).
 - En dessous : serverless ; au-dessus : provisionné, puis **engagement** sur la base stable ([fiche 03](../03-optimisation-tarif/01-leviers.md)).
 - Toujours ajouter la **trajectoire de croissance** et le **coût humain** d'exploitation (patching, astreinte) au calcul : c'est le TCO qui décide, pas le seul prix unitaire.
 
 ### Mémoire, CPU et durée : le réglage fin
 La mémoire allouée détermine aussi la puissance CPU d'une fonction. Exemple :
+
 | Mémoire | Durée mesurée | Go-s par appel | Coût durée / million d'appels |
 |---|---|---|---|
 | 512 Mo | 400 ms | 0,5 × 0,4 = 0,2 | 0,2 × 0,0000166667 × 10⁶ ≈ **3,33 $** |
@@ -87,11 +92,11 @@ La mémoire allouée détermine aussi la puissance CPU d'une fonction. Exemple :
 Règle : mesurer la durée à plusieurs tailles et prendre le **minimum de Go-s**, pas la plus petite mémoire.
 
 ### Le coût du « toujours chaud »
-- Provisioned concurrency : 10 environnements de 1 Go gardés 730 h = 10 × 1 × 2 628 000 s × 0,0000041667 ≈ **109,50 $/mois** avant toute requête (la durée d'exécution s'ajoute, à un tarif propre, à vérifier).
+- Provisioned concurrency : 10 environnements de 1 Go gardés 730 h = 10 × 1 × 2 628 000 s × 0,0000041667 ≈ **109,50 $/mois** avant toute requête ; la durée d'exécution s'ajoute, à **0,0000097222 $ par Go-seconde** quand la concurrence provisionnée est active (us-east-1, x86).
 - Équivalents : minimum d'instances > 0 (Cloud Run, Container Apps `minReplicas`), plans *premium* de Functions. À réserver aux chemins où le **cold start** viole un SLO mesuré.
 
 ### Quand le serverless perd
-- Utilisation **forte et constante** 24/7 : le provisionné bien dimensionné et engagé coûte moins cher (Q5 de la fiche parente).
+- Utilisation **forte et constante** 24/7 : le provisionné bien dimensionné et engagé coûte moins cher (cas de la question Q5 de la fiche de topic).
 - Traitements longs (plafonds de durée), gros besoins mémoire ou GPU, latence p99 très stricte.
 - Beaucoup de petites fonctions qui s'appellent entre elles : on paie chaque appel et chaque attente.
 
@@ -102,18 +107,19 @@ Règle : mesurer la durée à plusieurs tailles et prendre le **minimum de Go-s*
 
 ## ARM et génération récente
 ### Ce que disent les fournisseurs (chiffres « up to »)
+
 | Processeur | Revendication actuelle | Source |
 |---|---|---|
 | **AWS Graviton** | *« up to 20% less than comparable x86-based Amazon EC2 instances »* ; *« up to 60% less energy than comparable EC2 instances for the same performance »* | Page Graviton AWS |
 | **Azure Cobalt 100** (Dpsv6, Epsv6…) | *« up to 50% better price performance than our previous generation Arm-based VMs »* | Annonce GA Microsoft |
-| **Google Axion**, **Ampere** | Gains prix-performance annoncés par les fournisseurs (à vérifier au moment de l'examen) | — |
+| **Google Axion**, **Ampere** | Gains prix-performance annoncés par les fournisseurs ; aucun chiffre à retenir pour l'examen | — |
 
-La fiche parente cite « jusqu'à 40 % de meilleur prix-performance (Graviton2) » : c'était l'annonce historique de Graviton2 ; la page Graviton actuelle ne reprend plus ce chiffre. À l'examen, retenir l'idée : **meilleur prix-performance et performance par watt**, chiffres fournisseurs à valider par un benchmark.
+Le chiffre « jusqu'à 40 % de meilleur prix-performance » date de l'annonce de Graviton2 ; la page Graviton actuelle ne le reprend plus et annonce jusqu'à 20 % de coût en moins. À l'examen, retenir l'idée : **meilleur prix-performance et performance par watt**, chiffres fournisseurs à valider par un benchmark.
 
 ### Prérequis techniques
 - Code **portable** : Linux, langages managés (Java, Python, Node.js, Go, .NET), conteneurs **multi-architecture** (`linux/amd64` et `linux/arm64`).
 - Recompiler les binaires natifs, vérifier les dépendances (agents, bibliothèques, images de base), tester performance **et** exactitude.
-- Windows Server et certains logiciels propriétaires ne sont pas toujours disponibles en ARM (à vérifier selon l'éditeur).
+- Graviton exécute des systèmes **Linux** (pas Windows Server) ; pour tout logiciel propriétaire, confirmer qu'une version **arm64** existe avant de planifier la migration.
 
 ### Génération récente (même architecture)
 - Une génération plus récente donne souvent **plus de performance pour un prix égal ou inférieur** : on peut réduire la taille ou le nombre d'instances.
@@ -127,8 +133,9 @@ Parc x86 : 20 instances à 0,20 €/h (prix fictifs). Instance ARM équivalente 
 4. Économie : 2 920 − 2 219,20 = **700,80 €/mois** (≈ 24 %).
 5. Effort : 15 jours × 600 € = 9 000 € → **payback** = 9 000 ÷ 700,80 ≈ **12,8 mois**. Selon le value threshold (ex. payback ≤ 6 mois), c'est un **big bet** à planifier, pas un quick win ([09 — Priorisation](09-priorisation.md)).
 
-## Spot si interruptible
+## Spot pour ce qui est interruptible
 ### Les règles par fournisseur
+
 | | AWS (Spot Instances) | Azure (Spot VMs) | Google Cloud (Spot VMs) |
 |---|---|---|---|
 | Remise | *« up to 90% off »* le prix on-demand | Variable selon région et SKU (la page ne chiffre pas de plafond) | *« up to 91% off »* le prix on-demand |
@@ -173,12 +180,15 @@ Le spot est un **tarif** (remise sur capacité excédentaire) obtenu par une **d
 Calcul : un cluster Spark relit 50 To/mois dans une autre région à 0,02 €/Go (prix fictif) → 50 000 × 0,02 = **1 000 €/mois**. Répliquer une fois le sous-ensemble utile (5 To/mois de delta) → 100 €/mois : économie **900 €/mois**, plus le stockage de la copie à ajouter.
 
 ### Coût de l'observabilité (décision d'architecture)
+Logs, métriques et traces forment souvent l'un des postes partagés qui croissent le plus vite, et l'un des moins optimisés.
+
 | Driver | Levier |
 |---|---|
-| Volume ingéré (au Go) | Pas de logs *debug* en prod, filtrer à la source, **échantillonner** les traces |
-| Classe de log | Azure Monitor *Basic* / *Auxiliary* vs *Analytics* ; CloudWatch Logs *Infrequent Access* (non modifiable après création du log group) |
-| Rétention | Courte en chaud, puis archive ; durée fixée par politique |
-| Cardinalité des métriques | Pas de labels à valeurs illimitées (user id, request id) |
+| Volume ingéré (au Go) | Pas de logs *debug* en prod, filtrer à la source, **échantillonner** les traces, dédupliquer |
+| Classe de log | Pour les logs verbeux ou d'audit peu requêtés : Azure Monitor *Basic* / *Auxiliary* vs *Analytics* ; CloudWatch Logs *Infrequent Access* (seule l'ingestion diffère ; classe non modifiable après création du log group) |
+| Rétention | Courte en chaud, puis archive ou export vers du stockage objet ; durée fixée par politique (conformité) |
+| Cardinalité des métriques | Chaque combinaison de labels = une série facturée : pas de labels à valeurs illimitées (user id, request id) |
+| Allocation | Coût partagé réparti par **proxy** (Go ingérés par équipe ou par namespace), voir [01 — Allocation](../01-comprendre-couts-allocation/05-allocation.md) |
 
 La rétention et le tiering des données sont détaillés dans [05 — Stockage](05-stockage.md).
 
@@ -187,11 +197,12 @@ Le modèle de licence (par cœur, par vCPU, par hôte, par utilisateur) est un *
 - **BYOL / Azure Hybrid Benefit** : réutiliser des licences Windows Server ou SQL Server (avec Software Assurance ou abonnement) au lieu d'images *license included* ; aussi pour RHEL / SLES.
 - **vCPU contraints** (tailles Azure du type E32-8s) ou *Optimize CPUs* (AWS) : garder la mémoire et l'IO d'une grande taille avec moins de cœurs actifs à licencier.
 - **Éditions** : Enterprise seulement si ses fonctions servent.
-- **Hôtes dédiés** : exigés par certaines licences (à vérifier selon l'éditeur).
+- **Hôtes dédiés** : exigés par certaines licences. Exemple : une licence Windows Server apportée en BYOL sur AWS (sans License Mobility) impose une infrastructure dédiée (Dedicated Hosts), pas la tenancy partagée.
 - **PaaS / SaaS licence incluse** : à comparer à IaaS + licence dans le cost model.
 
 ### Calcul : licence par cœur
 Base de données : besoin de 256 Go de RAM et 8 cœurs. Licence fictive : 150 €/cœur/mois.
+
 | Option | Cœurs à licencier | Licence / mois |
 |---|---|---|
 | Taille généraliste 256 Go à 64 vCPU | 64 | 64 × 150 = **9 600 €** |
@@ -200,6 +211,7 @@ Base de données : besoin de 256 Go de RAM et 8 cœurs. Licence fictive : 150 �
 Économie de licence : **8 400 €/mois**, avant même le prix de la VM. Avec BYOL éligible, la part licence de l'image disparaît.
 
 ### Licensing & SaaS côté ingénieur (Framework)
+
 | Responsabilité Engineering | Concrètement |
 |---|---|
 | Comparer licences existantes / BYOL et SaaS dès la conception | IaaS + licence vs PaaS / SaaS licence incluse |
@@ -208,9 +220,20 @@ Base de données : besoin de 256 Go de RAM et 8 cœurs. Licence fictive : 150 �
 | Signaler les changements qui modifient les volumes | Migration, ajout de cœurs, nouveau tenant |
 | Finir revues et optimisations **avant** le renouvellement | Contrats en **true-up** sans *true-down* |
 
+- Deux risques opposés : le **sur-déploiement** (non-conformité, pénalités d'audit) et le **sous-déploiement** (*shelfware*, licences payées non utilisées).
+- Contrats souvent pluriannuels ; l'éditeur accepte le **true-up** (hausse en cours de contrat) mais rarement le **true-down** ; surveiller aussi les compteurs secondaires (appels d'API, données stockées, dépassements de palier).
+- SaaS : récupérer les sièges inactifs (Active-to-Provisioned ratio, ci-dessous) ; bases dans la fiche FOCP.
+
+| Maturité (Licensing & SaaS) | Signe |
+|---|---|
+| **Crawl** | Termes revus **au renouvellement** seulement |
+| **Walk** | Données SaaS et marketplace **en FOCUS** ; checklist avant signature (prix, engagement, marketplace, BYOL) ; suivi des seuils contractuels |
+| **Run** | Coûts SaaS dans le showback / chargeback ; **récupération automatique** des sièges selon des seuils d'usage ; optimisation terminée avant le renouvellement |
+
 KPIs : **Active-to-Provisioned User Ratio** = actifs ÷ provisionnés × 100 ; **License Utilization Rate** = assignées ÷ achetées × 100 ; **SaaS Unit Cost** = coût SaaS ÷ unités consommées ; **SaaS Optimization ROI** = économies ÷ coût de mise en œuvre. Piège marketplace : acheter à la demande ce qu'on détient déjà en BYOL = **paiement en double**.
 
 ## Tableaux de comparaison / de décision
+
 | Profil de charge | Choix | Pourquoi |
 |---|---|---|
 | Quelques centaines de requêtes/jour, très irrégulier | Serverless, scale-to-zero | On ne paie que l'exécution |
@@ -307,7 +330,8 @@ Pas d'éviction **pour raison de prix** (seulement pour capacité) ; on paie le 
 - https://www.finops.org/framework/capabilities/architecting-workload-placement/ — définition, maturité, responsabilités Engineering, KPIs SaaS
 - https://www.finops.org/framework/capabilities/licensing-saas/ — responsabilités Engineering, KPIs licences et SaaS
 - https://learn.microsoft.com/en-us/azure/well-architected/cost-optimization/principles — cost model, baseline, guardrails, environnements, consommation vs fixe
-- https://aws.amazon.com/lambda/pricing/ — 0,20 $/M requêtes, 0,0000166667 $/Go-s, free tier, provisioned concurrency
+- https://aws.amazon.com/lambda/pricing/ — 0,20 $/M requêtes, 0,0000166667 $/Go-s, free tier, provisioned concurrency (0,0000041667 $/Go-s, durée 0,0000097222 $/Go-s)
+- https://docs.aws.amazon.com/prescriptive-guidance/latest/optimize-costs-microsoft-workloads/byol-ded-hosts.html — BYOL Windows Server sur AWS : pas de tenancy partagée, infrastructure dédiée
 - https://aws.amazon.com/ec2/graviton/ — « up to 20% less », « up to 60% less energy »
 - https://azure.microsoft.com/en-us/blog/azure-cobalt-100-based-virtual-machines-are-now-generally-available/ — Cobalt 100, « up to 50% better price performance »
 - https://aws.amazon.com/ec2/spot/ — « up to 90% off »
@@ -315,4 +339,4 @@ Pas d'éviction **pour raison de prix** (seulement pour capacité) ; on paie le 
 - https://learn.microsoft.com/en-us/azure/virtual-machines/spot-vms — 30 s, Deallocate / Delete, prix max -1, limites, historique d'éviction
 - https://docs.cloud.google.com/compute/docs/instances/spot — up to 91 %, préavis 0 / 120 s, arrêt ≤ 30 s, STOP / DELETE
 - https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/b-series-cpu-credit-model — modèle de crédits B-series et formule
-- Fiche parente [02 — Optimiser l'usage](../02-optimisation-usage.md) §8, §10, §11 et fiche FOCP [Architecting & Workload Placement](../../../03-finops-practitioner/topics/05-optimize-usage-cost/01-architecting-placement.md)
+- Fiche de topic [02 — Optimiser l'usage](../02-optimisation-usage.md) et fiche FOCP [Architecting & Workload Placement](../../../03-finops-practitioner/topics/05-optimize-usage-cost/01-architecting-placement.md)

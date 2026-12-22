@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Rightsizing » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Optimizations** (côté usage ; capability **Usage Optimization**).
 
 ## L'essentiel en 5 lignes
-- **Rightsizing** = réduire la **taille ou le tier** d'une ressource qui **ne peut pas scaler** et reste **durablement sous-utilisée** ; ce n'est pas une capability mais une pratique de **Usage Optimization**, souvent **disruptive** (redémarrage) donc coordonnée avec Engineering.
-- On dimensionne sur les **percentiles hauts** (CPU **p95**, mémoire **p99**), jamais sur la moyenne ; Azure Advisor vise sur la nouvelle taille CPU p95 **≤ 40 %** et mémoire p99 **≤ 60 %** (user-facing), **≤ 80 % / 80 %** sinon.
-- La **mémoire** est souvent le vrai facteur limitant : AWS exige le **CloudWatch agent** ; Azure expose des métriques hôte *Available Memory Bytes / Percentage* ; Google Cloud surveille la mémoire par défaut, l'**Ops Agent** affine.
-- **Lookback** = un **cycle métier complet** : Advisor 7 j par défaut (7 à 90 j) ; Compute Optimizer 14 j par défaut, 32 j gratuit, **93 j payant** ; Google Cloud **8 jours**.
-- **Rightsizer avant de réserver**, et vérifier les engagements : Advisor calcule ses économies aux **tarifs publics**, **sans** réservations ni savings plans.
+- **Principe** : réduire une ressource de taille fixe, durablement sous-utilisée, en la dimensionnant sur ses pics réels, jamais sur sa moyenne.
+- **Percentiles** : CPU p95, mémoire p99 ; Advisor vise sur la nouvelle taille 40 % / 60 % (user-facing), 80 % / 80 % sinon.
+- **Mémoire**, souvent le vrai facteur limitant : agent CloudWatch sur AWS, métriques *Available Memory* sur Azure, mesure par défaut sur Google Cloud.
+- **Lookback** = un cycle métier complet : Advisor 7 j par défaut (jusqu'à 90), Compute Optimizer 14 j (93 payants), Google Cloud 8 j.
+- **Rightsizer avant de réserver** : Advisor chiffre aux tarifs publics, sans réservations ni savings plans ; un changement de série peut coûter plus.
 
 ## Définition et place dans le Framework
 - Activité officielle de **Usage Optimization** : *Rightsizing* = réduire la taille ou le tier de service des ressources **durablement sous-utilisées qui ne peuvent pas scaler**.
@@ -21,7 +21,7 @@
   - **suppression** = ressource sans aucun usage (voir [04 — Gaspillage](04-gaspillage.md)).
 - Bases Practitioner : fiche FOCP [Usage Optimization](../../../03-finops-practitioner/topics/05-optimize-usage-cost/02-usage-optimization.md).
 
-## p95 pas moyenne
+## Dimensionner sur les percentiles, pas sur la moyenne
 ### Pourquoi les percentiles
 - La **moyenne** écrase les pics : une VM à 30 % de moyenne peut avoir un p95 à 90 % (batch nocturne). La réduire provoquerait une saturation à chaque exécution.
 - Le **maximum absolu** (p100) conduit au sur-dimensionnement : un seul pic isolé (redémarrage, antivirus) fixe la taille.
@@ -38,24 +38,11 @@ Exemple : VM 8 vCPU / 32 Go, CPU p95 = **18 %**, mémoire p99 = **25 %**, profil
 
 Limites de la règle : un changement de **génération** ou de processeur change la performance par vCPU ; il faut alors tester (Azure publie un indice ACU par série, à comparer) plutôt que diviser.
 
-### Repères Azure Advisor (doc Microsoft)
-| Règle | Seuil |
-|---|---|
-| Échantillonnage | Mesure toutes les 30 s, agrégée à 1 min puis à 30 min (max des moyennes) |
-| **Shutdown** | CPU : P95 du maximum (somme des cœurs) **< 3 %** ; P100 de la moyenne CPU sur les 3 derniers jours **≤ 2 %** ; réseau sortant **< 2 %** sur 7 jours ; **mémoire non prise en compte** |
-| **Resize**, critères | CPU, **mémoire**, réseau sortant |
-| Cible user-facing | CPU et réseau sortant **P95 ≤ 40 %**, mémoire **P99 ≤ 60 %** sur la nouvelle taille |
-| Cible non user-facing | CPU et réseau **P95 ≤ 80 %**, mémoire **P99 ≤ 80 %** |
-| Contraintes | Mêmes capacités *Accelerated Networking* et *Premium Storage* ; taille disponible dans la région ; **moins chère** |
-| Types de proposition | Taille inférieure dans la famille (D3v2 → D2v2), **génération plus récente** (D3v2 → D2v3), **autre famille** (D3v2 → E3v2) |
-| VMSS | Priorité à la **baisse du nombre d'instances** (plus simple à appliquer) avant le changement de taille |
-| **Burstable** (B-series) | Moyenne CPU < baseline de la taille B, p95 < 2 × baseline, pas d'Accelerated Networking, crédits suffisants sur la période |
-
-- Advisor détermine seul si un workload est *user-facing* à partir du profil de CPU (méthode issue de Microsoft Research).
-- Cas où la recommandation ne s'applique pas (à **Dismiss/Postpone**) : capacité provisionnée pour un trafic à venir, métriques autres que CPU/mémoire/réseau, tests, homogénéité de parc, **disaster recovery**.
-- Un filtre par abonnement (*VM/VMSS right sizing*) permet de n'afficher que les VMs sous un seuil de CPU moyen ; il **filtre** l'affichage sans changer le calcul (jusqu'à 24 h pour s'appliquer).
+### Repères Azure Advisor
+Les cibles d'Advisor (P95 CPU et réseau ≤ 40 %, P99 mémoire ≤ 60 % en user-facing) appliquent exactement cette méthode. Toutes les règles d'Advisor sont regroupées plus bas, dans la section [Azure Advisor : la fiche de référence](#azure-advisor--la-fiche-de-référence).
 
 ### Repères AWS Compute Optimizer
+
 | Préférence | Options | Défaut |
 |---|---|---|
 | Seuil CPU (percentile conservé) | P90, P95, **P99.5** | P99.5 (ignore les 0,5 % de points les plus hauts) |
@@ -76,8 +63,9 @@ Limites de la règle : un changement de **génération** ou de processeur change
 - Une taille plus petite a des **plafonds plus bas** de bande passante réseau, d'IOPS et de débit disque : vérifier les métriques *Network Out Total*, *Data Disk IOPS Consumed Percentage*, *VM Uncached IOPS Consumed Percentage*.
 - Une VM réduite peut devenir **limitée par ses disques** alors que son CPU est bas : regarder les métriques de consommation IOPS/bande passante avant de choisir.
 
-## Agent pour mémoire
+## Mesurer la mémoire : souvent un agent
 ### Ce que voit chaque fournisseur
+
 | Fournisseur | Mémoire sans agent ? | Ce qu'il faut faire |
 |---|---|---|
 | **AWS** | Non : l'hyperviseur ne voit pas la mémoire de l'OS invité | Installer le **CloudWatch agent** pour que Compute Optimizer intègre la mémoire (ou ingérer les métriques d'un outil d'observabilité tiers) |
@@ -107,8 +95,9 @@ VM interne `vm-bi-03` : D8s_v5 (8 vCPU / 32 Go), 0,40 €/h ; CPU p95 **10 %**, 
 - E4s_v5 (4 / 32 Go, 0,26 €/h) : CPU 10 % × 2 = **20 %**, mémoire inchangée **70 %** (≤ 80 % non user-facing) → OK.
 - Économie : (0,40 − 0,26) × 730 = **102,20 €/mois** grâce au **changement de famille**, pas de taille.
 
-## Lookback cycle complet
+## Une fenêtre d'observation qui couvre un cycle complet
 ### Fenêtres par outil
+
 | Outil | Lookback | Remarques |
 |---|---|---|
 | **Azure Advisor** | **7 jours** par défaut ; configurable **7, 14, 21, 30, 60 ou 90 jours** | Jusqu'à **48 h** pour recalculer après changement |
@@ -121,12 +110,58 @@ VM interne `vm-bi-03` : D8s_v5 (8 vCPU / 32 Go), 0,40 €/h ; CPU p95 **10 %**, 
 - Règle : **lookback ≥ le plus long cycle métier** (30 jours pour un cycle mensuel, 90 jours pour un trimestriel), complété par le **calendrier métier** connu des équipes.
 
 ### Contexte du workload
+
 | Contexte | Cible d'utilisation |
 |---|---|
 | Prod user-facing | Prudente (p95 ≤ 40 % côté Advisor) |
 | Batch, interne | Plus haute (≤ 80 %) |
 | Hors prod | Haute, ou mieux : **scheduling** |
 | DR, préchauffe, capacité réservée pour un lancement | Sous-utilisée **par conception** : ne pas rightsizer |
+
+## Azure Advisor : la fiche de référence
+Cette section est la référence de toute la certification FCE pour Azure Advisor ; les autres fiches renvoient ici.
+
+### Règles de rightsizing des VM et VMSS (doc Microsoft)
+
+| Règle | Seuil |
+|---|---|
+| Échantillonnage | Mesure toutes les 30 s, agrégée à 1 min puis à 30 min (max des moyennes) |
+| **Shutdown** | CPU : P95 du maximum (somme des cœurs) **< 3 %** ; P100 de la moyenne CPU sur les 3 derniers jours **≤ 2 %** ; réseau sortant **< 2 %** sur 7 jours ; **mémoire non prise en compte** |
+| **Resize**, critères | CPU, **mémoire**, réseau sortant |
+| Cible user-facing | CPU et réseau sortant **P95 ≤ 40 %**, mémoire **P99 ≤ 60 %** sur la nouvelle taille |
+| Cible non user-facing | CPU et réseau **P95 ≤ 80 %**, mémoire **P99 ≤ 80 %** |
+| Contraintes | Mêmes capacités *Accelerated Networking* et *Premium Storage* ; taille disponible dans la région ; **moins chère** |
+| Types de proposition | Taille inférieure dans la famille (D3v2 → D2v2), **génération plus récente** (D3v2 → D2v3), **autre famille** (D3v2 → E3v2) |
+| VMSS | Priorité à la **baisse du nombre d'instances** (plus simple à appliquer) avant le changement de taille |
+| **Burstable** (B-series) | Conditions dans la liste sous le tableau |
+| Lookback | **7 jours** par défaut ; **7, 14, 21, 30, 60 ou 90 jours** ; jusqu'à **48 h** pour recalculer |
+
+Recommandation **burstable**, toutes conditions réunies :
+- moyenne CPU sous la performance de base de la taille B ;
+- p95 CPU sous 2 fois cette base ;
+- pas d'Accelerated Networking sur la taille actuelle ;
+- crédits suffisants sur la période.
+
+La taille B proposée garde le **même nombre de cœurs**.
+
+- Advisor détermine seul si un workload est *user-facing* à partir du profil de CPU (méthode issue de Microsoft Research).
+- Sur un VMSS, les métriques des instances sont moyennées pour la recommandation de nombre d'instances, et prises au maximum pour un changement de taille ; Advisor tient compte d'une gestion par Service Fabric ou AKS.
+- Cas où la recommandation ne s'applique pas (à **Dismiss/Postpone**) : capacité provisionnée pour un trafic à venir, métriques autres que CPU/mémoire/réseau, tests, homogénéité de parc, **disaster recovery**.
+- Un filtre par abonnement (*VM/VMSS right sizing*) n'affiche que les VMs sous un seuil de CPU moyen ; il **filtre** l'affichage sans changer le calcul (jusqu'à 24 h pour s'appliquer).
+- Les VM du groupe de ressources managé d'Azure Databricks se dimensionnent par la configuration du cluster (type de nœud, autoscaling), pas par un resize Azure (voir [06 — Leviers Databricks](../06-azure-databricks-finops/07-leviers.md)).
+
+### Limites des économies affichées
+- Économies calculées aux **tarifs publics** (*retail rates*), **sans** remises négociées ni réservations ni savings plans : le gain réel peut être plus faible.
+- Recommandation **cross-series** : si une réservation couvre l'ancienne série, le coût peut **augmenter** après le changement (exemple chiffré dans la section « Rightsizer avant de réserver »).
+
+### Advisor score
+- Score global en **pourcentage**, moyenne de **cinq catégories** alignées sur les piliers du Well-Architected Framework (Cost, Reliability, Security, Operational Excellence, Performance).
+- 100 % dans une catégorie = toutes les ressources évaluées suivent les recommandations ; les recommandations reportées ou ignorées (*postpone*, *dismiss*) sortent du calcul.
+- Score **Cost** : pondéré par le **coût public** des ressources évaluées ; les ressources inactives depuis longtemps pèsent plus lourd.
+- Rafraîchi au moins **une fois par jour** ; une recommandation appliquée met au moins **24 h** à remonter le score.
+
+### Autres recommandations de coût d'Advisor
+- **Achats de réservations et de savings plans** (quantité qui maximise l'économie, scope d'une subscription, terme 3 ans par défaut) : voir [03 — Portefeuille](../03-optimisation-tarif/04-portefeuille.md).
 
 ## Méthode et ordre des leviers
 1. **Taille inférieure** dans la même famille.
@@ -148,6 +183,7 @@ VM 8 vCPU couverte par une réservation **sans flexibilité de taille** à 0,24 
 - Bon réflexe : appliquer la flexibilité de taille ou échanger la réservation, ou réaffecter la réservation à une autre VM de la même famille, **avant** de compter l'économie.
 
 ## Bases de données et licences
+
 | Situation | Levier de rightsizing |
 |---|---|
 | Requêtes coûteuses | Optimiser requêtes et index **avant** d'augmenter la taille |
@@ -158,6 +194,7 @@ VM 8 vCPU couverte par une réservation **sans flexibilité de taille** à 0,24 
 
 ## Tableaux de comparaison / de décision
 ### Quel signal, quelle action
+
 | Signal sur la période complète | Action |
 |---|---|
 | CPU, mémoire, réseau très bas (Advisor : CPU < 3 %) | **Arrêt / suppression** après accord du propriétaire |
@@ -169,12 +206,13 @@ VM 8 vCPU couverte par une réservation **sans flexibilité de taille** à 0,24 
 | Charge variable et application sans état | **Autoscaling** plutôt que rightsizing |
 
 ### Outils de recommandation
+
 | | Azure Advisor | AWS Compute Optimizer | Google Cloud Recommender |
 |---|---|---|---|
 | Lookback par défaut | 7 j | 14 j | 8 j |
 | Lookback max | 90 j | 93 j (payant) | 8 j |
 | Mémoire | Métriques de plateforme | CloudWatch agent requis | Par défaut, Ops Agent plus précis |
-| Remises dans le gain | Non (tarifs publics) | Oui avec *savings estimation mode* | (à vérifier) |
+| Remises dans le gain | Non (tarifs publics) | Oui avec *savings estimation mode* | Non : coût de la semaine précédente, avant *sustained use discount* |
 
 ## Pièges d'examen
 - Rightsizer sur la **moyenne** CPU → faux : p95/p99, mémoire comprise.
@@ -250,11 +288,12 @@ Elles sont calculées aux **tarifs publics** et ignorent les **réservations et 
 
 ## Sources
 - https://www.finops.org/framework/capabilities/usage-optimization/ — rightsizing (ressource qui ne peut pas scaler, sous-utilisée), précautions, responsabilités Engineering
-- https://learn.microsoft.com/en-us/azure/advisor/advisor-cost-recommendations — lookback 7 à 90 jours, critères shutdown / resize / burstable, VMSS, limites (tarifs publics, RI et savings plans ignorés)
+- https://learn.microsoft.com/en-us/azure/advisor/advisor-cost-recommendations — lookback 7 à 90 jours, critères shutdown / resize / burstable (même nombre de cœurs), VMSS, limites (tarifs publics, RI et savings plans ignorés)
 - https://docs.aws.amazon.com/compute-optimizer/latest/ug/rightsizing-preferences.html — lookback 14 / 32 / 93 jours, seuils P90 / P95 / P99.5, marges, presets, CloudWatch agent pour la mémoire
 - https://docs.aws.amazon.com/compute-optimizer/latest/ug/enhanced-infrastructure-metrics.html — fonctionnalité payante, jusqu'à 93 jours
 - https://docs.aws.amazon.com/compute-optimizer/latest/ug/view-idle-recommendations.html — économies estimées avec remises (*savings estimation mode*)
-- https://docs.cloud.google.com/compute/docs/instances/apply-machine-type-recommendations-for-instances — 8 jours de métriques, mémoire surveillée par défaut, Ops Agent, exclusions, seuil 10 $/mois
+- https://docs.cloud.google.com/compute/docs/instances/apply-machine-type-recommendations-for-instances — 8 jours de métriques, mémoire surveillée par défaut, Ops Agent, exclusions, seuil 10 $/mois, économies avant *sustained use discount*
+- https://learn.microsoft.com/en-us/azure/advisor/advisor-score — Advisor score (5 catégories, pondération du score Cost, rafraîchissement)
 - https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-metrics/microsoft-compute-virtualmachines-metrics — *Available Memory Bytes / Percentage*, *Percentage CPU*, métriques IOPS consommées
 - https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types — tailles à vCPU contraints (Standard_E32-8s_v3)
 

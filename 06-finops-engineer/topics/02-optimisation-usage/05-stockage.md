@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Stockage » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Optimizations** (côté usage ; capability **Usage Optimization**, activités *Waste reduction* et définition des politiques de rétention par Engineering).
 
 ## L'essentiel en 5 lignes
-- Tiers Blob Azure : **Hot** (aucune durée minimale) · **Cool 30 j** · **Cold 90 j** · **Archive 180 j**, hors ligne, réhydratation **jusqu'à 15 h** (priorité standard) ; plus c'est froid, moins le Go stocké coûte et **plus lecture, transactions et récupération coûtent**.
-- Supprimer, réécrire ou changer de tier avant la durée minimale = **frais de suppression anticipée au prorata** (Cool supprimé à 21 j → 9 jours facturés) ; Archive seulement en **LRS, GRS, RA-GRS**.
-- **Lifecycle management** (gratuit, seules les opérations *Set Blob Tier* sont facturées) automatise tiering et suppression, mais **ne réhydrate pas** ; **smart tier** (GA) déplace seul entre hot, cool et cold (30 j puis 90 j d'inactivité), sans Archive et **uniquement en ZRS / GZRS / RA-GZRS**.
-- Côté data : **formats colonnes compressés** (Parquet, Delta) = moins de Go stockés **et** moins de données scannées ; `VACUUM` purge les anciens fichiers (rétention **7 jours** par défaut) : la time travel a un coût.
-- « La donnée la moins chère est celle qu'on ne garde pas » : la **rétention** est fixée par politique (Engineering définit *retention, expiry, tiering and reclamation policies*), et la **redondance** ne se paie que si le RPO l'exige.
+- **Principe** : chaque donnée va dans le tier le moins cher compatible avec sa fréquence de lecture, et disparaît quand elle n'a plus de valeur.
+- **Tiers Blob** : Hot, Cool 30 j, Cold 90 j, Archive 180 j hors ligne (réhydratation jusqu'à 15 h) ; plus froid = lecture plus chère.
+- Sortir avant la durée minimale = **frais de suppression anticipée** au prorata ; Archive seulement en LRS, GRS, RA-GRS.
+- **Lifecycle** (gratuite) automatise tiering et suppression sans réhydrater ; **smart tier** déplace seul entre hot, cool, cold, sans Archive, en redondance zonale.
+- **Parquet / Delta** : moins de Go stockés et scannés ; `VACUUM` purge les anciens fichiers ; géo-redondance seulement si le RPO l'exige.
 
-## Tiers et lifecycle
+## Tiers de stockage et cycle de vie
 ### Les tiers Blob Azure
+
 | Tier | Durée minimale (GPv2) | En ligne ? | Latence | Disponibilité (SLA) | Redondance |
 |---|---|---|---|---|---|
 | **Hot** | — | Oui | Millisecondes | 99,9 % | Toutes |
@@ -24,6 +25,7 @@
 - Bases AZ-104 (création, réhydratation, JSON) : fiche [Données : Azure Files et Blob Storage](../../../04-az-104/topics/02-stockage/03-donnees.md).
 
 ### Ce qui fait la facture
+
 | Composant | Évolution vers le froid |
 |---|---|
 | Capacité (€/Go-mois) | **Baisse** |
@@ -41,6 +43,7 @@ Règle : si le blob est supprimé, **réécrit** (Put Blob, Put Block List, Copy
 - Un blob en **soft delete** n'est considéré supprimé qu'à l'expiration de la rétention de soft delete.
 
 ### Archive : réhydratation
+
 | Priorité | Délai (objets < 10 Go) | Coût |
 |---|---|---|
 | **Standard** (défaut) | **Jusqu'à 15 h** | Standard |
@@ -58,12 +61,14 @@ Règle : si le blob est supprimé, **réécrit** (Put Blob, Put Block List, Copy
 - Les lifecycle policies n'agissent pas sur le tiering des objets en smart tier, mais **les suppressions s'appliquent**.
 
 ### Lifecycle management
+
 | Élément | Détail |
 |---|---|
 | Coût | Policy **gratuite** ; opérations **Set Blob Tier** facturées ; suppressions **gratuites** |
 | Délai | Jusqu'à **24 h** après création ou modification pour la première exécution ; exécution périodique |
 | Conditions | Création, dernière modification, **dernier accès** (si le suivi d'accès est activé : chaque mise à jour facturée au plus une fois par 24 h par objet), dernier changement de tier |
-| Actions | `tierToCool`, `tierToCold`, `tierToArchive`, `delete`, `enableAutoTierToHotFromCool` (avec `daysAfterLastAccessTimeGreaterThan`, au plus une remontée en hot par 30 jours) ; sur blob de base, **versions** et **snapshots** ; plusieurs actions sur un même blob → la **moins chère** s'applique (delete < archive < cool) |
+| Actions | `tierToCool`, `tierToCold`, `tierToArchive`, `delete`, `enableAutoTierToHotFromCool` (avec `daysAfterLastAccessTimeGreaterThan`, au plus une remontée en hot par 30 jours) ; sur blob de base, **versions** et **snapshots** |
+| Conflit d'actions | Plusieurs actions sur un même blob → la **moins chère** s'applique (delete < archive < cool) |
 | Règles et filtres | Jusqu'à **100 règles** par policy ; `blobTypes`, `prefixMatch` (commence par le **nom du conteneur**, sans wildcard), `blobIndexMatch` ; jusqu'à **10 préfixes** et **10 conditions de tag** par règle ; pas de filtre d'exclusion |
 | Versions | La version courante n'est **pas supprimée** tant que ses versions précédentes et snapshots existent : inclure `version` et `snapshot` dans la règle de suppression |
 | Limites | Ne **réhydrate pas** ; pas d'action delete dans un conteneur **immuable** ; avec soft delete, la suppression place l'objet en soft delete ; n'agit pas sur `$logs` et `$web` |
@@ -113,9 +118,10 @@ az storage account blob-service-properties update -g rg-data --account-name stlo
 100 To de logs en Hot à 0,020 €/Go ; 80 % lus moins d'une fois par an → Cold à 0,004 €/Go (prix fictifs).
 1. Volume déplacé : 80 % × 100 000 Go = **80 000 Go**.
 2. Économie : 80 000 × (0,020 − 0,004) = **1 280 €/mois** (15 360 €/an).
-3. À vérifier avant : coût des lectures résiduelles, durée minimale de 90 jours, et rétention légale (supprimer ce qui n'a plus de valeur rapporte encore plus).
+3. Avant de déplacer, contrôler : coût des lectures résiduelles, durée minimale de 90 jours, et rétention légale (supprimer ce qui n'a plus de valeur rapporte encore plus).
 
 ### Équivalents AWS et Google Cloud
+
 | AWS S3 | Durée minimale | Taille min. facturée | Accès |
 |---|---|---|---|
 | S3 Standard | — | — | ms |
@@ -128,7 +134,7 @@ az storage account blob-service-properties update -g rg-data --account-name stlo
 - Intelligent-Tiering : **30 jours** sans accès → Infrequent Access ; **90 jours** → Archive Instant Access ; tiers optionnels **Archive Access** (≥ 90 j) et **Deep Archive Access** (≥ 180 j), asynchrones.
 - Google Cloud Storage : Standard (—), **Nearline 30 j**, **Coldline 90 j**, **Archive 365 j** ; toutes les classes sont **en ligne** (Archive accessible en millisecondes, avec frais de récupération) ; **Autoclass** gère les transitions automatiquement.
 
-## Parquet et Delta
+## Formats colonnes : Parquet et Delta
 ### Pourquoi les formats colonnes
 - **Colonnes + compression** : on stocke moins de Go et chaque requête ne lit que les colonnes utiles ; les statistiques par fichier permettent de **sauter** des fichiers (*data skipping*).
 - Double effet coût : **stockage** plus petit **et compute** plus court (moins de données scannées), ce qui compte sur les moteurs facturés au volume scanné ou au temps de calcul.
@@ -139,6 +145,7 @@ Exemple (ratio de compression **fictif**, à mesurer sur ses propres données) :
 3. Si le moteur est facturé 5 € par To scanné (prix fictif) : 50 €/requête en CSV contre quelques euros en Parquet ; × 300 requêtes/mois, c'est l'effet le plus fort.
 
 ### Delta Lake : entretenir la table
+
 | Commande / fonction | Effet coût |
 |---|---|
 | `OPTIMIZE` / **liquid clustering** | Moins de petits fichiers, meilleur data skipping → moins de compute par requête |
@@ -151,6 +158,7 @@ Exemple (ratio de compression **fictif**, à mesurer sur ses propres données) :
 - Détails : fiches DE Pro [Plateforme](../../../02-databricks-de-professional/topics/05-cost-performance/01-plateforme.md) et [Layout](../../../02-databricks-de-professional/topics/05-cost-performance/02-layout.md).
 
 Exemple (prix fictifs) : table de 2 To, des `MERGE` réécrivent **100 Go** de fichiers par jour.
+
 | Rétention des anciens fichiers | Volume obsolète conservé | Coût à 0,02 €/Go |
 |---|---|---|
 | 7 jours | ≈ 700 Go | **14 €/mois** |
@@ -159,6 +167,7 @@ Exemple (prix fictifs) : table de 2 To, des `MERGE` réécrivent **100 Go** de f
 
 ## Rétention et suppression
 ### Fixer la rétention par politique
+- Règle : **la donnée la moins chère est celle qu'on ne garde pas**. Sans rétention définie, le stockage ne fait que croître.
 - Responsabilité Engineering (page Usage Optimization) : *« Define retention, expiry, tiering, and reclamation policies. »*
 - Une rétention se décide avec le métier et la conformité (durée légale, besoin d'audit, RPO), puis s'**implémente** (lifecycle, rétention de sauvegarde, rétention des logs) et se **vérifie**.
 
@@ -172,6 +181,7 @@ Exemple (prix fictifs) : table de 2 To, des `MERGE` réécrivent **100 Go** de f
 | Tables Delta | Versions anciennes | `VACUUM` / predictive optimization |
 
 ### Redondance : payer le RPO, pas plus
+
 | Redondance | Copies | Coût relatif | Particularités coût |
 |---|---|---|---|
 | **LRS** | 3 dans un datacenter | Le plus bas | Archive OK ; smart tier impossible |
@@ -190,6 +200,7 @@ Exemple (prix fictifs) : table de 2 To, des `MERGE` réécrivent **100 Go** de f
 
 ## Tableaux de comparaison / de décision
 ### Quel tier pour quel profil
+
 | Profil d'accès | Choix |
 |---|---|
 | Lu tous les jours | **Hot** |
@@ -200,6 +211,7 @@ Exemple (prix fictifs) : table de 2 To, des `MERGE` réécrivent **100 Go** de f
 | Sans valeur après N jours | **Delete** via lifecycle |
 
 ### Tiering manuel, lifecycle ou smart tier ?
+
 | Besoin | Outil |
 |---|---|
 | Règles connues (âge, préfixe, tag), Archive nécessaire | **Lifecycle policy** |

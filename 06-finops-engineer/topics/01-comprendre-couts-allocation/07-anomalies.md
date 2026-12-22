@@ -2,15 +2,17 @@
 > Fiche détaillée du sujet « Anomalies » de la mind map de [01 — Comprendre les coûts et les allouer](../01-comprendre-couts-allocation.md). Domaine officiel : **Data** et **Automation** (thèmes du cours FCE), capability **Anomaly Management** du domaine *Understand Usage & Cost*.
 
 ## L'essentiel en 5 lignes
-- Définition Framework : *« Detect, identify, alert and manage unexpected or unforecasted technology cost and usage irregularities »* ; cycle : **détecter → notifier le bon propriétaire → analyser / catégoriser (vrai ou faux positif) → résoudre → documenter**.
-- **Budget** = seuil fixe cumulé sur une période (enveloppe) ; **anomalie** = écart à l'attendu modélisé sur l'historique (surprise), détectable même sous le budget. Un budget Azure **n'arrête rien**.
-- Détecter **par sous-catégorie** (service × compte × région × tag) et en **coût amorti** : sur le total net, un crédit ou une baisse ailleurs masque un pic ; un achat d'engagement en billed crée un faux positif.
-- Le **routage** repose sur les métadonnées d'allocation : pas de tag, pas de propriétaire, pas d'action (Walk : *« Unexpected spending automatically routed to responsible teams »*).
-- Résoudre = **corriger l'environnement** (supprimer, redimensionner, réparer) **ou ajuster l'attendu** (lancement prévu, croissance) ; dans les deux cas, documenter. Les lancements prévus sont annoncés en amont.
-
-Bases Practitioner : [Anomaly Management FOCP](../../../03-finops-practitioner/topics/03-understand-usage-cost/06-anomaly-management.md). Ici : détection en SQL, services natifs, routage et automatisation.
+- **Principe** : un budget surveille une enveloppe, la détection d'anomalie une surprise ; on détecte par segment, on route au propriétaire, on corrige ou ajuste.
+- Cycle Framework : détecter, notifier le bon propriétaire, analyser et catégoriser (vrai ou faux positif), résoudre, documenter.
+- Détecter par segment et en `EffectiveCost` : sur le total net, un crédit masque un pic ; en billed, un achat crée un faux positif.
+- Routage par les métadonnées d'allocation : pas de tag, pas de propriétaire, pas d'action. Un budget Azure n'arrête jamais les ressources.
+- Résoudre = corriger l'environnement ou ajuster l'attendu (lancement prévu), puis documenter ; une anomalie légitime ne se supprime pas.
 
 ## Le cadre Framework
+Bases Practitioner : [Anomaly Management FOCP](../../../03-finops-practitioner/topics/03-understand-usage-cost/06-anomaly-management.md). Ici : détection en SQL, services natifs, routage et automatisation.
+
+Définition Framework : *« Detect, identify, alert and manage unexpected or unforecasted technology cost and usage irregularities »*.
+
 | Étape | Contenu officiel |
 |---|---|
 | Detect anomalies | Choisir les outils de détection, documenter comment les alertes sont créées et journalisées et qui en est responsable, alerter les bonnes personnes par les bons canaux |
@@ -26,6 +28,7 @@ Bases Practitioner : [Anomaly Management FOCP](../../../03-finops-practitioner/t
 | Run | *« Automation created to detect, suggest resolution, or resolve anomalous spending alerts »* ; seuils liés aux composants de service et mis à jour avec leur cycle de vie ; résolution de chaque anomalie capturée |
 
 ### KPIs
+
 | KPI | Formule | Repère |
 |---|---|---|
 | **Anomaly Detection Rate** | Total Cost of Anomaly Spikes / Total Spend = Anomaly Cost % | Vert < 2 %, jaune 2 à 7 %, rouge > 7 % (à ajuster) ; la page écrit « Total AI Spend » au dénominateur |
@@ -38,7 +41,8 @@ Un cluster GPU de test oublié ajoute **480 €/jour** à un service dont la dé
 - Unpredicted variance (2 jours) = (1 300 − 820) × 2 = **960 €**.
 - Cost avoidance = 480 × 20 = **9 600 €** (dépense évitée, pas une baisse de la facture existante ; voir [Savings vs avoidance](../../../03-finops-practitioner/topics/04-quantify-business-value/06-savings-vs-avoidance.md)).
 
-## Budget vs détection d'anomalie
+## Budget ou détection d'anomalie
+
 | | Budget | Détection d'anomalie |
 |---|---|---|
 | Logique | Seuil fixe cumulé sur une période | Écart à ce qui était attendu (modèle sur l'historique) |
@@ -46,7 +50,9 @@ Un cluster GPU de test oublié ajoute **480 €/jour** à un service dont la dé
 | Réglage | Montant + seuils en % | Peu de réglages (sensibilité, périmètre) |
 | Faux positifs typiques | Achat d'engagement en coût actual | Lancement prévu, fin de mois, saisonnalité courte |
 
+## Services natifs Azure et AWS (approfondissement)
 ### Azure
+
 | | Budget Cost Management | Anomaly detection Cost Management |
 |---|---|---|
 | Base de coût | **Actual** (pas d'amortissement) | Usage quotidien de la subscription |
@@ -68,7 +74,7 @@ Un cluster GPU de test oublié ajoute **480 €/jour** à un service dont la dé
 - Analyse des causes racines classées par impact en dollars selon 4 dimensions : service, compte, région, usage type.
 - Ne surveille pas les produits **Marketplace** (sauf modèles tiers sur Amazon Bedrock) : utiliser un budget filtré sur l'entité de facturation.
 
-## Par sous catégorie
+## Détecter par segment, pas sur le total
 ### Pourquoi pas le total
 - Le total net **compense** : un crédit de 2 000 € le même jour masque un pic de 1 500 €.
 - Un petit service qui triple reste invisible dans un total de 200 000 €/mois.
@@ -116,7 +122,7 @@ ORDER BY delta DESC;
 - La fenêtre exclut le jour courant (`1 PRECEDING`) pour que le pic ne gonfle pas sa propre référence.
 - Ajouter la saisonnalité hebdomadaire (comparer au même jour des semaines précédentes) réduit les faux positifs du lundi.
 
-## Router via tags
+## Router l'alerte grâce aux tags
 - **Pas de tag, pas de propriétaire, pas d'action** : la qualité de l'allocation conditionne le délai de résolution (voir [Allocation](05-allocation.md)).
 - Table de routage : `Tags.team` → canal / file d'attente ; à défaut `SubAccountId` → propriétaire du compte ; à défaut, équipe FinOps (et le cas alimente le KPI de non alloué).
 - Le message d'alerte contient : segment, coût observé vs attendu, delta, premier jour, top ressources, lien vers la vue détaillée, propriétaire, action attendue.
@@ -138,7 +144,8 @@ LEFT JOIN account_owners o USING (SubAccountId);
 | Page d'astreinte | Montant horaire élevé et en croissance (fuite active) |
 | Remédiation automatique | Cas connus et réversibles (ex. arrêter un environnement de test hors horaires) ; voir [Remédiation](../05-automatisation-gouvernance/06-remediation.md) |
 
-## Corriger ou ajuster
+## Corriger l'environnement ou ajuster l'attendu
+
 | Diagnostic | Exemple | Résolution |
 |---|---|---|
 | Vrai positif, gaspillage | Ressource oubliée, boucle de logs, job relancé en boucle, egress inattendu | **Corriger l'environnement** : supprimer, réduire, réparer ; chiffrer la cost avoidance |
@@ -161,6 +168,7 @@ LEFT JOIN account_owners o USING (SubAccountId);
 8. Résolution tracée (catégorie, cause, montant, délai) et revue périodique des faux positifs.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil |
 |---|---|
 | Ne pas dépasser une enveloppe mensuelle | Budget (seuils actual et forecasted) |

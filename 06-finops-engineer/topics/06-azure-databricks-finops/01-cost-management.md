@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « Cost Management » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thèmes FCE transposés : **Cloud Journey for Organizations**, **Data**, **FOCUS**, **Data-Driven Decision Making**.
 
 ## L'essentiel en 5 lignes
-- **Scopes** : RBAC (management group, subscription, resource group) et facturation (EA : enrollment, department, enrollment account ; MCA : billing account, billing profile, invoice section). Où l'on regarde un coût = où l'on configure budgets, exports et allocation.
-- **Export *Cost and usage details (FOCUS)*** : combine actual et amortized, version **1.2-preview** (EA et MCA), CSV (None/Gzip) ou **Parquet (None/Snappy)**, partitionnement **toujours actif** (fichiers < 1 Go non compressés) décrit par `manifest.json` ; **pas** au scope management group, **pas** en MOSA (pay-as-you-go).
-- **Budgets Azure** : jusqu'à **5 seuils** *Actual* ou *Forecasted*, évaluation toutes les **24 h**, sur le coût **actual** (sans amortissement) ; **action groups** aux scopes subscription et RG seulement ; un budget **ne stoppe rien**.
-- **Anomalies** : modèle univarié (WaveNet) entraîné sur **60 jours**, lancé **36 h** après la fin de la journée UTC, **par subscription** ; alertes d'anomalie : scope subscription, **5 règles max**, un e-mail par détection.
-- **Allocation** : *tag inheritance* (tags de subscription / RG, et billing profile / invoice section en MCA, écrits dans les **lignes d'usage**, pas sur les ressources) et *cost allocation rules* (EA et MCA, achats exclus, **aucun effet sur la facture**).
+- **Principe** : Cost Management porte la **vérité financière** Azure ; tout se règle à un scope, et les exports FOCUS alimentent les autres outils.
+- **Export FOCUS** : actual et amortized réunis, Parquet ou CSV, partitionné, lu via `manifest.json` ; impossible au scope management group et en pay-as-you-go.
+- **Budget** : alerte sur le coût actual, évaluée toutes les 24 h, sans rien stopper ; seul l'action group (subscription, RG) agit.
+- **Anomalies** : modèle entraîné sur 60 jours, évalué 36 h après la journée ; alertes au scope subscription uniquement.
+- **Allocation** : la tag inheritance tague les **lignes de coût**, pas les ressources ; les cost allocation rules ne changent jamais la facture.
 
-## Scopes EA MCA
+## Scopes : où l'on regarde et où l'on configure
 
 ### Les trois familles de scopes
+
 | Famille | Scopes | Qui y accède |
 |---|---|---|
 | RBAC Azure | Management group, subscription, resource group | Rôles Azure : Owner, Contributor, Reader, **Cost Management Contributor / Reader** |
@@ -41,9 +42,10 @@ Prérequis : [AZ-104 — Coûts](../../../04-az-104/topics/01-identites-gouverna
 - **Group by** : tag, meter, resource, resource group, cost allocation… **Métrique** : *Actual cost* ou *Amortized cost*.
 - *Actual* = ce qui est facturé (un achat de reservation apparaît en une fois). *Amortized* = l'achat réparti sur les jours couverts, et la part inutilisée visible comme telle. En FOCUS : **BilledCost** contre **EffectiveCost** (voir [FCE — FOCUS](../01-comprendre-couts-allocation/04-focus.md)).
 
-## Export FOCUS Parquet
+## Exports de coûts au format FOCUS
 
 ### Datasets d'export
+
 | Dataset | Contenu | Remarque |
 |---|---|---|
 | Cost and usage details (**actual**) | Usage et achats, tels que facturés | — |
@@ -57,6 +59,7 @@ Prérequis : [AZ-104 — Coûts](../../../04-az-104/topics/01-identites-gouverna
 - On peut choisir une version antérieure d'un dataset pour ne pas casser un pipeline existant.
 
 ### Fréquences, format, destination
+
 | Réglage | Valeurs |
 |---|---|
 | Fréquence (cost and usage) | Ponctuelle ; **quotidienne** (month-to-date) ; mensuelle (mois précédent) ; mensuelle (mois de facturation précédent) |
@@ -72,6 +75,7 @@ Prérequis : [AZ-104 — Coûts](../../../04-az-104/topics/01-identites-gouverna
 - **Les 5 premiers jours du mois**, un export quotidien tourne **deux fois** : le run visible (mois courant) et un run invisible qui réécrit le **mois précédent**, pour capter les frais tardifs (jusqu'à 72 h après la clôture). Un export créé entre le 1er et le 5 ne génère pas le mois précédent.
 
 ### Historique
+
 | Dataset | Portail (*Export selected dates*, mois par mois) | API REST |
 |---|---|---|
 | Cost and usage (actual, amortized, FOCUS) | **13 mois** | **7 ans** |
@@ -85,81 +89,20 @@ Prérequis : [AZ-104 — Coûts](../../../04-az-104/topics/01-identites-gouverna
 - **MOSA** (pay-as-you-go) : pas de dataset FOCUS.
 - Droits sur la subscription : Owner (tout), Contributor (ses exports), Reader (planifier ce qu'il peut voir).
 
-### Stockage derrière un pare-feu
-- Activer *Allow trusted Azure services access* (activé automatiquement à la création si oublié).
-- À la création, Cost Management crée une **managed identity system-assigned** et lui donne **Storage Blob Data Contributor** au scope du conteneur : il faut `Microsoft.Authorization/roleAssignments/write` (Owner ou rôle custom) pendant la création seulement.
-- *Permitted scope for copy operations* doit valoir *From any storage account* ; API REST : version **2023-08-01** ou plus ; même tenant seulement.
-
-```bash
-# Squelette d'un export FOCUS quotidien par l'API REST (via az rest).
-# Champs repris du manifest et de la doc Exports ; noms exacts et version d'API à vérifier.
-az rest --method put \
-  --url "https://management.azure.com/subscriptions/$SUB/providers/Microsoft.CostManagement/exports/focus-daily?api-version=2025-03-01" \
-  --body '{
-    "identity": {"type": "SystemAssigned"}, "location": "global",
-    "properties": {
-      "schedule": {"status": "Active", "recurrence": "Daily",
-                   "recurrencePeriod": {"from": "2027-01-01T00:00:00Z", "to": "2027-12-31T00:00:00Z"}},
-      "format": "Parquet", "compressionMode": "snappy",
-      "partitionData": true, "dataOverwriteBehavior": "OverwritePreviousReport",
-      "deliveryInfo": {"destination": {"resourceId": "'$STG_ID'", "container": "finops", "rootFolderPath": "focus"}},
-      "definition": {"type": "FocusCost", "timeframe": "MonthToDate",
-                     "dataSet": {"granularity": "Daily", "configuration": {"dataVersion": "1.2-preview"}}}
-    }}'
-```
-
-### Lab A (fiche parente) pas à pas
+### Lab A de la fiche parente, pas à pas
 1. Compte de stockage Standard LRS, *hierarchical namespace* activé, conteneur `finops`.
 2. Cost Management → scope subscription (ou billing profile MCA) → **Exports** → **+ Create** → *Create your own export* → **+ Add export** : *Cost and usage details (FOCUS)*, version la plus récente, *Daily export of month-to-date costs*.
 3. Destination `finops/focus`, **Parquet + Snappy**. **Review + create**, puis **Run now** et *Export selected dates* pour le mois précédent.
 4. Attendu (jusqu'à 24 h) : `part_*.parquet` + `manifest.json` ; les lignes *Azure Databricks* (DBU) d'un côté, les VM du managed RG de l'autre. Comparer **BilledCost** et **EffectiveCost** sur une ligne couverte par une reservation ou un DBCU.
 
-## Budgets et anomalies
+## Budgets et détection d'anomalies
 
 ### Budgets Azure
-| Élément | Valeur |
-|---|---|
-| Scopes | MG, subscription, RG ; EA billing account, department, enrollment account ; MCA billing account (évalué en **USD**), billing profile, invoice section, customer (devise de facturation) |
-| Période | Mensuelle, trimestrielle, annuelle (ou *billing month / quarter / year* pour PAYG, MSDN, Visual Studio) ; le trimestre et l'année sont répartis également sur les mois |
-| Seuils | Au moins **1**, jusqu'à **5 seuils** et **5 e-mails** ; type **Actual** ou **Forecasted** ; plage **0,01 % à 1 000 %** |
-| Évaluation | Toutes les **24 h** ; e-mail en général **dans l'heure** qui suit |
-| Coût évalué | **Actual**, sans amortissement ; inclut les achats (filtrer *Publisher Type = Azure* et *Charge Type = Usage* pour n'avoir que la consommation) |
-| Action groups | **Subscription et RG seulement** (Logic App, Function, runbook, webhook, push mobile) |
-| Droits | Owner ; Contributor et **Cost Management Contributor** (leurs budgets) ; Reader et Cost Management Reader (lecture) |
-| Devise | Une seule devise dans le scope (pas d'évaluation multidevise) |
-
-- Un budget **notifie** ; c'est l'**action group** (runbook qui désalloue des VM, Logic App qui ouvre un ticket) qui agit. Concept neutre : *alerting* contre *automated response*.
-- Un budget expiré est supprimé automatiquement ; un budget créé en PowerShell **n'envoie pas de notifications** (doc), préférer l'API REST, Bicep ou le portail.
-- Détails d'administration (création portail, scénario de désallocation) : [AZ-104 — Coûts](../../../04-az-104/topics/01-identites-gouvernance/04-couts.md).
-
-```bicep
-// Budget mensuel de subscription en IaC (FinOps as code). Version d'API à adapter.
-targetScope = 'subscription'
-param actionGroupId string
-resource budget 'Microsoft.Consumption/budgets@2023-05-01' = {
-  name: 'bud-data-platform'
-  properties: {
-    category: 'Cost'
-    amount: 12000
-    timeGrain: 'Monthly'
-    timePeriod: { startDate: '2027-01-01' }
-    notifications: {
-      actual80: {
-        enabled: true, operator: 'GreaterThanOrEqualTo', threshold: 80
-        thresholdType: 'Actual', contactEmails: [ 'finops@contoso.com' ], contactGroups: [ actionGroupId ]
-      }
-      forecast100: {
-        enabled: true, operator: 'GreaterThanOrEqualTo', threshold: 100
-        thresholdType: 'Forecasted', contactEmails: [ 'finops@contoso.com' ]
-      }
-    }
-  }
-}
-```
-
-Exemple chiffré : budget mensuel de 12 000 €, seuils *Actual* 80 % et *Forecasted* 100 %. Le 12 du mois, l'actual cumulé vaut 5 200 € et la prévision de fin de mois 13 100 € : seule l'alerte *Forecasted* part (13 100 ≥ 12 000), l'alerte *Actual* partira quand le cumul atteindra 9 600 €.
+Règle : un budget **alerte** (jusqu'à 5 seuils *Actual* ou *Forecasted*, évalués toutes les **24 h** sur le coût **actual**, non amorti) ; seul un **action group**, aux scopes **subscription et RG**, peut agir (runbook, Logic App, webhook). Scopes, périodes, droits, Bicep et exemple chiffré : fiche de référence [FCE — Budgets et dashboards](../04-valeur-prevision/05-budgets-dashboards.md) ; administration : [AZ-104 — Coûts](../../../04-az-104/topics/01-identites-gouvernance/04-couts.md).
+- Spécificités Azure à garder : au scope MCA billing account, le budget est évalué en **USD** ; un budget trimestriel ou annuel est réparti également sur les mois.
 
 ### Détection d'anomalies
+
 | Élément | Valeur |
 |---|---|
 | Où | Cost analysis, **smart views**, au scope **subscription** (Insights) |
@@ -184,7 +127,7 @@ Concept FCE : l'anomalie est un **écart à l'attendu**, détecté avec un **dé
 3. Filtrer le RG, *Group by Resource*, puis *Group by Meter* : un meter qui remplace un autre (ex. VpnGw1 → VpnGw3) révèle un changement de SKU.
 4. Trouver le responsable : Activity log, droits sur le scope parent, tags `owner`.
 
-## Allocation et tag inheritance
+## Allocation : tag inheritance et cost allocation rules
 
 ### Tag inheritance (Cost Management)
 - Disponible en **EA, MCA et MPA** (Azure plan) ; réglée au scope EA billing account, MCA billing profile ou subscription.
@@ -195,6 +138,7 @@ Concept FCE : l'anomalie est un **écart à l'attendu**, détecté avec un **dé
 - Droits : Cost Management Contributor (subscription), Enterprise Administrator (EA), Billing profile contributor (MCA).
 
 ### Cost allocation rules
+
 | Élément | Valeur |
 |---|---|
 | Contrats | **EA**, **MCA-E** et MCA online |
@@ -214,20 +158,37 @@ Concept FCE : l'anomalie est un **écart à l'attendu**, détecté avec un **dé
 Une subscription `sub-data-shared` coûte 30 000 € par mois (VM du managed RG, stockage, réseau). Trois équipes consomment. Règle *Compute cost* vers les subscriptions des équipes dont le compute vaut 50 000 €, 30 000 € et 20 000 € : parts de 50 %, 30 %, 20 %, soit 15 000 €, 9 000 €, 6 000 € réaffectés. Côté FinOps : c'est du **showback / chargeback** fait dans l'outil, sans toucher la facture (voir [FCE — Allocation](../01-comprendre-couts-allocation/05-allocation.md)).
 
 ## Advisor, catégorie Cost
-Recommandations de rightsizing de VM et VMSS (le levier d'usage côté Azure ; les leviers Databricks sont dans [07 — Leviers](07-leviers.md)).
+Règle : Advisor recommande l'arrêt, le redimensionnement ou une B-series à partir des percentiles de CPU, mémoire et réseau, mais il calcule ses économies au **prix public**, sans les reservations ni les savings plans existants : un resize vers une autre série peut faire **perdre** une reservation et **augmenter** le coût. Seuils, lookback et limites : fiche de référence [FCE — Rightsizing](../02-optimisation-usage/02-rightsizing.md).
+- Advisor propose aussi des achats de reservations et de savings plans ([02 — Engagements Azure](02-engagements-azure.md)), la liste des ressources inactives et un **Advisor score**.
+- Les VM du managed RG Databricks se dimensionnent par la configuration du cluster (type de nœud, autoscaling), pas en redimensionnant la VM dans Azure ; les leviers Databricks sont dans [07 — Leviers](07-leviers.md).
 
-| Recommandation | Règle (doc Advisor) |
-|---|---|
-| **Shutdown** | P95 du CPU max (somme des cœurs) < **3 %**, P100 du CPU moyen sur les **3 derniers jours** ≤ **2 %**, réseau sortant < **2 %** sur 7 jours ; la mémoire n'est pas considérée |
-| **Resize** | CPU, mémoire et réseau sortant. Cible *user-facing* : P95 CPU et réseau ≤ **40 %**, P99 mémoire ≤ **60 %** ; *non user-facing* : **80 %** / **80 %** |
-| **Burstable** | Vers une **B-series** de même nombre de cœurs si le CPU moyen est sous la ligne de base et le P95 sous 2 fois la ligne de base |
+## Exports par l'API et stockage protégé (approfondissement)
 
-- Métriques échantillonnées toutes les 30 s, agrégées à 1 min puis 30 min. **Lookback** par défaut 7 jours, configurable à **7, 14, 21, 30, 60 ou 90 jours** (prise en compte sous **48 h**). Le filtre de CPU moyen par subscription **filtre** les recommandations sans changer leur calcul (sous 24 h).
-- Peut proposer une taille plus petite de la même famille, une génération plus récente (D3v2 → D2v3) ou une **autre famille** (D3v2 → E3v2).
-- Limites : économies au **prix public**, sans les remises ni les **reservations / savings plans** existants. Un resize de série peut faire **perdre** une reservation et **augmenter** le coût.
-- Les VM du managed RG Databricks se dimensionnent par la configuration du cluster (type de nœud, autoscaling), pas en redimensionnant la VM dans Azure.
+### Stockage derrière un pare-feu
+- Activer *Allow trusted Azure services access* (activé automatiquement à la création si oublié).
+- À la création, Cost Management crée une **managed identity system-assigned** et lui donne **Storage Blob Data Contributor** au scope du conteneur : il faut `Microsoft.Authorization/roleAssignments/write` (Owner ou rôle custom) pendant la création seulement.
+- *Permitted scope for copy operations* doit valoir *From any storage account* ; API REST : version **2023-08-01** ou plus ; même tenant seulement.
+
+```bash
+# Squelette d'un export FOCUS quotidien par l'API REST (via az rest).
+# Champs repris du manifest et de la doc Exports ; adapter la version d'API à celle du moment.
+az rest --method put \
+  --url "https://management.azure.com/subscriptions/$SUB/providers/Microsoft.CostManagement/exports/focus-daily?api-version=2025-03-01" \
+  --body '{
+    "identity": {"type": "SystemAssigned"}, "location": "global",
+    "properties": {
+      "schedule": {"status": "Active", "recurrence": "Daily",
+                   "recurrencePeriod": {"from": "2027-01-01T00:00:00Z", "to": "2027-12-31T00:00:00Z"}},
+      "format": "Parquet", "compressionMode": "snappy",
+      "partitionData": true, "dataOverwriteBehavior": "OverwritePreviousReport",
+      "deliveryInfo": {"destination": {"resourceId": "'$STG_ID'", "container": "finops", "rootFolderPath": "focus"}},
+      "definition": {"type": "FocusCost", "timeframe": "MonthToDate",
+                     "dataSet": {"granularity": "Daily", "configuration": {"dataVersion": "1.2-preview"}}}
+    }}'
+```
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil Azure |
 |---|---|
 | Données brutes multi-cloud pour un lakehouse FinOps | Export **FOCUS** Parquet quotidien |

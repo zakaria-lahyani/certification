@@ -2,23 +2,24 @@
 > Fiche détaillée du sujet « Guardrail ou gate » de la mind map de [05 — Automatisation et gouvernance](../05-automatisation-gouvernance.md). Domaine officiel : **Automation** (thème officiel du cours ; liens avec *The Iron Triangle* ; capability *Governance, Policy & Risk* du domaine *Manage the FinOps Practice*).
 
 ## L'essentiel en 5 lignes
-- **Guardrail** : contrôle **automatique** intégré au chemin (*paved road*) qui guide, corrige ou **bloque** sans qu'un humain ait à juger ; le Framework les définit comme *« formal processes, architectural controls, and structural constraints »* qui tracent des **chemins obligatoires** (workflows d'approbation, contrôles d'accès, **blocage automatique**).
-- **Gate** : **point de passage** qui exige une **décision explicite** (approbation humaine, comité, seuil) avant de continuer ; il ajoute de la **latence**.
-- Choix : décision **fréquente, faible valeur, réversible, règle binaire, petit rayon d'impact** → guardrail ; décision **rare, gros montant, irréversible, contextuelle, prod multi-équipes** → gate.
-- Lien *The Iron Triangle* (coût, vitesse, qualité) : trop de gates = contrôle du coût au prix de la **vitesse** ; les guardrails automatisés réduisent ce compromis.
-- Toute règle bloquante a besoin d'un **chemin d'exception tracé** (demandeur, approbateur, motif, **date d'expiration**, revue) ; sinon on pousse au contournement, mesuré par *Guardrail Effectiveness*.
+- **Principe** : un **guardrail** s'applique tout seul sur le chemin ; un **gate** attend une décision humaine. Les deux sont obligatoires, seul le gate ralentit.
+- Le Framework définit les guardrails comme des **chemins obligatoires** (processus formels, contrôles d'architecture, contraintes structurelles) ; un guardrail peut **bloquer**.
+- Décision fréquente, petite, réversible, binaire, locale → guardrail ; rare, gros montant, irréversible, contextuelle, prod → gate.
+- *The Iron Triangle* : trop de gates protège le coût au prix de la **vitesse** ; guardrails automatiques et gates ciblés limitent ce compromis.
+- Toute règle bloquante a un **chemin d'exception tracé** : motif, approbateur, **date d'expiration**, revue. Sinon, contournement (*Guardrail Effectiveness*).
 
 ## Vocabulaire du Framework
+
 | Mécanisme | Nature | Quand (Framework) |
 |---|---|---|
 | **Guidelines** | Bonnes pratiques **recommandées**, non obligatoires (*advisory*) | Quand la bonne approche **dépend du contexte** |
-| **Guardrails** | Chemins **obligatoires** : processus formels, contrôles d'architecture, contraintes structurelles | Pour **retirer les options non conformes** et réduire le jugement sur les décisions à faible valeur |
+| **Guardrails** | Chemins **obligatoires** : *« formal processes, architectural controls, and structural constraints »* (workflows d'approbation, contrôles d'accès, blocage automatique) | Pour **retirer les options non conformes** et réduire le jugement sur les décisions à faible valeur |
 | **Automation** | Conformité **encodée** dans les systèmes (policy as code, détection, alerte, remédiation, rapport) | Sa part **croît avec la maturité** |
 
 - Nuance : dans le Framework, un *workflow d'approbation* peut être un guardrail (chemin obligatoire). Dans la pratique d'ingénierie et à l'examen, on oppose **guardrail automatique** (pas de jugement humain à chaque occurrence) et **gate** (jugement humain explicite). Les deux sont obligatoires ; seul le gate attend quelqu'un.
 - Un guardrail peut **bloquer**, pas seulement alerter (définition du cours).
 
-## Guardrail automatique
+## Le guardrail : un contrôle automatique sur le chemin
 ### Caractéristiques
 - **Intégré au chemin** : le développeur le rencontre sans le chercher (module IaC, politique cloud, template).
 - **Instantané** : réponse en secondes (refus de l'API, échec de CI, correction automatique).
@@ -26,6 +27,7 @@
 - **Préfère corriger à bloquer** quand c'est possible (héritage de tag plutôt que refus).
 
 ### Exemples par type
+
 | Type | Exemple | Effet |
 |---|---|---|
 | **Correctif** | `modify` hérite `cost-center` du RG | Aucun blocage, ressource conforme |
@@ -38,13 +40,14 @@
 - L'équipe plateforme fournit des **chemins pavés** (modules, templates, catalogues de services) déjà conformes : la conformité devient le chemin **le plus court**.
 - Les politiques bloquantes servent de **bordure** pour ce qui sort du chemin.
 
-## Gate approbation humaine
+## Le gate : une approbation humaine explicite
 ### Caractéristiques
 - Une personne ou une instance **décide** : owner budgétaire, Finance, comité d'architecture, Procurement.
 - **Latence** : minutes à semaines selon l'instance.
 - Justifié quand l'erreur coûte cher ou ne se rattrape pas.
 
 ### Exemples
+
 | Gate | Déclencheur | Approbateur |
 |---|---|---|
 | Achat de réservation ou savings plan | Recommandation d'achat | Finance + owner de la charge |
@@ -54,6 +57,7 @@
 | Dérogation à une règle bloquante | Demande d'exception | Propriétaire de la politique |
 
 ### Outils qui implémentent un gate
+
 | Outil | Mécanisme |
 |---|---|
 | **Infracost** guardrails | Sur seuil (coût mensuel ajouté, pourcentage, total), un check en échec **bloque le merge** jusqu'à revue, si le check est requis dans le dépôt (GitHub, Azure Repos, GitLab, Bitbucket) |
@@ -67,13 +71,14 @@
 - Bon : **seuil** au-dessus duquel une approbation est requise, guardrails automatiques en dessous.
 - Exemple chiffré : 400 PR d'infrastructure par mois ; 95 % ajoutent moins de 200 €/mois. Gate au-delà de 2 000 €/mois → environ 5 PR/mois à approuver au lieu de 400. La vitesse est préservée, l'humain se concentre sur les décisions qui comptent.
 
-## Exceptions tracées
+## Les exceptions tracées
 ### Pourquoi
 - Une règle sans exception **légitime** pousse au contournement (compte hors organisation, ressource créée hors IaC).
 - Une exception non tracée devient permanente et vide la règle de son sens.
 - Les exceptions sont une **donnée** : leur volume et leur tendance mesurent la qualité de la règle (*Guardrail Effectiveness* : *« Volume and trend of policy exceptions, overrides, and non-compliant provisioning events »*). En Run, elles **alimentent l'évolution des standards**.
 
 ### Contenu minimal d'une exception
+
 | Champ | Exemple |
 |---|---|
 | Demandeur et approbateur | `requestedBy: équipe data`, `approvedBy: FinOps lead` |
@@ -99,6 +104,7 @@
   }
 }
 ```
+
 | | **Exemption** | **Exclusion** (`notScopes`) |
 |---|---|---|
 | Visibilité | Ressource comptée, statut **Exempt** (sous-état = conformité sans l'exemption) | Ressource **hors évaluation** |
@@ -145,6 +151,7 @@
 - Réponse : remplacer par un guardrail automatique sous un **seuil**, garder le gate au-dessus.
 
 ## Tableaux de comparaison / de décision
+
 | Critère | Plutôt guardrail | Plutôt gate |
 |---|---|---|
 | Fréquence de la décision | Élevée, répétitive | Rare |
@@ -243,7 +250,7 @@ Coût mieux contrôlé mais **vitesse dégradée** ; les guardrails automatiques
 </details>
 
 ## Sources
-- https://www.finops.org/framework/capabilities/policy-governance/ — guidelines, guardrails (*formal processes, architectural controls, structural constraints*), automation, KPI *Guardrail Effectiveness*
+- https://www.finops.org/framework/capabilities/governance-policy-risk/ — guidelines, guardrails (*formal processes, architectural controls, structural constraints*), automation, KPI *Guardrail Effectiveness*
 - https://learn.microsoft.com/en-us/azure/governance/policy/concepts/exemption-structure — Waiver / Mitigated, expiresOn, exemption par identité, droits, compliance substate
 - https://learn.microsoft.com/en-us/azure/governance/policy/concepts/assignment-structure — notScopes, nonComplianceMessages
 - https://www.infracost.io/docs/infracost_cloud/guardrails/ — seuils, notification, commentaire, blocage avec approbation

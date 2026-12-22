@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Allumer si utile » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Optimizations** (côté usage ; capability **Usage Optimization**, activités *Workload management* et *Scaling*).
 
 ## L'essentiel en 5 lignes
-- Le Framework demande des ressources **« only run when needed »** : *workload management* = arrêt/démarrage planifié, en priorité des environnements **hors production** ; *scaling* = scaling dynamique pour les usages **variables ou cycliques**.
-- Calcul réflexe : hors prod allumé 12 h × 5 j = **60 h sur 168 h** → environ **64 %** de compute économisé ; 10 h × 5 j ≈ **217 h facturées par mois au lieu de 730** (−70 %).
-- **Stop ≠ Deallocate** : sur Azure, seul l'état **Stopped (deallocated)** (ou *Hibernated (deallocated)*) arrête la facture compute ; une VM *Stopped* depuis l'OS reste facturée ; disques et IP publiques restent facturés dans tous les cas.
-- KPI officiel : **Auto-scaling Efficiency Rate** = coût à capacité maximale pour tenir la demande ÷ coût autoscalé pour la même demande (plus haut = mieux).
-- **Scale-to-zero** pour l'intermittent : Functions **Flex Consumption**, Container Apps (`minReplicas` = **0** par défaut), SQL Database serverless **auto-pause** (15 min à 7 jours en General Purpose), SQL warehouse auto stop ; le prix à payer est le **cold start**.
+- **Principe** : une ressource ne tourne que lorsqu'elle sert ; on éteint le hors prod, on suit la demande, on descend à zéro.
+- **Hors prod en heures ouvrées** : 12 h × 5 j = 60 h sur 168 h, soit environ 64 % de compute économisé.
+- **Stop ≠ Deallocate** : sur Azure, seul *Stopped (deallocated)* arrête la facture compute ; disques et IP publiques restent facturés.
+- **Auto-scaling Efficiency Rate** = coût à capacité maximale ÷ coût autoscalé, pour la même demande ; plus haut = mieux.
+- **Scale-to-zero** pour l'intermittent (Flex Consumption, Container Apps, SQL serverless auto-pause) ; le prix à payer est le cold start.
 
-## Scheduling hors prod
+## Planifier l'arrêt du hors production
 ### Ce que dit le Framework
 - *Workload management* (Usage Optimization) : faire tourner les ressources **seulement quand c'est nécessaire** ; les environnements de pré-production doivent avoir un **start/stop planifié** quand c'est faisable ; pour les services élastiques, **contrôler ce qui déclenche les exécutions** (fonctions, appels d'IA).
 - Cible n° 1 : dev, test, recette, sandboxes, clusters interactifs d'analyse. La production user-facing ne s'éteint pas ; elle **scale**.
@@ -23,6 +23,8 @@ Une semaine = **168 h** ; un mois moyen = **730 h** (8 760 h ÷ 12).
 | 10 h × 5 j | 50 | 50 × 52 ÷ 12 ≈ **216,7** | 1 − 50/168 = **70,2 %** |
 | 8 h × 5 j | 40 | ≈ 173,3 | **76,2 %** |
 
+Second repère, à ne pas confondre avec le premier : 10 h × 5 j ≈ **217 h facturées par mois au lieu de 730**, soit ≈ 70 % d'économie.
+
 Exemple : 20 VMs de dev à 0,25 $/h, 24/7 → 10 h × 5 j.
 1. Avant : 20 × 0,25 × 730 = **3 650 $/mois**.
 2. Après : 20 × 0,25 × 217 = **1 085 $/mois**.
@@ -30,6 +32,7 @@ Exemple : 20 VMs de dev à 0,25 $/h, 24/7 → 10 h × 5 j.
 4. Ajustements réalistes : jours fériés (encore moins d'heures), mais aussi heures de **démarrage avant** l'arrivée des équipes et exceptions (déploiement de nuit).
 
 ### Stop ≠ Deallocate (Azure)
+
 | Power state | Ce qui se passe | Compute facturé ? |
 |---|---|---|
 | Running, Starting, Stopping | VM allumée ou en transition | **Oui** |
@@ -39,6 +42,7 @@ Exemple : 20 VMs de dev à 0,25 $/h, 24/7 → 10 h × 5 j.
 | **Hibernated (deallocated)** | Mémoire sauvegardée sur disque, matériel libéré | **Non** |
 
 - Disques managés et réseau (IP publiques) **continuent d'être facturés** même désalloués.
+- *Hibernated (deallocated)* libère aussi le matériel : compute non facturé.
 - Une IP publique **dynamique** est libérée à la désallocation ; une IP **statique** (seule possibilité en SKU Standard) reste réservée et facturée.
 - Commandes :
 ```bash
@@ -50,14 +54,16 @@ az vm get-instance-view -g rg-dev -n vm-dev01 \
 - Détails AZ-104 : [Machines virtuelles](../../../04-az-104/topics/03-compute/02-vm.md).
 
 ### Outils de planification
+
 | Outil | Portée | Points clés |
 |---|---|---|
-| **Auto-shutdown** de VM (Azure) | Une VM | Heure d'arrêt quotidienne ; fuseau **UTC par défaut** ; notification avant arrêt par e-mail ou webhook ; ne redémarre pas seul. La page ne précise pas l'état final ; il est en général décrit comme désalloué (à vérifier) |
-| **Start/Stop VMs v2** (Azure) | Abonnements, groupes de ressources ou liste de VMs | Basé sur **Azure Functions + Logic Apps** ; scénarios **Scheduled**, **Sequenced** (tags `sequencestart` / `sequencestop`), **AutoStop** (arrêt sur alerte CPU) ; facturé selon les services déployés ; déploiement avec le rôle **Owner** ; **plus aucun développement** de fonctionnalités (maintenance seulement) |
+| **Auto-shutdown** de VM (Azure) | Une VM | Heure d'arrêt quotidienne ; fuseau **UTC par défaut** ; notification avant arrêt par e-mail ou webhook ; ne redémarre pas seul. Contrôler l'état obtenu avec `az vm get-instance-view` |
+| **Start/Stop VMs v2** (Azure) | Abonnements, groupes de ressources ou liste de VMs | Basé sur **Azure Functions + Logic Apps** ; scénarios **Scheduled**, **Sequenced** (tags `sequencestart` / `sequencestop`), **AutoStop** (arrêt sur alerte CPU) ; facturé selon les services déployés |
+| Start/Stop VMs v2 (suite) | — | Déploiement avec le rôle **Owner** ; **plus aucun développement** de fonctionnalités (maintenance seulement) |
 | Runbooks Azure Automation, Logic Apps | Libre | Scripts sur mesure (tags de planning) |
-| **Instance Scheduler on AWS** | EC2, RDS | Solution AWS basée sur des tags (à vérifier pour le détail) |
+| **Instance Scheduler on AWS** | EC2, RDS | Solution AWS déployée dans le compte : démarre et arrête les ressources selon des plannings associés par **tag** |
 | Arrêt RDS (AWS) | Base RDS | Arrêt temporaire **jusqu'à 7 jours** (redémarrage automatique ensuite) |
-| Instance schedules (Google Cloud) | VMs Compute Engine | Planning de démarrage / arrêt attaché aux VMs (à vérifier pour le détail) |
+| Instance schedules (Google Cloud) | VMs Compute Engine | Planning de démarrage / arrêt attaché aux VMs |
 | Databricks | Clusters, SQL warehouses | **Auto-termination** du compute interactif ; SQL warehouse serverless : auto stop **10 min** par défaut (voir [Coûts DE Pro](../../../02-databricks-de-professional/topics/05-cost-performance/07-couts.md)) |
 | AKS | Cluster | `az aks stop` / `az aks start` pour un cluster de dev entier ; namespaces mis à zéro hors heures (voir [07 — Kubernetes](07-kubernetes.md)) |
 
@@ -71,8 +77,9 @@ az vm auto-shutdown -g rg-dev -n vm-dev01 --time 1900
 - Un rapport hebdomadaire des VMs hors prod allumées la nuit, par propriétaire.
 - Attention aux **engagements** : arrêter la nuit une VM couverte par une réservation fait **baisser l'utilisation** de la réservation. Ce n'est rentable que si la réservation se réaffecte ou si l'on réserve moins (voir [03 — Optimiser le tarif](../03-optimisation-tarif/02-application.md)).
 
-## Autoscaling
+## Autoscaling : suivre la demande
 ### Horizontal ou vertical
+
 | Type | Principe | Quand | Outils |
 |---|---|---|---|
 | **Horizontal** (scale out / in) | Ajouter / retirer des instances | Charge variable, application **sans état** | VMSS autoscale, App Service, HPA Kubernetes, autoscaling Databricks |
@@ -90,6 +97,7 @@ Exemple : front web, pic à **16 instances** (heures ouvrées), **0,30 €/h** p
 4. Si le minimum est réglé à 12 instances « par sécurité » : au moins 12 × 730 = 8 760 instance-heures → ≥ 2 628 €/mois, taux ≤ 1,33. **Un minimum trop haut annule le gain.**
 
 ### Bien régler un autoscaling (Azure Monitor autoscale)
+
 | Bonne pratique (doc Microsoft) | Pourquoi |
 |---|---|
 | **Min ≠ max**, avec une marge | Min = max = 2 → aucune action possible |
@@ -113,8 +121,9 @@ az monitor autoscale rule create -g rg-app --autoscale-name as-web \
 - Choisir la **métrique qui représente la charge** : CPU pour un calcul, **longueur de file** pour des workers, requêtes concurrentes pour une API.
 - Profils **planifiés** (heures ouvrées vs nuit) en complément quand la charge est prévisible.
 
-## Scale to zero
+## Descendre à zéro (scale-to-zero)
 ### Les options et ce qui reste facturé
+
 | Service | Mécanisme | Ce qui reste facturé à zéro |
 |---|---|---|
 | **Azure Functions Flex Consumption** | Exécutions à la demande ; instances *always ready* optionnelles contre le cold start | Rien pour l'on-demand ; les instances **always ready** sont facturées même sans trafic |
@@ -126,6 +135,7 @@ az monitor autoscale rule create -g rg-app --autoscale-name as-web \
 | Databricks SQL warehouse | Auto stop | Rien côté compute |
 
 ### Azure SQL Database serverless
+
 | Paramètre | Valeur |
 |---|---|
 | Tiers | **General Purpose** et **Hyperscale** (modèle vCore, matériel Standard-series Gen5) ; pas Business Critical ni DTU |
@@ -170,6 +180,7 @@ scale: {
 
 ## Tableaux de comparaison / de décision
 ### Quel mécanisme pour quel profil
+
 | Profil de charge | Mécanisme | Exemple |
 |---|---|---|
 | Hors prod en heures ouvrées | **Scheduling** | Auto-shutdown, Start/Stop VMs v2, tag de planning |
@@ -179,6 +190,7 @@ scale: {
 | Ponctuel (batch nocturne) | **Compute éphémère** créé pour le run | Job compute Databricks, conteneur de job |
 
 ### Économie par levier (même VM à 0,20 €/h, 730 h)
+
 | Levier | Heures facturées | Coût / mois |
 |---|---|---|
 | Aucun | 730 | **146 €** |
@@ -257,6 +269,9 @@ Scale-out si **une** règle est vraie ; scale-in seulement si **toutes** les rè
 
 Le **cold start** ; on le réduit avec des instances always ready, un plan Premium ou `minReplicas` ≥ 1, ce qui crée une **base fixe facturée**.
 </details>
+
+## Points non confirmés
+- État final d'une VM après l'**auto-shutdown** Azure : il est couramment décrit comme *Stopped (deallocated)*, mais la page Microsoft de l'auto-shutdown ne le précise pas. En pratique, vérifier l'état avec `az vm get-instance-view` ; pour être sûr de couper le compute, désallouer explicitement (`az vm deallocate`).
 
 ## Sources
 - https://www.finops.org/framework/capabilities/usage-optimization/ — workload management (start/stop planifié du hors prod, déclencheurs des services élastiques), scaling, Auto-scaling Efficiency Rate

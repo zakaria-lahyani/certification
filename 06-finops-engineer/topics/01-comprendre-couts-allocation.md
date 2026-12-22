@@ -1,11 +1,35 @@
 # Comprendre les coûts et les allouer
 > FinOps Certified Engineer · [Programme](../README.md) · [Suivi](../suivi.md)
 
+## Le principe
+- **En une phrase :** piloter le coût cloud demande une donnée fiable et normalisée, attribuée à un propriétaire, puis surveillée ; sans propriétaire, aucune action.
+- **L'image à retenir :** une addition de restaurant partagée entre collègues. On récupère le ticket détaillé (export), on le recopie dans un format commun (FOCUS), chacun paie ses plats (tags), l'eau et le pain se partagent selon une règle (coûts partagés), et on repère l'addition anormale (anomalie).
+- **La question à se poser à l'examen :** « Quelle colonne de coût répond à cette question, à qui ce coût revient-il, et reste-t-il visible s'il n'a pas de propriétaire ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Rapprocher la facture, trésorerie | **`BilledCost`**, sommé par `InvoiceId` (le montant payable) |
+| Showback, coût unitaire, prévision, anomalies | **`EffectiveCost`** (amorti : les engagements sont étalés) |
+| Plusieurs clouds et SaaS à comparer | **Exports FOCUS** dans un dépôt central (même schéma partout) |
+| Premier compte cloud, petite équipe | Outils natifs, budgets, structure de comptes et tags **dès le départ** |
+| Coût du mois multiplié après quelques jours de pipeline | Export quotidien **ajouté** au lieu de **remplacé** |
+| Transfert de données en hausse, données dans une autre région | **Rapprocher compute et donnée** (le Go transféré est payé) |
+| NAT coûteux, trafic surtout vers le stockage | **Gateway ou service endpoint** (pas de frais au Go) |
+| Tags obligatoires : bloquer, corriger ou mesurer | `deny` bloque ; `modify` corrige, avec **remédiation** pour l'existant ; `audit` mesure |
+| Support, taxes, achats sans tag | **Règle de coût partagé**, souvent proportionnelle (jamais exclure) |
+| Plateforme, réseau ou cluster partagés | **Proxy metric** (Go, DBU, CPU) ou split du fournisseur |
+| API de modèles IA impossibles à taguer | **Une clé d'API par équipe** et une passerelle (instrumenter) |
+| Cluster Kubernetes : une équipe burst, une autre sur-réserve | **max(request, usage)** et idle montré à part |
+| Pic de dépense alors que le budget n'est pas atteint | **Détection d'anomalie par segment** (le budget ne voit que l'enveloppe) |
+| Anomalie liée à un lancement prévu | **Ajuster l'attendu** et documenter (pas supprimer la ressource) |
+
 ## Fiches détaillées par sujet
-- [Cloud journey](01-comprendre-couts-allocation/01-cloud-journey.md) — besoins data et FinOps par stade d'adoption, maturité Crawl/Walk/Run, KPIs Data Ingestion, migrations lift & shift
+- [Cloud journey](01-comprendre-couts-allocation/01-cloud-journey.md) — dépense variable et distribuée, principes, phases et persona Engineering, besoins data par stade d'adoption, KPIs Data Ingestion, lift & shift
 - [Cost drivers](01-comprendre-couts-allocation/02-cost-drivers.md) — compute et licences, stockage, egress et inter-AZ chiffrés par fournisseur, services managés, SQL pour trouver les drivers
 - [Données de facturation](01-comprendre-couts-allocation/03-donnees-facturation.md) — exports natifs AWS / Azure / GCP, billed vs amorti, pipeline idempotent, contrôles qualité
-- [FOCUS](01-comprendre-couts-allocation/04-focus.md) — 4 colonnes de coût, ChargeCategory / ChargeClass, colonnes d'engagement, Tags et `x_`, nouveautés 1.5, requêtes SQL
+- [FOCUS](01-comprendre-couts-allocation/04-focus.md) — 4 colonnes de coût, familles de colonnes, ChargeCategory / ChargeClass, colonnes d'engagement, Tags et `x_`, nouveautés 1.5
 - [Allocation](01-comprendre-couts-allocation/05-allocation.md) — hiérarchie, tags obligatoires, Azure Policy et activation des tags, non taggable, coûts partagés, KPIs
 - [Kubernetes](01-comprendre-couts-allocation/06-kubernetes.md) — requests / usage / max, idle et overhead, labels, OpenCost, AWS split cost allocation, exercice chiffré
 - [Anomalies](01-comprendre-couts-allocation/07-anomalies.md) — budget vs anomalie, détection Azure et AWS, détection SQL par segment, routage, corriger ou ajuster
@@ -16,313 +40,176 @@
 **Capabilities du Framework** : Data Ingestion, Allocation, Reporting & Analytics, Anomaly Management (domaine *Understand Usage & Cost*).
 **Bases déjà acquises au FOCP** (définitions, Crawl/Walk/Run, KPIs, showback/chargeback, 4 colonnes de coût) : voir la [fiche FOCP Understand Usage & Cost](../../03-finops-practitioner/topics/03-understand-usage-cost.md). Ici on va **plus loin** : export, schéma, SQL, pipeline, Kubernetes.
 
-> ⚠️ Le contenu du cours FCE (learn.finops.org) n'a pas pu être lu directement. Les sections « Cloud journey » et les tableaux de décision sont une **synthèse** construite à partir du Framework, de la spec FOCUS et des docs fournisseurs.
+### 1. Cloud Journey for Organizations : le cloud fait de l'ingénieur un acheteur
+- Dans le cloud, la dépense n'est plus un achat central et planifié (capex) : **chaque ingénieur l'engage en provisionnant**, elle devient **variable et distribuée** (opex). D'où le FinOps.
+- Les six principes s'appliquent ; pour l'ingénieur, le plus testé est *Everyone takes ownership for their technology usage* : le coût est une métrique de premier rang dès la conception. Tarifs et engagements restent **centralisés**.
+- Cycle **Inform → Optimize → Operate**, en boucle : examiner la donnée, identifier les opportunités, mettre en œuvre (ex. arrêt planifié + règle pour les nouveaux environnements = Operate).
+- Les besoins data grandissent avec l'adoption : **console et budgets** → **exports, tags obligatoires, coût amorti** → **pipeline FOCUS multi-sources** → **coût dans les outils des développeurs**. Règle Framework : dimensionner la donnée à la **valeur actuelle**.
+- Un *lift & shift* transporte le surdimensionnement on-premises : **usage d'abord** (rightsizing, extinction), **tarif ensuite**.
 
-### 1. Cloud Journey for Organizations : les besoins FinOps évoluent avec l'adoption
-
-| Stade (synthèse) | Situation typique | Besoin data / FinOps de l'ingénieur | Maturité |
-|---|---|---|---|
-| **Premiers workloads** | 1 compte / 1 subscription, quelques équipes, facture lisible à la main | Console native, budgets, structure de comptes propre dès le départ, tags minimaux | Crawl |
-| **Croissance** | Plusieurs comptes/subscriptions par produit et env, premiers engagements | **Exports** quotidiens, tags obligatoires, showback par équipe, coût **amorti**, détection d'anomalies native | Crawl → Walk |
-| **Échelle** | Multi-cloud + SaaS (Databricks, Snowflake…), Kubernetes partagé, centaines d'équipes | **Pipeline** de données de coût, normalisation **FOCUS**, enrichissement CMDB, allocation K8s, unit economics, automatisation | Walk → Run |
-| **Optimisation continue** | Le coût est une métrique d'ingénierie comme la latence | Coût dans les outils des devs (*data in the path*), estimation avant déploiement, garde-fous en CI/CD | Run |
-
-- Règle Framework : on dimensionne la donnée à la **valeur actuelle** (une organisation mono-fournisseur peut se contenter des outils natifs).
-- Les migrations « lift & shift » transportent le surdimensionnement on-prem : les premiers gros gains viennent de l'usage, pas du tarif.
+Détail (stades, repères Crawl/Walk/Run, persona Engineering, KPIs Data Ingestion) : [Cloud journey](01-comprendre-couts-allocation/01-cloud-journey.md).
 
 ### 2. Les cost drivers (leviers de coût)
+- Cinq leviers : **compute** (temps × taille), **stockage** (Go-mois × tier × redondance + transactions + récupération), **transfert de données**, **services managés** (tier, unités provisionnées), **licences et support / marketplace**.
+- Pièges : VM *Stopped* depuis l'OS = **toujours facturée** (il faut *deallocate*) ; tier froid lu souvent = plus cher que Hot ; snapshots et versions qui s'accumulent ; licence payée deux fois (→ Hybrid Benefit / BYOL).
+- Réseau : **entrée gratuite** ; **sortie Internet** et **inter-région** payantes partout ; **inter-zone** payant sur AWS et GCP, gratuit sur Azure ; NAT Gateway et Private Endpoint facturent **l'heure + le Go traité**.
+- Réduire l'egress, dans l'ordre : **rapprocher compute et donnée** → réduire le volume → choisir le chemin (endpoint, peering) → cacher (CDN) → garder le trafic dans la zone → ne répliquer entre régions que si le RPO l'exige.
 
-| Levier | Ce qui est facturé | Piège classique pour l'ingénieur |
-|---|---|---|
-| **Compute** | Heures/secondes de VM, vCPU, vCore, DBU, au prorata | VM arrêtée depuis l'OS = toujours facturée (il faut *deallocate* / *stop* via l'API) |
-| **Stockage** | Go-mois × tier × redondance + transactions + récupération (rehydration) | Snapshots et versions qui s'accumulent ; frais de suppression anticipée (tiers Cool/Cold/Archive) |
-| **Transfert de données** | Sortie Internet, inter-région, inter-AZ (selon fournisseur), passerelles | L'entrée est en général gratuite ; c'est la **sortie** et le trafic **entre zones/régions** qui coûtent |
-| **Services managés / PaaS** | Tier, unités (DTU/vCore, RU/s, DBU), requêtes | Tier surdimensionné « au cas où », provisionné vs serverless mal choisi |
-| **Licences** | Windows, SQL Server, RHEL/SLES, Marketplace | Payer la licence deux fois alors qu'on a la Software Assurance → Hybrid Benefit / BYOL |
-| **Support / Marketplace** | Plan de support (souvent % de la dépense), SaaS tiers | Pas de tag → coût partagé à répartir |
-
-#### Patterns de transfert de données (data transfer / egress)
-
-| Flux | Facturé ? | Remarque |
-|---|---|---|
-| Entrée depuis Internet (ingress) | En général non | Mais le service qui reçoit (LB, NAT, firewall) peut facturer au Go traité |
-| Même zone (intra-AZ) | Non (IP privée) | Placer les services bavards dans la même zone si la résilience le permet |
-| **Entre zones** d'une même région | **AWS et GCP : oui** (au Go, AWS facture dans chaque sens) · **Azure : gratuit depuis 2024** | Clusters multi-AZ, réplication de bases, Kafka, pods K8s qui se parlent entre zones |
-| **Entre régions** | Oui, partout | Réplication géo (GRS, CRR), DR actif-actif, lecture cross-région |
-| **Sortie Internet** | Oui, par paliers dégressifs (petit volume gratuit/mois) | Le poste « surprise » le plus courant |
-| NAT Gateway | Heure **+ Go traité** | Trafic vers le stockage du même cloud qui passe par le NAT = double peine |
-| Private Endpoint / PrivateLink | Heure **+ Go traité** | Alternative gratuite pour le stockage : **gateway endpoint** S3/DynamoDB (AWS), **service endpoint** (Azure) |
-| VNet/VPC peering | Au Go (Azure : entrée **et** sortie ; global peering plus cher) | Hub-and-spoke : le hub concentre le trafic → coût partagé |
-| CDN | Au Go livré (moins cher que l'egress origine) | Réduit l'egress de l'origine et la latence |
-
-**Réduire l'egress (ordre de réflexion)** :
-1. **Rapprocher le compute de la donnée** (même région, même zone pour les flux massifs non critiques).
-2. **Réduire le volume** : filtrer/agréger à la source, compression, formats colonnes (Parquet/Delta), *predicate pushdown*.
-3. **Choisir le bon chemin** : gateway/service endpoint plutôt que NAT, peering plutôt que transit Internet.
-4. **Cacher** : CDN, cache applicatif, réplica en lecture seulement si le volume lu le justifie.
-5. **Topologie K8s** : *topology-aware routing* pour garder le trafic dans la zone.
-6. Ne répliquer entre régions que si le **SLA/RPO** l'exige ; mesurer le coût de la DR.
+Détail (tableaux par fournisseur, prix, exemples chiffrés) : [Cost drivers](01-comprendre-couts-allocation/02-cost-drivers.md).
 
 ### 3. Comment fonctionne la facturation cloud
+- **Granularité** : une ligne = (compte, ressource, meter / SKU, période) ; la donnée récente est **estimée** et se stabilise (Azure : charges tardives jusqu'à **72 h** après clôture ; AWS : mois précédent révisable pendant deux semaines).
+- **Billed vs amortized** : *billed* (`BilledCost`) = facture et trésorerie ; *amortized* (`EffectiveCost`) = showback, unit economics, prévision.
+- **Overwrite vs append** : un export quotidien réécrit le **mois à date** ; le pipeline **remplace la partition du mois**, sinon doublons.
+- **Exports natifs** : AWS **Data Exports** (CUR 2.0, FOCUS 1.0 et 1.2), Azure **Cost Management exports** (actual, amortized, FOCUS 1.2-preview), GCP **export BigQuery** (standard, detailed, FOCUS en preview). AWS rafraîchit **au moins une fois par jour** ; GCP ne récupère presque pas d'historique → **activer tôt**.
 
-- **Granularité** : ligne = (compte, ressource, meter/SKU, période) ; heure, jour ou mois selon l'export. La donnée du jour est **estimée** et se stabilise ensuite : Azure ajoute des charges tardives jusqu'à **72 h** après la clôture du mois.
-- **Billed vs amortized** : voir FOCP. Rappel : *billed* = facture/trésorerie ; *amortized* (`EffectiveCost`) = showback, unit economics, forecast.
-- **Overwrite vs append** : les exports quotidiens réécrivent le **mois en cours** (month-to-date). Le pipeline doit **remplacer la partition** du mois, pas l'ajouter (sinon doublons).
+Choisir l'export selon le besoin :
 
-#### Exports natifs à connaître
+| Besoin | Export conseillé |
+|---|---|
+| Rapprocher la facture | Actual / CUR 2.0, ou `BilledCost` en FOCUS |
+| Showback avec engagements | Amortized ou FOCUS `EffectiveCost` |
+| Vue multi-cloud homogène | FOCUS de chaque fournisseur |
+| Coût par ressource ou par pod | CUR 2.0 *resource IDs* + *split cost allocation* ; GCP *detailed* ; Azure FOCUS |
 
-| Fournisseur | Export | Points clés |
-|---|---|---|
-| **AWS** | **Data Exports** : **CUR 2.0**, **FOCUS 1.0 with AWS columns**, **FOCUS 1.2 with AWS columns**, cost optimization recommendations, carbon emissions | Vers S3, rafraîchi **au moins 1×/jour** (jusqu'à 3× : à vérifier, la doc ne confirme que « au moins une fois par jour ») ; CUR 2.0 : granularité horaire/jour/mois, *Include resource IDs*, *Split cost allocation data* (ECS, EKS, NAT, S3…) ; Parquet ou CSV gzip/zip ; overwrite ou nouvelle version |
-| **Azure** | **Cost Management exports** : *Cost and usage details* **(actual)**, **(amortized)**, **(FOCUS)**, price sheet, reservation details/recommendations/transactions | Vers un storage account ; daily month-to-date ou mensuel ; CSV (gzip) ou **Parquet (snappy)** ; partitionnement + `manifest.json` ; overwrite par défaut ; FOCUS = actual **et** amortized dans un seul jeu (version de dataset **1.2-preview**) ; pas de scope management group pour FOCUS ; backfill 13 mois (portail), 7 ans (API) |
-| **GCP** | **Cloud Billing export to BigQuery** : *Standard usage cost*, *Detailed usage cost* (niveau ressource), *Pricing*, *CUD metadata*, **FOCUS usage cost (Preview)** | Alimenté plusieurs fois par jour ; backfill limité (mois précédent en multi-région US/EU) → **activer tôt** ; le pricing n'est jamais rétroactif |
-| **SaaS** | Databricks `system.billing.usage` + `list_prices`, Snowflake, etc. | Plusieurs éditeurs publient aussi du FOCUS |
-
-#### Décision : quel export pour quel besoin ?
-
-| Besoin | Export conseillé | Pourquoi |
-|---|---|---|
-| Rapprocher la facture Azure/AWS | Actual / CUR 2.0 (`BilledCost` si FOCUS) | Correspond au montant payable |
-| Showback par équipe avec réservations/savings plans | Amortized ou **FOCUS** (`EffectiveCost`) | Étale les engagements |
-| Vue multi-cloud homogène | **FOCUS** de chaque fournisseur | Même schéma, même sémantique |
-| Coût par ressource / par pod | CUR 2.0 *resource IDs* + *split cost allocation* ; GCP *detailed* ; Azure FOCUS (ResourceId) | Granularité ressource |
-| Calculer le coût d'une archi avant déploiement | Price sheet / Pricing export (FOCUS 1.5 : dataset *SKU Price*, preview) | Prix négociés |
-| Piloter les engagements | Reservation details/transactions, CUD metadata, colonnes `CommitmentDiscount*` | Couverture et utilisation |
+Détail (formats, limites, rattrapage, manifest, livraison) : [Données de facturation](01-comprendre-couts-allocation/03-donnees-facturation.md).
 
 ### 4. FOCUS en profondeur
-
-**État de la spec (décembre 2026)** :
-- **v1.5** ratifiée le **3 décembre 2026** (annonce le 10). 5 datasets : **Cost and Usage**, Billing Period, Contract Commitment, Invoice Detail, SKU Price (preview). Nouveautés : `PrincipalId`, `CredentialId`, `RequesterDetails` (qui a déclenché la dépense), `AllocatedServiceName`, facturation des **modèles IA** (tokens), aucune colonne supprimée ou renommée.
-  - **AI Model Billing** (*supported feature*, non preview) : 6 propriétés dans `SkuPriceDetails` : identité du modèle `ModelDeveloper`, `ModelFamily`, `ModelId`, `ModelVersion` ; comptage `TokenDirection` (entrée ou sortie du modèle) et `TokenCacheAction` (lecture cache, écriture cache, non caché). Un token caché rapporté sur sa propre ligne n'est compté qu'**une fois** dans `ConsumedQuantity`. Nouvelles unités de comptage : `Characters`, `Images`, `Messages`, `Pages`.
-  - **Attribution par demandeur** : `PrincipalId` (utilisateur ou compte de service, stable malgré la rotation des secrets), `CredentialId` (clé d'API, session : audit), `RequesterDetails`. Le demandeur sur la facture n'est pas toujours celui qui en profite (plateforme partagée → `AllocatedServiceName`).
-  - **6 raffinements qui changent les résultats des requêtes** : List/Contracted séparent remises négociées et programmes d'engagement ; *consumption currency* pour les crédits de plateforme sans code ISO 4217 ; cohérence des SKU par `ServiceProviderName` (un `SkuPriceId` par palier) ; `ContractedUnitPrice` absent pour les contrats forfaitaires ; durée d'engagement exprimée dans la plus grande unité entière (« 1 Year » et non « 12 Months ») ; `ServiceSubcategory` *Bare Metal* séparé de *Virtual Machines*.
-  - Preview aussi : dataset **SKU Price** (23 colonnes), cas *Catalog Discovery and Price Estimation* et *Rate Optimization and Contract Evaluation*.
-- **v1.3** : `ProviderName` → **`ServiceProviderName`** + `HostProviderName` ; colonnes **`Allocated*`** pour le *split cost allocation* calculé par le fournisseur.
-- Ce que livrent les fournisseurs aujourd'hui : AWS FOCUS 1.0 et 1.2, Azure 1.2-preview, GCP en preview. **Un jeu FOCUS 1.0 contient encore `ProviderName`** (piège en lab).
-- L'examen vise la **logique** des colonnes, stable depuis la 1.0. La version exacte couverte par le cours FCE n'a pas pu être vérifiée (à vérifier).
-
-#### Colonnes par famille (Cost and Usage)
-
-| Famille | Colonnes | Sert à | Exemples de valeurs |
-|---|---|---|---|
-| **Compte** | `BillingAccountId/Name/Type`, `SubAccountId/Name/Type` | Allocation par hiérarchie, rapprochement par facture | `BillingAccountType` = *Billing Profile* ; `SubAccountName` = *prod-data* |
-| **Fournisseur** | `ServiceProviderName`, `HostProviderName`, `InvoiceIssuerName` | Qui vend / qui héberge / qui facture | SaaS acheté via marketplace : vendeur = *Databricks*, émetteur = *Microsoft* |
-| **Période** | `BillingPeriodStart/End`, `ChargePeriodStart/End` | Filtrer par mois de facture vs par date d'usage | `2027-10-01T00:00:00Z` |
-| **Nature de la charge** | `ChargeCategory`, `ChargeClass`, `ChargeFrequency`, `ChargeDescription` | Séparer usage, achats, taxes, crédits, corrections | `Usage/Purchase/Tax/Credit/Adjustment` ; `Correction` ; `One-Time/Recurring/Usage-Based` |
-| **Coûts** | `BilledCost`, `EffectiveCost`, `ListCost`, `ContractedCost`, `BillingCurrency` | Facture, amorti, économies | voir règles ci-dessous |
-| **Prix** | `ListUnitPrice`, `ContractedUnitPrice`, `PricingCategory`, `PricingCurrency*` | Vérifier les tarifs, détecter le spot | `PricingCategory` = `Standard`, `Dynamic` (spot…), `Committed`, `Other` |
-| **Quantités** | `PricingQuantity`/`PricingUnit`, `ConsumedQuantity`/`ConsumedUnit` | Unit economics, rightsizing | Pricing : *730 Hours* ou *1 000 Requests* ; Consumed : *730 Hours* |
-| **Engagements** | `CommitmentDiscountId/Name/Type/Category/Status/Quantity/Unit` | Couverture, utilisation, gaspillage | `Category` = `Spend` ou `Usage` ; `Status` = `Used`/`Unused` ; `Type` = *Savings Plan* |
-| **Capacité** | `CapacityReservationId/Status` | Réservations de capacité (sans remise) | `Used`/`Unused` |
-| **Ressource** | `ResourceId`, `ResourceName`, `ResourceType`, `RegionId/Name`, `AvailabilityZone` | Allocation fine, egress par région | `RegionId` = *westeurope* |
-| **Service** | `ServiceCategory`, `ServiceSubcategory`, `ServiceName` | Vue par catégorie homogène multi-cloud | `Compute`, `Storage`, `Networking`, `Databases`, `Analytics`, `AI and Machine Learning`… (19 valeurs) |
-| **SKU** | `SkuId`, `SkuPriceId`, `SkuMeter`, `SkuPriceDetails` | Lier au catalogue de prix | — |
-| **Métadonnées** | `Tags` (JSON), `Allocated*` (1.3+) | **Allocation** | `{"team":"data","env":"prod"}` |
-| **Facture** | `InvoiceId`, `InvoiceDetailId` (depuis 1.4) | Rapprochement ligne à ligne | — |
-| **Personnalisées** | **`x_…`** | Colonnes propres au fournisseur | `x_SkuMeterCategory`, colonnes AWS de l'export FOCUS |
+- **Spécification** ouverte (pas un outil) ; v**1.5** ratifiée le **3 décembre 2026**, 5 datasets dont **Cost and Usage** ; nouveautés : appelant (`PrincipalId`, `CredentialId`), `AllocatedServiceName`, modèles IA dans `SkuPriceDetails`, dataset SKU Price (preview).
+- Fournisseurs aujourd'hui : AWS 1.0 et 1.2, Azure 1.2-preview, GCP en preview. **Un jeu 1.0 contient `ProviderName`**, renommé `ServiceProviderName` en 1.3.
+- Familles de colonnes à reconnaître : compte, fournisseur (vendeur / hébergeur / facturier), période (charge vs facture), nature de la charge, coûts, prix, quantités, engagements, ressource, service (19 catégories), SKU, tags et `Allocated*`, facture, `x_` : tableau complet dans [FOCUS](01-comprendre-couts-allocation/04-focus.md).
 
 #### Règles FOCUS à savoir appliquer
-- `EffectiveCost = BilledCost` pour **Tax** et **Credit**, pour l'usage **non couvert**, et pour un **Purchase qui ne couvre rien** (ex. forfait de support).
-- `EffectiveCost = 0` sur un **Purchase destiné à couvrir** d'autres charges (achat d'engagement). L'usage couvert porte `BilledCost = 0` et `EffectiveCost` = sa part de l'achat.
-- Sur la période de l'engagement, quand les deux côtés sont dans le dataset : **Σ EffectiveCost (achat + couvert) = Σ BilledCost**. Sur un mois de facture, les sommes peuvent différer (achat upfront, engagement qui chevauche deux périodes).
-- La part **inutilisée** d'un engagement apparaît dans des lignes `CommitmentDiscountStatus = Unused` (souvent sans `ResourceId`) : c'est le gaspillage d'engagement.
-- `ChargeClass = Correction` : la ligne corrige une période **déjà close** (refund, crédit modifié). À exclure des comparaisons « mois courant ».
-- **Tags** : objet JSON ; seulement des tags *finalisés* (une valeur par clé) ; héritage compte → ressource résolu par le fournisseur (la ressource gagne) ; tags fournisseur préfixés.
-- **Colonnes personnalisées** : préfixe **`x_`** obligatoire (depuis la 1.0), après les colonnes FOCUS (recommandation SHOULD de la 1.0 et de la 1.1).
-- Économies : `ListCost − ContractedCost` = négociation ; `ContractedCost − EffectiveCost` = engagements ; `ListCost − EffectiveCost` = total. *Effective Savings Rate* = (List − Effective) / List.
+- `EffectiveCost = BilledCost` pour **Tax**, **Credit**, l'usage **non couvert** et un **Purchase qui ne couvre rien** (support).
+- `EffectiveCost = 0` sur un **Purchase destiné à couvrir** (achat d'engagement) ; l'usage couvert porte `BilledCost = 0` et `EffectiveCost` = sa part de l'achat.
+- Sur la période de l'engagement : **Σ EffectiveCost (achat + couvert) = Σ BilledCost** ; pas forcément sur un seul mois.
+- `CommitmentDiscountStatus = Unused` = gaspillage d'engagement ; `ChargeClass = Correction` = correction d'une période **close**.
+- **Tags** : JSON de tags *finalisés* (héritage résolu, la ressource gagne) ; colonnes propres au fournisseur préfixées **`x_`** (obligatoire depuis la 1.0).
+- Économies : `ListCost − ContractedCost` = négociation ; `ContractedCost − EffectiveCost` = engagements ; `ListCost − EffectiveCost` = total. Le ratio (List − Effective) / List est le **taux d'économie total**, pas l'ESR : l'ESR officiel se calcule sur `ContractedCost` (use case FOCUS) ou contre l'équivalent on-demand (Framework), voir [Métriques de tarif](03-optimisation-tarif/03-metriques.md).
 
-#### Convertir et exploiter
-- **Exports FOCUS natifs** d'abord (AWS, Azure, GCP, OCI, plusieurs SaaS).
-- Sinon **FOCUS converters** (GitHub `finopsfoundation/focus_converters`, CLI Python) ou les outils du **Microsoft FinOps toolkit**.
-- **FOCUS Use Cases library** (focus.finops.org/use-cases) : questions FinOps classées par capability avec la requête SQL associée (*Analyze tag coverage*, *Identify unused commitments*, *Commitment discount coverage rate*, *Effective cost by service and region*…).
-- **FOCUS Sandbox** : requêtes SQL sur des données réelles anonymisées (AWS, GCP, OCI, Azure).
-- **Normalisation multi-cloud, points d'attention** : une seule devise de reporting (`BillingCurrency` peut différer d'un fournisseur à l'autre → taux de change daté et documenté) ; comparer par `ServiceCategory` / `ServiceSubcategory`, pas par noms de services ; comparer des quantités seulement à `PricingUnit` / `ConsumedUnit` identiques ; mapper la hiérarchie (`SubAccountId` = compte AWS, subscription Azure, projet GCP) et les clés de tags (casse, alias) ; garder les `x_` pour le détail propre au fournisseur.
-- Contrôle qualité : **FOCUS validator** (KPI Data Ingestion) + Σ `BilledCost` par `InvoiceId` = facture.
+Outils autour de la spec : exports natifs d'abord, sinon **FOCUS converters** ; **validator** pour la conformité ; **Use Cases library** et **Sandbox** pour les requêtes. Normaliser : une devise de reporting, comparer par `ServiceCategory`, unités identiques, hiérarchie et clés de tags mappées.
 
 ### 5. Pipeline de données de coût (vue data engineer)
-
-| Étape | Ce qu'on fait | Choix d'ingénieur / pièges |
-|---|---|---|
-| **Ingest** | Exports natifs vers S3 / ADLS / BigQuery, ou API | Lire le `manifest.json` (Azure) ; respecter overwrite ; idempotence ; alerte si un export manque |
-| **Normalize** | Mapper vers **FOCUS** (natif ou converter) | Devise, fuseau UTC, typage décimal (ne pas tronquer les coûts), colonnes `x_` conservées |
-| **Enrich** | Joindre tags, **CMDB**, annuaire équipes, données business | Règles de correction des tags (casse, alias), tags synthétiques, mapping compte → BU, répartition des coûts partagés |
-| **Store** | Delta / Parquet partitionné par `BillingPeriodStart` + fournisseur | Remplacer la partition du mois (MERGE / `replaceWhere`), garder l'historique brut (*bronze*) |
-| **Query / Serve** | Vues amorties, dashboards, API, alertes | Indiquer **périmètre, devise, base de coût, dernier rafraîchissement** ; self-service |
-
-Contrôles automatiques utiles : Σ BilledCost = facture ; nb de lignes / jour stable ; % non tagué ; données du jour J-1 présentes ; *ETL Processing Time* < intervalle de mise à jour.
+**Ingest → Normalize (FOCUS) → Enrich (tags, CMDB) → Store (partitionné par mois, remplacé) → Serve (vues amorties, périmètre et fraîcheur affichés)**. Contrôles : Σ `BilledCost` = facture, lignes par jour stables, % non tagué, J-1 présent, *ETL Processing Time* < intervalle de mise à jour. Détail et SQL : [Données de facturation](01-comprendre-couts-allocation/03-donnees-facturation.md).
 
 ### 6. Stratégie de tags (vue ingénieur)
+- **Hiérarchie d'abord** (compte, subscription, projet par produit × environnement) : elle alloue même le non taggable.
+- **Jeu minimal obligatoire** : `CostCenter`, `Owner`, `Env`, `App` ; valeurs contrôlées ; mêmes clés que les **labels Kubernetes**.
+- **Imposer au provisioning** : tags par défaut en IaC, policy as code en CI, Azure Policy, AWS Tag Policies + SCP.
+- **Activer côté facturation** : AWS, activer les *cost allocation tags* (backfill du statut sur **12 mois**, sans tag ajouté au passé) ; Azure, *tag inheritance* de Cost Management.
+- **KPI** : coût effectif conforme ÷ coût effectif total ; repère *tagging compliance* **> 90 %**. Tagué ≠ alloué : un cluster tagué `platform` reste partagé.
 
-- **Hiérarchie d'abord** : organization/OU/account (AWS), management group/subscription/resource group (Azure), organization/folder/project (GCP). Une subscription par produit × environnement = allocation fiable sans tag.
-- **Jeu minimal obligatoire** : `CostCenter`, `Owner`, `Env`, `App`/`Product` (+ `DataClassification` si besoin). Valeurs **contrôlées** (liste), casse normalisée, clés identiques entre clouds et **labels Kubernetes**.
-- **Enforcement au provisioning (shift left)** : tags par défaut dans les modules IaC (Terraform `default_tags`, Bicep), contrôle en CI (policy as code), Azure Policy `deny`/`modify`, AWS **Tag Policies** + SCP, GCP Org Policy.
-- **Activer les tags côté facturation** : AWS exige d'**activer** les *cost allocation tags* (backfill possible jusqu'à 12 mois, à vérifier) ; Azure **tag inheritance** de Cost Management applique les tags de subscription/RG aux lignes de coût.
-- On ne retague pas le passé dans la donnée de facturation (hors backfill/héritage fournisseur) : commencer **tôt**.
-- **KPI tag coverage** = Σ coût des lignes avec les tags obligatoires / Σ coût taguable × 100 (calculé en `EffectiveCost`, sur l'usage). Cible Framework : *tagging compliance* > 90 %.
-
-**Azure Policy appliquée aux tags** :
-
-| Effet | Usage tag |
-|---|---|
-| `deny` | Bloquer la création d'un RG sans `CostCenter` (mode `All` car cible un RG) |
-| `modify` | Ajouter / hériter un tag (mode `Indexed` pour les ressources) ; opérations `add` (n'écrase pas) ou `addOrReplace` (impose) |
-| `audit` | Mesurer la conformité sans bloquer (étape *crawl*) |
-
-```json
-"policyRule": {
-  "if": { "field": "tags['CostCenter']", "exists": "false" },
-  "then": {
-    "effect": "modify",
-    "details": {
-      "roleDefinitionIds": ["/providers/microsoft.authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c"],
-      "operations": [{ "operation": "add", "field": "tags['CostCenter']",
-                       "value": "[resourcegroup().tags['CostCenter']]" }]
-    }
-  }
-}
-```
-`modify` corrige les nouvelles ressources ; pour l'existant il faut une **tâche de remédiation** (identité managée avec le rôle de `roleDefinitionIds`, ici Contributor).
-
-#### Décision : que faire du non taggable ?
-
-| Cas | Exemple | Traitement |
-|---|---|---|
-| Ressource non taggable mais dans un compte dédié | Disques managés de cluster, ressources enfants | **Hiérarchie** : le compte/subscription porte l'allocation |
-| Charge sans ressource | Achat d'engagement, support, taxes | Achat : allouer via l'usage couvert (`EffectiveCost`) ; support/taxes : **règle de coût partagé** (proportionnelle) |
-| Partage technique | Hub réseau, NAT, firewall, cluster K8s | **Proxy metric** (Go, flux, CPU) ou split fourni par le fournisseur (`Allocated*`, AWS split cost allocation) |
-| Marketplace / SaaS | Licence tierce | Compte acheteur + `ServiceProviderName` ; mapping par contrat |
-| API de modèles IA (tokens) | Facture directe d'un fournisseur de modèles, nouveaux SKU sans tags | **Une clé d'API par équipe / application / centre de coût**, passerelle IA qui journalise l'appelant ; FOCUS 1.5 `CredentialId` / `PrincipalId` ; showback avant chargeback (paper *AI FinOps Overview*) |
-| Vraiment inconnu | Ressource orpheline | Rester **visible** comme non alloué, enquête (logs d'activité, propriétaire du compte), KPI *Uncategorized Cost %* |
+**Non taggable** : hiérarchie (compte dédié), amortissement (achat d'engagement), règle de coût partagé (support, taxes), proxy ou `Allocated*` (réseau, cluster), compte acheteur (marketplace), **instrumentation** (API IA), et l'inconnu reste **visible** comme non alloué. Tableau complet, Azure Policy (`deny` / `modify` / `audit`, remédiation) et exemple JSON : [Allocation](01-comprendre-couts-allocation/05-allocation.md).
 
 ### 7. Méthodes d'allocation par type de ressource
-
-| Type de ressource | Méthode recommandée | Donnée |
-|---|---|---|
-| Ressource dédiée à une équipe | Directe (tag ou compte) | `Tags`, `SubAccountName` |
-| Environnement complet (dev, sandbox) | Hiérarchie | Subscription / account / project |
-| Engagement (RI, savings plan, CUD) | Amorti sur l'usage couvert ; **unused** → central ou au prorata | `EffectiveCost`, `CommitmentDiscountStatus` |
-| Plateforme data partagée (Databricks, Spark) | Proxy : DBU ou temps de calcul par job/tag | `system.billing.usage`, tags de cluster/job |
-| Cluster Kubernetes | Requests / usage / max + idle (voir §8) | OpenCost, split cost allocation |
-| Réseau partagé, observabilité, sécurité | Proxy (Go, logs ingérés) ou proportionnel | Métriques de monitoring |
-| Support, taxes, crédits globaux | Proportionnel à la dépense directe | `ChargeCategory` |
-
-Méthodes de partage (proportional, even split, fixed, proxy, informed ignore) : détaillées dans la fiche FOCP. KPI : **Allocation Accuracy Index** = coûts directement attribués / coût total d'infrastructure × 100 ; validation : coûts partagés répartis / coûts partagés = 100 %.
+Directe (tag, compte) pour le dédié ; hiérarchie pour un environnement entier ; amortissement sur l'usage couvert pour les engagements (**Unused** au central ou au prorata) ; proxy (DBU, Go, logs) pour plateformes et réseau partagés ; proportionnel pour support, taxes et crédits globaux. Méthodes de partage : proportional, even split, fixed, proxy, informed ignore. KPI : **Allocation Accuracy Index** = coûts directement attribués ÷ coût total × 100 ; validation : partagé réparti ÷ partagé = 100 %.
 
 ### 8. Kubernetes et conteneurs
-
-Problème : la facture voit des **nœuds** (VM), pas des pods. Il faut combiner facture + métriques K8s + labels.
-
-| Méthode | Principe | + | − |
-|---|---|---|---|
-| **Requests** | Coût = ressources demandées × prix unitaire | Tout le réservé est payé → incite à ajuster les requests | Requests absentes ou sous-déclarées faussent tout |
-| **Usage réel** | Coût = consommé | « Je paie ce que j'utilise » | L'**idle** reste non alloué ; incite à surprovisionner |
-| **max(request, usage)** | Le plus grand des deux (OpenCost, AWS split cost allocation sur une base comparable) | Couvre le burst au-delà des requests | Plus complexe à expliquer |
-
-- **Prix unitaire** : coût du nœud (amorti) réparti entre CPU et mémoire (ex. ratio de prix CPU/Go du fournisseur), éventuellement GPU.
-- **Idle** = coût des nœuds − coût alloué aux workloads (OpenCost : *cluster idle cost*). Options : central (plateforme), réparti au prorata, ou montré à part pour pousser l'optimisation. Le paper FinOps pose la question « *Who pays for the rest (idle time / cycles)?* » : c'est une **décision explicite**.
-- **Overhead partagé** : control plane managé (frais fixes par cluster, ex. 0,10 $/cluster/h sur EKS et GKE, voir fiche 02 § 8), `kube-system`, DaemonSets, ingress/LB, logs, monitoring, sécurité → coût partagé.
-- **Dimensions** : namespace obligatoire sur les gros clusters, labels `team`/`app`/`env`/`cost-center` **alignés sur les tags cloud**.
-- **Outils** : **OpenCost** (spec et outil open source CNCF, allocation par conteneur puis agrégation par namespace/label/controller), AWS **split cost allocation data** (EKS/ECS dans CUR), FOCUS `Allocated*`.
-- Paper FinOps *Calculating Container Costs* : commencer simple (Crawl/Walk/Run), proportionnel au départ.
-
-#### Décision : quelle méthode K8s ?
-
-| Situation | Méthode |
-|---|---|
-| Requests bien posées, objectif : responsabiliser sur le réservé | **Requests** + idle montré à part |
-| Workloads qui burstent au-delà des requests | **max(request, usage)** |
-| Cluster mutualisé, équipes immatures, premier showback | **Proportionnel** simple (par CPU ou namespace), idle au central |
-| Jobs batch/éphémères | Usage (ou request) × durée par job, label de job obligatoire |
+- La facture voit des **nœuds**, pas des pods : joindre facture amortie + métriques K8s + labels.
+- Bases : **requests** (le réservé), **usage** (laisse l'idle non alloué), **max(request, usage)** (OpenCost, AWS split cost allocation : fait payer réservé **et** burst).
+- **Idle** = coût des nœuds − coût alloué ; qui le paie est une **décision explicite** (central, prorata, montré à part). **Overhead** partagé : control plane, `kube-system`, DaemonSets, ingress, observabilité.
+- Commencer simple : proportionnel par namespace au début, requests ou max ensuite. Détail et exercice : [Kubernetes](01-comprendre-couts-allocation/06-kubernetes.md).
 
 ### 9. Anomalies côté ingénieur
-
-Cycle Framework : **détecter → notifier le bon propriétaire → analyser / catégoriser (vrai ou faux positif) → résoudre** (corriger l'environnement **ou** ajuster l'attendu) **→ documenter**.
-
-| | Budget | Détection d'anomalie |
-|---|---|---|
-| Logique | Seuil fixe cumulé sur une période | Écart à ce qui était attendu (modèle sur l'historique) |
-| Détecte | Dépassement d'enveloppe | Pic soudain, même sous le budget |
-| Azure | Seuils **Actual** ou **Forecasted** (%), email / action group ; **ne bloque jamais** les ressources | Quotidien par subscription, modèle **WaveNet** sur **60 jours**, exécuté **36 h** après la fin de la journée UTC ; règle d'alerte au scope **subscription** uniquement (5 max) |
-
-- Détecter **par sous-catégorie** (service × compte × tag), pas sur le total net (un crédit peut masquer un pic).
-- Le **routage** s'appuie sur les métadonnées d'allocation : pas de tag, pas de propriétaire, pas d'action.
-- Exclure ou traiter à part `ChargeClass = Correction` et les achats (`Purchase`) pour éviter les faux positifs.
-- Les lancements prévus génèrent des anomalies → Engineering **prévient** en amont et documente.
+- Cycle Framework : **détecter → notifier le propriétaire → analyser / catégoriser → résoudre** (corriger l'environnement **ou** ajuster l'attendu) **→ documenter**.
+- **Budget** = seuil fixe sur une enveloppe, n'arrête rien ; **anomalie** = écart à l'attendu, visible même sous le budget.
+- Détecter **par segment** (service × compte × tag) en `EffectiveCost`, hors `Correction` et achats ; router via les tags : pas de tag, pas de propriétaire, pas d'action.
+- Les lancements prévus sont annoncés en amont. Services natifs Azure et AWS, SQL de détection : [Anomalies](01-comprendre-couts-allocation/07-anomalies.md).
 
 ## Mind map
 ```mermaid
 mindmap
   root((Coûts et allocation))
     Cloud journey
+      Dépense variable et distribuée
+      Principes et phases
       Premiers workloads
       Croissance multi comptes
       Échelle multi cloud
     Cost drivers
       Compute et licences
       Stockage et transactions
-      Egress et inter AZ
+      Egress et inter zones
       Services managés
     Données de facturation
       Exports natifs
-      Billed vs amorti
+      Billed ou amorti
+      Remplacer le mois
       Pipeline ingest normalize enrich
     FOCUS
       Quatre colonnes de coût
       ChargeCategory et ChargeClass
-      Colonnes engagement
+      Engagements Used Unused
       Tags et colonnes x
       Version 1.5
     Allocation
       Hiérarchie de comptes
       Tags obligatoires
-      Enforcement au provisioning
+      Imposer au provisioning
       Non taggable
       Coûts partagés
     Kubernetes
-      Requests vs usage
+      Requests usage ou max
       Idle et overhead
       Namespace et labels
       OpenCost
     Anomalies
-      Par sous catégorie
+      Budget ou anomalie
+      Par segment
       Router via tags
       Corriger ou ajuster
 ```
 
 ## Cheat codes
-- **« B-E-L-C »** : *Billed* = facture, *Effective* = amorti, *List* = catalogue, *Contracted* = négocié.
-- **« L ≥ C ≥ E »** (en agrégé) : chaque écart = une remise (négociée, puis engagement). La part **Unused** réduit l'économie d'engagement.
-- **« Un Petit Taxi Coûte Assez »** : `ChargeCategory` = Usage, Purchase, Tax, Credit, Adjustment ; `ChargeClass` = Correction (période close).
-- **« Achat qui couvre = 0 effectif »** : seul l'achat **d'engagement** a `EffectiveCost = 0` ; un forfait de support garde `EffectiveCost = BilledCost`.
-- **« Used / Unused »** : `CommitmentDiscountStatus = Unused` = gaspillage d'engagement.
-- **« x_ = hors spec »** : toute colonne propre au fournisseur commence par `x_`.
-- **« Vendeur, hébergeur, facturier »** : `ServiceProviderName`, `HostProviderName`, `InvoiceIssuerName`.
-- **« FOCUS 1.0 = ProviderName, 1.3+ = ServiceProviderName »**.
-- **« Daily export = remplacer le mois, pas l'ajouter »**.
-- **« Entrer gratuit, sortir payant, traverser coûte »** : egress Internet, inter-région, inter-AZ (AWS/GCP).
-- **« Compute près de la donnée »** : le premier levier egress.
-- **« Hiérarchie = squelette, tags = détail, proxy = partagé »**.
-- **« Deny le parent, Modify l'enfant, Remédier l'existant »**.
-- **« max(request, usage) + idle explicite »** : le réflexe K8s.
-- **« Budget = enveloppe, anomalie = surprise »**.
-- **« Une clé, une équipe »** : allocation des API IA sans tags.
-- **« Modèle et tokens dans SkuPriceDetails, appelant dans PrincipalId / CredentialId »** (FOCUS 1.5).
+- **« Billed raconte la facture, Effective raconte l'usage »** : `BilledCost` dit ce qu'on paie ce mois-là ; `EffectiveCost` ce que l'usage a vraiment coûté, engagements étalés.
+- **« L ≥ C ≥ E : la remise descend l'escalier »** : List (public) → Contracted (négocié) → Effective (après engagements) ; chaque marche est une remise, la part Unused raccourcit la dernière.
+- **« Un Petit Taxi Coûte Assez »** : `ChargeCategory` dans l'ordre de la spec, Usage, Purchase, Tax, Credit, Adjustment.
+- **« L'achat qui couvre s'efface »** : seul l'achat d'engagement a `EffectiveCost = 0` ; un forfait de support garde `EffectiveCost = BilledCost`.
+- **« Entrer gratuit, sortir payant, traverser coûte »** : ingress gratuit ; egress Internet, inter-région et inter-zone (AWS, GCP) payants.
+- **« Hiérarchie = squelette, tags = détail, proxy = partagé »** : l'ordre de robustesse de l'allocation.
+- **« Deny le parent, Modify l'enfant, Remédier l'existant »** : exiger le tag sur le resource group, le faire hériter aux ressources, lancer une remédiation pour le passé.
+- **« Budget = enveloppe, anomalie = surprise »** : le budget surveille un cumul, la détection un écart à l'attendu, même sous le budget.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 72 h | Charges tardives Azure après la clôture du mois | 3 jours, d'où un second run les 5 premiers jours |
+| ≥ 1 / jour | Rafraîchissement AWS Data Exports (première livraison sous 24 h) | « Jusqu'à 3 / jour » = CUR legacy |
+| 2 semaines | Révision possible du mois précédent par AWS | Le pipeline remplace aussi ce mois |
+| 13 mois / 7 ans | Rattrapage d'export Azure : portail / API | — |
+| 3 décembre 2026 | Ratification de FOCUS 1.5 | 5 datasets, Cost and Usage = 69 colonnes |
+| 19 | Valeurs de `ServiceCategory` | Comparer par catégorie, pas par nom de service |
+| 6 | Propriétés IA de `SkuPriceDetails` (4 pour le modèle, 2 pour les tokens) | `TokenDirection`, `TokenCacheAction` |
+| > 90 % | Repère de *tagging compliance* (Reporting & Analytics) | En coût effectif |
+| 12 mois | Backfill du statut des cost allocation tags AWS | Statut seulement, pas de tag ajouté au passé |
+| 100 % | Partagé réparti ÷ partagé (validation de l'allocation) | — |
+| 0,01 $/Go | Inter-AZ AWS **dans chaque sens** (GCP 0,01 $/GiB ; Azure 0) | Aller simple = 0,02 $/Go |
+| 100 Go / mois | Sortie Internet gratuite AWS et Azure | — |
+| 0,10 $/h | Control plane EKS et GKE par cluster (EKS support étendu 0,60 $/h) | Overhead partagé du cluster |
+| 30 / 90 / 180 j | Durée minimale Azure Blob Cool / Cold / Archive | Suppression anticipée facturée |
+| 60 j, 36 h, 5 | Détection Azure : historique, délai après la journée UTC, règles par subscription | Alertes au scope subscription seulement |
+| 2 lignes | Lignes CUR ajoutées par pod et par heure (3 avec accélérateur) | CPU + mémoire |
+| < 2 % / > 7 % | Anomaly Detection Rate vert / rouge | Jaune entre les deux |
 
 ## Pièges d'examen
 - Comparer des équipes ou calculer un coût unitaire → **`EffectiveCost`** ; rapprocher la facture → **`BilledCost`**.
 - « Toute ligne `Purchase` a un EffectiveCost nul » → **faux** : seulement les achats qui couvrent d'autres charges (engagements).
 - « Σ EffectiveCost = Σ BilledCost sur chaque mois » → **pas forcément** : vrai sur l'ensemble achat + usage couvert de la période d'engagement, pas pour un achat upfront vu sur un seul mois.
+- « ESR = (ListCost − EffectiveCost) / ListCost » → **non** : c'est le **taux d'économie total** ; l'ESR officiel prend `ContractedCost` comme base (FOCUS) ou l'équivalent on-demand (Framework).
 - Coût du mois doublé après quelques jours → export quotidien **ajouté** au lieu de **remplacé**.
-- « Le trafic entre zones est gratuit partout » → **faux** : facturé sur AWS et GCP ; gratuit sur Azure depuis 2024.
+- « Le cloud rend la dépense plus prévisible » → **faux** : variable et distribuée ; « le coût, c'est la finance » → contraire à *Everyone takes ownership*.
+- « Le trafic entre zones est gratuit partout » → **faux** : facturé sur AWS et GCP ; gratuit sur Azure.
 - « Passer par un NAT Gateway pour atteindre le stockage du même cloud est neutre » → **faux** : Go traité facturé ; utiliser un gateway/service endpoint.
 - « Allouer K8s à l'usage réel répartit 100 % du coût » → **faux** : l'idle reste à traiter.
 - « Un tag ajouté aujourd'hui recolore tout l'historique » → **non** en général (sauf backfill/héritage proposé par le fournisseur).
 - « Tagué = alloué » → **non** : un cluster tagué `platform` reste un coût **partagé** à répartir entre équipes.
 - `audit` mesure, `deny` bloque, `modify` corrige : « sans bloquer les déploiements » → `modify` ou `audit`.
 - Une VM « Stopped » sans *deallocated* reste facturée ; les disques restent facturés même désalloués.
-- Une anomalie peut être légitime : « ajuster l'attendu et documenter », pas « supprimer la ressource ».
-- Un Azure budget **n'arrête rien**.
+- Une anomalie peut être légitime : « ajuster l'attendu et documenter », pas « supprimer la ressource ». Un Azure budget **n'arrête rien**.
 - FOCUS = **spécification**, pas un outil ; le *converter* et le *validator* sont des outils autour.
+- `ServiceProviderName` = vendeur, `HostProviderName` = hébergeur, `InvoiceIssuerName` = facturier (marketplace : vendeur ≠ facturier). Un jeu **1.0** dit encore `ProviderName`.
+- Une colonne propre au fournisseur sans préfixe **`x_`** n'est pas conforme.
 - Coûts d'API IA impossibles à taguer → la réponse est l'**instrumentation** (clé d'API par équipe, passerelle), pas « laisser en non alloué ».
 - FOCUS 1.5 : les infos de modèle IA et de tokens sont des **propriétés de `SkuPriceDetails`**, pas de nouvelles colonnes de premier niveau ; les colonnes d'identité (`PrincipalId`, `CredentialId`) disent **qui a appelé**, pas qui en tire la valeur.
 
@@ -414,7 +301,8 @@ FROM focus_lab WHERE CommitmentDiscountStatus IS NOT NULL GROUP BY ALL;
 SELECT SUM(ListCost) AS list, SUM(ContractedCost) AS contracted, SUM(EffectiveCost) AS effective,
        SUM(ListCost) - SUM(ContractedCost)      AS negotiated_savings,
        SUM(ContractedCost) - SUM(EffectiveCost) AS commitment_savings,
-       ROUND(100.0 * (SUM(ListCost) - SUM(EffectiveCost)) / SUM(ListCost), 1) AS esr_pct
+       ROUND(100.0 * (SUM(ListCost) - SUM(EffectiveCost)) / SUM(ListCost), 1) AS total_savings_rate_pct,
+       ROUND(100.0 * (SUM(ContractedCost) - SUM(EffectiveCost)) / SUM(ContractedCost), 1) AS esr_focus_pct
 FROM focus_lab WHERE ChargeCategory = 'Usage' AND ChargeClass IS NULL;
 ```
 
@@ -429,7 +317,7 @@ FROM focus_lab WHERE ChargeCategory = 'Usage' AND ChargeClass IS NULL;
 | Q5 | snap-old-42 250 · vnet-hub 150 · ligne Unused (sans ResourceId) 100 | Snapshot orphelin = action d'optimisation ; hub = coût partagé ; unused = gaspillage d'engagement |
 | Q6 | covered 1 350 · eligible 4 830 · **coverage 28,0 %** | Faible couverture → potentiel d'engagement **après** rightsizing |
 | Q7 | sp-001 : used 900 · unused 100 · **utilization 90,0 %** | — |
-| Q8 | list 9 800 · contracted 9 330 · effective 8 980 · négociation 470 · engagement 350 · **ESR 8,4 %** | L'économie d'engagement = (1 350 − 900) − 100 unused |
+| Q8 | list 9 800 · contracted 9 330 · effective 8 980 · négociation 470 · engagement 350 · **taux d'économie total 8,4 %** · **ESR FOCUS 3,8 %** | Économie d'engagement = (1 350 − 900) − 100 unused. Le taux total compte toutes les remises ; l'ESR officiel ne garde que l'engagement ([Métriques](03-optimisation-tarif/03-metriques.md)) |
 
 ### Étape 3 — Rejouer sur un vrai échantillon FOCUS (15 min)
 - Télécharger `focus_sample.csv` (1 000 lignes, FOCUS **1.0**, AWS + Microsoft + Oracle, septembre 2024) depuis le dépôt GitHub `FinOps-Open-Cost-and-Usage-Spec/FOCUS-Sample-Data`, dossier `FOCUS-1.0/`.
@@ -593,6 +481,14 @@ Lecture : à l'usage, data (qui dépasse ses requests) paierait plus que web alo
 
 <details><summary>Réponse</summary><b>B.</b> Le paper <i>AI FinOps Overview</i> recommande une clé d'API par équipe / application / centre de coût et une passerelle quand les tags ne sont pas supportés ; FOCUS 1.5 ajoute l'identité de l'appelant (<code>PrincipalId</code>, <code>CredentialId</code>) et, dans <code>SkuPriceDetails</code>, la direction des tokens et l'action de cache. A et D : proxys sans lien avec la consommation de tokens. C : laisser le coût non alloué empêche le showback et la responsabilisation.</details>
 
+**Q14. [Cloud Journey for Organizations]** After moving from its own data centers to a public cloud, a company finds technology spend harder to predict. Which change best explains this?
+- A) Cloud providers bill only once a year
+- B) Spending decisions moved from centrally approved hardware purchases to engineers provisioning resources on demand
+- C) Cloud resources cannot be tagged
+- D) Cloud prices are fixed by contract, so usage no longer matters
+
+<details><summary>Réponse</summary><b>B.</b> La dépense devient variable et distribuée : chaque ingénieur l'engage en provisionnant, d'où le besoin de FinOps. A : facturation au moins mensuelle, données quotidiennes. C : le cloud se tague très bien. D : c'est l'inverse, la facture suit l'usage.</details>
+
 ## Auto-test
 1. Quelle colonne FOCUS utiliser pour un showback qui étale l'achat d'une réservation ?
 <details><summary>Réponse</summary><code>EffectiveCost</code> (coût amorti). <code>BilledCost</code> montrerait tout l'achat le mois du paiement.</details>
@@ -609,7 +505,13 @@ Lecture : à l'usage, data (qui dépasse ses requests) paierait plus que web alo
 5. Un cluster Databricks partagé sert 4 équipes. Quelle méthode de répartition est la plus juste ?
 <details><summary>Réponse</summary>Proxy metric : au prorata d'une mesure d'usage (DBU ou temps de calcul par équipe, via tags de cluster/job et <code>system.billing.usage</code>), plutôt qu'un partage égal.</details>
 
+## Points non confirmés
+- Le contenu du cours FCE (learn.finops.org) n'est pas accessible sans compte : les stades de la *Cloud journey* et les tableaux de décision sont une **synthèse** construite à partir du Framework, de la spec FOCUS et des docs fournisseurs.
+- La version de FOCUS couverte par le cours FCE n'est pas publiée ; l'examen vise la **logique** des colonnes, stable depuis la 1.0.
+
 ## Sources
+- Framework, définition, principes, phases, persona Engineering : https://www.finops.org/introduction/what-is-finops/ · https://www.finops.org/framework/principles/ · https://www.finops.org/framework/phases/ · https://www.finops.org/framework/persona/engineering/
+- Use case FOCUS *Determine Effective Savings Rate by Service* (ESR sur ContractedCost) : https://focus.finops.org/docs/use-cases/v1-4/determine-effective-savings-rate-by-service/
 - FOCUS, spécification et versions : https://focus.finops.org/focus-specification/ · v1.5 : https://focus.finops.org/docs/specification/v1-5/
 - Annonce FOCUS 1.5 : https://www.finops.org/insights/introducing-focus-1-5/
 - Colonnes FOCUS 1.5 (`effective-cost`, `charge-class`, `commitment-discount-status`, `service-category`, `tags`, `allocated-method-id`) : https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/effective-cost/ (même chemin pour les autres colonnes)
@@ -623,7 +525,7 @@ Lecture : à l'usage, data (qui dépasse ses requests) paierait plus que web alo
 - Azure exports : https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports · schémas (FOCUS 1.2-preview) : https://learn.microsoft.com/en-us/azure/cost-management-billing/dataset-schema/schema-index
 - Azure anomalies : https://learn.microsoft.com/en-us/azure/cost-management-billing/understand/analyze-unexpected-charges
 - Azure inter-AZ gratuit : https://techcommunity.microsoft.com/blog/AzureNetworkingBlog/a-guide-to-azure-data-transfer-pricing/4374538 · https://www.infoq.com/news/2024/06/azure-az-transfer-fees/
-- AWS Data Exports : https://docs.aws.amazon.com/cur/latest/userguide/dataexports-create.html · https://docs.aws.amazon.com/cur/latest/userguide/dataexports-create-standard.html · split cost allocation : https://docs.aws.amazon.com/cur/latest/userguide/split-cost-allocation-data.html
+- AWS Data Exports : https://docs.aws.amazon.com/cur/latest/userguide/dataexports-create.html · https://docs.aws.amazon.com/cur/latest/userguide/dataexports-create-standard.html · livraison et rafraîchissement : https://docs.aws.amazon.com/cur/latest/userguide/dataexports-export-delivery.html · split cost allocation : https://docs.aws.amazon.com/cur/latest/userguide/split-cost-allocation-data.html
 - GCP export BigQuery : https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery
 - FinOps Foundation, AI FinOps Overview (allocation par clé d'API, passerelle) : https://www.finops.org/wg/finops-for-ai-overview/
 - EKS / GKE, frais de control plane : https://aws.amazon.com/eks/pricing/ · https://cloud.google.com/kubernetes-engine/pricing

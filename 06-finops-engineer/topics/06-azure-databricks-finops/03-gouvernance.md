@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « Gouvernance » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thème FCE transposé : **Automation** (policy-as-code, garde-fous), avec l'allocation par tags du thème **Data**.
 
 ## L'essentiel en 5 lignes
-- **Azure Policy** : `deny` bloque à la création (*Require a tag on resources*, ne vise pas les RG), `modify` écrit le tag sur la ressource (*Inherit a tag from the resource group if missing*) et corrige l'existant par une **remediation task** ; `append` est l'ancienne génération, sans remédiation.
-- **Compute policies** Databricks (compute **classic** seulement) : types `fixed`, `forbidden`, `allowlist`, `blocklist`, `regex`, `range`, `unlimited` ; un type limitant rend l'attribut **obligatoire** sauf `isOptional: true` ; `fixed` + `hidden` impose et masque ; attributs virtuels `dbus_per_hour` et `cluster_type`.
-- **Serverless usage policies** (Public Preview, anciennement *serverless budget policies*) : tags appliqués à l'usage **serverless** d'un utilisateur, visibles dans `custom_tags` et dans Azure cost analysis ; rôles **User** et **Manager** ; rien sur le classic, rien de rétroactif.
-- **Budgets Databricks** : account console, filtres workspaces / type de ressource / custom tags, **4 seuils mensuels** partagés, e-mail et **webhook (Beta)**, calcul au **prix catalogue** en USD, délai jusqu'à **24 h**, **1 000** budgets max ; **Block usage** seulement pour les budgets **Unity Gateway** (et Genie).
-- **Tags jamais rétroactifs** (ni Azure, ni Databricks) : poser les garde-fous avant la première dépense ; limite Azure de **50 tags** par ressource ; conflit avec un tag par défaut → préfixe `x_`, sauf si le tag vient d'une compute policy (échec de création).
+- **Principe** : un garde-fou **préventif** bloque ou corrige à la création ; une alerte ne fait que prévenir, après la dépense.
+- **Azure Policy** : `deny` bloque une ressource sans tag ; `modify` écrit le tag et corrige l'existant par une **remediation task**.
+- **Compute policies** (classic seulement) : imposent auto-termination, taille, spot et tags ; un type limitant rend l'attribut obligatoire sauf `isOptional`.
+- **Serverless usage policies** (Public Preview) : posent les tags sur l'usage **serverless** ; rien sur le classic, rien de rétroactif.
+- **Budgets Databricks** : 4 seuils mensuels au prix catalogue, sans DBCU ; seuls les budgets **Unity Gateway** peuvent bloquer l'usage.
 
-## Azure Policy deny modify
+## Azure Policy : bloquer (deny) ou écrire (modify) les tags
 
 ### Définitions intégrées pour les tags
+
 | Besoin | Définition intégrée (nom exact) | Effet |
 |---|---|---|
 | Bloquer une ressource sans tag | *Require a tag on resources* / *Require a tag and its value on resources* (ne s'applique pas aux RG) | `deny` |
@@ -42,6 +43,7 @@ az policy remediation create --name rem-team --policy-assignment inherit-team -g
 ```
 
 ### Policy `modify` contre tag inheritance
+
 | | Azure Policy `modify` | Tag inheritance (Cost Management) |
 |---|---|---|
 | Écrit où | Sur la **ressource** (ARM) | Dans les **lignes de coût** seulement |
@@ -51,12 +53,13 @@ az policy remediation create --name rem-team --policy-assignment inherit-team -g
 | Effet de bord | Peut entrer en conflit avec des ressources gérées par un service | Aucun sur les ressources |
 
 ### Le managed resource group Databricks
-- Les VM du compute classic sont créées par Databricks dans le **managed RG** du workspace. Des retours communautaires indiquent une **deny assignment** sur ce RG et des déploiements de workspace qui échouent face à une policy `deny` de tags au scope subscription, avec une erreur peu explicite.
-- Effet exact d'un `deny` de tags sur les ressources créées par Databricks : **(à vérifier)**, aucune page officielle consultée. Tester sur une subscription hors production avant d'assigner au scope subscription, et préférer pour ces VM les **tags Databricks** (workspace, cluster, pool) qui se propagent seuls.
+- Les VM du compute classic sont créées par Databricks dans le **managed RG** du workspace, pas par l'utilisateur.
+- Règle de prudence : tester une policy `deny` de tags sur une subscription hors production avant de l'assigner au scope subscription ; pour ces VM, compter sur les **tags Databricks** (workspace, cluster, pool), qui se propagent seuls (voir *Tags : ce qui va où*).
 
-## Compute policies
+## Compute policies : les garde-fous du classic
 
 ### Types et champs
+
 | Type | Effet | Champs |
 |---|---|---|
 | `fixed` | Valeur imposée | `value`, `hidden` |
@@ -72,6 +75,7 @@ az policy remediation create --name rem-team --policy-assignment inherit-team -g
 - Sans le droit *Unrestricted cluster creation*, un utilisateur ne crée du compute que via ses policies ; tout le monde a la policy **Personal Compute** par défaut.
 
 ### Attributs utiles au FinOps
+
 | Attribut | Usage FinOps |
 |---|---|
 | `autotermination_minutes` | Borner l'inactivité (`range` 10 à 60, ou `fixed` + `hidden`) ; `0` = pas d'auto-termination |
@@ -81,7 +85,7 @@ az policy remediation create --name rem-team --policy-assignment inherit-team -g
 | `cluster_type` (virtuel) | `all-purpose`, `job`, `dlt` : une policy par usage |
 | `azure_attributes.availability` | `SPOT_AZURE`, `ON_DEMAND_AZURE`, `SPOT_WITH_FALLBACK_AZURE` |
 | `azure_attributes.first_on_demand` | Nombre de nœuds on-demand en commençant par le **driver** (`1` = driver on-demand) |
-| `azure_attributes.spot_bid_max_price` | Prix max du spot ; `-1` (défaut) = éviction pour capacité seulement, jamais pour le prix (selon le SDK ; à vérifier dans la doc Azure Databricks) |
+| `azure_attributes.spot_bid_max_price` | Prix max du spot ; `-1` (défaut) = jamais évincé pour le prix, seulement pour la capacité ; sinon une valeur > 0, au plus le prix on-demand |
 | `runtime_engine` | `STANDARD` ou `PHOTON` |
 | `instance_pool_id` | `forbidden` si l'on veut que les tags du cluster atteignent les VM |
 | `custom_tags.<clé>` | Rendre un tag obligatoire, borné ou fixe |
@@ -112,14 +116,15 @@ az policy remediation create --name rem-team --policy-assignment inherit-team -g
 - Vérifier les types de nœuds disponibles dans `system.compute.node_types`.
 - Jobs : 2ᵉ policy avec `cluster_type` fixé à `job` (exemple doc : `dbus_per_hour` ≤ 100) ; pipelines : `cluster_type` = `dlt`, une seule policy pour le compute `default` et `maintenance`.
 
-### Lab E (fiche parente)
+### Lab E de la fiche parente
 1. Workspace → **Compute** → **Policies** → **Create policy** → *Edit definition as JSON* → coller le JSON → nom `finops-lab-small`.
 2. Créer un compute avec cette policy sans `team` : création **refusée** tant que `team` et `cost_center` sont invalides ; spot masqué ; auto-termination bornée de 10 à 60 min.
 3. Optionnel : démarrer 10 min avec `team = data-eng`. Le lendemain : `custom_tags['team']` dans `system.billing.usage` et le tag sur la VM dans cost analysis (*Group by* tag).
 
-## Usage policies serverless
+## Serverless usage policies : les tags du serverless
 
 ### Règles
+
 | Élément | Valeur |
 |---|---|
 | Statut | **Public Preview** (ancien nom : *serverless budget policies*) |
@@ -138,14 +143,15 @@ az policy remediation create --name rem-team --policy-assignment inherit-team -g
 - Les tags hérités d'une usage policy n'apparaissent pas dans la liste des jobs ; une policy supprimée reste liée à l'asset sans appliquer de tags.
 - `budget_policy_id` est **déprécié** dans `system.billing.usage` : utiliser `usage_policy_id`.
 
-### Lab F (fiche parente)
+### Lab F de la fiche parente
 1. Settings → Compute → *Serverless usage policies* → **Create** : `finops-lab`, tag `team = finops-lab` ; onglet **Permissions** : s'ajouter en **User**.
 2. Notebook serverless → choisir la policy (menu compute → **More…** ou panneau **Environment**) → `spark.range(10_000_000).count()`.
 3. Attendu sous environ 12 h : lignes `INTERACTIVE` avec `custom_tags['team'] = 'finops-lab'` et `usage_policy_id` renseigné.
 
-## Budgets Databricks
+## Budgets Databricks et propagation des tags
 
 ### Règles
+
 | Élément | Valeur |
 |---|---|
 | Où | Account console → **Usage** → **Budgets** → *Create budget* |
@@ -162,6 +168,7 @@ az policy remediation create --name rem-team --policy-assignment inherit-team -g
 - Les montants de l'e-mail, de la page du budget et de `system.billing.usage` peuvent différer à un instant donné (rythmes de mise à jour différents).
 
 ### Tags : ce qui va où
+
 | Source du tag | `system.billing.usage` | Ressources Azure (cost analysis) |
 |---|---|---|
 | Tags par défaut : `Vendor`, `ClusterId`, `ClusterName`, `Creator` (+ `RunName`, `JobId` sur job compute ; `SqlEndpointId` sur warehouse ; `DatabricksInstancePoolId` sur pool) | Non | Oui (VM, disques) |
@@ -173,9 +180,11 @@ az policy remediation create --name rem-team --policy-assignment inherit-team -g
 - Conflit avec un tag par défaut : le custom tag devient `x_<clé>` ; mais un tag en conflit **imposé par une compute policy** fait **échouer** la création. Conflit entre tags du cluster et du pool : création impossible.
 - Au-delà de **50 tags** agrégés sur une ressource Azure : les `x_` sont écartés d'abord, par ordre alphabétique.
 - Caractères autorisés (ARM) : lettres, chiffres, espace, `+ - = . _ : / @`. Un changement de tag s'applique au **redémarrage** du cluster ou à l'expansion du pool.
+- Les tags ne sont **jamais rétroactifs** (ni Azure, ni Databricks) : poser les garde-fous avant la première dépense.
 - Recommandation doc : taguer dès le départ, au minimum *Business Units* et *Projects*, plus `Environment` pour séparer dev, QA et prod.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil |
 |---|---|
 | Interdire une ressource Azure sans `cost_center` | Azure Policy `deny` |
@@ -268,6 +277,9 @@ Les budgets Unity Gateway (un seul seuil bloquant, le plus haut) ; Genie a ses p
 Un cluster lancé depuis un pool ne propage pas ses custom tags aux VM (seuls workspace et pool).
 </details>
 
+## Points non confirmés
+- Des retours communautaires (Microsoft Q&A) signalent une **deny assignment** sur le managed RG et des déploiements de workspace qui échouent face à une policy `deny` de tags au scope subscription. Aucune page officielle consultée ne décrit l'effet exact d'un `deny` de tags sur les ressources créées par Databricks.
+
 ## Sources
 - https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-policies — définitions intégrées de tags, effets, remediation
 - https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-basics — effets et ordre d'évaluation
@@ -276,4 +288,5 @@ Un cluster lancé depuis un pool ne propage pas ses custom tags aux VM (seuls wo
 - https://learn.microsoft.com/en-us/azure/databricks/admin/account-settings/budgets — budgets, seuils, webhook Beta, Unity Gateway, limites
 - https://learn.microsoft.com/en-us/azure/databricks/admin/account-settings/usage-detail-tags — tags par défaut, propagation, pools, `x_`, 50 tags
 - https://learn.microsoft.com/en-us/azure/databricks/compute/configure — spot (driver on-demand, repli), tags et pools
+- https://databricks.github.io/sdk-js/api/interfaces/_databricks_sdk-jobs.v2.AzureAttributes.html — `spot_bid_max_price` : `-1` par défaut, pas d'éviction pour le prix
 - https://learn.microsoft.com/en-us/answers/questions/1923228/azure-policy-does-not-work-for-resources-created-b — retour communautaire sur le managed RG (non officiel)

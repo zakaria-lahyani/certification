@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Métriques » de la mind map de [03 — Optimiser le tarif](../03-optimisation-tarif.md). Domaine officiel : **Optimizations** (thème du cours, côté tarif) ; capability **Rate Optimization** du domaine *Optimize Usage & Cost* ; calculs utiles aussi pour **Data-Driven Decision Making**.
 
 ## L'essentiel en 5 lignes
-- **Coverage** = usage éligible couvert ÷ usage éligible total (côté **usage**) ; **Utilization** = engagement consommé ÷ engagement acheté × 100 (côté **engagement**) ; **Waste** = coût de l'engagement inutilisé ÷ coût total de l'engagement × 100 (= 1 − utilization).
-- **ESR** (*Effective Savings Rate*) = **1 − (dépense réelle avec remises ÷ dépense équivalente on-demand)** : le seul indicateur qui capte à la fois la profondeur de remise, la couverture et l'utilisation ; il est toujours **inférieur** à la remise affichée.
-- **Utilisation de rentabilité = 1 − d** (d = remise) : en dessous, l'engagement coûte plus que l'on-demand. **Break-even = durée × (1 − d) ÷ utilisation** (exemple officiel : 12 mois, −33 % → 8 mois à 100 %, 8,9 à 90 %, 10 à 80 %).
-- Repères du Framework : utilisation resource-based **~80 %** (*upper waterline*) sur l'usage stable, **break-even < 9 mois**, **ROI > 10 %**, achats spend-based avec *« at least 90% savings per dollar of commitment »*.
-- **Billed vs amortized** : le coût facturé (achat upfront le mois d'achat) diffère du coût amorti (réparti sur le terme et sur les ressources couvertes) ; FOCUS : `BilledCost` vs `EffectiveCost`, lignes `Unused` = coût du vide.
+- **Principe** : la remise affichée est un plafond ; l'économie réelle dépend aussi de la **couverture** et de l'**utilisation**, que l'ESR combine.
+- **Coverage** = usage éligible couvert ÷ usage éligible (côté usage) ; **utilization** = engagement consommé ÷ engagement acheté ; **waste** = 1 − utilization.
+- **ESR** = 1 − dépense réelle ÷ dépense on-demand (Framework) ; officiel FOCUS : (`ContractedCost` − `EffectiveCost`) ÷ `ContractedCost`. Toujours inférieur à la remise.
+- Rentable si **U > 1 − d** ; break-even = durée × (1 − d) ÷ U ; repères : utilisation ~**80 %**, break-even **< 9 mois**, ROI **> 10 %**.
+- **Facturé ou amorti** : le facturé montre le paiement (upfront le mois d'achat), l'amorti étale le coût sur le terme ; FOCUS `BilledCost` vs `EffectiveCost`.
 
 ## Les KPIs officiels du Framework
+
 | KPI (Framework) | Formule |
 |---|---|
 | *Commitment Utilization Score* | (Used Commitment ÷ Total Commitment) × 100 |
@@ -19,11 +20,12 @@
 
 Les deux options de l'ESR donnent le même résultat si l'on prend « savings » = valeur ODE de l'usage couvert et « cost to achieve » = coût total des engagements (vide compris) : (couvert − coût) ÷ ODE = 1 − (coût + on-demand restant) ÷ ODE.
 
-## Coverage
+## Coverage : la part d'usage remisée
 ### Définition
 *« The percentage of eligible workloads that were covered by active commitments during the specified period »* (page ESR de la FinOps Foundation). Question posée : **quelle part de mon usage paie le tarif réduit ?**
 
 ### Unité de mesure
+
 | Type d'engagement | Mesure de la couverture |
 |---|---|
 | Resource-based | En **heures** (ou unités normalisées) couvertes ÷ heures éligibles |
@@ -36,7 +38,7 @@ Les deux options de l'ESR donnent le même résultat si l'on prend « savings »
 ### Coverage n'est pas un objectif en soi
 100 % de couverture signifie qu'on a couvert les pics : le vide le reste du temps fait baisser l'ESR. La cible se fixe **par couche** (le plancher stable presque entièrement, les pics pas du tout), voir [Portefeuille](04-portefeuille.md).
 
-## Utilization
+## Utilization : la part d'engagement consommée
 ### Définition
 *« The percentage of active commitments utilized during the specified period »*. Question posée : **est-ce que je consomme ce que j'ai payé ?**
 
@@ -57,30 +59,36 @@ Un engagement à remise *d* coûte (1 − d) × capacité ODE. Il rapporte U × 
 
 Plus la remise est forte, plus on tolère de vide : c'est pourquoi un 3 ans très remisé peut rester rentable malgré un rightsizing.
 
-## Waste (vacancy)
+## Waste : le coût du vide (vacancy)
 - **Waste %** = coût inutilisé ÷ coût total de l'engagement × 100 = **1 − utilization**.
 - **Waste $** = (1 − U) × coût de l'engagement. Le paper *Commitment Discounts Overview* donne le risque maximal : $/h engagé × nombre total d'heures du terme.
 - Le Framework attend une détection de la vacancy **au jour près** et une alerte avant qu'elle ne s'installe.
 
-## ESR (Effective Savings Rate)
+## ESR : le rendement réel des engagements
 ### Formules
+
 | Forme | Formule | Source |
 |---|---|---|
 | Simplifiée | Économies générées ÷ dépense ODE | FinOps Foundation (page ESR) |
 | Framework | 1 − (dépense réelle ÷ dépense ODE) | Rate Optimization |
 | Décomposée (approximation) | Utilization × Coverage × Discount | FinOps Foundation (page ESR) |
 | **Exacte** (dérivée ici) | **Coverage × (1 − (1 − d) ÷ U)** | Calcul : coût = (1 − d) × K + (E − U × K), avec K = capacité ODE, E = ODE éligible |
-| FOCUS | (`ContractedCost` − `EffectiveCost`) ÷ `ContractedCost` | Use case FOCUS *Determine Effective Savings Rate by Service* |
+| **Officielle FOCUS** (référence de ces fiches) | (`ContractedCost` − `EffectiveCost`) ÷ `ContractedCost` | Use case FOCUS *Determine Effective Savings Rate by Service* : *« a KPI to track the efficiency of using commitment-based discounts »* |
 
 - La forme décomposée **surestime** quand l'utilisation est inférieure à 100 % : elle ne retranche pas le coût du vide. Exemple ci-dessous : 0,9 × 0,72 × 0,30 = 19,4 % contre **16 %** réels.
 - ESR **négatif** = on paie plus qu'en on-demand : sur-engagement ou engagements sous-utilisés.
 - L'ESR fluctue **chaque jour** ; il dépend des choix d'ingénierie (région, famille, OS, volatilité de la charge, type d'instrument).
 
-### ESR selon la base de comparaison (FOCUS)
-| Base | Ce qu'on mesure |
-|---|---|
-| `ContractedCost` (prix négocié) | Économies dues aux **engagements** seulement |
-| `ListCost` (prix public) | **Toutes** les remises : négociées + engagements |
+### ESR officiel ou taux d'économie total : la base change tout
+- **ESR officiel** (use case FOCUS) : base **`ContractedCost`** = prix après remises négociées, avant remises d'engagement. Il mesure l'efficacité des **engagements** seulement.
+- **Taux d'économie total** (terme de la fiche [FOCUS](../01-comprendre-couts-allocation/04-focus.md)) : même formule sur base **`ListCost`** (prix public). Il mesure **toutes** les remises, négociées comprises.
+- En une ligne : **ESR = (ContractedCost − EffectiveCost) ÷ ContractedCost, engagements seuls ; taux total = (ListCost − EffectiveCost) ÷ ListCost, remises négociées en plus.**
+- La page ESR de la FinOps Foundation compare à l'**on-demand** (coût sans aucune remise). Sans remise négociée, `ContractedCost` = `ListCost` = on-demand, et les trois chiffres coïncident.
+
+| Base | Nom | Ce qu'on mesure |
+|---|---|---|
+| `ContractedCost` (prix négocié) | **ESR** (officiel FOCUS) | Économies dues aux **engagements** seulement |
+| `ListCost` (prix public) | **Taux d'économie total** | **Toutes** les remises : négociées + engagements |
 
 Exclure les lignes d'achat (`ChargeCategory = 'Purchase'` avec `EffectiveCost = 0`) pour ne pas compter deux fois l'engagement.
 
@@ -108,21 +116,22 @@ WHERE ChargeCategory = 'Usage' AND CommitmentDiscountId IS NOT NULL
 GROUP BY CommitmentDiscountId, CommitmentDiscountCategory;
 ```
 
-Pour la couverture, il faut identifier l'usage **éligible** non couvert ; FOCUS 1.5 liste une colonne `CommitmentProgramEligibilityDetails` (sémantique à vérifier) ; à défaut, filtrer par service et SKU éligibles.
+Pour la couverture, il faut identifier l'usage **éligible** non couvert. FOCUS 1.5 ajoute `CommitmentProgramEligibilityDetails` : un objet JSON listant les programmes d'engagement qui **pourraient** couvrir la ligne, non nul dès que la ligne est éligible, qu'un engagement s'applique ou non. Avant 1.5 : filtrer par service et SKU éligibles.
 
-## Break even
+## Break-even et ROI
 ### Formule
 - FinOps Foundation : **Break-even = durée du terme × (coût total de l'engagement ÷ coût d'origine de l'usage remisé)**.
 - Exemple officiel : on-demand 1,50 $/h, engagé 1,00 $/h (−33 %), 12 mois → **8 mois** à 100 % d'utilisation, **8,88 mois** à 90 %, **10 mois** à 80 %.
 - Forme pratique : **durée × (1 − d) ÷ U**. Un engagement dont le break-even dépasse la durée du terme n'est **jamais** rentable (équivaut à U < 1 − d).
 
 ### Repère de 9 mois
-Le Framework conseille un break-even **< 9 mois** pour limiter le risque. Un 3 ans le dépasse presque toujours : 36 × 0,44 ÷ 0,95 ≈ **16,7 mois** pour 56 % de remise à 95 % d'utilisation. Le repère sert à arbitrer le **risque**, pas à interdire le 3 ans quand la roadmap est sûre.
+Le Framework conseille un break-even **< 9 mois** pour limiter le risque, et, pour les achats spend-based, *« at least 90% savings per dollar of commitment »*. Un 3 ans le dépasse presque toujours : 36 × 0,44 ÷ 0,95 ≈ **16,7 mois** pour 56 % de remise à 95 % d'utilisation. Le repère sert à arbitrer le **risque**, pas à interdire le 3 ans quand la roadmap est sûre.
 
 ### ROI d'un engagement
 ROI = (valeur ODE consommée − coût) ÷ coût = **U ÷ (1 − d) − 1**. Repère Framework : **> 10 %**. À 30 % de remise et 90 % d'utilisation : 0,9 ÷ 0,7 − 1 = **28,6 %**.
 
-## Amortissement
+## Amortissement : facturé ou amorti
+
 | Vue | Ce qu'elle montre | Azure | FOCUS |
 |---|---|---|---|
 | **Billed / actual** | Le paiement quand il a lieu (upfront le mois d'achat, ou mensualité) | *Actual cost* | `BilledCost` |
@@ -153,6 +162,7 @@ Usage 200 000 $/mois ODE ; engagement à 120 000 $/mois couvrant jusqu'à 160 00
 - Distracteurs : 25 % (remise affichée), 16,2 % (U × C × D = 0,9 × 0,72 × 0,25), 28 % (part payée à l'on-demand).
 
 ## Tableaux de comparaison / de décision
+
 | Coverage | Utilization | Diagnostic | Action |
 |---|---|---|---|
 | Basse | Haute | **Sous-engagé** : de l'argent reste sur la table | Acheter une tranche sur le plancher stable |
@@ -227,10 +237,10 @@ Filtrer `CommitmentDiscountStatus = 'Unused'` et sommer `EffectiveCost`.
 36 000 ÷ 36 = **1 000 $/mois** ; *billed* = 36 000 $ le mois d'achat.
 </details>
 
-9. ESR FOCUS avec `ListCost` ou `ContractedCost` comme base : quelle différence ?
+9. ESR officiel (base `ContractedCost`) ou taux d'économie total (base `ListCost`) : quelle différence ?
 <details><summary>Réponse</summary>
 
-`ContractedCost` isole les économies des **engagements** ; `ListCost` mesure **toutes** les remises (négociées + engagements).
+L'**ESR** officiel FOCUS, sur `ContractedCost`, isole les économies des **engagements** ; le **taux d'économie total**, sur `ListCost`, mesure **toutes** les remises (négociées + engagements).
 </details>
 
 10. ROI d'un engagement à 40 % de remise utilisé à 75 % ?
@@ -246,5 +256,5 @@ Filtrer `CommitmentDiscountStatus = 'Unused'` et sommer `EffectiveCost`.
 - https://focus.finops.org/docs/use-cases/v1-4/determine-effective-savings-rate-by-service/ — ESR FOCUS et requête SQL
 - https://focus.finops.org/docs/specification/v1-4/columns/cost-and-usage/commitment-discount-status/ — Used / Unused
 - https://focus.finops.org/docs/specification/v1-4/sections/appendix/commitment-discounts/ — exemples chiffrés achat / usage, `BilledCost` / `EffectiveCost`
-- https://focus.finops.org/docs/specification/v1-5/ — colonnes de la version 1.5
+- https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/commitment-program-eligibility-details/ — `CommitmentProgramEligibilityDetails` (FOCUS 1.5)
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/manage-reserved-vm-instance — actual vs amortized, unused reservation hours

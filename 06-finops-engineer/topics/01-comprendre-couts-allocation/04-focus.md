@@ -2,15 +2,15 @@
 > Fiche détaillée du sujet « FOCUS » de la mind map de [01 — Comprendre les coûts et les allouer](../01-comprendre-couts-allocation.md). Domaine officiel : **FOCUS** (thème du cours FCE), capabilities *Data Ingestion* et *Reporting & Analytics* du domaine **Understand Usage & Cost**.
 
 ## L'essentiel en 5 lignes
-- **FOCUS** (*FinOps Open Cost and Usage Specification*) est une **spécification** ouverte, pas un outil ; version actuelle **1.5**, ratifiée le **3 décembre 2026** ; 5 datasets dont **Cost and Usage** (69 colonnes).
-- 4 colonnes de coût : `ListCost` ≥ `ContractedCost` ≥ `EffectiveCost` (en agrégé) et `BilledCost` (facture). `EffectiveCost = 0` **seulement** sur un achat destiné à couvrir d'autres charges ; l'usage couvert a `BilledCost = 0`.
-- `ChargeCategory` = Usage, Purchase, Tax, Credit, Adjustment ; `ChargeClass` = null ou **Correction** (période déjà close) ; `CommitmentDiscountStatus` = Used / **Unused** (gaspillage d'engagement).
-- `Tags` = objet JSON de tags **finalisés** (une valeur par clé), tags fournisseur préfixés ; colonnes propres au fournisseur préfixées **`x_`** (obligatoire depuis la 1.0).
-- 1.5 ajoute l'attribution par demandeur (`PrincipalId`, `CredentialId`, `RequesterDetails`), `AllocatedServiceName`, la facturation des modèles IA (6 propriétés de `SkuPriceDetails`) et le dataset **SKU Price** (preview) ; aucune colonne supprimée ou renommée.
-
-Bases Practitioner (définitions mot pour mot, billed vs accrual, blended / unblended, exemples) : [fiche FOCP FOCUS](../../../03-finops-practitioner/topics/03-understand-usage-cost/02-focus.md). Ici : colonnes, règles appliquées en SQL, versions, conversion.
+- **Principe** : FOCUS est une **spécification** ouverte qui donne le même schéma de coût à tous les fournisseurs ; version 1.5, ratifiée le 3 décembre 2026.
+- Quatre coûts : `ListCost` ≥ `ContractedCost` ≥ `EffectiveCost` en agrégé, et `BilledCost` pour la facture ; l'achat d'engagement a `EffectiveCost = 0`.
+- `ChargeCategory` = Usage, Purchase, Tax, Credit, Adjustment ; `ChargeClass = Correction` corrige une période close ; `CommitmentDiscountStatus = Unused` = engagement gaspillé.
+- `Tags` = objet JSON de tags finalisés ; toute colonne propre au fournisseur commence par `x_`, obligatoire depuis la 1.0.
+- 1.5 ajoute l'appelant (`PrincipalId`, `CredentialId`), `AllocatedServiceName`, la facturation des modèles IA dans `SkuPriceDetails` et le dataset SKU Price (preview).
 
 ## Quatre colonnes de coût
+Bases Practitioner (définitions mot pour mot, billed vs accrual, blended / unblended, exemples) : [fiche FOCP FOCUS](../../../03-finops-practitioner/topics/03-understand-usage-cost/02-focus.md). Ici : colonnes, règles appliquées en SQL, versions, conversion.
+
 | Colonne | Sens | Formule / règle | Requête typique |
 |---|---|---|---|
 | `ListCost` | Prix public suggéré | `ListUnitPrice × PricingQuantity` | Base des économies totales |
@@ -25,12 +25,15 @@ Bases Practitioner (définitions mot pour mot, billed vs accrual, blended / unbl
 - Les 4 colonnes sont obligatoires, décimales, jamais nulles, en `BillingCurrency`.
 
 ### Décomposer les économies
+
 | Écart | Signification |
 |---|---|
 | `ListCost − ContractedCost` | Remise **négociée** |
 | `ContractedCost − EffectiveCost` | Remise d'**engagement** (diminuée par la part Unused) |
 | `ListCost − EffectiveCost` | Économie **totale** |
-| (List − Effective) / List | **Effective Savings Rate** (ESR) |
+| (List − Effective) / List | **Taux d'économie total** (toutes remises, base prix public) |
+
+Ce taux n'est **pas** l'ESR officiel. Le use case FOCUS *Determine Effective Savings Rate by Service* calcule l'ESR sur `ContractedCost` : (Contracted − Effective) / Contracted, soit les économies d'**engagement** seules ; le Framework le définit comme 1 − dépense réelle ÷ équivalent on-demand. Formules et calculs : [Métriques de tarif](../03-optimisation-tarif/03-metriques.md).
 
 FOCUS 1.5 resserre les définitions : les colonnes List et Contracted **séparent** désormais les conditions négociées des programmes d'engagement, et `ContractedUnitPrice` peut être absent quand le contrat n'a pas de prix unitaire (certains forfaits). Les calculs d'économies d'un historique 1.2 et d'un jeu 1.5 peuvent donc différer.
 
@@ -39,14 +42,16 @@ FOCUS 1.5 resserre les définitions : les colonnes List et Contracted **séparen
 SELECT SUM(ListCost) AS list, SUM(ContractedCost) AS contracted, SUM(EffectiveCost) AS effective,
        SUM(ListCost) - SUM(ContractedCost)      AS negotiated_savings,
        SUM(ContractedCost) - SUM(EffectiveCost) AS commitment_savings,
-       ROUND(100.0 * (SUM(ListCost) - SUM(EffectiveCost)) / SUM(ListCost), 1) AS esr_pct
+       ROUND(100.0 * (SUM(ListCost) - SUM(EffectiveCost)) / SUM(ListCost), 1) AS total_savings_rate_pct,
+       ROUND(100.0 * (SUM(ContractedCost) - SUM(EffectiveCost)) / SUM(ContractedCost), 1) AS esr_focus_pct
 FROM focus_lab WHERE ChargeCategory = 'Usage' AND ChargeClass IS NULL;
--- Sur le jeu du lab de la fiche parente : list 9 800 · contracted 9 330 · effective 8 980
--- négociation 470 · engagement 350 · ESR 8,4 %
+-- Jeu focus_lab du lab du topic 01 : list 9 800 · contracted 9 330 · effective 8 980
+-- négociation 470 · engagement 350 · taux d'économie total 8,4 % · ESR FOCUS 3,8 %
 ```
 L'économie d'engagement du lab (350) = remise sur la VM couverte (1 350 − 900 = 450) − part Unused (100).
 
 ## ChargeCategory et ChargeClass
+
 | `ChargeCategory` | Contenu | Traitement en allocation |
 |---|---|---|
 | **Usage** | Consommation, positive ou négative (remboursements inclus), lignes Unused d'engagement | Allocation directe (tags, compte) |
@@ -70,7 +75,8 @@ SELECT SubAccountName, ServiceName, ChargePeriodStart, BillingPeriodStart, SUM(B
 FROM focus WHERE ChargeClass = 'Correction' GROUP BY ALL;
 ```
 
-## Colonnes engagement
+## Colonnes d'engagement
+
 | Colonne | Valeurs / rôle |
 |---|---|
 | `CommitmentDiscountId`, `Name`, `Type` | Identifiant, nom, type d'engagement (ex. *Savings Plan*, *Reserved Instance*) |
@@ -102,7 +108,7 @@ FROM focus_lab;
 - Avec un jeu 1.4+, préférer le dénominateur **`CommitmentProgramEligibilityDetails` non null** à l'approximation « tout le compute » (use case *Calculate commitment discount coverage rate with eligibility-adjusted denominator*).
 - Les lignes **Unused** n'ont souvent pas de `ResourceId` : elles tombent dans le « non alloué » d'un rapport par ressource. Détails des métriques d'engagement : [Métriques de tarif](../03-optimisation-tarif/03-metriques.md).
 
-## Tags et colonnes x
+## Tags et colonnes personnalisées x_
 ### `Tags`
 - Type **JSON Object** (sérialisé en chaîne si besoin) ; colonne conditionnelle (*Includes Tags*), présente depuis 1.0-preview ; peut être null.
 - Contient **tous** les tags utilisateur et fournisseur, **seulement des tags finalisés** : *« A tag becomes finalized when a single value is selected from a set of possible tag values »* ; l'héritage (compte → ressource) est résolu par le fournisseur, l'exemple de la spec fait gagner la ressource.
@@ -123,8 +129,9 @@ FROM focus_lab GROUP BY ALL ORDER BY effective DESC;
 - Même règle pour les **clés personnalisées** dans les colonnes JSON (`SkuPriceDetails`, `ContractApplied`, `CommitmentProgramEligibilityDetails`) : `x_MyCustomKey`.
 - Exemples : `x_SkuMeterCategory`, colonnes AWS de l'export *FOCUS with AWS columns*.
 
-## Version 1.5
+## Nouveautés de la version 1.5
 ### Datasets
+
 | Dataset | Colonnes | Statut |
 |---|---|---|
 | **Cost and Usage** | 69 | Principal |
@@ -139,6 +146,7 @@ FROM focus_lab GROUP BY ALL ORDER BY effective DESC;
   - `CredentialId` : la credential envoyée avec la requête, pour l'audit ; même interdiction de contenir le secret.
   - `RequesterDetails` : attributs descriptifs (nom affiché, type).
   - Le demandeur n'est pas forcément le bénéficiaire : sur une plateforme partagée, voir `AllocatedServiceName`.
+- Aucune colonne n'est supprimée ni renommée en 1.5.
 - **`AllocatedServiceName`** : service qui reçoit un coût réparti par le fournisseur (split cost allocation).
 - **AI Model Billing** (*supported feature* depuis 1.5, **non** marquée preview) : propriétés de `SkuPriceDetails` `ModelDeveloper`, `ModelFamily`, `ModelId`, `ModelVersion`, `TokenDirection` (**Input** / **Output** ; les tokens de raisonnement sont Output), `TokenCacheAction` (**Uncached**, **Read**, **Write**, **Other**). Un token caché rapporté sur sa propre ligne n'est compté qu'une fois dans `ConsumedQuantity`. Propriétés recommandées, pas obligatoires.
 - **Unités** de comptage ajoutées : `Characters`, `Images`, `Messages`, `Pages`.
@@ -158,12 +166,13 @@ WHERE ChargeCategory = 'Usage' AND ServiceCategory = 'AI and Machine Learning' A
 GROUP BY 1, 2, 3, 4;
 ```
 
-### Historique des versions utile en lab
+## Historique des versions (approfondissement)
+
 | Version | Changement à connaître |
 |---|---|
 | 1.0 | Première GA ; `ProviderName`, `PublisherName` ; préfixe `x_` obligatoire |
 | 1.1 | `CapacityReservation*`, `CommitmentDiscountQuantity/Unit`, `SkuPriceDetails` |
-| 1.2 | Extension SaaS / PaaS ; version livrée aujourd'hui par AWS et Azure (1.2-preview) |
+| 1.2 | Extension SaaS / PaaS ; version livrée aujourd'hui par AWS et Azure (1.2-preview, qui garde `ProviderName` et `PublisherName` et ajoute des colonnes `x_` comme `x_ResourceGroupName`) |
 | 1.3 | `ServiceProviderName` + `HostProviderName` (Provider / Publisher dépréciés) ; colonnes `Allocated*` ; `ContractApplied` |
 | 1.4 | Provider / Publisher **retirés** ; datasets Billing Period et Invoice Detail ; `InvoiceDetailId` ; `CommitmentProgramEligibilityDetails` |
 | **1.5** | Requester attribution, `AllocatedServiceName`, AI Model Billing, SKU Price (preview) |
@@ -171,17 +180,24 @@ GROUP BY 1, 2, 3, 4;
 Piège de lab : un jeu **FOCUS 1.0** (ex. `focus_sample.csv` du dépôt FOCUS-Sample-Data) contient `ProviderName`, pas `ServiceProviderName`.
 
 ## Familles de colonnes (Cost and Usage)
-| Famille | Colonnes | Sert à |
-|---|---|---|
-| Compte | `BillingAccountId/Name/Type`, `SubAccountId/Name/Type` | Allocation par hiérarchie |
-| Fournisseur | `ServiceProviderName`, `HostProviderName`, `InvoiceIssuerName` | Qui vend / qui héberge / qui facture (marketplace : vendeur ≠ émetteur) |
-| Période | `BillingPeriodStart/End`, `ChargePeriodStart/End` | Mois de facture vs date d'usage |
-| Prix et quantités | `ListUnitPrice`, `ContractedUnitPrice`, `PricingQuantity/Unit`, `ConsumedQuantity/Unit`, `PricingCurrency*` | Vérifier les tarifs, unit economics |
-| Ressource et lieu | `ResourceId/Name/Type`, `RegionId/Name`, `AvailabilityZone` | Allocation fine, egress par région |
-| Service | `ServiceCategory` (19 valeurs), `ServiceSubcategory`, `ServiceName` | Comparaison multi-cloud homogène |
-| SKU | `SkuId`, `SkuPriceId`, `SkuMeter`, `SkuPriceDetails` | Lien au catalogue de prix |
-| Allocation | `Tags`, `AllocatedMethodId/Details`, `AllocatedResourceId/Name`, `AllocatedTags`, `AllocatedServiceName` | Allocation, split par le fournisseur |
-| Facture | `InvoiceId`, `InvoiceDetailId` (1.4+) | Rapprochement ligne à ligne |
+
+| Famille | Colonnes | Sert à | Exemples de valeurs |
+|---|---|---|---|
+| **Compte** | `BillingAccountId/Name/Type`, `SubAccountId/Name/Type` | Allocation par hiérarchie, rapprochement par facture | `BillingAccountType` = *Billing Profile* ; `SubAccountName` = *prod-data* |
+| **Fournisseur** | `ServiceProviderName`, `HostProviderName`, `InvoiceIssuerName` | Qui vend, qui héberge, qui facture | SaaS acheté en marketplace : vendeur *Databricks*, émetteur *Microsoft* |
+| **Période** | `BillingPeriodStart/End`, `ChargePeriodStart/End` | Mois de facture ou date d'usage | `2027-10-01T00:00:00Z` |
+| **Nature de la charge** | `ChargeCategory`, `ChargeClass`, `ChargeFrequency`, `ChargeDescription` | Séparer usage, achats, taxes, crédits, corrections | `Usage`, `Purchase`, `Tax`, `Credit`, `Adjustment` ; `Correction` ; `One-Time`, `Recurring`, `Usage-Based` |
+| **Coûts** | `BilledCost`, `EffectiveCost`, `ListCost`, `ContractedCost`, `BillingCurrency` | Facture, amorti, économies | voir [Quatre colonnes de coût](#quatre-colonnes-de-coût) |
+| **Prix** | `ListUnitPrice`, `ContractedUnitPrice`, `PricingCategory`, `PricingCurrency*` | Vérifier les tarifs, repérer le spot | `PricingCategory` = `Standard`, `Dynamic` (spot…), `Committed`, `Other` |
+| **Quantités** | `PricingQuantity/Unit`, `ConsumedQuantity/Unit` | Unit economics, rightsizing | Pricing : *730 Hours* ou *1 000 Requests* ; Consumed : *730 Hours* |
+| **Engagements** | `CommitmentDiscountId/Name/Type/Category/Status/Quantity/Unit` | Couverture, utilisation, gaspillage | `Category` = `Spend` ou `Usage` ; `Status` = `Used` ou `Unused` |
+| **Capacité** | `CapacityReservationId/Status` | Réservations de capacité, sans remise | `Used`, `Unused` |
+| **Ressource et lieu** | `ResourceId/Name/Type`, `RegionId/Name`, `AvailabilityZone` | Allocation fine, egress par région | `RegionId` = *westeurope* |
+| **Service** | `ServiceCategory` (19 valeurs), `ServiceSubcategory`, `ServiceName` | Comparaison multi-cloud homogène | `Compute`, `Storage`, `Networking`… |
+| **SKU** | `SkuId`, `SkuPriceId`, `SkuMeter`, `SkuPriceDetails` | Lien au catalogue de prix | — |
+| **Allocation** | `Tags`, `AllocatedMethodId/Details`, `AllocatedResourceId/Name`, `AllocatedTags`, `AllocatedServiceName` | Allocation, split par le fournisseur | `{"team":"data","env":"prod"}` |
+| **Facture** | `InvoiceId`, `InvoiceDetailId` (1.4+) | Rapprochement ligne à ligne | — |
+| **Personnalisées** | **`x_…`** | Colonnes propres au fournisseur | `x_SkuMeterCategory`, `x_ResourceGroupName` (Azure), colonnes AWS de l'export FOCUS |
 
 Les 19 valeurs de `ServiceCategory` : AI and Machine Learning, Analytics, Business Applications, Compute, Databases, Developer Tools, Identity, Integration, Internet of Things, Management and Governance, Media, Migration, Mobile, Multicloud, Networking, Security, Storage, Web, Other.
 
@@ -194,6 +210,7 @@ Les 19 valeurs de `ServiceCategory` : AI and Machine Learning, Analytics, Busine
 - **Normalisation multi-cloud** : une devise de reporting (taux daté), comparaison par `ServiceCategory` / `ServiceSubcategory` plutôt que par noms de services, quantités comparées seulement à unités identiques, hiérarchie mappée (`SubAccountId` = compte AWS, subscription, projet), clés de tags unifiées, colonnes `x_` gardées pour le détail.
 
 ## Tableaux de comparaison / de décision
+
 | Question | Colonne / filtre |
 |---|---|
 | Montant de la facture | Σ `BilledCost` par `InvoiceId` |
@@ -216,6 +233,7 @@ Les 19 valeurs de `ServiceCategory` : AI and Machine Learning, Analytics, Busine
 - « AI Model Billing est en preview » → non ; ce qui est en preview en 1.5, c'est le dataset **SKU Price** et ses 2 features.
 - Chercher `ServiceProviderName` dans un jeu 1.0 : la colonne s'appelle `ProviderName`.
 - Une colonne propre au fournisseur sans `x_` n'est pas conforme.
+- Appeler « ESR » le ratio (List − Effective) / List : c'est le **taux d'économie total** ; l'ESR du use case FOCUS se calcule sur `ContractedCost`.
 
 ## Questions flash
 1. Quelle colonne sommer pour un showback qui étale un achat de réservation ?
@@ -272,13 +290,21 @@ Le dataset **SKU Price** (23 colonnes) et ses features *Catalog Discovery and Pr
 `x_`, obligatoire depuis FOCUS 1.0.
 </details>
 
-10. Durée d'engagement d'un an en 1.5 : « 12 Months » ou « 1 Year » ?
+10. Sur le lab, taux d'économie total et ESR FOCUS : quelles bases ?
+<details><summary>Réponse</summary>
+
+Taux d'économie total = (List − Effective) / List = 820 / 9 800 = **8,4 %** ; ESR FOCUS = (Contracted − Effective) / Contracted = 350 / 9 330 = **3,8 %**.
+</details>
+
+11. Durée d'engagement d'un an en 1.5 : « 12 Months » ou « 1 Year » ?
 <details><summary>Réponse</summary>
 
 **« 1 Year »** (plus grande unité entière).
 </details>
 
 ## Sources
+- https://focus.finops.org/docs/use-cases/v1-4/determine-effective-savings-rate-by-service/ — ESR = (ContractedCost − EffectiveCost) / ContractedCost, exclusion des achats
+- https://learn.microsoft.com/en-us/azure/cost-management-billing/dataset-schema/cost-usage-details-focus — schéma de l'export FOCUS Azure 1.2-preview (`ProviderName`, `x_ResourceGroupName`)
 - https://focus.finops.org/docs/specification/v1-5/ — datasets, liste des 69 colonnes Cost and Usage
 - https://www.finops.org/insights/introducing-focus-1-5/ — ratification, nouveautés, 6 raffinements, preview, unités
 - https://focus.finops.org/docs/specification/v1-5/features/ai-model-billing/ — feature depuis 1.5, requêtes exemples

@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Engagements Azure » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thèmes FCE transposés : **Optimizations** (tarif), **Partnerships**.
 
 ## L'essentiel en 5 lignes
-- **Reservation** = engagement *resource-based* (produit, région, taille, 1 ou 3 ans) ; s'applique **en premier** ; remboursement plafonné à **50 000 USD sur 12 mois glissants** ; achats après le **1er février 2027** **non échangeables** si le service est couvert par les savings plans.
-- **Savings plan** = engagement *spend-based* en **$ par heure** (compute ou databases, 1 ou 3 ans) ; s'applique **après** les reservations, d'abord à l'usage le plus remisé ; l'heure non consommée est **perdue** ; **ni annulation ni remboursement**.
-- **Databricks pre-purchase (DBCU)** = pool de **Databricks commit units** prépayé 1 ou 3 ans, consommé au ratio du **prix catalogue** du workload (ex. 0,55 DBCU par DBU *All-purpose Premium*, 0,30 par DBU *Jobs Premium*) ; couvre **seulement les DBU** ; « **all purchases are final** ».
-- Quand un DBCU (ou une reservation) s'applique, la charge à la demande apparaît **à 0** dans l'actual : le coût réel se lit en **amortized** / **EffectiveCost**.
-- Séquence FinOps : **optimiser l'usage d'abord**, puis couvrir la **base stable** (sans attendre la perfection) ; **Azure Hybrid Benefit** (licence Windows Server, `licenseType = Windows_Server`) est sans objet pour les VM Linux de Databricks.
+- **Principe** : optimiser l'usage d'abord, puis couvrir la **base stable** ; en général, plus l'engagement est rigide, plus il est remisé.
+- **Reservation** : produit, région, taille, 1 ou 3 ans, appliquée **en premier** ; achetée après le 1er février 2027, plus échangeable si un savings plan couvre le service.
+- **Savings plan** : montant en $ par heure, appliqué **après** les reservations ; l'heure non consommée est perdue ; ni annulation ni remboursement.
+- **DBCU** : pool prépayé, décompté au ratio du prix catalogue, couvrant **seulement les DBU** ; achat définitif ; charge couverte à 0 dans l'actual.
+- **VM du classic** : reservations et savings plans compute s'y appliquent comme à toute VM `Microsoft.Compute` ; jamais aux VM spot.
 
-## Reservation en premier
+## Reservations : engagement sur une ressource, appliqué en premier
 
 ### Ce que c'est
 - Remise en échange d'un engagement de **1 ou 3 ans** sur un produit précis (VM, SQL Database, Cosmos DB, App Service, Azure OpenAI PTU…), une **région** et une **taille**.
@@ -21,6 +21,7 @@
 Azure applique d'abord les **reservations** (plus restrictives, en général plus remisées), ensuite les **savings plans** : si la VM X a la plus forte remise savings plan de l'heure mais qu'une reservation compatible existe, c'est la reservation qui est consommée. But : limiter le gaspillage.
 
 ### Échanges et remboursements (état au 16/12/2026)
+
 | Règle | Détail |
 |---|---|
 | Nouvelle politique d'échange | Achats **après le 1er février 2027** : **non échangeables** si le service est couvert par les savings plans (VM, App Service, SQL Database…) |
@@ -34,16 +35,21 @@ Azure applique d'abord les **reservations** (plus restrictives, en général plu
 | Droits | **Owner** ou **Reservation administrator** sur la reservation order |
 | Trade-in | Reservation → **savings plan** possible, politique inchangée |
 
-- La page contient encore un paragraphe ancien sur une « période de grâce » des échanges de compute « jusqu'à nouvel ordre » : la note du 1er février 2027 est la règle à retenir (écart de la doc signalé, à vérifier si la page est corrigée).
+- Règle à retenir : la date du **1er février 2027** (achats postérieurs non échangeables pour les services couverts par les savings plans).
 - Exemple de plafond (doc) : reservation 3 ans à 3 000 USD par mois (108 000 USD au total). Avec le plafond de 50 000 USD, impossible d'annuler avant d'avoir payé 58 000 USD.
 - Les remboursements issus d'un **échange** ne comptent pas dans le plafond de 50 000 USD.
 
 ### Les VM du compute classic Databricks sont-elles couvertes ?
-Ce sont des VM Azure ordinaires dans le managed RG : une reservation de VM au scope **shared** ou **subscription** devrait logiquement s'y appliquer, de même qu'un savings plan compute. **Aucune page officielle consultée ne le dit explicitement (à vérifier)**. Points d'attention : le cluster peut changer de type de nœud au fil des policies et des runtimes (risque de reservation inutilisée), le **spot** n'est pas couvert par une reservation, et le scope *single resource group* viserait un RG géré par Databricks. Prudence : préférer un **savings plan** compute pour ces VM changeantes.
+Oui, comme toute VM Azure. La doc des reservations de VM précise que la remise s'applique automatiquement à tout usage de VM correspondant dont le *ConsumedService* est `Microsoft.Compute`, quel que soit le service qui a créé la VM. Les VM du managed RG sont des VM `Microsoft.Compute` : une reservation de même série, région et taille s'y applique si son scope les couvre (**shared**, **management group** ou **subscription**) ; un savings plan compute aussi.
+- Contrôle : colonne *ConsumedService* des lignes du managed RG dans l'export de coûts.
+- **Spot** : jamais couvert (Azure ne propose pas de reservations pour les Spot VMs).
+- Le cluster peut changer de type de nœud au fil des policies et des runtimes : risque de reservation inutilisée. Pour ces VM changeantes, préférer un **savings plan** compute.
+- Le scope *single resource group* viserait un RG géré par Databricks : préférer subscription ou shared.
 
-## Savings plan horaire
+## Savings plans : engagement horaire en dollars
 
 ### Types et couverture
+
 | Type | Couvre | Remise max (doc) |
 |---|---|---|
 | **Compute** | Infrastructure : VM, App Service, Functions Premium, Container Instances, Dedicated Host, Container Apps, Spring Apps Enterprise | Jusqu'à **65 %** |
@@ -72,9 +78,10 @@ Engagement compute de **10 $/h**. Pendant une heure : VM A (on-demand 8 $/h, tau
 - Coût de l'heure : 10 $ (engagement) + 1,43 $ = **11,43 $** au lieu de 18 $.
 - Heure creuse où seule A tourne : 4 $ consommés, **6 $ perdus**, coût 10 $ pour 8 $ d'usage à la demande : l'engagement surdimensionné coûte plus que l'on-demand.
 
-## DBCU pour DBU seulement
+## Pré-achat Databricks (DBCU) : les DBU seulement
 
 ### Fonctionnement
+
 | Élément | Valeur |
 |---|---|
 | Achat | Portail → Reservations → *Azure Databricks* ; nombre de **DBCU** ; terme **1 ou 3 ans**, upfront |
@@ -112,7 +119,7 @@ GROUP BY sku_name
 ORDER BY dbu_12m DESC;
 ```
 
-## Hybrid Benefit
+## Azure Hybrid Benefit : réutiliser ses licences
 - Concept neutre : **license optimization / BYOL** (capability *Licensing & SaaS*, voir [FOCP — Licensing & SaaS](../../../03-finops-practitioner/topics/05-optimize-usage-cost/04-licensing-saas.md)).
 - Windows Server : licences cœur avec **Software Assurance** ou abonnement qualifiant ; **8 licences cœur minimum par VM** (même pour 4 cœurs), puis autant que de cœurs ; 1 licence processeur = 16 licences cœur.
 - Activation : `licenseType = Windows_Server` ; changement **sans redémarrage** (simple drapeau de métadonnées). Retour au paiement à l'usage : `licenseType = None`.
@@ -129,6 +136,7 @@ Update-AzVM -ResourceGroupName rg-app -VM $vm
 - Sans objet pour les VM **Linux** du compute classic Databricks. Cumulable avec une reservation ou un savings plan (qui ne couvrent pas la licence).
 
 ## Engagements pour l'IA (catégorie FinOps for AI)
+
 | Option Foundry / Azure OpenAI | Facturation | Engagement |
 |---|---|---|
 | **Standard** | Au token | Aucun |
@@ -142,6 +150,7 @@ Update-AzVM -ResourceGroupName rg-app -VM $vm
 - Côté Databricks : *provisioned throughput* des foundation model APIs facturé en DBU par heure, couvrable par le DBCU puisqu'il s'agit de DBU (voir [06 — Modèle de coût](06-modele-de-cout.md)).
 
 ## Partnerships : avec qui négocier
+
 | Interlocuteur | Sujet |
 |---|---|
 | **Finance et achats** (Procurement) | Budget d'engagement, upfront ou mensuel, amortissement, chargeback |
@@ -152,6 +161,7 @@ Update-AzVM -ResourceGroupName rg-app -VM $vm
 Voir [FCE — Partnerships](../03-optimisation-tarif/06-partnerships.md) et [FCE — Leviers de tarif](../03-optimisation-tarif/01-leviers.md).
 
 ## Tableaux de comparaison / de décision
+
 | | Reservation | Savings plan (compute / databases) | Databricks pre-purchase (DBCU) |
 |---|---|---|---|
 | Type FCE | *Resource-based commitment* | *Spend-based commitment* | *Prepaid commitment with a vendor* |
@@ -253,6 +263,7 @@ En amortized (EffectiveCost en FOCUS) : l'actual montre la charge à 0.
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/discount-application — 65 % / 35 %, ordre, reservations d'abord, 48 h, 3 ans d'abord
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/prepay-databricks-reserved-capacity — DBCU, ratios 0,55 / 0,30, Photon, scopes, achat définitif
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/reservation-discount-databricks — plan qui expire en premier, charge à 0
+- https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/understand-vm-reservation-charges — remise sur tout usage de VM `Microsoft.Compute`, pas de reservation pour les Spot VMs
 - https://learn.microsoft.com/en-us/azure/virtual-machines/windows/hybrid-use-benefit-licensing — 8 cœurs, `licenseType`, sans redémarrage
 - https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/provisioned-throughput — PTU/heure, reservations 1 mois / 1 an, capacité, spillover
 - https://learn.microsoft.com/en-us/azure/well-architected/service-guides/azure-databricks — DBCU pour les charges stables

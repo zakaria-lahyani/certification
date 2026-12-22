@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Portefeuille » de la mind map de [03 — Optimiser le tarif](../03-optimisation-tarif.md). Domaine officiel : **Optimizations** (thème du cours, côté tarif) et **Data-Driven Decision Making** ; capability **Rate Optimization** du domaine *Optimize Usage & Cost*.
 
 ## L'essentiel en 5 lignes
-- **Couvrir le plancher** : la baseline se mesure sur la courbe **horaire** (le minimum stable), pas sur la moyenne ; une tranche d'engagement au niveau *x* n'est rentable que si l'usage dépasse *x* plus de **(1 − d)** du temps.
-- **Taille avant tarif, mais n'attends pas** : optimiser l'usage d'abord, puis engager tout de suite la base qui survivra aux optimisations connues ; attendre la fin coûte plus cher qu'un engagement partiel.
-- **Échelonner** (*laddering*) : *« Commitment purchases are spread over the year to allow for flexibility »* ; des achats par petites tranches, décidés sur un usage **observé**, qui expirent à intervalles réguliers : pas de « falaise d'expiration ».
-- **Achat centralisé** : *« Analysis and management is done centrally using a holistic view »* ; l'équipe FinOps est *« the primary driver coordinating purchases »* ; les équipes d'ingénierie fournissent prévisions et roadmap, pas des achats isolés.
-- **Chargeback équitable** : le fournisseur applique la remise là où elle rapporte le plus ; trois méthodes (bénéfice suit l'usage, répartition **proportionnelle** = **même ESR pour tous**, tarif on-demand + pot central) et une règle explicite pour le **vide**.
+- **Principe** : engager le **plancher** stable de la courbe horaire, pas la moyenne ; une tranche au-dessus doit servir plus de **(1 − d)** du temps.
+- **Optimiser l'usage d'abord, sans attendre la fin** : engager tout de suite la base qui survivra aux optimisations connues.
+- **Échelonner** (*laddering*) : petites tranches achetées sur un usage **observé**, qui expirent régulièrement ; pas de « falaise d'expiration ».
+- **Achat centralisé** : l'équipe FinOps coordonne tout le portefeuille ; l'ingénierie fournit prévisions et roadmap, pas des achats isolés.
+- **Chargeback équitable** : le fournisseur place la remise où elle rapporte le plus ; la répartition **proportionnelle** donne le **même ESR** à chaque équipe.
 
-## Couvrir le plancher
+## Couvrir le plancher de la courbe
 ### Optimiser l'usage d'abord, sans attendre la fin
 1. Rightsizing, extinction, nettoyage : on ne réserve pas une ressource surdimensionnée (voir [Rightsizing](../02-optimisation-usage/02-rightsizing.md)).
 2. Mais l'optimisation n'est jamais finie : engager **dès maintenant** la part de la base qui **survivra** aux optimisations connues.
@@ -47,6 +47,7 @@ Mois de 720 h ; remise 1 an spend-based **30 %**. Usage ODE : **60 $/h** pendant
 - Seuil : 38 880 − 43 200 × p = 0 → p = **90 %**. Il faut une migration quasi certaine pour s'arrêter à 45.
 
 ### Superposer les leviers (« mille-feuille »)
+
 | Couche de la courbe | Levier |
 |---|---|
 | Socle le plus stable, architecture figée | Resource-based (RI, reservation, CUD) |
@@ -56,6 +57,7 @@ Mois de 720 h ; remise 1 an spend-based **30 %**. Usage ODE : **60 $/h** pendant
 
 ## Échelonner les achats
 ### Pourquoi
+Le Framework : *« Commitment purchases are spread over the year to allow for flexibility »*.
 - Chaque achat se fait sur un usage **observé** et stabilisé, pas sur une prévision lointaine.
 - Des engagements **expirent régulièrement** : on réévalue souvent, on ne subit pas une « falaise » où tout le portefeuille expire le même mois.
 - L'imprévu (vague de migration annulée, décommissionnement) n'est jamais couvert par un achat déjà fait.
@@ -89,6 +91,7 @@ Le plancher passe de **60** (T1) à **80** (T2), **100** (T3), **120** (T4) par 
 - Attendre **au moins 3 jours** entre l'achat d'un savings plan et d'une reservation (le temps que les recommandations intègrent l'achat) ; ne pas acheter les deux en même temps.
 
 ### Lire une recommandation (Azure Advisor)
+
 | Point | Ce que dit la documentation |
 |---|---|
 | Méthode | Simulation des coûts avec et sans reservation sur 7, 30, 60 jours ; recommande la quantité qui **maximise l'économie** (pas 100 % d'utilisation) |
@@ -110,6 +113,7 @@ Les 7e et 8e reservations ne servent que 40 % du temps (< 44 %) : **6** est l'op
 
 ## Achat centralisé
 ### Ce que dit le Framework
+- *« Analysis and management is done centrally using a holistic view »* ; l'équipe FinOps est *« the primary driver coordinating purchases »*.
 - Gestion **centrale** avec une vue d'ensemble du parc, pas par sous-compte ; l'équipe FinOps centrale coordonne les achats spend-based et resource-based, **même ceux achetés par d'autres équipes**.
 - Paper *Commitment Discounts Overview* : les pratiques qui réussissent sont **en général centralisées** et les équipes d'ingénierie ne devraient pas acheter leurs propres engagements ; le modèle **décentralisé** a un avantage : l'équipe qui porte le vide est plus motivée à valider ses prévisions.
 
@@ -121,6 +125,7 @@ Les 7e et 8e reservations ne servent que 40 % du temps (< 44 %) : **6** est l'op
 | Expertise | Concentrée (calculs, contrats, timing) | Dispersée |
 
 ### Contrôles techniques
+
 | Fournisseur | Restreindre l'achat aux acheteurs centraux |
 |---|---|
 | Azure | Rôles intégrés **Owner** / **Reservation Purchaser** / *Savings plan purchaser* ; politique **Reserved Instances** désactivée dans l'EA ou le billing profile MCA (les admins de facturation gardent le droit d'acheter) |
@@ -128,6 +133,7 @@ Les 7e et 8e reservations ne servent que 40 % du temps (< 44 %) : **6** est l'op
 | Google | Achat des spend-based au niveau du billing account ; rôles de facturation |
 
 ### Qui fait quoi
+
 | Persona | Rôle dans le portefeuille |
 |---|---|
 | **FinOps Practitioner** | Analyse, recommandation, achat, suivi des KPIs |
@@ -136,11 +142,12 @@ Les 7e et 8e reservations ne servent que 40 % du temps (< 44 %) : **6** est l'op
 | **Procurement** | Contrats et remises négociées |
 | **Leadership** | Appétit pour le risque (1 an ou 3 ans, cible de couverture) |
 
-## Chargeback équitable
+## Chargeback équitable des remises
 ### Le problème
 Avec un scope partagé, le fournisseur applique la remise à l'usage où elle rapporte le plus. L'équipe qui a « justifié » l'achat peut ne rien voir, une autre peut en profiter sans l'avoir demandé. Il faut une règle d'allocation **explicite**, décidée **avant** l'achat et communiquée (éviter le *bill shock*).
 
 ### Méthodes
+
 | Méthode | Principe | + | − |
 |---|---|---|---|
 | **Bénéfice suit l'usage** | Chaque équipe paie le coût **amorti** de ses lignes couvertes (`EffectiveCost` en FOCUS) | Natif, simple | Équipes « chanceuses » et « malchanceuses » selon l'algorithme d'application |
@@ -155,6 +162,7 @@ Savings plan à **7 000 $/mois** couvrant 10 000 $ ODE. Équipe A : 8 000 $ ODE,
 - **Proportionnel** : total 9 000 $ pour 12 000 $ ODE (ESR global 25 %) → A paie 6 000 $, B 3 000 $, **ESR 25 % chacun**.
 
 ### Qui porte le vide ?
+
 | Option | Effet |
 |---|---|
 | Le **central** (achat central) | Incite à partager le scope ; les équipes ne sont pas pénalisées |
@@ -163,6 +171,7 @@ Savings plan à **7 000 $/mois** couvrant 10 000 $ ODE. Équipe A : 8 000 $ ODE,
 Liens : [Allocation](../01-comprendre-couts-allocation/05-allocation.md) et, pour les bases du showback, la fiche FOCP [Showback & Chargeback](../../../03-finops-practitioner/topics/03-understand-usage-cost/04-showback-chargeback.md).
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Décision |
 |---|---|
 | Courbe avec un plancher net et des pics | Engager le **plancher** ; pics en on-demand |

@@ -2,15 +2,15 @@
 > Fiche détaillée du sujet « Allocation » de la mind map de [01 — Comprendre les coûts et les allouer](../01-comprendre-couts-allocation.md). Domaine officiel : **Data** et **Automation** (thèmes du cours FCE, vus côté implémentation), capability **Allocation** du domaine *Understand Usage & Cost*.
 
 ## L'essentiel en 5 lignes
-- Définition Framework : *« Define strategies to assign and share cost and usage using accounts, tags, labels, and other metadata »* ; 4 activités : stratégie d'allocation, stratégie de tags et de hiérarchie, stratégie de coûts partagés, **validation de la conformité**.
-- Ordre de robustesse : **hiérarchie** (compte, subscription, projet) = squelette ; **tags** = détail ; **proxy** = coûts partagés. Une subscription par produit × environnement alloue sans aucun tag.
-- Enforcement au provisioning (*shift left*) : tags par défaut dans l'IaC, policy as code en CI, Azure Policy `deny` / `modify` (+ tâche de **remédiation** pour l'existant), activation des cost allocation tags côté AWS.
-- Le non taggable se traite par la hiérarchie, l'amortissement (`EffectiveCost`), une règle de coût partagé, un proxy, ou l'**instrumentation** (une clé d'API par équipe pour les API IA).
-- KPIs : **tagging compliance** = coût effectif conforme / coût effectif total × 100 (repère Reporting & Analytics : > 90 %) ; **Allocation Accuracy Index** = coûts directement attribués / coût total × 100 ; validation des coûts partagés = répartis / partagés = 100 %.
-
-Bases Practitioner (méthodes de partage, showback / chargeback) : [Allocation FOCP](../../../03-finops-practitioner/topics/03-understand-usage-cost/03-allocation.md) et [Showback vs chargeback](../../../03-finops-practitioner/topics/03-understand-usage-cost/04-showback-chargeback.md).
+- **Principe** : la hiérarchie de comptes est le squelette, les tags le détail, une règle explicite le partagé ; le non alloué reste toujours visible.
+- Définition Framework : *« Define strategies to assign and share cost and usage using accounts, tags, labels, and other metadata »*.
+- Imposer les tags au provisioning : tags par défaut en IaC, policy as code en CI, Azure Policy `deny` ou `modify` avec remédiation de l'existant.
+- Non taggable : hiérarchie, amortissement, règle de coût partagé, proxy, ou instrumentation (une clé d'API par équipe pour les API IA).
+- KPIs : tagging compliance en coût effectif (repère > 90 %) ; Allocation Accuracy Index = coût directement attribué ÷ coût total ; partagé réparti = 100 %.
 
 ## Le cadre Framework
+Bases Practitioner (méthodes de partage, showback / chargeback) : [Allocation FOCP](../../../03-finops-practitioner/topics/03-understand-usage-cost/03-allocation.md) et [Showback vs chargeback](../../../03-finops-practitioner/topics/03-understand-usage-cost/04-showback-chargeback.md).
+
 | Activité | Ce que l'ingénieur livre |
 |---|---|
 | Maintain an allocation strategy | Liste des cibles d'allocation (équipes, produits, centres de coût) et leur vocabulaire |
@@ -35,6 +35,7 @@ Bases Practitioner (méthodes de partage, showback / chargeback) : [Allocation F
 Le seuil **« Overall Tagging Compliance is greater than 90% »** figure parmi les mesures de succès de la capability *Reporting & Analytics* ; la page Allocation ne fixe pas de cible chiffrée.
 
 ## Hiérarchie de comptes
+
 | Fournisseur | Niveaux | Colonne FOCUS |
 |---|---|---|
 | AWS | Organization → OU → account | `SubAccountId` = compte |
@@ -42,7 +43,7 @@ Le seuil **« Overall Tagging Compliance is greater than 90% »** figure parmi l
 | GCP | Organization → folder → project | `SubAccountId` = projet |
 
 - Une **subscription / compte / projet par produit × environnement** donne une allocation fiable même pour les ressources non taggables (disques de cluster, ressources enfants).
-- Le resource group Azure n'est pas un niveau de facturation FOCUS : il apparaît dans `ResourceId` ou dans des colonnes `x_` (à vérifier selon l'export).
+- Le resource group Azure n'est pas un niveau de facturation FOCUS : il figure dans `ResourceId` et, dans l'export FOCUS Azure, dans la colonne `x_ResourceGroupName`.
 - La hiérarchie se décide **au début** (voir [Cloud journey](01-cloud-journey.md)) : déplacer des ressources entre comptes plus tard est coûteux.
 - Mapper la hiérarchie vers l'organisation dans une table de référence (compte → BU, centre de coût) plutôt que dans les noms de comptes.
 
@@ -82,18 +83,20 @@ ORDER BY EffectiveCost DESC;
 ### Tag coverage n'est pas allocation
 Sur le jeu du lab : coverage 94,4 %, mais les coûts **directement** attribuables à une équipe consommatrice sont web 1 980 + data 2 450 + ml 1 600 = 6 030 sur 9 830 → **AAI = 61,3 %**. L'écart vient du cluster tagué `platform` (2 400, partagé), des taxes, du support et des lignes non taguées.
 
-## Enforcement au provisioning
+## Imposer les tags au provisioning
+
 | Niveau | Mécanisme | Effet |
 |---|---|---|
 | Code | Tags par défaut dans les modules IaC (Terraform `default_tags` du provider AWS, paramètres de tags Bicep) | Les ressources naissent taguées |
 | CI/CD | Policy as code sur le plan (OPA / Conftest, Checkov…) | Le déploiement échoue avant l'appel au cloud |
 | Plateforme Azure | Azure Policy `deny`, `modify`, `audit` | Bloquer, corriger, mesurer |
 | Plateforme AWS | AWS Organizations **Tag Policies** (standardisation des clés et valeurs) + SCP avec condition `aws:RequestTag` | Normaliser, refuser la création sans tag |
-| Plateforme GCP | Labels, tags Resource Manager et Organization Policy (détails à vérifier) | Gouvernance au niveau organisation |
+| Plateforme GCP | Labels (repris dans l'export de facturation) et tags Resource Manager (hérités dans la hiérarchie) | Gouvernance au niveau organisation |
 
 Détails et progressivité (audit → deny, dry-run, délai de grâce) : [Policy as code](../05-automatisation-gouvernance/03-policy-as-code.md) et [Guardrail ou gate](../05-automatisation-gouvernance/04-guardrail-ou-gate.md).
 
 ### Azure Policy appliquée aux tags
+
 | Effet | Usage tag | Définitions intégrées |
 |---|---|---|
 | `deny` | Bloquer la création sans tag | *Require a tag on resource groups*, *Require a tag on resources* (ne s'applique pas aux RG), *Require a tag and its value on…* |
@@ -115,6 +118,7 @@ Détails et progressivité (audit → deny, dry-run, délai de grâce) : [Policy
 }
 ```
 - `add` n'écrase pas une valeur existante ; `addOrReplace` impose la valeur.
+- Mode de la définition : **`All`** pour cibler les resource groups et subscriptions (ex. `deny` d'un RG sans `CostCenter`), **`Indexed`** pour les ressources qui portent des tags (ex. `modify` qui hérite le tag).
 - `modify` agit sur les **créations et mises à jour** ; l'existant demande une **tâche de remédiation** avec une identité managée qui détient le rôle de `roleDefinitionIds` (ici Contributor).
 - Mnémo : **« Deny le parent, Modify l'enfant, Remédier l'existant »** (exiger le tag sur le RG, le faire hériter aux ressources).
 
@@ -126,7 +130,8 @@ az policy assignment create --name inherit-costcenter --scope /subscriptions/<su
 az policy remediation create --name rem-costcenter --policy-assignment inherit-costcenter
 ```
 
-## Non taggable
+## Traiter le non taggable
+
 | Cas | Exemple | Traitement |
 |---|---|---|
 | Ressource non taggable dans un compte dédié | Disques managés de cluster, ressources enfants | **Hiérarchie** : le compte / la subscription porte l'allocation |
@@ -139,6 +144,7 @@ az policy remediation create --name rem-costcenter --policy-assignment inherit-c
 
 ## Coûts partagés
 ### Méthodes
+
 | Méthode | Principe | Quand |
 |---|---|---|
 | Proportional | Au prorata de la dépense directe (ou d'une autre base) | Support, taxes, crédits globaux |
@@ -174,7 +180,8 @@ GROUP BY ALL ORDER BY ResourceId, effective DESC;
 ```
 Côté AWS CUR, les lignes de split s'**ajoutent** aux lignes de l'instance (*the shared resource's own line item keeps its total usage and cost*) : sommer les deux compte le coût deux fois (voir [Kubernetes](06-kubernetes.md)).
 
-## Méthode par type de ressource
+## Méthode d'allocation par type de ressource
+
 | Type de ressource | Méthode recommandée | Donnée |
 |---|---|---|
 | Ressource dédiée à une équipe | Directe (tag ou compte) | `Tags`, `SubAccountName` |
@@ -186,6 +193,7 @@ Côté AWS CUR, les lignes de split s'**ajoutent** aux lignes de l'instance (*th
 | Support, taxes, crédits globaux | Proportionnel à la dépense directe | `ChargeCategory` |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réponse |
 |---|---|
 | Allouer sans dépendre des tags | Hiérarchie : un compte / subscription par produit × environnement |
@@ -269,7 +277,11 @@ La part de la ressource partagée qui n'a pas été attribuée à un consommateu
 1 250 × 2 450 / 8 430 = **363,29 €**.
 </details>
 
+## Points non confirmés
+- GCP : le moyen de **refuser** la création d'une ressource sans label (contraintes personnalisées d'Organization Policy) n'a pas été vérifié sur la documentation Google ; l'examen FCE reste neutre vis-à-vis des fournisseurs.
+
 ## Sources
+- https://learn.microsoft.com/en-us/azure/cost-management-billing/dataset-schema/cost-usage-details-focus — colonne `x_ResourceGroupName` de l'export FOCUS Azure
 - https://www.finops.org/framework/capabilities/allocation/ — définition, activités, KPIs (AAI, validation), Crawl/Walk/Run
 - https://www.finops.org/framework/capabilities/reporting-analytics/ — « Overall Tagging Compliance is greater than 90% »
 - https://www.finops.org/kpi/percentage-of-csp-cloud-costs-that-are-tagging-policy-compliant/ — formule en coûts effectifs, pas de cible imposée

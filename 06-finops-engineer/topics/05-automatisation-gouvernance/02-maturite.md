@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Maturité » de la mind map de [05 — Automatisation et gouvernance](../05-automatisation-gouvernance.md). Domaine officiel : **Automation** (thème officiel du cours ; capabilities *Automation, Tools & Services* et *Governance, Policy & Risk* du domaine *Manage the FinOps Practice*).
 
 ## L'essentiel en 5 lignes
-- Trois niveaux opérationnels : **manuel** (un humain détecte et agit), **semi-automatisé** (l'outil détecte et propose, **un humain approuve**), **entièrement automatisé** (détection + action sans approbation, **encadrée** par exclusions, journal et rollback).
-- Progression recommandée par règle : **rapport / dry-run → approbation → automatique**, en commençant par le **hors-prod**, et en mesurant les faux positifs à chaque palier.
-- Shift-Left FinOps (*Automation, Tools & Services*) : Crawl = **script lancé à la main**, Walk = **delta de coût dans la PR** (CI/CD), Run = **application en direct** (throttling, chemins de repli, arrêts planifiés).
-- La grille de maturité de la même capability place pourtant en Walk un **script planifié (ex. chaque nuit) pas encore dans la CI/CD**. À l'examen : **manuel après coup → planifié → dans le pipeline → en direct**.
-- *Governance, Policy & Risk* : Crawl = politique **documentée**, vérifiée **à la main en revue de design** ; Run = politique **intégrée aux outils de build et de déploiement**, conformité surveillée automatiquement, guardrails et automation sur **la plupart des décisions de routine**.
+- **Principe** : une règle monte d'un palier à la fois, **rapport → approbation → automatique**, hors-prod d'abord, quand ses faux positifs sont mesurés et bas.
+- **Manuel** : un humain détecte et agit ; **semi-automatisé** : l'outil propose, un humain approuve ; **automatique** : sans approbation, encadré (exclusions, journal, rollback).
+- Shift-Left (*Automation, Tools & Services*) : Crawl = script manuel, Walk = **delta de coût en PR**, Run = **application en direct** (throttling, arrêts planifiés).
+- Écart : la grille classe le **nightly hors CI/CD** en Walk. À l'examen : manuel après coup → planifié → pipeline → en direct.
+- *Governance, Policy & Risk* : Crawl = politique documentée, vérifiée à la main ; Run = politique **dans les outils de build et déploiement**, surveillée.
 
-## Manuel
+## Niveau manuel
 ### Fonctionnement
 - Un humain lance une requête, lit le résultat et agit (portail, CLI).
 - Exemple : requête Azure Resource Graph lancée à la main pour lister les disques non attachés, puis suppression dans le portail.
@@ -32,7 +32,7 @@ Resources
 - Dépend de la **bonne volonté** et de la disponibilité d'une personne ; non reproductible ; agit **après coup**.
 - C'est précisément le marqueur **Crawl** des deux capabilities : *« A manually run script or dashboard flags obvious waste after the fact »* (*Automation, Tools & Services*) ; conformité vérifiée à la main en revue de design (*Governance, Policy & Risk*).
 
-## Semi auto approbation
+## Semi-automatisé : l'outil propose, l'humain approuve
 ### Fonctionnement (*human-in-the-loop*)
 1. L'outil **détecte** selon une règle versionnée (planifiée ou événementielle).
 2. Il **propose** une action précise : message ChatOps avec boutons, ticket ITSM, **pull request IaC** générée.
@@ -56,7 +56,7 @@ Resources
 - Statuts : *Standby* (évaluation), **Requires approval**, *Completed*, *Reversed* (annulée, n'est plus évaluée pour le reste de la période ; *Reset* pour la réévaluer).
 - Même mécanisme, deux niveaux de maturité : on commence en *requires approval*, on passe en automatique quand la règle est fiable.
 
-## Full auto encadré
+## Entièrement automatisé, mais encadré
 ### Fonctionnement
 - Détection + action **sans approbation**, mais avec garde-fous :
   - **périmètre** limité (tags, environnements, scopes) ;
@@ -67,6 +67,7 @@ Resources
 - Exemple : arrêt nocturne des VM taguées `env=dev`, redémarrage à 7 h, opt-out par tag.
 
 ### Conditions pour y arriver
+
 | Condition | Mesure |
 |---|---|
 | Règle **stable** | Pas de changement de logique depuis plusieurs cycles |
@@ -76,6 +77,7 @@ Resources
 | Pas de conflit | Automatisation inscrite à l'**inventaire** |
 
 ### Exemple de progression d'une règle (illustratif)
+
 | Mois | Mode | Résultat mesuré | Décision |
 |---|---|---|---|
 | 1 | **Rapport / dry-run** sur tout le parc | 200 disques signalés ; revue : 30 légitimes (FPR = 30/200 = **15 %**) | Affiner : exclure les disques de moins de 14 jours et ceux tagués `dr=true` |
@@ -84,6 +86,7 @@ Resources
 | 4 | **Automatique** hors-prod, approbation en prod | 0 incident (*Service Impact* nul) | Revue trimestrielle de la règle |
 
 ### Mettre en œuvre la progression avec les outils
+
 | Palier | Azure | AWS | GCP | CI/CD |
 |---|---|---|---|---|
 | Rapport | `audit`, assignation en `DoNotEnforce` | AWS Config (détection), rapport tag policies | Policy en **dry-run** (`dryRunSpec`) | `warn`, `soft_fail`, *advisory* |
@@ -92,6 +95,7 @@ Resources
 | Automatique | `deny`, `modify` + remédiation | SCP sur l'OU cible, Config auto-remédiation, budget action automatique | Policy active (`spec`) | `fail`, *hard-mandatory* |
 
 ### Signes qu'une règle peut monter d'un palier
+
 | Signal | Seuil indicatif (à définir par l'organisation) |
 |---|---|
 | *False Positive Rate* | Bas et stable sur plusieurs cycles |
@@ -105,6 +109,7 @@ Resources
 - Ce retour arrière doit être **prévu** (paramètre d'effet, override d'assignation, interrupteur de configuration) et non improvisé.
 
 ### Qui fait quoi
+
 | Persona | Rôle dans la maturité de l'automatisation |
 |---|---|
 | **FinOps Practitioner** | Définit les politiques et cibles d'automatisation, coordonne guardrails et automation, suit les KPIs |
@@ -114,6 +119,7 @@ Resources
 
 ## Crawl, walk, run des deux capabilities
 ### Automation, Tools & Services
+
 | Niveau | Critères officiels (paraphrase) |
 |---|---|
 | **Crawl** | Besoins recueillis de façon réactive, peu d'étude de marché, **pas d'analyse build/buy/automate** ; script ou dashboard **lancé à la main** qui signale le gaspillage **après coup** |
@@ -121,6 +127,7 @@ Resources
 | **Run** | Recueil continu auprès de toutes les personas, analyse **détaillée et documentée**, **ROI réel comparé au projeté**, formation continue, évaluation continue face au marché |
 
 ### Governance, Policy & Risk
+
 | Niveau | Critères officiels (paraphrase) |
 |---|---|
 | **Crawl** | *« Policy exists as documentation; compliance is checked manually, during design review »* ; gouvernance informelle et réactive, centrée sur les risques visibles |
@@ -128,6 +135,7 @@ Resources
 | **Run** | *« Policy is embedded in build and deployment tooling »* ; conformité surveillée en continu avec analyse de tendance, risques FinOps dans les registres d'entreprise, guardrails et automation sur la plupart des décisions de routine, exceptions réinjectées |
 
 ### Shift-left : deux paragraphes, une direction
+
 | Niveau | *Automation, Tools & Services* (paragraphe Shift-Left) | *Governance, Policy & Risk* (paragraphe Shifting Left) |
 |---|---|---|
 | **Crawl** | Script lancé à la main qui signale une ressource surdimensionnée | Contrôle manuel en revue de design |
@@ -135,6 +143,7 @@ Resources
 | **Run** | **Application en direct** : throttling, chemins de repli, règles d'arrêt planifié | Application jusqu'au **runtime** : seuils, escalade, registre d'exceptions réinjecté |
 
 ### Le même besoin à chaque niveau : VM surdimensionnées
+
 | Niveau | Mise en œuvre | Moment où le coût est vu |
 |---|---|---|
 | **Crawl** | Un ingénieur lance une requête sur les métriques CPU une fois par trimestre et envoie un fichier aux équipes | Des semaines après la dépense |
@@ -147,6 +156,7 @@ Resources
 - Modèle de maturité général et bon niveau cible : fiches FOCP [05-maturity-model](../../../03-finops-practitioner/topics/02-phases-maturite/05-maturity-model.md) et [06-target-maturity](../../../03-finops-practitioner/topics/02-phases-maturite/06-target-maturity.md). Le Run n'est pas un objectif partout : on vise le niveau qui apporte de la valeur.
 
 ## Tableaux de comparaison / de décision
+
 | | Manuel | Semi-automatisé | Entièrement automatisé |
 |---|---|---|---|
 | Qui détecte | Humain | Outil | Outil |
@@ -244,7 +254,7 @@ Non : la cible de maturité dépend de la **valeur** apportée et du contexte.
 
 ## Sources
 - https://www.finops.org/framework/capabilities/automation-tools-services/ — maturité Crawl/Walk/Run (script manuel, nightly hors CI/CD), paragraphe Shift-Left
-- https://www.finops.org/framework/capabilities/policy-governance/ — maturité Governance (Crawl documentation + revue manuelle, Run dans les outils de build et de déploiement), paragraphe Shifting Left
+- https://www.finops.org/framework/capabilities/governance-policy-risk/ — maturité Governance (Crawl documentation + revue manuelle, Run dans les outils de build et de déploiement), paragraphe Shifting Left
 - https://www.finops.org/framework/maturity-model/ — principe du modèle crawl, walk, run
 - https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-action-review.html — approbation, statuts et annulation des budget actions
 - https://learn.microsoft.com/en-us/azure/governance/resource-graph/overview — requêtes Resource Graph

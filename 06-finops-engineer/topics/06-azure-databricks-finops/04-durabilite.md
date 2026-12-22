@@ -1,16 +1,17 @@
 # Durabilité — FinOps Certified Engineer
-> Fiche détaillée du sujet « Durabilite » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thème FCE transposé : **Sustainability**.
+> Fiche détaillée du sujet « Durabilité » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thème FCE transposé : **Sustainability**.
 
 ## L'essentiel en 5 lignes
-- **Carbon optimization** (portail Azure, **gratuit**) : émissions par subscription, resource group, ressource, type de ressource et région, vue **billing account** ; export **CSV** et **REST API** ; recommandations (SKU plus efficace, arrêt des ressources inactives) avec gain carbone **et** impact coût.
-- Données **mensuelles** : le mois M est disponible au plus tard le **19 de M+1** ; rétention de **12 mois** (exporter régulièrement pour garder l'historique) ; l'UI montre les **2 derniers mois** en tableau.
-- Accès : **Owner, Contributor, Reader** ou **Carbon optimization Reader** sur chaque subscription (au billing account : Carbon optimization Reader en **MCA** seulement).
-- **Emissions Impact Dashboard** (Power BI, licence Pro) : **retiré le 31 mars 2027**, donc avant l'examen de novembre 2027 ; exporter son historique avant cette date.
-- Méthodologie Microsoft (GHG Protocol) : scopes **1, 2 et 3** de Microsoft, qui sont le **scope 3** du client ; émissions réparties selon l'**usage relatif** par région de datacenter ; unité **MTCO2E** ; l'usage retenu peut différer de l'usage facturé.
+- **Principe** : réduire le gaspillage baisse le coût **et** le carbone ; le carbone se pilote au mois, avec des proxys quotidiens entre-temps.
+- **Carbon optimization** : gratuit, émissions par subscription, RG, ressource et région, recommandations avec gain carbone et impact coût.
+- Données **mensuelles** : le mois M arrive au plus tard le **19 de M+1** ; rétention **12 mois**, exporter pour garder l'historique.
+- **Emissions Impact Dashboard** retiré le **31 mars 2027**, avant l'examen : ne plus le citer, exporter son historique avant.
+- Les scopes 1, 2 et 3 de Microsoft sont le **scope 3** du client ; l'usage retenu pour le carbone peut différer de l'usage facturé.
 
-## Carbon optimization
+## Carbon optimization : l'outil Azure gratuit
 
 ### Ce que fait l'outil
+
 | Fonction | Détail |
 |---|---|
 | Émissions détaillées | Niveau **resource group** et **ressource**, **12 derniers mois**, tous services Azure |
@@ -25,6 +26,7 @@
 - Les recommandations recoupent celles d'Advisor (shutdown, resize) : un même geste baisse le coût **et** les émissions (voir [01 — Cost Management](01-cost-management.md), section Advisor).
 
 ### Rôles
+
 | Niveau | Rôles acceptés |
 |---|---|
 | Subscription | Owner, Contributor, Reader, **Carbon optimization Reader** |
@@ -32,9 +34,10 @@
 
 Principe du moindre privilège : donner **Carbon optimization Reader** à l'équipe durabilité plutôt que Reader (qui ouvre la lecture de toutes les ressources).
 
-## Donnees mensuelles J19
+## Données mensuelles, disponibles le 19 du mois suivant
 
 ### Calendrier et rétention
+
 | Élément | Valeur |
 |---|---|
 | Granularité | **Mensuelle** (pas de données quotidiennes) |
@@ -45,7 +48,7 @@ Principe du moindre privilège : donner **Carbon optimization Reader** à l'équ
 
 Conséquence pratique : l'émission carbone ne sert **pas** à la détection d'anomalie en quasi temps réel (contrairement au coût, disponible sous 8 à 24 h). Pour piloter au jour le jour, on suit des **proxys** (heures de VM, DBU, taux d'inactivité) et on rapproche le carbone chaque mois.
 
-### API Carbon Service
+## API Carbon Service (approfondissement)
 - Point d'entrée : `POST /providers/Microsoft.Carbon/carbonEmissionReports?api-version=2026-05-01-preview` (scope subscriptions) ou `/providers/Microsoft.Billing/billingAccounts/{id}/providers/Microsoft.Carbon/carbonEmissionReports` (billing account).
 - Authentification : **principal de service** Entra ID avec un rôle d'accès carbone sur le scope.
 
@@ -74,15 +77,16 @@ az rest --method post \
 ```
 (`orderBy`, `sortDirection` et `pageSize` sont obligatoires pour `ItemDetailsReport`.)
 
-### Exercice de la fiche parente : un RG Databricks sur 2 mois
+### Exercice de la fiche parente : un RG Databricks sur deux mois
 1. Lancer deux `ItemDetailsReport` (mois M-2 et M-1), `categoryType` = `ResourceGroup`.
 2. Retenir le **managed RG** du workspace (VM du compute classic) et le RG du workspace.
 3. Mettre en regard le coût des mêmes RG (export FOCUS) : **kgCO2e par euro** et, mieux, **kgCO2e par run réussi** (avec la requête de coût par run de [05 — Tables système](05-tables-systeme.md)).
-4. Limite : le compute **serverless** tourne dans le plan de calcul géré par Databricks, pas dans ta subscription ; sa part d'émissions n'apparaît pas sur tes VM. Comment elle est attribuée dans Carbon optimization : **(à vérifier)**.
+4. Limite : le compute **serverless** tourne dans le plan de calcul géré par Databricks, pas dans ta subscription ; sa part d'émissions n'apparaît pas sur tes VM (voir *Points non confirmés*).
 
-## EID retire mars 2027
+## Retrait de l'Emissions Impact Dashboard et méthodologie
 
 ### Les offres Microsoft
+
 | Offre | Usage | Utilisateurs | Accès |
 |---|---|---|---|
 | **Microsoft Sustainability Manager** | Gestion large (carbone, eau, déchets) sur **toute la chaîne d'approvisionnement** | Équipes ESG | **Payant** |
@@ -93,6 +97,7 @@ az rest --method post \
 - Pour l'examen FCE de novembre 2027, l'EID n'existe plus : ne pas le citer comme outil courant.
 
 ### Méthodologie de calcul (commune EID et Carbon optimization)
+
 | Scope (vu de Microsoft) | Contenu |
 |---|---|
 | **Scope 1** | Combustion (diesel des groupes de secours), émissions fugitives des réfrigérants ; faibles, **combinées** au scope 2 dans le reporting |
@@ -106,6 +111,7 @@ az rest --method post \
 - Notions location-based / market-based, scopes GHG, embodied carbon : [FOCP — Sustainability](../../../03-finops-practitioner/topics/05-optimize-usage-cost/05-sustainability.md).
 
 ## Leviers carbone sur Azure et Databricks
+
 | Levier | Effet carbone | Effet coût | Où |
 |---|---|---|---|
 | Supprimer l'inactif (auto-termination, auto stop de warehouse) | Moins d'heures de VM | Moins de DBU et de VM | [07 — Leviers](07-leviers.md) |
@@ -123,6 +129,7 @@ Arbitrages : un engagement 3 ans (reservation) peut **figer** une série moins e
 Un cluster all-purpose de 4 nœuds reste allumé 24 h/24 alors que les analystes l'utilisent 8 h par jour ouvré. Heures de VM par mois : 4 × 24 × 30 = 2 880. Avec une auto-termination à 30 min et 22 jours de 8,5 h : 4 × 8,5 × 22 = 748 heures, soit **−74 %** d'heures de VM. À méthode d'allocation constante, la part scope 2 attribuée à ces VM baisse dans le même ordre de grandeur ; le DBU all-purpose baisse aussi de 74 %. Les chiffres de carbone exacts se lisent dans Carbon optimization le 19 du mois suivant.
 
 ### KPIs durabilité
+
 | KPI | Formule | Remarque |
 |---|---|---|
 | Émissions totales | Σ MTCO2E du mois (scopes 1 + 2 + 3) | Tendance mensuelle |
@@ -134,6 +141,7 @@ Un cluster all-purpose de 4 nœuds reste allumé 24 h/24 alors que les analystes
 ## Intégrer le carbone au modèle FinOps
 
 ### Cadence mensuelle (processus)
+
 | Jour | Action | Responsable |
 |---|---|---|
 | J1 à J5 | Coût du mois clos disponible (export FOCUS, tables système) | FinOps |
@@ -141,8 +149,8 @@ Un cluster all-purpose de 4 nœuds reste allumé 24 h/24 alors que les analystes
 | J20 à J25 | Jointure coût × carbone par RG, calcul des KPIs d'intensité | Data engineering |
 | Revue mensuelle | Top émetteurs, recommandations non appliquées, arbitrages | FinOps + équipes produit + durabilité |
 
-### Jointure dans le lakehouse (squelette)
-On charge chaque mois la réponse `ItemDetailsReport` (catégorie `ResourceGroup`) dans une table Delta, puis on la joint au coût FOCUS agrégé par mois et par RG. Les noms de colonnes de la réponse API sont à adapter au JSON reçu (à vérifier sur un appel réel).
+## Jointure coût × carbone dans le lakehouse (approfondissement)
+On charge chaque mois la réponse `ItemDetailsReport` (catégorie `ResourceGroup`) dans une table Delta, puis on la joint au coût FOCUS agrégé par mois et par RG. Les noms de colonnes de `carbon_rg` sont ceux qu'on choisit au chargement : les dériver du JSON réellement reçu.
 
 ```sql
 -- carbon_rg : une ligne par (mois, subscription, resource_group) issue de l'API Carbon
@@ -164,11 +172,12 @@ JOIN finops.carbon_rg k
 ORDER BY k.emissions_kgco2e DESC;
 ```
 
-- `SubAccountId` contient l'ID ARM complet de la subscription selon le format d'export : normaliser avant la jointure (à vérifier sur ses propres données).
+- Les deux sources n'écrivent pas forcément l'ID de subscription sous la même forme (GUID seul ou chemin `/subscriptions/<GUID>`) : normaliser en GUID minuscule avant la jointure.
 - La jointure se fait au **mois** et au **RG**, pas à la ligne : la doc prévient que l'usage carbone peut différer de l'usage facturé.
 - Le DBU Databricks étant facturé sur la ressource workspace (RG du workspace) et les VM dans le **managed RG**, additionner les deux RG pour un workspace classic.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil |
 |---|---|
 | Émissions par RG et ressource sur 12 mois | **Carbon optimization** (portail) |
@@ -250,6 +259,9 @@ Rien : gratuit pour tous les clients Azure.
 
 6 ans par défaut.
 </details>
+
+## Points non confirmés
+- Attribution des émissions du compute **serverless** Databricks dans Carbon optimization : aucune page officielle consultée ne dit si elles apparaissent dans la subscription du client, ni sous quelle ressource.
 
 ## Sources
 - https://learn.microsoft.com/en-us/azure/carbon-optimization/overview — fonctions, rôles, J19, 12 mois, EID retiré le 31/03/2027, gratuité, comparatif des offres

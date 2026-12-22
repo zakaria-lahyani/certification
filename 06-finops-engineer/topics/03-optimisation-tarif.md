@@ -3,30 +3,53 @@
 
 Topics officiels du cours couverts : **Optimizations** (côté tarif) et **Partnerships**. Capability du Framework : **Rate Optimization** (domaine *Optimize Usage & Cost*). En général **centralisée** (équipe FinOps + Procurement), alimentée par l'ingénierie (besoins, stabilité, flexibilité, roadmap). Les bases (définitions, 80 / 9 / 10, ESR) sont dans la fiche [FOCP Optimize Usage & Cost](../../03-finops-practitioner/topics/05-optimize-usage-cost.md) : ici on va plus loin, côté technique et calcul.
 
+## Le principe
+- **En une phrase :** payer moins cher chaque unité en s'engageant seulement sur la part d'usage qui durera, au bon niveau, sans s'enfermer.
+- **L'image à retenir :** un engagement est une carte de cantine payée d'avance : rentable si l'on y mange assez souvent, perdue les jours où l'on mange ailleurs.
+- **La question à se poser à l'examen :** « Quelle part de cet usage sera encore là, sous cette forme, pendant tout le terme ? » Figée → resource-based ; durable mais mobile → spend-based ; incertaine → on-demand.
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Socle 24/7 stable, même famille et région, roadmap sûre | **Resource-based** (RI, reservation, CUD), 3 ans possible : remise maximale, risque faible |
+| Socle stable, mais migration prévue (VM → conteneurs, serverless, autre région) | **Spend-based** (savings plan, flex CUD) : suit l'usage entre services |
+| Batch interruptible, rejouable, sans état | **Spot** + repli on-demand : jusqu'à ~90 % de remise |
+| Pics, nouveau workload sans historique, fin de vie < 12 mois | **On-demand** : pas de baseline, break-even non atteint |
+| Licences Windows ou SQL avec Software Assurance | **Hybrid Benefit / BYOL** + engagement sur l'infra : l'engagement ne couvre pas le logiciel |
+| Grosse dépense multi-services sur plusieurs années | **Remise négociée** (commit d'entreprise) en plus des engagements |
+| Inférence IA stable / variable | **Provisioned throughput** sur le plancher / **pay-per-token** |
+| Tranche au-dessus du plancher utilisée *x* % du temps | L'acheter seulement si **x > 1 − d** |
+| Coverage haute, utilization basse | **Sur-engagé** : rescoper en shared, échanger, ne pas renouveler |
+| Coverage basse, utilization haute | **Sous-engagé** : acheter une tranche sur le plancher |
+| Une équipe ne voit pas la remise qu'elle a justifiée | Répartition **proportionnelle** : même ESR pour tous |
+| Les équipes achètent leurs propres RI | **Achat centralisé** par FinOps, rôles d'achat restreints |
+| Achat d'un logiciel tiers sous commit | Via la **marketplace**, offre éligible, bon canal d'achat |
+
 ## Fiches détaillées par sujet
-- [Leviers](03-optimisation-tarif/01-leviers.md) — resource-based, spend-based, Spot, remises négociées, Hybrid Benefit, pre-purchase et IA, avec remises chiffrées par fournisseur
+- [Leviers](03-optimisation-tarif/01-leviers.md) — resource-based, spend-based, Spot, remises négociées, Hybrid Benefit, pre-purchase et IA, remises chiffrées par fournisseur, levier par profil de workload
 - [Application](03-optimisation-tarif/02-application.md) — ordre d'application (resource avant spend, plus forte remise d'abord), scopes et partage, flexibilité de taille, calcul d'une heure
-- [Métriques](03-optimisation-tarif/03-metriques.md) — coverage, utilization, waste, ESR (formes officielle, exacte, FOCUS), break-even, ROI, amortissement, requêtes FOCUS
+- [Métriques](03-optimisation-tarif/03-metriques.md) — coverage, utilization, waste, **ESR officiel (base `ContractedCost`)** et taux d'économie total, break-even, ROI, amortissement, requêtes FOCUS
 - [Portefeuille](03-optimisation-tarif/04-portefeuille.md) — couvrir le plancher, règle marginale, laddering, achat centralisé, lecture d'Advisor, chargeback équitable
 - [Règles](03-optimisation-tarif/05-regles.md) — échange Azure restreint au 01/02/2027, remboursement 50 000 USD, trade-in, retour AWS SP, CUD non annulables, sortie d'un sur-engagement
-- [Partnerships](03-optimisation-tarif/06-partnerships.md) — account team, TAM, Procurement, Finance, outils, MSP / CSP, FinOps Foundation, Intersecting Disciplines
+- [Partnerships](03-optimisation-tarif/06-partnerships.md) — account team, TAM, Procurement, Finance, leviers de négociation, marketplaces et commit, outils, MSP / CSP, FinOps Foundation, Intersecting Disciplines
 
 ## Ce qu'il faut maîtriser
 
 ### 1. Les leviers de tarif
 
-| Levier | Nature | Exemple Azure |
+| Levier | Nature | Exemples |
 |---|---|---|
-| **Remises négociées** | Contrat global | EA / MCA avec **MACC** (Microsoft Azure Consumption Commitment) ou Azure Prepayment, prix privés |
-| **Engagement par ressource** | Resource-based commitment | **Reservations** (1 ou 3 ans) |
-| **Engagement en dépense** | Spend-based commitment | **Savings plans** compute ou databases (montant/heure, 1 ou 3 ans) |
-| **Ressources interruptibles** | Prix dynamique | **Spot VMs** |
-| **Licences** | Réutiliser ce qu'on possède | **Azure Hybrid Benefit**, BYOL |
-| **Offres programme** | Tarifs spécifiques | Dev/Test pricing, **pre-purchase** (ex. Azure Databricks : DBCU 1 ou 3 ans, ni échangeable ni remboursable) |
+| **Engagement par ressource** | *Resource-based* : une quantité précise | RI AWS, reservations Azure, CUD resource-based Google |
+| **Engagement en dépense** | *Spend-based* : un montant horaire | Savings Plans AWS, savings plans Azure, flex CUD Google |
+| **Ressources interruptibles** | Prix dynamique | Spot |
+| **Remises négociées** | Contrat global | AWS Private Pricing (ex-EDP), Azure MACC, commit Google |
+| **Licences** | Réutiliser ce qu'on possède | Azure Hybrid Benefit, BYOL |
+| **Offres programme** | Tarifs spécifiques | Dev/Test, **pre-purchase** (DBCU Databricks), crédits |
 
-Idée clé du Framework : un engagement **n'est pas une ressource**, c'est un **coupon** qui couvre de l'usage existant. L'usage non couvert est payé au tarif à la demande ; le coupon non consommé est payé quand même.
+Idée clé du Framework : un engagement **n'est pas une ressource**, c'est un **coupon** qui couvre de l'usage existant. L'usage non couvert paie l'on-demand ; le coupon non consommé est payé quand même.
 
-Cas data engineer (Azure Databricks) : un cluster **classique** = des VMs Azure (couvertes par reservations / savings plan compute) **+** des DBUs (couverts seulement par le pre-purchase Databricks). En **serverless**, le calcul est inclus dans le DBU : aucune reservation VM ne s'applique (à vérifier selon le contrat Databricks).
+Ce topic est la référence de la **mécanique générique** des engagements (RI, savings plans, CUD). Le détail Azure (reservations, savings plan for compute, DBCU) est dans [Engagements Azure](06-azure-databricks-finops/02-engagements-azure.md). Cas Databricks : un cluster **classique** = des VMs (reservations, savings plan compute) **+** des DBU (pre-purchase seulement) ; le **serverless** tourne dans le compte Databricks et se paie en DBU, aucune reservation VM ne s'y applique.
 
 ### 2. Équivalences entre fournisseurs
 
@@ -35,29 +58,19 @@ Cas data engineer (Azure Databricks) : un cluster **classique** = des VMs Azure 
 | Resource-based, remise max | **Standard RI** jusqu'à 72 % ; **Convertible RI** jusqu'à 66 % (échangeable) | **Reservations** (VM, SQL, Cosmos DB, stockage…) | **Resource-based CUD** (vCPU, mémoire, GPU, Local SSD…) : jusqu'à 55 %, 70 % pour memory-optimized |
 | Spend-based compute | **Compute Savings Plans** (EC2 toutes familles/régions, Fargate, Lambda) jusqu'à 66 % ; **EC2 Instance SP** (une famille dans une région) jusqu'à 72 % | **Savings plan for compute** (VM, App Service, Functions premium, ACI, Container Apps, Dedicated Host…) jusqu'à 65 % | **Compute flexible CUD** (Compute Engine, GKE, Cloud Run) : 28 % (1 an) / 46 % (3 ans) |
 | Spend-based ML / IA | **SageMaker AI SP** jusqu'à 64 % | — | **Flexible Savings Plans** (Gemini / Vertex AI) : 10 % / 20 %, fenêtre **mensuelle** |
-| Spend-based bases de données | **Database Savings Plans** (déc. 2025) jusqu'à 35 % : Aurora, RDS, DynamoDB, ElastiCache… ; 1 an, no upfront au lancement (à vérifier si élargi) | **Savings plan for databases** jusqu'à 35 % (SQL DB/MI, PostgreSQL, MySQL, Cosmos DB…) ; couvre infra **et** IP logicielle | Spend-based CUD par produit (Cloud SQL, etc.) |
+| Spend-based bases de données | **Database Savings Plans** (déc. 2025) jusqu'à 35 % : Aurora, RDS, DynamoDB, ElastiCache… ; **1 an, No Upfront** seulement | **Savings plan for databases** jusqu'à 35 % (SQL DB/MI, PostgreSQL, MySQL, Cosmos DB…) ; couvre infra **et** IP logicielle | Spend-based CUD par produit (Cloud SQL, etc.) |
 | Durée | 1 ou 3 ans | 1 ou 3 ans | 1 ou 3 ans |
 | Paiement | All / Partial / No upfront (remise ↑ avec l'upfront) | Upfront ou mensuel, **même coût total** | Mensuel |
-| Spot | Spot Instances, préavis **2 min** | Spot VMs, éviction *Deallocate* / *Delete*, préavis ≥ 30 s (Scheduled Events) | Spot VMs / preemptible, préavis 0 s (défaut) ou 120 s, puis arrêt *best effort* ≤ 30 s |
-| Remise négociée | **EDP** (renommé *Private Pricing Agreement*, à vérifier) | **MACC** | Commit contractuel (à vérifier selon contrat) |
+| Spot | Spot Instances, jusqu'à 90 %, préavis **2 min** | Spot VMs, éviction *Deallocate* / *Delete*, préavis ≥ 30 s (Scheduled Events) | Spot VMs, jusqu'à 91 %, préavis 0 s (défaut) ou 120 s, puis arrêt *best effort* ≤ 30 s |
+| Remise négociée | **AWS Private Pricing** (ex-EDP, souvent appelé PPA), dès 500 000 $/an | **MACC** | Commit contractuel (*Minimum Commitment*) |
 | Partage | Consolidated billing (Organizations), préférences de partage | Scope shared / management group / subscription / RG | Partage au niveau du Cloud Billing account |
 
 Règle universelle du Framework : **plus c'est restrictif, plus c'est remisé** (3 ans > 1 an ; une famille/région > multi-familles/multi-régions).
 
 ### 3. Comment un engagement s'applique
-
-| | AWS | Azure | Google Cloud |
-|---|---|---|---|
-| Granularité | **Horaire** ; l'heure non consommée est perdue | **Horaire**, *use-it-or-lose-it* ; fenêtre de recalcul de 48 h | Horaire (flex CUD) ; **mensuelle** pour Flexible Savings Plans |
-| Ordre resource vs spend | **RI d'abord**, puis **EC2 Instance SP**, puis **Compute SP** | **Reservations d'abord**, puis savings plans | **Resource-based CUD d'abord**, puis flex CUD, puis on-demand (remises non cumulables) |
-| Ordre dans un SP | Usage au **plus fort % d'économie** d'abord | Usage au **plus fort % de remise** d'abord ; plan **3 ans** avant 1 an ; **scope le plus restreint** d'abord | — |
-| Flexibilité de taille | RI **régionale** Linux, tenancy par défaut : **normalization factors** (small = 1, large = 4, xlarge = 8…), appliquée de la plus petite à la plus grande taille | **Instance size flexibility** dans un groupe de séries (ratios) | Les CUD resource-based portent sur vCPU/mémoire, pas sur une taille |
-| Scope | RI/SP s'appliquent d'abord au **compte acheteur**, puis à l'organisation (sauf partage désactivé ; *group* / *level sharing* pour SP). RI **zonale** = réserve de **capacité** dans une AZ | Ordre : **RG → subscription → management group → shared**. Rescoper est gratuit et ne change pas le terme | Projet d'achat, ou partagé sur tout le billing account (par défaut pour les comptes créés depuis le 16/06/2026) |
-
-À retenir :
-- **Shared scope = meilleure utilisation** (plus d'usage candidat) mais rend l'allocation du bénéfice moins lisible (cf. § 8).
+Chaque heure, automatiquement, sans report : **resource-based d'abord**, puis spend-based ; dans un savings plan, l'usage au **plus fort % de remise** d'abord (Azure : plan **3 ans** avant 1 an, **scope le plus restreint** d'abord). Un scope **partagé** maximise l'utilisation mais disperse le bénéfice (cf. § 6). Détail par fournisseur (granularité, scopes, flexibilité de taille, fenêtre de 48 h) : [Application](03-optimisation-tarif/02-application.md).
 - Un engagement spend-based est exprimé en **$/h au tarif remisé** : un savings plan de **7 $/h** à 30 % de remise couvre **10 $/h** d'usage on-demand. Piège de calcul fréquent.
-- Seule la RI **zonale** AWS réserve de la capacité (Azure : l'option *capacity priority* d'une reservation VM à scope unique priorise la capacité) ; les autres engagements sont **purement financiers** (pour la capacité : On-Demand Capacity Reservations, Azure capacity reservations).
+- Seule la RI **zonale** AWS réserve de la capacité (Azure : option *capacity priority* d'une reservation VM à scope unique) ; les autres engagements sont **purement financiers** (pour la capacité : On-Demand Capacity Reservations, Azure capacity reservations).
 
 ### 4. Annuler, échanger, rembourser (état décembre 2026)
 
@@ -65,139 +78,59 @@ Règle universelle du Framework : **plus c'est restrictif, plus c'est remisé** 
 |---|---|---|
 | AWS Standard RI | Non (modification de certains attributs possible) | Revente sur le **RI Marketplace** |
 | AWS Convertible RI | Oui, vers une Convertible de valeur ≥ | Pas de revente marketplace |
-| AWS Savings Plans | Non | **Retour** possible si engagement ≤ **100 $/h**, acheté depuis ≤ **7 jours** et dans le même mois calendaire |
-| Azure Reservations | **Changement au 1er février 2027** : achetées après cette date, plus d'échange si le service est couvert par les savings plans (VM, App Service, SQL Database…). Achetées avant : **un dernier échange**. Exclusions : produits en fin de vie, services non couverts par les savings plans (ex. Azure VMware Solution). La flexibilité de taille ne change pas | Annulation plafonnée à **50 000 USD sur 12 mois glissants** par billing profile / enrollment ; pas de frais aujourd'hui (**12 %** possibles à l'avenir) ; les remboursements issus d'un échange ne comptent pas dans le plafond |
-| Azure → savings plan | **Trade-in** d'une reservation vers un savings plan (politique inchangée) | — |
-| Azure savings plans | Non | **Ni annulation ni remboursement** ; renouvellement automatique désactivé par défaut |
+| AWS Savings Plans | Non | **Retour** si engagement ≤ **100 $/h**, acheté depuis ≤ **7 jours**, même mois calendaire |
+| Azure Reservations | Oui, mais **restreint** pour les achats après le **01/02/2027** (voir dessous) | Plafond **50 000 USD sur 12 mois glissants** |
+| Azure → savings plan | **Trade-in** d'une reservation vers un savings plan (inchangé) | — |
+| Azure savings plans | Non | **Ni annulation ni remboursement** |
 | Azure pre-purchase, Red Hat, SUSE | Non | Non |
 | Google CUD (resource et flex) | Non | **Non annulables** |
 
-Conséquence pour un engineer : après février 2027, une reservation VM Azure devient un engagement quasi rigide (sortie = remboursement plafonné ou trade-in). Si la roadmap est incertaine → savings plan ou terme plus court.
+- **Échange Azure dès le 1er février 2027** : une reservation achetée après cette date n'est plus échangeable si le service est couvert par les savings plans (VM, App Service, SQL Database…). Achetée avant : **un dernier échange**.
+- Exclusions : produits en fin de vie, services sans savings plan (ex. Azure VMware Solution). La flexibilité de taille et le trade-in ne changent pas.
+- **Remboursement Azure** : plafond par billing profile ou enrollment ; pas de frais aujourd'hui (**12 %** possibles à l'avenir) ; les remboursements issus d'un échange ne comptent pas.
 
-### 5. Quel engagement pour quel profil
+Conséquence : après février 2027, une reservation VM Azure devient quasi rigide (sortie = remboursement plafonné ou trade-in). Roadmap incertaine → savings plan ou terme plus court. Détail : [Règles](03-optimisation-tarif/05-regles.md) ; référence Azure : [Engagements Azure](06-azure-databricks-finops/02-engagements-azure.md).
 
-| Profil de workload | Levier recommandé | Pourquoi |
-|---|---|---|
-| Socle 24/7 stable, même famille/région depuis des mois, pas de migration prévue | **Resource-based** (RI, reservation, CUD), 3 ans si roadmap sûre | Remise maximale, risque faible |
-| Socle stable mais architecture qui bouge (VM → conteneurs/serverless, changement de région ou de génération) | **Spend-based compute** (Compute SP, savings plan, flex CUD) | Suit l'usage entre familles, régions et services |
-| Bases de données managées stables, moteurs qui évoluent | Database savings plan / reservation DB | Selon la stabilité du moteur et du tier |
-| Batch interruptible, idempotent, sans état (ETL rejouable, workers Spark, CI) | **Spot** (+ on-demand de secours) | Jusqu'à ~90 % de remise ; tolérance à l'éviction requise |
-| Pics journaliers / de fin de mois | **On-demand** + autoscaling | Couvrir un pic = payer du vide le reste du temps |
-| Nouveau workload sans historique | On-demand, puis engager après stabilisation | Pas de baseline mesurable |
-| Fin de vie ou décommissionnement < 12 mois | On-demand (ou reliquat d'engagements existants) | Le break-even ne serait pas atteint |
-| Licences Windows/SQL déjà détenues avec SA | **Hybrid Benefit / BYOL** + engagement sur l'infra | Les engagements compute ne couvrent pas le logiciel |
-| Grosse dépense multi-services prévisible sur plusieurs années | **Remise négociée** (EDP / MACC) en plus des engagements | Remise sur tout le catalogue contre un engagement global |
-| Inférence GenAI à **débit élevé et stable** (latence garantie requise) | **Provisioned throughput** (débit réservé, type PTU), éventuellement avec réservation | Bloc fixe payé **utilisé ou non** : rentable seulement à forte utilisation |
-| Inférence GenAI variable, nouvelle ou expérimentale | **Pay-as-you-go** au token | Les modèles et les volumes changent vite : ne pas s'enfermer |
-| Traitements IA non urgents (classification de masse, embeddings, évaluations) | **Batch** (tarif remisé, résultat différé) | Remise contre délai (montant de la remise : à vérifier par fournisseur) |
-| Training / fine-tuning GPU planifié | **Réservation de capacité GPU** si la capacité est rare et le calendrier connu ; **spot + checkpointing** si interruptible | Disponibilité GPU = contrainte autant que le prix |
-
-Sur-couche « mille-feuille » : resource-based sur le socle le plus stable → spend-based sur la couche variable mais durable → on-demand sur les pics → spot sur le batch interruptible.
-
-### 6. Métriques et calculs
+### 5. Métriques et calculs
 
 | Indicateur | Formule | Question posée |
 |---|---|---|
 | **Coverage** | usage éligible couvert (en équivalent on-demand) ÷ usage éligible total | Quelle part de mon usage paie le tarif réduit ? |
 | **Utilization** | engagement consommé ÷ engagement acheté × 100 | Est-ce que je consomme ce que j'ai payé ? |
 | **Waste (vacancy)** | coût de l'engagement inutilisé ÷ coût total de l'engagement × 100 (= 1 − utilization) | Combien je jette ? |
-| **ESR** | **1 − (dépense réelle avec remises ÷ dépense équivalente on-demand)** | Rendement global (capte sous-couverture **et** sous-utilisation) |
+| **ESR** | Framework : **1 − (dépense réelle ÷ dépense équivalente on-demand)** ; officiel FOCUS : **(`ContractedCost` − `EffectiveCost`) ÷ `ContractedCost`** | Rendement global (capte sous-couverture **et** sous-utilisation) |
 | **Utilisation de rentabilité** | **1 − d** (d = remise) | À partir de quelle utilisation l'engagement fait gagner de l'argent ? |
 | **Break-even point** | **durée × (1 − d) ÷ utilisation** | En combien de mois l'engagement est-il « remboursé » ? |
 | **Amortissement** | coût upfront ÷ nombre de jours (ou mois) du terme | Coût à allouer par période |
 
-Repères Framework : utilisation ~**80 %** (resource-based stable), break-even **< 9 mois**, ROI **> 10 %**. Un 3 ans dépasse presque toujours 9 mois (36 × 0,44 ÷ 0,95 ≈ 17 mois pour 56 % de remise) : le repère sert à arbitrer le risque, pas à interdire le 3 ans.
+- **ESR ou taux d'économie total ?** L'ESR officiel (base `ContractedCost`) ne mesure que les remises d'**engagement** ; le « taux d'économie total » de la fiche [FOCUS](01-comprendre-couts-allocation/04-focus.md) (base `ListCost`) ajoute les remises **négociées**. Détail : [Métriques](03-optimisation-tarif/03-metriques.md).
+- Repères Framework : utilisation ~**80 %** (resource-based stable), break-even **< 9 mois**, ROI **> 10 %**. Un 3 ans dépasse presque toujours 9 mois (36 × 0,44 ÷ 0,95 ≈ 17 mois pour 56 % de remise) : le repère sert à arbitrer le risque, pas à interdire le 3 ans.
+- Exemple type : 50 000 $ ODE éligibles, engagement à −30 % couvrant 40 000 $ ODE, utilisé à 90 % → coverage 72 %, utilization 90 %, **ESR 16 %** (bien en dessous des 30 % affichés), break-even 9,3 mois. Calculs complets (gaspillage après rightsizing, amortissement) : [Métriques](03-optimisation-tarif/03-metriques.md).
 
-**Calcul 1 — coverage, utilization, ESR.** Usage éligible = 50 000 $/mois on-demand. Engagement 1 an, remise 30 %, qui couvre 40 000 $ ODE par mois, mais seuls 36 000 $ sont consommés.
-- Coût de l'engagement = 40 000 × 0,7 = **28 000 $**. Utilization = 36 000 ÷ 40 000 = **90 %**. Waste = 4 000 × 0,7 = 2 800 $ (10 %).
-- Coverage = 36 000 ÷ 50 000 = **72 %**. On-demand restant = 50 000 − 36 000 = 14 000 $.
-- Dépense = 28 000 + 14 000 = 42 000 $ → **ESR = 1 − 42 000 ÷ 50 000 = 16 %** (bien en dessous des 30 % affichés).
-- Break-even = 12 × 0,7 ÷ 0,9 = **9,3 mois** (> 9 : limite).
+### 6. Stratégie de portefeuille et chargeback
+1. **Optimiser l'usage d'abord**, mais **ne pas attendre la fin** : engager dès maintenant la base qui survivra aux optimisations connues.
+2. Mesurer la **baseline** sur l'usage horaire : le **plancher**, pas la moyenne ; une tranche au-dessus n'est rentable que si l'usage la dépasse plus de **(1 − d)** du temps.
+3. **Échelonner (laddering)** : petites tranches réparties dans l'année, décidées sur un usage observé, qui expirent régulièrement (pas de « falaise d'expiration »).
+4. **Achat centralisé** : l'équipe FinOps gère un portefeuille ; l'ingénierie fournit prévisions et roadmap.
+5. **Chargeback** : le fournisseur applique la remise là où elle rapporte le plus ; la répartition **proportionnelle** donne le **même ESR** à toutes les équipes. Décider avant l'achat qui porte le vide.
 
-**Calcul 2 — gaspillage après une baisse d'usage.** 10 reservations VM 3 ans, 0,40 $/h on-demand, remise 40 % (0,24 $/h). Un rightsizing ramène la flotte à 7 VMs.
-- Utilization = 7 ÷ 10 = **70 %** > 60 % (= 1 − 0,40) : encore rentable.
-- Waste = 3 × 0,24 × 730 = **525,60 $/mois** (30 %).
-- ESR = 1 − (10 × 0,24) ÷ (7 × 0,40) = 1 − 2,40 ÷ 2,80 = **14,3 %** (contre 40 % avant).
-- Options Azure : rescoper en **shared** pour trouver d'autres VMs compatibles ; **échange** (si achetée avant le 01/02/2027 : dernier échange) ; **trade-in** vers un savings plan ; **remboursement** dans la limite des 50 000 USD.
+Calculs (profil à trois paliers, risque de migration, laddering sur 12 mois, lecture d'Advisor, chargeback à deux équipes) : [Portefeuille](03-optimisation-tarif/04-portefeuille.md).
 
-**Calcul 3 — règle marginale (« cover the floor »).** Une tranche d'engagement au niveau *x* est rentable si l'usage dépasse *x* pendant plus de **(1 − d)** des heures. Avec 30 % de remise, une tranche utilisée moins de 70 % du temps fait perdre de l'argent. Plus la remise est forte, plus le point optimal s'éloigne du plancher (FinOps Foundation, *Commitment Discounts Overview*).
+### 7. Remises négociées, marketplace, crédits, licences
+- **Commit d'entreprise** (AWS Private Pricing, MACC, commit Google) : engagement de dépense globale pluriannuel contre une remise sur le catalogue. **Shortfall** : la différence non consommée est due. Négocié par **Procurement**, à partir des prévisions de FinOps et de l'ingénierie.
+- Les remises négociées **se cumulent** en général avec les engagements ; Azure applique le plus bas entre savings plan et remise négociée (ACD).
+- **Marketplace** : les achats tiers **éligibles**, faits par le **bon canal**, comptent dans le commit (Azure : *Azure benefit eligible* via le portail, 100 % ; Google : 100 % sauf exclusions).
+- **Crédits** : réduisent la facture mais **expirent** ; les tracer à part (FOCUS `ChargeCategory = Credit`) pour ne pas gonfler l'ESR.
+- **Licences** (Hybrid Benefit, BYOL) : un flag `licenseType`, **sans redémarrage**, **8 cœurs minimum** par VM Windows ; se cumulent avec les engagements, qui ne couvrent que l'infrastructure. Détail : [Leviers](03-optimisation-tarif/01-leviers.md).
 
-**Calcul 4 — amortissement.** Reservation 3 ans all upfront à 26 280 $ : *billed* = 26 280 $ le mois d'achat ; *amortized* = 730 $/mois (24 $/jour) répartis sur les ressources couvertes.
+### 8. Partnerships : avec qui l'engineer travaille
+- **Externes** : account team du fournisseur (roadmap sous NDA, prix privés, programmes), TAM / support, éditeurs d'outils FinOps, MSP / CSP (en CSP, échanges et remboursements passent par le partenaire). **Communautaire** : FinOps Foundation.
+- **Internes** : Procurement (négocie), Finance (budget, upfront ou mensuel, amortissement), ITAM / SAM (licences) et les autres disciplines d'*Intersecting Disciplines*.
+- **L'apport de l'engineer** : historique d'usage, baseline et saisonnalité, prévision 1 à 3 ans liée à la roadmap, contraintes (régions, GPU). Le fournisseur **vend aussi** : ses recommandations se valident.
 
-### 7. Stratégie de portefeuille
+Leviers de négociation, marketplaces, qui fait quoi dans un achat : [Partnerships](03-optimisation-tarif/06-partnerships.md).
 
-1. **Optimiser l'usage d'abord** (rightsizing, extinction, nettoyage), mais **ne pas attendre la fin** : engager dès maintenant la base qui survivra aux optimisations connues.
-2. Mesurer la **baseline** sur l'usage horaire : le **plancher**, pas la moyenne (la moyenne inclut les pics).
-3. Fixer une **cible de couverture** par couche (ex. 90–100 % du plancher stable, 0 % des pics), suivie comme KPI avec l'ESR.
-4. **Échelonner (laddering / staggering)** : acheter par petites tranches réparties dans l'année (quand une nouvelle couche d'usage devient stable) pour que des engagements expirent **régulièrement** → réévaluation continue, pas de « falaise d'expiration ».
-5. **Achat centralisé** : l'équipe FinOps gère un **portefeuille** (pas un achat par équipe) ; les achats unitaires des équipes sont restreints (IAM, policy EA/MCA *Reserved Instances* désactivée pour les non-admins).
-6. Surveiller **chaque jour** l'utilisation, alerter sur les baisses et **avant** les expirations ; décider du renouvellement en amont.
-
-Exemple de laddering sur 12 mois (plancher qui passe de 60 à 120 $/h ODE par vagues de migration trimestrielles, remise 30 %) :
-
-| Mois d'achat | Tranche (ODE $/h) | Expire fin de | Part du portefeuille final |
-|---|---|---|---|
-| M1 | 60 | M12 | 50 % |
-| M4 | +20 | M15 | 17 % |
-| M7 | +20 | M18 | 17 % |
-| M10 | +20 | M21 | 17 % |
-
-Résultat chiffré dans l'Exercice pratique : ESR annuel **26,7 %** contre 12,8 % pour un achat unique de 120 dès M1 (vide pendant la migration) et 0 % si on attend la fin. Pour lisser la tranche de 50 % qui expire d'un coup, la renouveler en deux moitiés (ex. une part 1 an, une part 3 ans).
-
-Séquence Microsoft : **rightsizer → échanger les reservations sous-utilisées → les convertir (trade-in) en savings plan si l'usage varie → acheter des reservations pour le stable → compléter par un savings plan** dimensionné sur la baseline nettoyée. Attendre **3 jours** entre l'achat d'un savings plan et celui d'une reservation (le temps que les recommandations se mettent à jour). « Les remises réduisent le tarif, pas le gaspillage. »
-
-### 8. Chargeback des remises : qui touche l'économie ?
-
-Le fournisseur applique la remise là où elle rapporte le plus (shared scope, % le plus élevé d'abord), pas forcément à l'équipe qui a « justifié » l'achat. Il faut donc une règle d'allocation explicite, communiquée pour éviter le *bill shock*.
-
-| Méthode | Principe | + | − |
-|---|---|---|---|
-| **Bénéfice suit l'usage** | Chaque équipe paie le coût **amorti** des lignes couvertes chez elle (ce que FOCUS donne via `EffectiveCost`) | Simple, natif | Équipes chanceuses vs malchanceuses selon l'algorithme d'application |
-| **Répartition proportionnelle** | Coût total (engagements + on-demand éligible) réparti au prorata de l'usage éligible ODE | **Même ESR pour tous** : équitable | Moins lisible pour les ingénieurs |
-| **Tarif on-demand + pot central** | Équipes facturées à l'on-demand ; les économies financent le FinOps ou sont redistribuées | Finance l'équipe centrale | Masque le vrai coût unitaire |
-| **Inutilisé** | Porté par le central (achat central) **ou** par l'équipe qui a demandé l'engagement | Central : incite au partage ; équipe : responsabilise ses prévisions | À décider avant l'achat |
-
-Exemple : savings plan à 7 000 $/mois couvrant 10 000 $ ODE. Équipe A : 8 000 $ ODE, entièrement couverts. Équipe B : 4 000 $ ODE, dont 2 000 couverts.
-- Bénéfice suit l'usage : A paie 5 600 $ (ESR 30 %), B paie 1 400 + 2 000 = 3 400 $ (ESR 15 %).
-- Proportionnel : total 9 000 $ pour 12 000 $ ODE → A 6 000 $, B 3 000 $, **ESR 25 % chacun**.
-
-### 9. Remises négociées, marketplace, crédits
-
-- **Remise négociée / commit d'entreprise** (EDP-PPA, MACC, commit Google) : engagement de dépense globale sur plusieurs années contre une remise sur le catalogue ou des avantages. **Shortfall** : si l'engagement n'est pas atteint, on paie la différence (vérifier les clauses). Négociée par **Procurement**, à partir des données d'usage et de prévision fournies par FinOps et Engineering ; souvent sous NDA.
-- Les remises négociées **se cumulent** en général avec les engagements ; Azure applique le tarif le plus bas entre savings plan et remise de consommation (ACD). Les recommandations Azure tiennent compte des prix négociés.
-- **Marketplace** : les offres *Azure benefit eligible* achetées via le portail Azure sur une subscription du contrat comptent **à 100 %** dans le MACC (pas les achats par carte, ni via Azure Prepayment, ni les licences hybrides/on-prem). AWS : les achats Marketplace éligibles comptent dans l'EDP/PPA jusqu'à un **plafond négocié** (souvent cité ~25 %, à vérifier ; règles durcies pour les SaaS non hébergés sur AWS).
-- **Crédits** (migration, startups, programmes partenaires) : réduisent le coût facturé mais **expirent** ; les tracer séparément (FOCUS : `ChargeCategory = Credit`) pour ne pas gonfler artificiellement l'ESR ou fausser le coût unitaire.
-
-### 10. Licences : Azure Hybrid Benefit et BYOL
-
-| Licence | Condition | Effet |
-|---|---|---|
-| **Windows Server** | Licences cœur avec **Software Assurance** ou abonnement éligible ; **8 cœurs minimum par VM** | Tarif compute de base, sans la licence Windows |
-| **SQL Server** | Software Assurance (ou abonnement éligible) | Remise sur SQL Database / MI en vCore, SQL sur VM |
-| **RHEL / SLES** | Abonnement éligible (à vérifier selon l'offre) | Retire le coût de la licence Linux payante |
-
-- Activation par un **flag de licence** (`licenseType = Windows_Server`), **sans redémarrage** ; valable tant que la SA / l'abonnement est actif.
-- **Se cumule** avec reservations et savings plans compute (qui couvrent l'infrastructure, pas le logiciel).
-- Fenêtre de migration : jusqu'à **180 jours** d'usage simultané on-prem + Azure (conditions exactes par édition à vérifier dans les Product Terms).
-
-### 11. Partnerships : avec qui l'engineer travaille
-
-| Partenaire | Apporte | Ce que l'engineer lui fournit / en attend |
-|---|---|---|
-| **Account team du fournisseur** (account manager, solution architects) | Roadmap produits (souvent sous NDA), aide aux revues d'architecture (Well-Architected), programmes de migration et crédits, prix privés | Plans d'architecture, vagues de migration, besoins de capacité ; challenger les recommandations (le fournisseur vend aussi) |
-| **TAM / support** (plans Enterprise, Unified, Premium) | Escalade, revues de coût et d'opérations, accès aux équipes produit | Incidents, demandes de quotas, retours produit |
-| **Éditeurs d'outils FinOps** (dont *FinOps Certified Platforms*) | Visibilité multi-cloud, recommandations, automatisation des achats d'engagements | Données (exports FOCUS), tags, intégration CI/CD ; vérifier les frais (souvent % des économies) |
-| **MSP / revendeurs / CSP** (dont *FinOps Certified Service Providers*) | Gestion déléguée, facturation, achats d'engagements pour le client | Accès aux données de facturation ; attention : en CSP, échanges et remboursements passent par le partenaire |
-| **Procurement** | Négocie contrats, commits d'entreprise, renouvellements | **Prévisions d'usage**, croissance attendue, flexibilité requise, risques (migrations, fin de vie) |
-| **Finance** | Budget, prépaiement vs mensuel, capex/opex, approbations, allocation des remises | Prévisions par produit, scénarios d'engagement, hypothèses de croissance |
-| **ITAM / SAM** | Positions de licences (SA, BYOL, Hybrid Benefit) | Inventaire des VMs et cœurs, besoins de licences |
-| **FinOps Foundation** | Framework, FOCUS, groupes de travail, communauté, certifications de personnes et d'organisations | Retours d'expérience, contributions |
-
-**Partenaires internes : capability *Intersecting Disciplines*** (coordonner FinOps avec les autres disciplines IT sans leur dicter leur fonctionnement) : **ITFM**, **ITAM / SAM**, **ITSM**, **IT Security**, **Enterprise Architecture**, **Platform Engineering**, **DevOps / SRE**, **Portfolio Management**. Responsabilités de l'Engineering citées : tenir compte des licences détenues, des plateformes disponibles et des modèles d'architecture (pas seulement du coût) ; **taguer** pour que l'impact sur les autres disciplines soit mesurable ; comprendre le **TCO** (implémentation, développement, exploitation) avec FinOps et les *allied personas* ; répartir les coûts par application, produit, *business capability*.
-
-Données de négociation que l'engineer prépare : historique d'usage par service et par région, **baseline** et saisonnalité, prévisions à 1–3 ans liées à la roadmap (nouveaux produits, migrations, décommissionnements), services qui vont croître ou disparaître, contraintes (souveraineté, régions, capacité GPU).
-
-### 12. Les engagements dans FOCUS
+### 9. Les engagements dans FOCUS
 
 | Colonne / valeur | Sens |
 |---|---|
@@ -207,7 +140,7 @@ Données de négociation que l'engineer prépare : historique d'usage par servic
 | `CommitmentDiscountStatus` | **Used** / **Unused** : les lignes Unused portent le coût du vide |
 | `CommitmentDiscountQuantity` + `CommitmentDiscountUnit` | Quantité consommée ou restante (en heures, ou en devise pour Spend) |
 | `CommitmentDiscountId`, `CommitmentDiscountType` | Quel engagement, quel type fournisseur |
-| ESR version FOCUS | (`ContractedCost` − `EffectiveCost`) ÷ `ContractedCost` (base = prix négocié) ; avec `ListCost` comme base, on mesure **toutes** les remises |
+| ESR officiel FOCUS | (`ContractedCost` − `EffectiveCost`) ÷ `ContractedCost` (base = prix négocié) ; sur base `ListCost`, c'est le **taux d'économie total** |
 
 ## Mind map
 ```mermaid
@@ -223,12 +156,12 @@ mindmap
       Resource avant spend
       Plus forte remise d abord
       Scope partagé
-      Size flexibility
+      Flexibilité de taille
     Métriques
-      Coverage
-      Utilization
-      ESR
-      Break even
+      Coverage côté usage
+      Utilization côté coupon
+      ESR base ContractedCost
+      Break-even
       Waste
     Portefeuille
       Couvrir le plancher
@@ -236,48 +169,83 @@ mindmap
       Achat centralisé
       Chargeback équitable
     Règles
-      Échange Azure limité 2027
-      Remboursement 50k USD
+      Échange Azure restreint 2027
+      Remboursement plafonné
       Savings plan non annulable
       CUD non annulable
     Partnerships
       Account team et TAM
       Procurement et Finance
+      Marketplace et commit
       Outils et MSP
       FinOps Foundation
 ```
 
 ## Cheat codes
-- **« Coupon, pas ressource »** : un engagement couvre de l'usage, il ne crée rien ; le coupon vide est payé.
-- **« Taille avant tarif, mais n'attends pas »** : optimiser l'usage, engager la base qui survivra.
+- **« Coupon, pas ressource »** : un engagement couvre de l'usage, il ne crée rien.
+  Le coupon vide est payé quand même ; l'usage non couvert paie l'on-demand.
 - **« Plancher, pas moyenne »** : on engage sur le minimum stable de la courbe horaire.
-- **« 1 − d »** : utilisation de rentabilité (30 % de remise → 70 %) ; et une tranche marginale ne vaut que si l'usage la dépasse plus de (1 − d) du temps.
-- **« Break-even = durée × (1 − d) ÷ U »** ; repères **80 / 9 / 10**.
-- **« ESR voit tout »** : sous-utilisation et sous-couverture le font baisser ; l'ESR < remise affichée.
-- **« SP en $ remisés »** : 7 $/h de savings plan à 30 % couvrent 10 $/h on-demand.
-- **« R avant S »** : resource-based avant spend-based, chez les 3 fournisseurs.
-- **« Azure : 3 ans avant 1 an, petit scope avant grand »** (savings plans) ; reservations : RG → subscription → MG → shared.
-- **« 50k / 12 mois / 12 % »** : plafond de remboursement Azure, fenêtre glissante, frais futurs possibles.
-- **« Février 2027 »** : reservations Azure achetées après = plus d'échange si couvert par un savings plan ; trade-in toujours possible.
-- **« Escalier »** : achats échelonnés, expirations régulières, jamais de falaise.
-- **« Proportionnel = même ESR pour tous »** : la répartition équitable des remises.
-- **« L'engineer apporte la prévision, Procurement signe »**.
+  La moyenne inclut les pics, donc mène au sur-engagement.
+- **« Payer 70, servir plus de 70 »** : à 30 % de remise, on paie 70 % du prix ; il faut servir plus de 70 % du temps.
+  C'est la règle 1 − d, pour l'engagement entier comme pour une tranche marginale.
+- **« R avant S »** : Resource-based avant Spend-based, chez les trois fournisseurs.
+  Le plus restrictif passe d'abord, pour ne pas rester vide.
+- **« On saisit ce qu'on paie, pas ce qu'on couvre »** : un savings plan s'exprime en $/h remisés.
+  7 $/h à 30 % couvrent 10 $/h on-demand ; couvrir 60 $/h ODE = saisir 42 $/h.
+- **« Coverage regarde l'usage, utilization regarde le coupon »**.
+  Coverage : part de l'usage remisée ; utilization : part du coupon consommée ; l'ESR combine les deux.
+- **« Escalier, pas falaise »** : achats échelonnés, expirations régulières.
+  Chaque marche est achetée sur un usage observé.
+- **« L'engineer prévoit, Procurement signe »**.
+  L'ingénierie apporte baseline, roadmap et risques ; Procurement négocie le contrat.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 72 % | Remise max Standard RI et EC2 Instance SP (AWS) | Le plus restrictif, le plus remisé |
+| 66 % | Remise max Convertible RI et Compute SP (AWS) | La flexibilité coûte 6 points |
+| 65 % | Savings plan for compute (Azure) | |
+| 64 % | SageMaker AI Savings Plan (AWS) | |
+| 35 % | Database Savings Plan AWS (1 an, No Upfront) et savings plan for databases Azure | Bases de données : remise modeste |
+| 55 % / 70 % | CUD resource-based Google (memory-optimized : 70 %) | |
+| 28 % / 46 % | Flex CUD Google, 1 an / 3 ans | |
+| 10 % / 20 % | Flexible Savings Plans Google (IA), 1 an / 3 ans, fenêtre mensuelle | |
+| 90 % / 91 % | Remise Spot max AWS / Google | |
+| 2 min · 30 s · 0 ou 120 s | Préavis Spot AWS · Azure · Google | |
+| 1 − d | Utilisation de rentabilité (30 % de remise → 70 %) | « Payer 70, servir plus de 70 » |
+| durée × (1 − d) ÷ U | Break-even | |
+| ~80 % · < 9 mois · > 10 % | Repères Framework : utilisation, break-even, ROI | 80 / 9 / 10 |
+| 48 h | Fenêtre de recalcul de l'application d'un savings plan Azure | Ne pas alerter sur des données de moins de 48 h |
+| 3 jours | Attente entre achat d'un savings plan et d'une reservation Azure | |
+| 01/02/2027 | Échange des reservations Azure restreint pour les achats après cette date | |
+| 50 000 USD / 12 mois glissants | Plafond de remboursement Azure, par billing profile ou enrollment | |
+| 12 % | Frais de résiliation Azure possibles à l'avenir | |
+| 100 $/h · 7 jours · même mois | Conditions de retour d'un AWS Savings Plan | |
+| 16/06/2026 | Partage des CUD activé par défaut (billing accounts Google créés depuis) | |
+| 8 cœurs | Minimum de licences cœur par VM pour Azure Hybrid Benefit | |
+| 500 000 $/an | Engagement minimal d'AWS Private Pricing | |
+| 100 % | Part d'un achat Marketplace éligible comptée dans le MACC (et chez Google, hors exclusions) | |
 
 ## Pièges d'examen
-- « Acheter des engagements » n'est jamais la première réponse si l'usage n'est pas optimisé… mais « tout attendre » non plus.
+- « Acheter des engagements » n'est jamais la première réponse si l'usage n'est pas optimisé… mais « tout attendre » non plus (« taille avant tarif, mais n'attends pas »).
 - Viser 100 % de couverture ou 100 % d'utilisation : le bon objectif est l'**ESR maximal** ; une couverture trop prudente laisse de l'argent sur la table.
 - Confondre **coverage** (côté usage) et **utilization** (côté engagement).
 - Calculer la couverture d'un savings plan avec le montant engagé au lieu de son équivalent on-demand.
-- Croire que la remise affichée (ex. 72 %) est l'économie réalisée : c'est un **maximum**, et l'ESR intègre le vide et le non couvert.
+- Croire que la remise affichée (ex. 72 %) est l'économie réalisée : c'est un **maximum**, et l'ESR, qui intègre le vide et le non couvert, est toujours plus bas.
+- Appeler « ESR » le ratio sur `ListCost` : c'est le taux d'économie total ; l'ESR officiel FOCUS se calcule sur `ContractedCost`.
 - Prendre la **moyenne** d'usage comme baseline : elle inclut les pics → sur-engagement.
 - Spot pour une base de données de production, un driver Spark ou un service avec état strict : non.
 - Le savings plan Azure ne peut pas être annulé ; la reservation est remboursable dans la limite de 50 000 USD, et son **échange** est restreint pour les achats après le 01/02/2027.
+- Confondre l'ordre des **scopes** de reservation Azure (RG → subscription → management group → shared) et l'ordre des **savings plans** (3 ans avant 1 an, scope restreint d'abord).
 - Les engagements compute ne couvrent pas les **licences** : c'est le rôle de Hybrid Benefit / BYOL.
 - Un engagement **zonal / capacity reservation** réserve de la capacité ; une reservation ou un savings plan classique **ne garantit pas** la capacité.
 - Engineering n'achète pas seul : l'achat est **central** ; l'ingénierie fournit prévisions et signale les changements (migration, fin de vie).
+- Allouer la remise « là où le fournisseur l'a mise » sans règle : iniquité perçue ; la répartition proportionnelle donne le même ESR à tous.
 - Un fournisseur cloud est un **partenaire**, pas un arbitre neutre : ses recommandations sont à valider avec vos données et votre roadmap.
+- Croire que tout achat marketplace compte dans le commit : seulement les offres **éligibles**, achetées par le **bon canal**.
 - Débit IA réservé (provisioned throughput) dimensionné sur le **pic** = coupon vide la plupart du temps ; dimensionner sur le plancher stable, le reste en pay-as-you-go (paper *AI FinOps Overview*).
-- Les recommandations Azure Advisor sont **par subscription** et calculées en **3 ans** par défaut : vérifier la recommandation au scope shared et le terme adapté.
+- Les recommandations Azure Advisor sont **par subscription** et calculées en **3 ans** par défaut : regarder aussi la recommandation au scope shared et le terme adapté.
 
 ## Exercice pratique
 **Durée : 50 min.** Données fictives. Usage compute éligible en $/h **équivalent on-demand (ODE)**, mois de 720 h. Remise 1 an spend-based : **30 %** sur tout l'usage couvert.
@@ -561,7 +529,10 @@ A : capacité vide la plupart du temps, plus chère par token à faible utilisat
 - Azure savings plans : https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/savings-plan-compute-overview · application : https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/discount-application
 - Azure, scopes et achat des reservations : https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/prepare-buy-reservation
 - Azure, recommandations de reservation (Advisor) : https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/reserved-instance-purchase-recommendations
-- Azure Marketplace et MACC : https://learn.microsoft.com/en-us/marketplace/azure-consumption-commitment-benefit
+- Azure Marketplace et MACC : https://learn.microsoft.com/en-us/marketplace/azure-consumption-commitment-benefit · Google Cloud Marketplace et commit : https://docs.cloud.google.com/marketplace/docs/commit-drawdown
+- AWS Database Savings Plans (1 an, No Upfront) : https://aws.amazon.com/savingsplans/database-pricing/ · Spot jusqu'à 90 % : https://aws.amazon.com/ec2/spot/
+- FOCUS, ESR par service (base `ContractedCost`) : https://focus.finops.org/docs/use-cases/v1-4/determine-effective-savings-rate-by-service/
+- Azure Databricks, plans de calcul classique et serverless : https://learn.microsoft.com/en-us/azure/databricks/getting-started/high-level-architecture
 - Google Cloud CUDs : https://docs.cloud.google.com/docs/cuds · resource-based : https://docs.cloud.google.com/compute/docs/instances/committed-use-discounts-overview · flex CUD : https://docs.cloud.google.com/run/cud
 - FinOps Framework, Intersecting Disciplines : https://www.finops.org/framework/capabilities/intersecting-disciplines/
 - FinOps Foundation, AI FinOps Overview (on-demand, provisioned throughput, réservations, batch) : https://www.finops.org/wg/finops-for-ai-overview/

@@ -2,20 +2,21 @@
 > Fiche détaillée du sujet « Kubernetes » de la mind map de [01 — Comprendre les coûts et les allouer](../01-comprendre-couts-allocation.md). Domaine officiel : **Data** (thème du cours FCE : allocation des coûts de conteneurs), capability **Allocation** du domaine *Understand Usage & Cost*.
 
 ## L'essentiel en 5 lignes
-- La facture voit des **nœuds** (VM), pas des pods : il faut combiner **facture + métriques Kubernetes + labels** pour allouer.
-- Trois bases : **requests** (le réservé), **usage** réel, **max(request, usage)** ; OpenCost et AWS split cost allocation utilisent le **max**, qui fait payer à la fois le réservé et le burst.
-- **Idle** = coût des nœuds − coût alloué aux workloads (*Cluster Idle Cost = Cluster Asset Costs − Workload Costs*) ; qui le paie est une **décision explicite** (*« Who pays for the rest? »*).
-- **Overhead partagé** : control plane managé (0,10 $/cluster/h sur EKS et GKE), `kube-system`, DaemonSets, ingress / LB, observabilité, sécurité → règle de coût partagé (uniforme, proportionnelle ou métrique).
-- Namespace obligatoire sur les gros clusters ; labels `team`, `app`, `env`, `cost-center` **alignés sur les tags cloud** ; commencer simple (proportionnel) puis Crawl → Walk → Run.
-
-Optimisation des clusters (requests, autoscaling, bin packing) : voir [Kubernetes côté usage](../02-optimisation-usage/07-kubernetes.md). Ici : **allocation** du coût.
+- **Principe** : la facture voit des nœuds, pas des pods ; on joint facture, métriques Kubernetes et labels, puis on décide qui paie l'idle.
+- Trois bases : requests (le réservé), usage réel, **max(request, usage)** ; OpenCost et AWS split cost allocation utilisent le maximum.
+- **Idle** = coût des nœuds − coût alloué aux workloads ; sa prise en charge est une décision explicite : central, prorata ou montré à part.
+- Overhead partagé : control plane managé (0,10 $/cluster/h sur EKS et GKE), `kube-system`, DaemonSets, ingress, observabilité, sécurité.
+- Namespace et labels `team`, `app`, `env`, `cost-center` alignés sur les tags cloud ; commencer en proportionnel simple, puis progresser.
 
 ## Pourquoi c'est difficile
+Optimisation des clusters (requests, autoscaling, bin packing) : voir [Kubernetes côté usage](../02-optimisation-usage/07-kubernetes.md). Ici : **allocation** du coût.
+
 - Un nœud porte des pods de plusieurs équipes ; un pod vit parfois quelques minutes ; les tags cloud ne descendent pas au pod.
 - Le paper FinOps *Calculating Container Costs* : la correspondance un tag = un propriétaire **ne tient plus** ; il faut joindre la donnée de facturation aux métriques Kubernetes et aux métadonnées de workload.
 - Coûts « satellites » à ne pas oublier (paper FinOps) : gestion et exploitation du cluster, stockage (OS hôte, sauvegardes), licences (BYOL), observabilité, sécurité, services d'edge (load balancers, WAF).
 
-## Requests vs usage
+## Trois bases d'allocation : requests, usage ou maximum
+
 | Méthode | Principe | + | − |
 |---|---|---|---|
 | **Requests** | Coût = ressources demandées × prix unitaire | *« Allocate all costs »* du réservé ; incite à ne demander que le nécessaire | Requests absentes ou sous-déclarées faussent tout |
@@ -28,7 +29,7 @@ Optimisation des clusters (requests, autoscaling, bin packing) : voir [Kubernete
 - OpenCost : CPU cost = cores × duration × price ; RAM cost = ram bytes × duration × price.
 - La clé de répartition CPU / mémoire est une **convention** à documenter (ratio de prix du fournisseur, ou ratio fixe comme 2/3 CPU, 1/3 mémoire dans l'exercice ci-dessous).
 
-### Ce que fait AWS split cost allocation (EKS, ECS)
+## AWS split cost allocation data pour EKS et ECS (approfondissement)
 - Coût par pod ou tâche à partir du **coût amorti de l'instance EC2** et du pourcentage de CPU et mémoire (et accélérateurs GPU, Trainium, Inferentia sur EKS) consommés.
 - `split_line_item_split_usage` = **maximum** de `split_line_item_reserved_usage` (le configuré) et `split_line_item_actual_usage` (le consommé).
 - `split_line_item_split_cost` = coût alloué au pod (amortissement des RI / savings plans inclus) ; `split_line_item_unused_cost` = coût des ressources de l'instance **non utilisées** (l'idle) ; versions `net_*` après remises, `public_on_demand_*` au tarif public.
@@ -38,13 +39,14 @@ Optimisation des clusters (requests, autoscaling, bin packing) : voir [Kubernete
 - Volume : **2 lignes par pod et par heure** (CPU, mémoire ; 3 avec accélérateur). 1 000 pods de moins d'une heure → (1 000 × 1 × 2) × 24 = **48 000 lignes / jour**.
 - Piège : la ligne de l'instance **garde son coût total** et les lignes de split s'ajoutent ; sommer `line_item_unblended_cost` de l'instance et `split_cost` des pods compte deux fois.
 
-## Idle et overhead
+## Idle et overhead partagé
 ### Idle
 - OpenCost : **Cluster Idle Cost = Cluster Asset Costs − Workload Costs** ; **Idle % = Idle Cost / Resource Allocation Costs** (exclure les ressources facturées seulement à l'usage, comme l'egress).
 - L'idle dépend de la méthode : il est **maximal** en usage réel, plus faible en requests, **minimal** en max(request, usage).
-- Options : budget central de la plateforme ; redistribution **au prorata** ; affichage **à part** pour pousser l'optimisation (bin packing, autoscaling). Le paper FinOps pose la question sans trancher et rappelle que viser 100 % d'utilisation est irréaliste.
+- Options : budget central de la plateforme ; redistribution **au prorata** ; affichage **à part** pour pousser l'optimisation (bin packing, autoscaling). Le paper FinOps pose la question *« Who pays for the rest (idle time / cycles)? »* sans trancher et rappelle que viser 100 % d'utilisation est irréaliste.
 
 ### Overhead partagé
+
 | Élément | Exemple de coût | Règle suggérée |
 |---|---|---|
 | Control plane managé | EKS 0,10 $/h (0,60 $/h en support étendu) ; GKE 0,10 $/h (crédit de 74,40 $/mois par compte de facturation) | Partagé, proportionnel |
@@ -56,7 +58,7 @@ Optimisation des clusters (requests, autoscaling, bin packing) : voir [Kubernete
 
 Méthodes OpenCost pour les coûts partagés (`kube-system`, idle, overhead) : **uniforme** entre locataires, **proportionnelle** à leur consommation d'actifs, ou **métrique personnalisée** (ex. octets d'egress).
 
-## Namespace et labels
+## Namespaces et labels
 - **Namespace** : unité d'isolation et d'allocation ; *« enforced namespacing for large clusters »* (exemple du paper FinOps).
 - **Labels** : `team`, `app`, `env`, `cost-center` ; *« align with internal cost centers »* et **unifier avec les tags cloud** (mêmes clés, mêmes valeurs).
 - **Faire respecter** : contrôleur d'admission ou policy engine (OPA Gatekeeper, Kyverno) qui refuse un Deployment sans label `team` ; labels posés par les templates Helm / Kustomize.
@@ -91,6 +93,7 @@ spec:
 - Pods en **Running** comptés au max(usage, request) ; pas de ressources comptées pour un pod en `ImagePullBackOff`.
 
 ### Les sources côte à côte
+
 | Source | Grain | Méthode | Idle |
 |---|---|---|---|
 | OpenCost | Conteneur → agrégats | max(request, usage) | *Cluster idle cost* explicite |
@@ -98,7 +101,7 @@ spec:
 | FOCUS `Allocated*` (1.3+) | Selon le fournisseur | Documentée par `AllocatedMethodId` | `AllocatedResourceId` null |
 | Proportionnel maison | Namespace, mois | Part du CPU ou du namespace | Central |
 
-## Exercice chiffré (repris du lab de la fiche parente)
+## Exercice chiffré (repris du lab du topic)
 Cluster partagé `aks-01` : **2 400 €/mois**, capacité **48 vCPU / 192 GiB**. Convention : 1 600 € pour le CPU (**33,33 €/vCPU**), 800 € pour la mémoire (**4,1667 €/GiB**).
 
 | Namespace | Request vCPU / GiB | Usage moyen vCPU / GiB |
@@ -156,7 +159,9 @@ GROUP BY p.namespace ORDER BY allocated_eur DESC;
 - **Jobs éphémères** : la durée de vie du pod compte ; un label de job ou de pipeline est indispensable pour regrouper des milliers de pods courts.
 - **Engagements** sur les nœuds : utiliser le coût **amorti** du nœud ; sinon un mois d'achat d'engagement gonfle le prix unitaire de tous les pods.
 
-## Crawl / Walk / Run de l'allocation K8s (paper FinOps : « start simple »)
+## Progression Crawl, Walk, Run de l'allocation Kubernetes
+Le paper FinOps conseille de **commencer simple** (*« start simple »*).
+
 | Niveau | Pratique |
 |---|---|
 | Crawl | Cluster par équipe ou namespace ; partage **proportionnel** simple ; idle au central |
@@ -164,6 +169,7 @@ GROUP BY p.namespace ORDER BY allocated_eur DESC;
 | Run | OpenCost ou split du fournisseur au grain pod / heure, rapproché de la facture amortie ; idle et overhead répartis par règle ; coût dans les tableaux de bord des équipes |
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Méthode |
 |---|---|
 | Requests bien posées, objectif : responsabiliser sur le réservé | **Requests** + idle montré à part |

@@ -2,16 +2,20 @@
 > Fiche détaillée du sujet « Sustainability » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Sustainability** (thème du cours FCE) ; capability **Sustainability** (domaine *Optimize Usage & Cost* du Framework, données utilisées dans d'autres domaines).
 
 ## L'essentiel en 5 lignes
-- Capability **Sustainability** = *« Incorporating sustainability criteria and metrics into FinOps activities »*, en équilibrant l'efficacité environnementale avec la valeur financière ; **GreenOps** est un terme d'usage courant, absent de la page du Framework.
-- **Scopes du GHG Protocol** : 1 = émissions directes, 2 = électricité achetée, 3 = chaîne de valeur ; les scopes 1 et 2 du fournisseur cloud relèvent du **scope 3** du client ; **location-based** (mix du réseau) vs **market-based** (achats d'énergie renouvelable) ; carbone **opérationnel** vs **embodied**.
-- KPIs du Framework : **Carbon Waste** = carbone actuel − carbone optimisé ; **Carbon Efficiency** = carbone optimisé ÷ carbone actuel ; carbone par unité de SKU ; carbone par unité de dépense ; précision des prévisions carbone ; % de carbone conforme à la politique de tags.
-- **Carbon-aware** : l'intensité carbone (gCO2e/kWh) varie selon **la région et l'heure** → *time shifting*, *region shifting*, *demand shaping*, si souveraineté, latence et deadline le permettent.
-- **SCI = ((E × I) + M) par R** (Green Software Foundation, **ISO/IEC 21031:2024**) : un **taux** par unité fonctionnelle ; *« Neutralization or avoidance offsets do not reduce an SCI score »* ; le premier levier coût + carbone reste la **suppression de l'inactif** et l'efficacité d'usage.
+- **Principe** : on pèse le carbone à côté du coût ; le premier levier, gagnant sur les deux, est de supprimer l'inactif et d'utiliser mieux.
+- **Scopes GHG** : 1 direct, 2 électricité achetée, 3 chaîne de valeur ; les scopes 1 et 2 du fournisseur = scope 3 du client.
+- **KPIs** : Carbon Waste = carbone actuel − carbone optimisé ; Carbon Efficiency = carbone optimisé ÷ carbone actuel.
+- **Carbon-aware** : l'intensité carbone varie selon la région et l'heure → time shifting, region shifting, demand shaping, si les contraintes le permettent.
+- **SCI = ((E × I) + M) par R** (ISO/IEC 21031:2024) : un taux par unité fonctionnelle, que les compensations carbone ne font pas baisser.
 
 ## La capability vue par l'ingénieur
+- Définition : *« Incorporating sustainability criteria and metrics into FinOps activities »*, en équilibrant l'efficacité environnementale avec la valeur financière.
+- **GreenOps** : terme d'usage courant (absent de la page du Framework) pour la même idée, réduire l'empreinte carbone par l'usage efficace des ressources.
+
 Bases (définition, personas, place dans le Framework) : fiche FOCP [Sustainability](../../../03-finops-practitioner/topics/05-optimize-usage-cost/05-sustainability.md). Application Azure : [06 — Durabilité](../06-azure-databricks-finops/04-durabilite.md).
 
 ### Responsabilités Engineering (page Framework)
+
 | Responsabilité | Concrètement |
 |---|---|
 | Comprendre la stratégie et les priorités durabilité de l'organisation pour ses systèmes | Connaître les cibles de réduction de son périmètre |
@@ -23,16 +27,19 @@ Bases (définition, personas, place dans le Framework) : fiche FOCP [Sustainabil
 | Choisir des services, patterns et placements **approuvés** | Catalogue de la plateforme |
 
 ### Maturité
+
 | Niveau | Signe |
 |---|---|
 | **Crawl** | Évaluation **après** déploiement par reporting périodique ; données carbone mal intégrées, reporting manuel ; collaboration informelle |
 | **Walk** | Données carbone partagées avec l'ingénierie et le produit à un grain plus fin, pas encore pleinement intégrées aux coûts ; métriques durabilité dans l'allocation et le chargeback ; collaboration plus structurée |
-| **Run** | Durabilité prise en compte dans **toutes** les migrations, constructions et optimisations ; reporting normalisé entre fournisseurs, intégré aux coûts, allouable aux équipes (méthodologies réconciliées, ex. alignement GHG Protocol) ; métriques dans l'allocation, le chargeback et les **unit economics** ; contribution aux standards |
+| **Run** | Durabilité prise en compte dans **toutes** les migrations, constructions et optimisations ; reporting normalisé entre fournisseurs, intégré aux coûts, allouable aux équipes (méthodologies réconciliées, ex. alignement GHG Protocol) |
+| **Run** (suite) | Métriques dans l'allocation, le chargeback et les **unit economics** ; contribution aux standards |
 
 Entrées de la capability : données carbone des fournisseurs (via *Data Ingestion*), recommandations des fournisseurs comparant types d'infrastructure, régions ou architectures, outils tiers et benchmarks, coordination avec les fonctions durabilité de l'organisation, stratégie et cibles venant de la direction et de la Finance.
 
-## Scope 1 2 3
+## Scopes 1, 2 et 3 du GHG Protocol
 ### Les définitions (GHG Protocol)
+
 | Scope | Contenu | Exemples côté fournisseur cloud |
 |---|---|---|
 | **Scope 1** | Émissions **directes** | Groupes électrogènes, chauffage, véhicules, fuites de réfrigérants |
@@ -43,6 +50,7 @@ Entrées de la capability : données carbone des fournisseurs (via *Data Ingesti
 - Le Framework cite les scopes 1, 2 et 3 comme exigences de données et obligations de reporting (personas FinOps Practitioner, Finance, allied personas).
 
 ### Location-based vs market-based
+
 | Méthode | Principe | Effet |
 |---|---|---|
 | **Location-based** (LBM) | Facteur d'émission **moyen du réseau local** (Google : facteurs **horaires**, sans crédit pour les achats d'énergie propre) | Reflète le réseau physique ; utile pour décider **où** et **quand** exécuter |
@@ -56,25 +64,30 @@ La page Framework note que l'identification par région dépend de *« if CSP su
 - Conséquence : allonger la durée de vie utile et **mieux remplir** le matériel existant réduit le carbone par unité ; ajouter du matériel inutilisé ajoute de l'embodied.
 
 ### Les outils fournisseurs (état décembre 2026)
+
 | Outil | Ce qu'il donne | État |
 |---|---|---|
 | **AWS Sustainability console** | Émissions estimées par **scope 1, 2 et 3**, par région et par service, toutes régions commerciales ; méthodes **MBM et LBM** ; API / SDK ; exports CSV ; pas besoin de permissions de facturation | Lancée le **31 mars 2026**, gratuite |
 | **AWS Customer Carbon Footprint Tool** (CCFT) | Ancien outil dans la console de facturation (scope 3 ajouté en octobre 2025) | **Déprécié le 30 juin 2026** |
-| **Azure Carbon optimization** | Émissions par ressource, groupe de ressources, abonnement, type, région ; vue **billing account** ; recommandations (SKU plus efficaces, arrêt de l'inactif) avec impact carbone et coût ; REST API et CSV ; **mensuel**, données du mois précédent **au jour 19**, **12 mois** de rétention ; rôles Owner, Contributor, Reader ou **Carbon optimization Reader** | Outil recommandé, gratuit |
-| **Azure Emissions Impact Dashboard** (Power BI) | Reporting d'entreprise | **Retrait le 31 mars 2027** (exporter l'historique avant) |
+| **Azure Carbon optimization** | Émissions par ressource, groupe de ressources, abonnement, type, région ; vue **billing account** ; recommandations (SKU plus efficaces, arrêt de l'inactif) avec impact carbone et coût ; REST API et CSV | Outil recommandé, gratuit |
+| Azure Carbon optimization (suite) | **Mensuel**, données du mois précédent **au jour 19**, **12 mois** de rétention ; rôles Owner, Contributor, Reader ou **Carbon optimization Reader** | — |
+| **Azure Emissions Impact Dashboard** (Power BI) | Reporting d'entreprise, scopes 1 à 3 | **Retrait le 31 mars 2027** (exporter l'historique avant) |
 | **Google Cloud Carbon Footprint** | Scope 1, scope 2 **location- et market-based**, scope 3 ; par **projet, produit et région** ; agrégation **mensuelle** | Actif |
 
 Les banques de questions peuvent encore citer les anciens noms (CCFT, Emissions Impact Dashboard) : retenir la fonction, pas le nom.
 
 ## Les KPIs du Framework, avec calculs
+
 | KPI | Formule (page Framework) |
 |---|---|
 | **Carbon Waste** | Carbone de la ressource actuelle − carbone de la ressource optimisée pour le besoin réel |
 | **Carbon Efficiency** | Carbone optimisé ÷ carbone actuel |
 | **Carbon per Unit of Cloud Service SKU** | Émissions totales (kgCO2e) ÷ usage total de la ressource (SKU) |
-| **Carbon per Unit of Cloud Spend** | CO2e par unité monétaire (la page écrit « Effective Cost / CO2e », ce qui donne l'inverse de l'intitulé : à vérifier) |
+| **Carbon per Unit of Cloud Spend** | CO2e par unité monétaire (voir la note sous le tableau) |
 | **Forecast Accuracy Rate for Carbon Emissions** | (Émissions prévues − émissions réelles) ÷ émissions prévues |
 | **% CSP Cloud Carbon Tagging Policy Compliant** | Émissions des ressources conformes à la politique de tags ÷ émissions totales × 100 |
+
+Note sur *Carbon per Unit of Cloud Spend* : la page écrit la formule « CO2e/unit of currency = Effective Cost / CO2e ». Le calcul écrit donne l'inverse de l'intitulé (des euros par kgCO2e). Retenir le sens de l'intitulé et de la description, « CO2e per unit of cloud spend », soit CO2e ÷ coût effectif.
 
 Calculs pas à pas :
 1. **Carbon Waste / Efficiency** : ressource à 500 kgCO2e/mois, version rightsizée à 350 → waste = **150 kgCO2e**, efficiency = 350 ÷ 500 = **0,70**.
@@ -85,11 +98,12 @@ Calculs pas à pas :
 
 Autre KPI de la page Usage Optimization : **PUE** = énergie totale du site ÷ énergie IT (ex. 1 200 kW ÷ 1 000 kW = **1,2** ; plus proche de 1,0 = plus efficace), utile pour les data centers en propre.
 
-## Carbon aware
+## Carbon-aware computing
 ### Pourquoi
 L'intensité carbone du réseau (gCO2e/kWh) dépend du **mix de production** : elle change **d'une région à l'autre** et **d'une heure à l'autre** (solaire en journée, vent, pointes de consommation).
 
 ### Les trois techniques
+
 | Technique | Principe | Conditions |
 |---|---|---|
 | **Time shifting** (déplacement temporel) | Lancer un job flexible quand l'électricité est la moins carbonée | Workload **flexible** avec deadline (batch, entraînement, rapports) |
@@ -106,6 +120,7 @@ Job d'entraînement de **100 kWh**, fenêtre de 24 h, pas de contrainte de rési
 
 ### Calcul pas à pas : region shifting
 Serveur moyen à 0,2 kW pendant 730 h = **146 kWh/mois**.
+
 | Région (intensités fictives) | Calcul | Émissions / mois |
 |---|---|---|
 | Réseau fortement carboné (400 g/kWh) | 146 × 0,400 | **58,4 kgCO2e** |
@@ -117,9 +132,10 @@ Avant de déplacer : souveraineté, latence vers les utilisateurs, **egress** ve
 - **Carbon Aware SDK** (Green Software Foundation, licence MIT) : **WebApi** (centralisé, auditable, en conteneur) ou **CLI** (pipelines DevOps), fonctionnalités identiques ; normalise les données des fournisseurs en **gCO2/kWh**.
 - Intégration : un ordonnanceur (cron, Kubernetes, orchestrateur de jobs) interroge la prévision et choisit le créneau dans la deadline.
 
-## SCI par unité
+## SCI : un taux par unité fonctionnelle
 ### La formule
 **SCI = ((E × I) + M) par R** — forme courte : SCI = (O + M) par R, avec O = E × I.
+
 | Terme | Définition | Unité |
 |---|---|---|
 | **E** | Énergie consommée par les composants du périmètre logiciel (CPU/GPU, stockage, mémoire, réseau) sur une période | kWh |
@@ -129,7 +145,7 @@ Avant de déplacer : souveraineté, latence vers les utilisateurs, **egress** ve
 
 - **Taux**, pas total : *« a score rather than a total; lower numbers are better »*.
 - Périmètre : *« all supporting infrastructure and systems »* (compute, stockage, réseau, monitoring, sauvegarde, terminaux le cas échéant).
-- **Les compensations ne réduisent pas le SCI** (ni les certificats d'énergie renouvelable, ni les crédits carbone) : seules l'efficacité énergétique, l'efficacité matérielle et la conscience carbone le font baisser.
+- **Les compensations ne réduisent pas le SCI** (*« Neutralization or avoidance offsets do not reduce an SCI score »* ; ni les certificats d'énergie renouvelable, ni les crédits carbone) : seules l'efficacité énergétique, l'efficacité matérielle et la conscience carbone le font baisser.
 - Standardisé : **ISO/IEC 21031:2024** (*Software Carbon Intensity (SCI) specification*).
 
 ### Calcul pas à pas
@@ -142,6 +158,7 @@ API : E = 500 kWh/mois, I = 300 gCO2e/kWh, M = 50 kgCO2e/mois (part amortie), R 
 6. Achat de crédits carbone : SCI **inchangé**.
 
 ### Green Software Foundation : trois leviers
+
 | Levier | Idée |
 |---|---|
 | **Energy efficiency** | Consommer le moins d'énergie possible pour le même travail |
@@ -154,6 +171,7 @@ API : E = 500 kWh/mois, I = 300 gCO2e/kWh, M = 50 kgCO2e/mois (part amortie), R 
 - Ce livre blanc est marqué « historique » : les pratiques vivent désormais dans le Well-Architected Framework principal.
 
 ## Tableaux de comparaison / de décision
+
 | Levier | Effet coût | Effet carbone | Remarque |
 |---|---|---|---|
 | Supprimer l'inactif / les orphelins | Baisse forte | Baisse forte | Gain double, sans arbitrage : **premier levier** |

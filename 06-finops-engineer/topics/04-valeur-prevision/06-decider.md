@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Décider » de la mind map de [04 — Valeur, estimation et prévision](../04-valeur-prevision.md). Domaine officiel : **Data-Driven Decision Making** et **The Iron Triangle** (thèmes du cours FCE) ; capabilities *Unit Economics* et *KPIs & Benchmarking* du domaine Framework *Quantify Business Value*.
 
 ## L'essentiel en 5 lignes
-- **Seuil de valeur** : une cible de coût unitaire par scope (sortie officielle de *Unit Economics* : fourchettes et seuils par scope) ; au-delà, revue ou arbitrage ; tant que le **revenu marginal > coût marginal**, croître est rentable.
-- **Expériences coût vs performance** : faire varier **une seule** variable, mesurer coût par unité **et** métrique de service, choisir la configuration **la moins chère qui respecte le SLA/SLO** (*Iron Triangle* : coût, vitesse, qualité) ; ne jamais sacrifier un SLA pour une économie.
-- **Reporter séparément** : *run rate reduction* (baisse de la dépense existante après une action directe, souvent appelée *savings* dans le cours), *savings* au sens strict du glossaire (dépense sous le budget de la Finance), *cost avoidance* (dépense future évitée, pas une baisse du run rate) ; ne jamais les additionner sans le dire.
-- **Avoidance crédible** : baseline contrefactuelle documentée **avant** l'action (Walk), puis **validée** contre le résultat après coup (Run) ; Crawl = avoidance revendiquée sans baseline.
-- **Benchmark interne** : comparer des **unit metrics normalisées et des tendances**, pas des totaux ; gamification ou incitations possibles, avec KPIs clairement définis, données exactes, objectifs transparents, leadership qui soutient ; garder un **decision record** chiffré pour comparer au réel.
+- **Principe** : la bonne décision maximise la **valeur**, pas la baisse brute ; on choisit l'option la moins chère qui respecte l'exigence de service.
+- **Seuil de valeur** : cible de coût unitaire par scope ; au-delà, revue puis arbitrage ; croître reste rentable si revenu marginal > coût marginal.
+- **Expériences coût et performance** : une variable à la fois ; mesurer coût par unité **et** métrique de service ; ne jamais sacrifier un SLA.
+- **Reporter séparément** run rate reduction (facture qui baisse), savings stricts (sous le budget) et cost avoidance (dépense future évitée, baseline documentée).
+- **Benchmark interne** sur des unit metrics normalisées et des tendances, pas des totaux ; un **decision record** chiffré permet de comparer au réel.
 
-## Seuil de valeur
+## Fixer des seuils de valeur
 
 ### Fixer des seuils
 - Sortie de la capability *Unit Economics* : des **cibles** (fourchettes, seuils) **par FinOps Scope** ; la même métrique peut avoir des cibles différentes selon le scope.
@@ -18,6 +18,7 @@
 
 ### Calcul : seuil relatif au revenu
 Revenu mensuel par client **100 €** ; seuil = 20 % → coût de service ≤ **20 €/client**.
+
 | Mois | Coût plateforme | Clients actifs | Coût par client | Statut |
 |---|---|---|---|---|
 | Octobre | 72 000 € | 4 000 | 18,00 € | OK |
@@ -31,7 +32,7 @@ Le coût total monte de 28 % sur la période, les clients de 10 % : la tendance 
 - Règle : décision d'**ajout** = marginal ; pilotage d'**efficacité** = moyen et tendance.
 - Les unit economics doivent influencer tôt les décisions de **build vs buy**, d'architecture, de placement, de migration, de sourcing et de prix (niveau Run).
 
-## Expériences coût perf
+## Expériences coût et performance
 
 ### Protocole
 1. Fixer l'exigence de service : SLA/SLO (durée maximale, latence p95, fraîcheur).
@@ -42,6 +43,7 @@ Le coût total monte de 28 % sur la période, les clients de 10 % : la tendance 
 - *Iron Triangle* : coût, vitesse, qualité s'arbitrent ; la bonne réponse maximise la **valeur**, pas la baisse brute ([Iron Triangle](../02-optimisation-usage/01-iron-triangle.md)).
 
 ### Calcul 1 : job nocturne (SLA 90 min)
+
 | Config | Durée | Coût par run | Respecte le SLA ? |
 |---|---|---|---|
 | X | 120 min | 40 $ | Non |
@@ -51,6 +53,7 @@ Le coût total monte de 28 % sur la période, les clients de 10 % : la tendance 
 Choix : **Y** (la moins chère qui respecte 90 min). X viole l'exigence ; Z paie **40 $ par run** une vitesse que personne n'a demandée, soit 40 × 30 = **1 200 $/mois** pour un run quotidien.
 
 ### Calcul 2 : taille de cluster (2 To par run, SLO 60 min)
+
 | Workers | Durée | Coût par run | Coût par To | SLO |
 |---|---|---|---|---|
 | 4 | 80 min | 32 € | 16,00 € | Non |
@@ -65,9 +68,10 @@ Choix : **Y** (la moins chère qui respecte 90 min). X viole l'exigence ; Z paie
 - Exemple : la variante B (recommandations temps réel) coûte **+0,04 €** par utilisateur sur 100 000 utilisateurs = **+4 000 €/mois** ; la conversion passe de 2,0 % à 2,5 % → +500 conversions × 20 € de marge = **+10 000 €/mois**.
 - Résultat net **+6 000 €/mois** : la feature qui coûte plus est la bonne décision. Elle ferait monter le coût par utilisateur : à documenter pour ne pas la confondre avec une dérive.
 
-## Savings contre avoidance
+## Run rate reduction, savings et avoidance
 
 ### Définitions
+
 | Terme | Définition (Framework / terminologie) | Exemple ingénieur |
 |---|---|---|
 | **Run rate reduction** (souvent appelée *savings*) | Montant réduit suite à une **action directe** (rightsizing, décommissionnement, extinction, achat de remises) | Rightsizing d'un cluster : 20 k€ → 14 k€/mois = **6 k€/mois** |
@@ -76,10 +80,12 @@ Choix : **Y** (la moins chère qui respecte 90 min). X viole l'exigence ; Z paie
 | **Anomaly-Detected Cost Avoidance** (KPI) | Dépense imprévue et corrigible × jours projetés si rien n'avait été fait | 250 €/jour × 20 jours = **5 000 €** |
 
 - Le cours FCE retient une définition stricte : **savings = réduction d'un coût existant**, distincte de l'avoidance ; la terminologie FinOps réserve même *savings* à l'écart sous budget et parle de *run rate reduction* pour la baisse après action.
-- *KPIs & Benchmarking* : l'avoidance est une *« future expenditure prevented, not a reduction from the existing run rate »*.
+- *KPIs & Benchmarking* : *« Cost avoidance is future expenditure prevented, not a reduction from the existing run rate (that is cost savings) »*.
+- La règle de reporting côté optimisation (savings = baisse visible de la facture, avoidance invisible, calcul sur le coût effectif, pas de double comptage) : [02 — Optimisation de l'usage, § 12 Prioriser et mesurer](../02-optimisation-usage.md) et sa fiche [Priorisation](../02-optimisation-usage/09-priorisation.md).
 - Le Practitioner doit **séparer avoidance, savings et cost reduction** (Unit Economics).
 
 ### Calcul : rapport du trimestre de l'équipe data
+
 | Action | Catégorie | Montant mensuel |
 |---|---|---|
 | Rightsizing de 3 clusters existants | Run rate reduction | 6 000 € |
@@ -92,6 +98,7 @@ Choix : **Y** (la moins chère qui respecte 90 min). X viole l'exigence ; Z paie
 - Additionner « 14 700 € d'économies » mélange trois natures : erreur classique.
 
 ### Rendre une avoidance crédible
+
 | Exigence | Concrètement |
 |---|---|
 | Baseline contrefactuelle **avant** l'action | Capture du diff de PR initial, du coût projeté de l'anomalie |
@@ -102,18 +109,19 @@ Choix : **Y** (la moins chère qui respecte 90 min). X viole l'exigence ; Z paie
 
 Maturité (*KPIs & Benchmarking*) : Crawl = avoidance sans baseline documentée ; Walk = baseline et contrefactuel documentés **avant** de créditer ; Run = baselines **validées** contre les résultats.
 
-## Benchmark normalisé
+## Benchmarker avec des métriques normalisées
 
 ### Interne
 - Comparer des **unit metrics normalisées** et des **tendances**, pas des totaux : une équipe qui sert plus de clients dépense plus.
 - Exemple : équipe A 120 000 € pour 4 000 clients = **30 €/client** ; équipe B 40 000 € pour 1 000 clients = **40 €/client**. Classée au total, A paraît la plus dépensière ; normalisée, elle est la plus efficace.
 - Comparer aussi la **tendance** : A passe de 32 à 30 € (−6 %), B de 44 à 40 € (−9 %) ; B progresse plus vite.
-- Walk : mécanismes cohérents de comparaison entre équipes et scopes, données en self-service ; Run : programmes d'**incitation et de reconnaissance** qui récompensent les comportements d'optimisation.
-- **Gamification** : le Framework indique que l'efficacité du benchmarking interne peut être renforcée par la gamification ou des programmes d'incitation ; *leaderboard* et *scorecard* sont des termes de pratique.
+- Walk : mécanismes cohérents de comparaison entre équipes et scopes, données en self-service ; Run : benchmarking à plusieurs niveaux (équipe, produit, organisation, industrie), reporting interne entièrement automatisé, programmes d'**incitation et de reconnaissance**.
+- **Gamification** : le Framework indique que l'efficacité du benchmarking interne peut être renforcée par la gamification ou des programmes d'incitation (Run : programmes d'incitation et de reconnaissance) ; *leaderboard* et *scorecard* sont des termes de pratique.
 - Conditions : KPIs **clairement définis**, objectifs **transparents**, données **exactes**, leadership **qui soutient**.
 - Risques : métrique truquée (loi de Goodhart), comparaison de scopes non comparables, humiliation publique.
 
 ### Exemple de scorecard d'équipe (pratique)
+
 | Équipe | Coût par unité (tendance 3 mois) | % conforme tags | Pipeline Jobs Waste | COIN | Reconnaissance |
 |---|---|---|---|---|---|
 | data-ingest | 28,1 €/To (−11 %) | 97 % | 2,2 % | 93 | « Waste hunter du trimestre » |
@@ -133,7 +141,7 @@ Maturité (*KPIs & Benchmarking*) : Crawl = avoidance sans baseline documentée 
 - Créer des systèmes qui **émettent automatiquement une télémétrie de benchmarking exacte**.
 - Fournir des données d'utilisation, de performance, d'efficacité, de durabilité comparables ; signaler les problèmes de qualité de données ; utiliser les benchmarks pour prioriser.
 
-## Decision record
+## Le decision record chiffré
 
 ### Pourquoi
 Garder la trace de **pourquoi** une option a été choisie, avec ses chiffres, ses hypothèses et ses métriques de suivi, pour pouvoir comparer au réel (feedback estimé vs réel, [Shift left](03-shift-left.md)) et revendiquer une avoidance crédible.
@@ -161,7 +169,8 @@ Garder la trace de **pourquoi** une option a été choisie, avec ses chiffres, s
 - Revue à M+3 : volume réel 175 To, coût 5 600 € → 32 €/To ; écart au centre (5 000 − 5 600) ÷ 5 000 = −12 %, CPI ≈ 0,87 ; avoidance recalculée contre une baseline A ajustée au volume réel (62,5 × 175 = 10 937,5 €) → 10 937,5 − 5 600 ≈ **5 338 €/mois**.
 - Si le métier exige une fraîcheur < 15 min, B ne respecte plus l'exigence : la décision est **rouverte**, pas défendue au nom du coût.
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
+
 | Situation | Bonne décision |
 |---|---|
 | Config la moins chère viole le SLA | La rejeter ; prendre la moins chère qui respecte le SLA |

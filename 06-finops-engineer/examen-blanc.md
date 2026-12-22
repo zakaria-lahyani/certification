@@ -488,7 +488,7 @@ https://www.finops.org/framework/persona/engineering/
 
 ### Q18 — B
 FOCUS impose le préfixe `x_` pour toute colonne personnalisée (ex. `x_CostCenter`), afin de la distinguer des colonnes normées et d'éviter les conflits avec les versions futures. A risque un conflit, C n'existe pas, D est faux : les colonnes custom sont autorisées.
-https://focus.finops.org/docs/specification/v1-5/features/custom-columns/
+https://focus.finops.org/docs/specification/v1-5/attributes/custom-column-handling/
 
 ### Q19 — C
 « Everyone takes ownership for their technology usage » : chaque équipe est responsable de son usage et de son coût, et l'ingénierie traite le coût comme une métrique, au même titre que la performance. A parle de l'équipe centrale, B de la qualité des données, D de l'élasticité.
@@ -507,7 +507,7 @@ Une bonne métrique unitaire rapporte le coût à l'activité réelle du workloa
 https://www.finops.org/framework/capabilities/unit-economics/
 
 ### Q23 — C
-ESR = 1 − (150 000 / 200 000) = 25 %. La dépense réelle inclut le coût des engagements inutilisés : c'est pour cela qu'une faible utilisation fait baisser l'ESR. A (30 %) exclut à tort les 10 000 $ inutilisés, B (33 %) divise les économies par la dépense réelle au lieu de l'équivalent à la demande, D est le ratio payé / à la demande.
+ESR = 1 − (150 000 / 200 000) = 25 %. La dépense réelle inclut le coût des engagements inutilisés : c'est pour cela qu'une faible utilisation fait baisser l'ESR. A (30 %) exclut à tort les 10 000 $ inutilisés, B (33 %) divise les économies par la dépense réelle au lieu de l'équivalent à la demande, D est le ratio payé / à la demande. Sans remise négociée, l'équivalent on-demand vaut `ContractedCost` : on retrouve l'ESR officiel FOCUS, (ContractedCost − EffectiveCost) ÷ ContractedCost, qui ne compte que les engagements. Ne pas le confondre avec le taux d'économie total, (ListCost − EffectiveCost) ÷ ListCost, qui ajoute les remises négociées ([Métriques de tarif](topics/03-optimisation-tarif/03-metriques.md)).
 https://www.finops.org/kpi/effective-savings-rate-percentage/
 
 ### Q24 — B
@@ -555,8 +555,8 @@ Une remédiation automatique doit être sûre : prévenir et permettre l'excepti
 https://www.finops.org/framework/capabilities/automation-tools-services/
 
 ### Q35 — A
-ContractedCost reflète les tarifs négociés mais pas les remises d'engagement ; EffectiveCost inclut l'effet amorti des engagements. Contracted − Effective isole donc l'économie due aux engagements (c'est la base du cas d'usage FOCUS « Determine Effective Savings Rate »). B isole l'effet des tarifs négociés, C et D mélangent le facturé et le prix public.
-https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/contracted-cost/
+ContractedCost reflète les tarifs négociés mais pas les remises d'engagement ; EffectiveCost inclut l'effet amorti des engagements. Contracted − Effective isole donc l'économie due aux engagements (c'est le numérateur de l'ESR officiel, (ContractedCost − EffectiveCost) ÷ ContractedCost, cas d'usage FOCUS « Determine Effective Savings Rate by Service »). B isole l'effet des tarifs négociés, C et D mélangent le facturé et le prix public ; ListCost − EffectiveCost mesurerait toutes les remises (taux d'économie total), pas les seuls engagements.
+https://focus.finops.org/docs/use-cases/v1-4/determine-effective-savings-rate-by-service/
 
 ### Q36 — D
 Operate = mettre en œuvre les changements identifiés en Optimize, avec automatisation, politiques et responsabilités pour l'amélioration continue. A est la phase de visibilité et d'allocation ; B et C sont des niveaux de maturité (Crawl / Walk / Run), pas des phases.

@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Gaspillage » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **Optimizations** (côté usage ; capability **Usage Optimization**, activité *Waste reduction*).
 
 ## L'essentiel en 5 lignes
-- *Waste reduction* (Framework) : supprimer volumes orphelins (*stranded volumes*), **snapshots en excès**, sandboxes inactives, licences redondantes, sièges SaaS inactifs, et **automatiser** le nettoyage là où le gaspillage revient.
-- **Disque non attaché** : facturé sur sa **taille provisionnée** (arrondie au palier supérieur), pas sur les données ; Azure `diskState = Unattached`, AWS `status = available`, Google Cloud : disque idle après **15 jours** sans attache.
-- **IP publique libre** : Azure Standard (statique) facturée, Basic retirée le 30/09/2025 ; AWS **0,005 $/h** par IPv4 publique, en usage **ou** inactive (≈ 3,65 $/mois) ; Google Cloud : IP idle après 15 jours.
-- **Snapshots** : un snapshot incrémental Azure est facturé sur la **taille utilisée** (le premier est complet, les suivants = delta) ; le gaspillage vient d'une **rétention non définie**.
-- Cycle sûr : **détecter → notifier le propriétaire (tag Owner) → délai → supprimer** (snapshot de sécurité si besoin) → **prévenir** par politique ; c'est le premier levier car il réduit coût **et** carbone sans arbitrage.
+- **Principe** : une ressource qui ne sert à rien coûte sans rien rapporter ; la supprimer baisse coût et carbone, sans aucun arbitrage.
+- *Waste reduction* (Framework) : volumes orphelins, snapshots en excès, sandboxes inactives, licences redondantes, sièges SaaS inactifs ; automatiser le nettoyage récurrent.
+- **Disque non attaché** : facturé sur sa **taille provisionnée**, pas sur les données ; Azure `diskState = Unattached`, AWS `status = available`.
+- **IP publique libre** facturée (Azure Standard ; AWS 0,005 $/h par IPv4) ; **snapshots** : le gaspillage vient d'une rétention absente.
+- **Cycle sûr** : détecter → notifier le propriétaire (tag Owner) → délai → supprimer (snapshot si besoin) → prévenir par politique.
 
 ## Définitions et typologie
+
 | Catégorie | Définition | Levier |
 |---|---|---|
 | **Orphelin** | Ressource détachée de ce qui la justifiait (disque sans VM, IP sans NIC) | **Suppression** |
@@ -27,6 +28,7 @@
 - Origine typique : VM supprimée sans ses disques, disque de données détaché lors d'un test, restauration temporaire jamais nettoyée.
 
 ### Détecter
+
 | Fournisseur | Signal |
 |---|---|
 | **Azure** | `properties.diskState = Unattached` (Resource Graph) ; Advisor |
@@ -68,7 +70,7 @@ az vm create -g rg-app -n vm-app01 --image Ubuntu2204 \
 ```
 - Policy « tag Owner obligatoire » sur les disques ; TTL sur les environnements éphémères ; rapport hebdomadaire par propriétaire.
 
-## IP publiques libres
+## IP publiques non associées
 ### Pourquoi elles coûtent
 - **Azure** : les adresses IPv4 publiques ont un coût « nominal », l'IPv6 publique est **gratuite**. Le SKU **Basic** a été **retiré le 30 septembre 2025** ; le SKU **Standard** est toujours **statique** : l'adresse reste réservée (et facturée) tant que la ressource existe, même non associée.
 - **AWS** : **0,005 $/h** par adresse IPv4 publique, **en usage comme inactive** (les Elastic IP non associées sont facturées comme *idle*) ; facturation à la seconde, minimum 60 s.
@@ -117,6 +119,7 @@ Resources
 
 ### Exemple chiffré : la rétention fait la facture
 Disque avec **600 Gio** de données, ≈ **12 Gio** modifiés par jour, un snapshot incrémental quotidien ; stockage snapshot à **0,05 €/Gio-mois** (prix fictif, calcul simplifié en supposant des changements sans recouvrement).
+
 | Rétention | Volume stocké | Coût / mois |
 |---|---|---|
 | 90 jours | 600 + 89 × 12 = **1 668 Gio** | 1 668 × 0,05 = **83,40 €** |
@@ -126,6 +129,7 @@ Disque avec **600 Gio** de données, ≈ **12 Gio** modifiés par jour, un snaps
 - Les sauvegardes « officielles » passent par un service de sauvegarde avec une **politique de rétention** ; les snapshots manuels sans date d'expiration sont la source principale du gaspillage.
 
 ## Autres ressources inactives
+
 | Ressource | Signal de détection | Coût qui continue |
 |---|---|---|
 | VM arrêtée **non désallouée** | `PowerState/stopped` | Compute complet ([03](03-allumer-si-utile.md)) |
@@ -165,6 +169,7 @@ Resources
 - AWS Compute Optimizer couvre aujourd'hui les ressources inactives suivantes : EC2, groupes Auto Scaling, EBS, ECS sur Fargate, Aurora et RDS, NAT Gateway, DynamoDB, ElastiCache, MemoryDB, DocumentDB, WorkSpaces, endpoints SageMaker ; rafraîchissement **quotidien** ; lookback par défaut **14 jours** (32 j pour l'attache EBS et NAT, 63 j pour WorkSpaces).
 
 ## Le cycle de nettoyage
+
 | Étape | Ce qu'on fait | Pourquoi |
 |---|---|---|
 | 1. **Détecter** | Requêtes Resource Graph / Compute Optimizer / Recommender, rapport hebdomadaire | Visibilité continue |
@@ -179,6 +184,7 @@ Resources
 
 ## Tableaux de comparaison / de décision
 ### Seuils d'inactivité par outil
+
 | Outil | Ressource | Critère |
 |---|---|---|
 | Azure Advisor | VM, VMSS | CPU P95 < 3 %, P100 moyenne 3 j ≤ 2 %, réseau sortant < 2 % (7 j par défaut) |
@@ -188,6 +194,7 @@ Resources
 | Google Cloud Recommender | VM | Inactivité sur 1 à 14 jours (14 par défaut) |
 
 ### Supprimer, arrêter ou garder ?
+
 | Situation | Décision |
 |---|---|
 | Orphelin sans données utiles | Supprimer après notification |

@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Iron Triangle » de la mind map de [02 — Optimiser l'usage](../02-optimisation-usage.md). Domaine officiel : **The Iron Triangle** (thème officiel du cours FCE ; aucune pondération publiée).
 
 ## L'essentiel en 5 lignes
-- Principe FinOps n° 2 (*Business value drives technology decisions*) : **« Make conscious trade-off decisions among cost, quality, and speed. »** L'Iron Triangle est l'outil qui rend cet arbitrage explicite.
-- Persona **Engineering** (finops.org), objectif principal : **« Deliver technology solutions that balance cost, speed, and quality to achieve organizational objectives. »**
-- « Good, fast, cheap : pick two » : en général on optimise **deux coins**, le troisième en pâtit. Le FinOps ne vise pas le coût minimal : il exige un arbitrage **conscient, documenté et revu** après livraison.
-- La capability **Usage Optimization** élargit le triangle : arbitrer entre **coût, qualité, performance et impact environnemental** ; une utilisation au-dessus ou en dessous de l'optimum peut être justifiée par la **valeur métier**.
-- **Value thresholds** : seuils **valeur / risque par workload** pour prioriser et ne pas perdre de temps sur des gains triviaux ; on juge le résultat sur le **coût unitaire**, pas sur la facture brute.
+- **Principe** : on ne vise pas le coût minimal ; on choisit consciemment les deux coins prioritaires (coût, vitesse, qualité) et on assume le troisième.
+- Principe FinOps n° 2 : *« Make conscious trade-off decisions among cost, quality, and speed. »* Le persona Engineering doit équilibrer les trois.
+- **« Pick two »** : un arbitrage acceptable est **conscient, documenté et revu** ; un surcoût accepté pour la vitesse a une date de revue.
+- La page Usage Optimization ajoute la **performance** et l'**impact environnemental** ; une utilisation hors optimum peut se justifier par la valeur.
+- **Value thresholds** : seuils valeur / risque par workload pour ignorer les gains triviaux ; on juge le résultat sur le **coût unitaire**.
 
-## Cost Speed Quality
+## Coût, vitesse, qualité : les trois coins
 ### D'où vient le triangle
 - Le « triangle de projet » (périmètre/qualité, délai, coût) vient de la gestion de projet. Le cours FCE l'applique aux décisions d'ingénierie cloud : chaque choix d'architecture déplace le point d'équilibre entre les trois coins.
 - Côté FinOps Framework, la formulation officielle est le principe n° 2 : *« Make conscious trade-off decisions among cost, quality, and speed. »* (voir la fiche FOCP [Six principes](../../../03-finops-practitioner/topics/01-principes-scopes-personas/02-six-principes.md)).
@@ -16,6 +16,7 @@
 - La page « What is FinOps » présente le FinOps comme ce qui permet aux équipes d'ingénierie et métier de faire des arbitrages entre **speed, cost et quality** dans leurs décisions d'architecture et d'investissement.
 
 ### Les trois coins, version ingénieur
+
 | Coin | Ce qu'il recouvre | Comment l'ingénieur le mesure |
 |---|---|---|
 | **Cost** | Dépense et efficacité de consommation | Coût effectif (après remises), **coût unitaire** (par transaction, par To traité, par client), taux d'utilisation |
@@ -24,6 +25,7 @@
 
 - La page **Usage Optimization** sépare **performance** de la qualité et ajoute l'**environmental impact** : en pratique, l'ingénieur arbitre sur **quatre axes** (coût, qualité, performance, carbone). Le carbone est traité dans [10 — Sustainability](10-sustainability.md).
 - Le Framework admet qu'une **utilisation plus haute** que l'optimum soit justifiée par la valeur (on accepte un risque de performance pour économiser), et inversement qu'on **sur-dimensionne** volontairement (marge pour un pic, VM de DR, préchauffe).
+- Objectif principal du persona **Engineering** (finops.org) : *« Deliver technology solutions that balance cost, speed, and quality to achieve organizational objectives. »*
 - KPIs cités pour le persona Engineering : *Revenue per unit of infrastructure costs*, *Cost per deployed service*, *Service utilization rates*, showback/chargeback.
 - Pain point officiel du persona : *« Mismatch of incentives to develop quickly, add features, and optimize at once »*. C'est exactement le triangle : l'équipe est poussée sur la vitesse et les fonctions ; sans arbitrage explicite, le coût passe en dernier.
 
@@ -39,13 +41,14 @@ Une API interne coûte **1 500 €/mois** sur une seule zone. La version multi-z
 
 Leçon : le triangle se tranche avec des **chiffres** (coût de l'arrêt, coût du retard, coût de la capacité), pas avec des préférences. Les SLA réels des services Azure (VM seule, availability set, zones) sont rappelés dans la fiche AZ-104 [Machines virtuelles](../../../04-az-104/topics/03-compute/02-vm.md).
 
-## Pick two
+## « Pick two » : choisir deux coins
 ### La règle
 - Sur une décision donnée, on peut en général **maximiser deux coins** ; le troisième est le **compromis accepté**.
 - Ce compromis n'est pas une faute s'il est **conscient** (décidé), **documenté** (qui, pourquoi, combien, jusqu'à quand) et **revu** (date de réexamen).
 - Le triangle n'est **pas figé dans le temps** : un produit commence souvent en Speed + Quality, puis bascule vers Cost + Quality quand la demande se stabilise. L'arbitrage a une **date d'expiration**.
 
 ### Les six profils types
+
 | Exigence métier | Coins prioritaires | Compromis acceptable | Choix techniques typiques |
 |---|---|---|---|
 | Lancement dans 2 semaines pour un événement | Speed + Quality | **Coût** élevé temporairement, à revoir après | Services managés, on-demand, marge de capacité, rightsizing planifié après l'événement |
@@ -83,6 +86,7 @@ Batch ETL nocturne : 20 nœuds pendant 4 h, fenêtre disponible de 6 h (deadline
 4. Garde-fou : si la durée projetée dépasse la fenêtre (ex. interruptions massives), basculer automatiquement en on-demand ; c'est la qualité qui reprend la main.
 
 ### Quels leviers servent quelle paire
+
 | Paire visée | Leviers typiques | Ce qu'on paie |
 |---|---|---|
 | Speed + Quality | Services managés, on-demand, marge de capacité, multi-zone | Coût |
@@ -95,13 +99,14 @@ Batch ETL nocturne : 20 nœuds pendant 4 h, fenêtre disponible de 6 h (deadline
 - « Le moins cher » n'est **jamais** la bonne réponse s'il viole une exigence (SLA, conformité, performance). La bonne réponse est **le coût le plus bas qui respecte les exigences**.
 - Le shift-left (estimer le coût dès la conception) permet de trancher le triangle **avant** le déploiement, quand changer coûte peu (voir [Shift left](../04-valeur-prevision/03-shift-left.md)).
 
-## Value thresholds
+## Value thresholds : seuils de valeur et de risque
 ### Définition officielle
 - Page Usage Optimization : *« Determine value versus risk thresholds for each workload to prioritize optimization efforts effectively. »* Les seuils servent aussi à éviter de passer du temps sur des **améliorations triviales**.
 - On fixe des seuils **par workload** (critique vs non critique) et des **cibles** de coût, de performance et de durabilité.
 - À maturité **Run**, les recommandations sont **triées par valeur et effort** et suivies jusqu'à résolution ; seules celles au-dessus des seuils remontent aux équipes.
 
 ### Construire un seuil
+
 | Composant | Exemple de règle |
 |---|---|
 | Gain minimal | Économie ≥ 200 €/mois par action |
@@ -135,6 +140,7 @@ Un coût total qui monte n'est pas un problème si le **coût unitaire** baisse.
 - Les unit economics sont développés dans [Unit economics](../04-valeur-prevision/01-unit-economics.md) et, côté FOCP, dans [Unit Economics](../../../03-finops-practitioner/topics/04-quantify-business-value/05-unit-economics.md).
 
 ### Qui fixe quoi
+
 | Persona | Rôle dans l'arbitrage |
 |---|---|
 | **Product** | Porte la valeur métier, le délai et le niveau de qualité attendu |
@@ -144,6 +150,7 @@ Un coût total qui monte n'est pas un problème si le **coût unitaire** baisse.
 | **Leadership** | Tranche les conflits de priorité entre coins |
 
 ## Maturité de l'arbitrage (Usage Optimization)
+
 | Niveau | Ce qu'on observe |
 |---|---|
 | **Crawl** | Stratégie et priorités de base ; revues manuelles et périodiques ; recommandations partagées de façon informelle ; durabilité émergente |
@@ -152,6 +159,7 @@ Un coût total qui monte n'est pas un problème si le **coût unitaire** baisse.
 
 ## Tableaux de comparaison / de décision
 ### Quel coin sacrifier ?
+
 | Si l'exigence dominante est… | On sacrifie plutôt… | Signal qu'on a mal arbitré |
 |---|---|---|
 | Une date fixe (événement, réglementation) | Le coût (temporairement) | Surcoût toujours présent 6 mois après |
@@ -161,6 +169,7 @@ Un coût total qui monte n'est pas un problème si le **coût unitaire** baisse.
 | Une rétention longue | La vitesse de restitution | Données d'audit en tier chaud |
 
 ### Arbitrage ponctuel ou permanent ?
+
 | Arbitrage | Bon réflexe |
 |---|---|
 | Ponctuel (lancement, migration) | Date de revue + budget dédié + tag de campagne |

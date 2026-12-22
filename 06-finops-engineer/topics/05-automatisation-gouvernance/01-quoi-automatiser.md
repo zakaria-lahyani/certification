@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Quoi automatiser » de la mind map de [05 — Automatisation et gouvernance](../05-automatisation-gouvernance.md). Domaine officiel : **Automation** (thème officiel du cours ; capabilities *Automation, Tools & Services* et *Governance, Policy & Risk* du domaine *Manage the FinOps Practice*).
 
 ## L'essentiel en 5 lignes
-- **FinOps Automation Solution** (définition officielle) : *« the use of scripting, workflows, APIs, or other programmatic approaches to automate repeatable FinOps activities »* : on automatise ce qui est **répétable**, pour réduire l'effort manuel, gagner en cohérence et passer à l'échelle.
-- Règle de tri : **plus l'action est réversible, fréquente, à faible valeur et à faible rayon d'impact, plus on peut l'automatiser complètement** ; achat d'engagements, suppression en prod et rightsizing en prod gardent un **humain dans la boucle**.
-- Quatre familles de candidats : **ingestion des données** (exports FOCUS), **tagging et anomalies**, **planification et nettoyage**, **engagements** (rapport et recommandation automatiques, achat validé par un humain).
-- L'automatisation **route vers le propriétaire** (tag `owner` / `team`), elle ne remplace pas sa responsabilité : principe *Everyone takes ownership for their technology usage*.
-- Les **cibles d'automatisation** sont une sortie officielle de *Governance, Policy & Risk* ; *Automation, Tools & Services* les outille. KPI de pilotage : part des activités manuelles répétables automatisées ([08-mesure](08-mesure.md)).
+- **Principe** : on automatise ce qui est **répétable** ; plus l'action est réversible, fréquente, petite et locale, plus elle peut être entièrement automatique.
+- Achat d'engagements, suppression en prod et rightsizing en prod gardent un **humain dans la boucle** : irréversible, gros montant ou risque de performance.
+- Quatre familles de candidats : **ingestion FOCUS**, **tagging et anomalies**, **planification et nettoyage**, **engagements** (rapport automatique, achat humain).
+- L'automatisation **route vers le propriétaire** (tag `owner`) sans remplacer sa responsabilité (*Everyone takes ownership for their technology usage*).
+- Les **cibles d'automatisation** viennent de *Governance, Policy & Risk* ; *Automation, Tools & Services* les outille et mesure la part d'activités automatisées.
 
 ## Pourquoi et comment choisir
 ### Définitions à connaître
+
 | Terme officiel | Sens (paraphrase de finops.org) |
 |---|---|
 | **FinOps Automation Solution** | Scripts, workflows, API ou autre approche programmatique qui automatisent une activité FinOps **répétable** |
@@ -20,6 +21,7 @@
 Rappel des bases (définitions, 3 volets, build/buy/automate) : fiche FOCP [Outils et voisins](../../../03-finops-practitioner/topics/06-manage-finops-practice/04-tools-and-neighbors.md). Ici, on choisit **quelles tâches** automatiser et **jusqu'où**.
 
 ### Grille de décision « jusqu'où automatiser »
+
 | Critère | Automatisation complète | Humain dans la boucle |
 |---|---|---|
 | **Réversibilité** | Réversible (stop, tag, scale down) | Irréversible (suppression de données, engagement 1 ou 3 ans) |
@@ -36,6 +38,7 @@ Méthode pratique (score illustratif) : noter chaque critère de 0 (humain) à 2
 2. Pour chaque tâche : fréquence, temps humain par occurrence, délai de réaction actuel, coût d'une erreur.
 3. **Prioriser** par gain annuel et risque ; estimer le coût de construction et d'exploitation.
 4. Rattacher chaque automatisation à une **politique** (les cibles d'automatisation viennent de *Governance, Policy & Risk*) et à un **propriétaire**.
+5. Suivre le KPI de pilotage : part des activités manuelles répétables automatisées ([08-mesure](08-mesure.md)).
 
 | Tâche (exemple) | Fréquence | Temps / occurrence | Temps annuel | Coût de construction | Retour |
 |---|---|---|---|---|---|
@@ -51,8 +54,9 @@ Méthode pratique (score illustratif) : noter chaque critère de 0 (humain) à 2
 - Gains : moins d'effort manuel, cohérence, passage à l'échelle, réaction plus rapide (coût arrêté **avant** de s'accumuler), données plus fiables pour l'allocation.
 - Risques : faux positifs (suppression d'une ressource utile), *Service Impact* (blocage d'un déploiement légitime), automatisations qui se contredisent, **alert fatigue**, identité d'automatisation trop privilégiée. Les parades sont détaillées en [06-remediation](06-remediation.md).
 
-## Ingestion FOCUS
+## Ingestion des données au format FOCUS
 ### Ce qu'on automatise
+
 | Étape | Automatisation | Contrôle |
 |---|---|---|
 | Export des données de coût | Export planifié au format **FOCUS** : Azure Cost Management exports, AWS Data Exports, export de facturation GCP vers BigQuery | Fraîcheur (dernière partition arrivée), échecs d'export |
@@ -74,8 +78,9 @@ FROM finops.focus_costs;
 - `ChargePeriodEnd` est une colonne FOCUS ; la syntaxe d'intervalle dépend du moteur SQL.
 - Rappel Azure : données de coût disponibles en général **en 8 à 24 h** ; un retard de quelques heures n'est pas une panne.
 
-## Tagging et anomalies
+## Tagging, anomalies et budgets
 ### Tagging
+
 | Tâche | Déclencheur | Action automatique | Humain ? |
 |---|---|---|---|
 | **Tag à la création** | Événement de création | Hériter du tag du RG / compte (Azure `modify`), fonction qui ajoute `created-by` | Non |
@@ -88,6 +93,7 @@ FROM finops.focus_costs;
 - Mécanismes par fournisseur : [03-policy-as-code](03-policy-as-code.md) ; stratégie de tags et coûts partagés : [05-allocation](../01-comprendre-couts-allocation/05-allocation.md).
 
 ### Anomalies
+
 | Tâche | Déclencheur | Action automatique | Humain ? |
 |---|---|---|---|
 | Détection | Quotidien (modèle ou seuil) | Calcul de l'écart, regroupement par équipe | Non |
@@ -97,11 +103,11 @@ FROM finops.focus_costs;
 - Le routage vers le bon propriétaire est la vraie valeur : une alerte envoyée à une boîte commune ne déclenche rien (*alert fatigue*). Cycle complet de gestion des anomalies : [07-anomalies](../01-comprendre-couts-allocation/07-anomalies.md).
 
 ### Budgets
-- **Budget dépassé ou prévu** : notification automatique ; en hors-prod, action automatique possible (stop, refus de créations). En prod, l'humain décide.
-- Un budget Azure ou GCP **n'arrête rien** seul ; AWS Budgets actions peuvent appliquer une IAM policy ou une SCP, ou cibler des instances EC2/RDS, **automatiquement ou après approbation**. Chaînes détaillées : [06-remediation](06-remediation.md).
+- Un budget **notifie** ; l'action automatique (stop, refus de créations) se branche dessus en hors-prod, l'humain décide en prod. Référence : [Budgets et dashboards](../04-valeur-prevision/05-budgets-dashboards.md) ; chaînes : [06-remediation](06-remediation.md).
 
-## Planification et nettoyage
+## Planification, nettoyage et rightsizing
 ### Planification (allumer seulement si utile)
+
 | Cible | Action | Garde-fou |
 |---|---|---|
 | VM / instances dev-test | Stop / désallocation le soir et le week-end, redémarrage le matin | Tag d'exclusion `schedule=off`, fuseau de l'équipe |
@@ -112,6 +118,7 @@ FROM finops.focus_costs;
 - Détails de l'usage : [03-allumer-si-utile](../02-optimisation-usage/03-allumer-si-utile.md).
 
 ### Nettoyage (gaspillage)
+
 | Ressource | Signal | Séquence automatique |
 |---|---|---|
 | Disques non attachés | `managedBy` nul (Azure), volume `available` (AWS) | Marquer → notifier → délai de grâce → snapshot → supprimer |
@@ -126,7 +133,8 @@ FROM finops.focus_costs;
 - Analyse planifiée des métriques (fenêtre de 2 à 4 semaines, pratique courante) → recommandation → **ticket ou PR IaC générée**.
 - **Humain dans la boucle** : risque de performance ; automatique seulement en hors-prod. Méthode : [02-rightsizing](../02-optimisation-usage/02-rightsizing.md).
 
-## Engagements avec humain
+## Engagements : rapport automatique, achat humain
+
 | Étape | Automatisée ? | Exemple |
 |---|---|---|
 | Mesure de **couverture** et d'**utilisation** | Oui | Rapport quotidien par famille d'instances |
@@ -138,10 +146,10 @@ FROM finops.focus_costs;
 - Pourquoi l'humain : l'achat d'engagement engage la trésorerie, crée un **risque contractuel** si l'usage baisse et dépend de la roadmap (migration, modernisation) que l'outil ne connaît pas.
 - Ordre classique : **optimiser l'usage d'abord**, puis engager la base stable. Règles et politique d'engagement : [05-regles](../03-optimisation-tarif/05-regles.md).
 
-## Autres candidats
+## Autres candidats : IA, SaaS, reporting
 ### Plafonds de consommation IA
 - Quotas et **limites de débit** à la passerelle IA, alerte puis throttling au seuil ; **une clé d'API par équipe ou application** pour l'allocation (paper FinOps Foundation *FinOps for AI Overview*).
-- Côté fournisseur : AWS Budgets propose des **AI cost budgets** qui peuvent **bloquer les nouvelles requêtes Amazon Bedrock** quand la dépense atteint la limite (les budgets IA par utilisateur ou groupe alertent mais ne bloquent pas).
+- Côté fournisseur : un **budget de coût IA** AWS peut **bloquer les nouvelles requêtes Amazon Bedrock** à la limite (détail : [Budgets et dashboards](../04-valeur-prevision/05-budgets-dashboards.md)).
 - Humain : pour **relever** un plafond. Coûts IA et GenAI : [08-ia-genai](../02-optimisation-usage/08-ia-genai.md).
 
 ### Récupération de sièges SaaS
@@ -152,6 +160,7 @@ FROM finops.focus_costs;
 - Génération et diffusion planifiées (alignées sur la clôture mensuelle) ; le **contenu** reste relu par un humain.
 
 ## Tableaux de comparaison / de décision
+
 | Tâche | Déclencheur | Niveau d'automatisation conseillé |
 |---|---|---|
 | Ingestion FOCUS | Planifié (quotidien) | Complet, surveillé |
@@ -246,7 +255,7 @@ Non : elle **route** vers lui (tag `owner`) ; principe *Everyone takes ownership
 
 ## Sources
 - https://www.finops.org/framework/capabilities/automation-tools-services/ — définitions *FinOps Automation Solution* et *Shift-Left FinOps*, KPIs (activités automatisées, coût inactif évité)
-- https://www.finops.org/framework/capabilities/policy-governance/ — guidelines / guardrails / automation, exemple des ressources à utilisation nulle
+- https://www.finops.org/framework/capabilities/governance-policy-risk/ — guidelines / guardrails / automation, exemple des ressources à utilisation nulle
 - https://www.finops.org/wg/finops-for-ai-overview/ — limites d'usage IA, clé d'API par équipe
 - https://www.finops.org/framework/capabilities/licensing-saas/ — reclamation automatisée au niveau Run
 - https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html — budget actions (IAM, SCP, EC2/RDS, automatique ou approbation), blocage Bedrock par AI cost budget

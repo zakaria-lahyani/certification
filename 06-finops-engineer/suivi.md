@@ -4,7 +4,7 @@
 
 | Fiche | Score | Fiche | Score |
 |---|---|---|---|
-| 01 · Coûts, données, FOCUS, allocation | __/13 | 04 · Valeur, estimation, prévision | __/10 |
+| 01 · Coûts, données, FOCUS, allocation | __/14 | 04 · Valeur, estimation, prévision | __/10 |
 | 02 · Usage, Iron Triangle, Sustainability, IA | __/15 | 05 · Automatisation et gouvernance | __/12 |
 | 03 · Tarif et Partnerships | __/13 | 06 · Azure et Databricks (hors examen) | __/10 |
 

@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « Leviers » de la mind map de [06 — FinOps appliqué à Azure et Databricks](../06-azure-databricks-finops.md). Domaine officiel : **hors programme officiel** (fiche d'application) ; thèmes FCE transposés : **Optimizations** (usage), **The Iron Triangle**.
 
 ## L'essentiel en 5 lignes
-- **Job compute** pour tout ce qui n'est pas interactif : DBU nettement moins chers que l'all-purpose (0,30 contre 0,55 DBCU par DBU en Premium) **et** attribution précise (`job_id`, `job_run_id`) ; un job cluster partagé entre les tâches d'un même job.
-- **Spot** : workers en spot, **driver on-demand** (`first_on_demand = 1`), `SPOT_WITH_FALLBACK_AZURE` pour un repli on-demand des spots déjà acquis ; seulement pour des charges qui tolèrent des délais.
-- **Auto-termination** obligatoire sur tout compute interactif, imposée par compute policy ; ne pas la confondre avec l'**auto stop** d'un SQL warehouse (autres défauts et minimums).
-- **Predictive Optimization** sur les tables managées Unity Catalog : maintenance automatique, facturée en DBU serverless jobs (1×), qui remplace des jobs OPTIMIZE / VACUUM planifiés à la main.
-- Ordre de travail FinOps : mesurer (tables système) → supprimer l'inactif et le mauvais type de compute → dimensionner → **ensuite** engager la base stable (DBCU, engagements VM) ; décider sur le **coût par run**, pas sur la durée.
+- **Principe** : mesurer, supprimer l'inactif et le mauvais type de compute, dimensionner, **puis** engager la base stable ; juger chaque gain au coût par run.
+- **Job compute** pour tout ce qui n'est pas interactif : DBU moins chers que l'all-purpose, et `job_id` renseigné pour l'attribution.
+- **Spot** sur les workers seulement, **driver on-demand** (`first_on_demand = 1`) ; réservé aux charges qui tolèrent des délais.
+- **Auto-termination** obligatoire sur le compute interactif, imposée par compute policy ; ne pas la confondre avec l'auto stop d'un warehouse.
+- **Predictive Optimization** maintient les tables managées UC, facturée en DBU serverless jobs, et remplace les jobs OPTIMIZE / VACUUM manuels.
 
-## Job compute
+## Job compute : le premier levier
 
-### Pourquoi c'est le premier levier
+### All-purpose, job compute ou serverless jobs
+
 | | All-purpose (interactif) | Job compute | Serverless jobs |
 |---|---|---|---|
 | Usage prévu | Humain : notebooks, exploration | Jobs planifiés ou déclenchés | Jobs sans gestion de cluster |
@@ -32,15 +33,16 @@
 Gain type : 100 000 DBU par an basculés d'all-purpose Premium vers jobs Premium = 100 000 × (0,55 − 0,30) = **25 000 DBCU** de moins (à prix DBCU donné), sans toucher au code.
 
 ### Serverless ou classic ?
+
 | Critère | Serverless | Classic |
 |---|---|---|
 | Charge intermittente, interactive, BI | Oui | |
-| Charge longue, stable, à forte utilisation | | Oui (+ spot, + engagements VM à vérifier, + DBCU) |
+| Charge longue, stable, à forte utilisation | | Oui (+ spot, + reservations ou savings plans de VM, + DBCU) |
 | Contraintes réseau, instances spécifiques (GPU, images, capacity reservation) | Selon support | Oui |
 | Zéro administration de clusters | Oui | |
 | Jobs non urgents | Mode **standard** (moins de DBU, démarrage 4 à 6 min) | |
 
-## Spot driver on demand
+## Spot : workers en spot, driver on-demand
 
 ### Mécanique Azure Databricks
 - Case **Spot instances** dans le formulaire : le **premier nœud (driver) est toujours on-demand**, les suivants en spot.
@@ -51,7 +53,7 @@ Gain type : 100 000 DBU par an basculés d'all-purpose Premium vers jobs Premium
 |---|---|
 | `availability` | `SPOT_AZURE`, `ON_DEMAND_AZURE`, `SPOT_WITH_FALLBACK_AZURE` |
 | `first_on_demand` | Nombre de nœuds on-demand en partant du driver (`1` = driver ; `2` = driver + 1 worker) |
-| `spot_bid_max_price` | Prix max ; `-1` (défaut) = éviction seulement pour capacité (SDK ; à vérifier sur la doc Azure Databricks) ; jamais au-dessus du prix on-demand |
+| `spot_bid_max_price` | Prix max du spot ; `-1` (défaut) = jamais évincé pour le prix, seulement pour la capacité ; sinon une valeur > 0, jamais au-dessus du prix on-demand |
 | `capacity_reservation_group` | Capacité garantie Azure, **on-demand seulement**, workspace en VNet injection |
 
 ```json
@@ -62,6 +64,7 @@ Gain type : 100 000 DBU par an basculés d'all-purpose Premium vers jobs Premium
 ```
 
 ### Quand l'utiliser
+
 | Charge | Spot ? |
 |---|---|
 | Batch nocturne avec marge de temps, idempotent | Oui (workers) |
@@ -72,10 +75,10 @@ Gain type : 100 000 DBU par an basculés d'all-purpose Premium vers jobs Premium
 
 Concept FCE : le spot est un levier de **tarif** sans engagement, qui exige une **architecture tolérante aux interruptions** (voir [FCE — Leviers de tarif](../03-optimisation-tarif/01-leviers.md)).
 
-## Auto termination
+## Auto-termination des clusters interactifs
 
 ### Règles
-- Compute all-purpose : arrêt après N minutes **sans commande** (`autotermination_minutes`, `0` = jamais). La doc recommande une valeur raisonnable, par exemple **1 heure**, et l'auto-termination sur **tout** compute interactif.
+- Compute all-purpose : arrêt après N minutes **sans commande** (`autotermination_minutes`, de **10 à 43 200 min**, `0` = jamais). Pendant l'inactivité, DBU **et** VM continuent d'être facturés. La doc recommande une valeur raisonnable, par exemple **1 heure**, et l'auto-termination sur **tout** compute interactif.
 - Job compute : détruit à la fin du run, pas d'auto-termination à régler.
 - Imposer par compute policy : `range` (10 à 60) ou `fixed` + `hidden`.
 - Besoin aux heures de bureau seulement : auto-termination + un job planifié qui redémarre (et préchauffe le cache avec `CACHE SELECT`) le matin.
@@ -84,8 +87,8 @@ Concept FCE : le spot est un levier de **tarif** sans engagement, qui exige une 
 | | Auto-termination (cluster) | Auto stop (SQL warehouse) |
 |---|---|---|
 | Où | Compute all-purpose | SQL warehouse |
-| Défaut | `defaultValue` de la policy (valeur par défaut du formulaire : à vérifier) ; à fixer soi-même | Serverless **10 min** ; pro et classic **45 min** |
-| Minimum | Selon la policy (`range`) | Serverless 5 min (UI) / **1 min** (API) ; pro et classic 10 min |
+| Défaut | Valeur saisie à la création, ou `defaultValue` de la policy : à fixer soi-même | Serverless **10 min** ; pro et classic **45 min** |
+| Minimum | **10 min** (UI et API), plage resserrée par la policy (`range`) | Serverless 5 min (UI) / **1 min** (API) ; pro et classic 10 min |
 | Ce qui est payé pendant l'inactivité | DBU + VM | DBU (+ VM en classic / pro) |
 
 ### Exemple chiffré
@@ -108,12 +111,13 @@ DESCRIBE SCHEMA EXTENDED main.sandbox;                       -- champ Predictive
 - Détails Delta (liquid clustering, VACUUM, data skipping) : [DE Professional — Plateforme](../../../02-databricks-de-professional/topics/05-cost-performance/01-plateforme.md) et [DE Professional — Coûts](../../../02-databricks-de-professional/topics/05-cost-performance/07-couts.md).
 
 ## Autres leviers de la doc *cost optimization best practices*
+
 | Levier | Règle |
 |---|---|
 | **Serverless** | Démarrage en secondes, arrêt rapide → charges intermittentes et BI ; jobs non urgents en mode `STANDARD` |
 | **SQL warehouse** | Serverless recommandé ; réduire la taille X-Large par défaut ; auto stop court ; max clusters selon la concurrence ; commencer en Small ou Medium |
 | **Autoscaling** | Ajuste les workers par phase ; autoscaling optimisé (Premium) : réduction après **40 s** de sous-utilisation sur job compute, **150 s** sur all-purpose ; streaming : **enhanced autoscaling** des pipelines Lakeflow |
-| **Photon** | Activé par défaut sur DBR 9.1 LTS+ ; plus de DBU par heure → mesurer le **coût par run** |
+| **Photon** | Activé par défaut sur DBR 9.1 LTS+ ; plus de DBU par heure → mesurer le **coût par run** (règle dans [06 — Modèle de coût](06-modele-de-cout.md)) |
 | **Streaming** | Fraîcheur de quelques heures suffisante → trigger **`AvailableNow`** planifié au lieu d'un cluster 24/7 |
 | **Delta + PO** | Tables managées UC + Predictive Optimization |
 | **GPU** | Seulement pour des bibliothèques accélérées GPU ; restreindre par policy |
@@ -125,12 +129,13 @@ DESCRIBE SCHEMA EXTENDED main.sandbox;                       -- champ Predictive
 ### Exemple chiffré : streaming 24/7 contre `AvailableNow`
 Pipeline sur 4 nœuds à 2 DBU/h (8 DBU/h) allumé en continu : 8 × 24 × 30 = **5 760 DBU/mois** (+ 2 880 heures de VM). Le métier lit les données une fois par jour : un job `AvailableNow` de 45 min par jour sur le même cluster en job compute → 8 × 0,75 × 30 = **180 DBU/mois** au tarif jobs, et 90 heures de VM. Gain > 95 % sur le volume, avant même l'écart de prix entre SKU.
 
-## Prioriser
+## Prioriser les leviers
+
 | Levier | Effort | Gain typique | Risque |
 |---|---|---|---|
 | Auto-termination / auto stop | Faible (policy) | Élevé sur l'interactif | Faible |
 | Jobs all-purpose → job compute | Faible à moyen | Élevé (prix + attribution) | Faible |
-| Taille des warehouses | Faible | Élevé | Latence à vérifier |
+| Taille des warehouses | Faible | Élevé | Latence à contrôler |
 | Streaming → `AvailableNow` | Moyen | Très élevé si la fraîcheur le permet | Fraîcheur |
 | Spot sur workers | Faible | Moyen (VM) | Délais, échecs si mal configuré |
 | Photon au cas par cas | Moyen (mesures) | Variable, parfois négatif | Coût par run |
@@ -146,7 +151,7 @@ Un levier n'est « fait » que si le gain est **mesuré** et attribué. Méthode
 WITH runs AS (
   SELECT u.usage_metadata.job_run_id AS run_id,
          CASE WHEN u.usage_date < DATE'2026-12-01' THEN 'avant' ELSE 'après' END AS periode,
-         SUM(u.usage_quantity * p.pricing.effective_list.default) AS run_cost
+         SUM(u.usage_quantity * p.pricing.default) AS run_cost
   FROM system.billing.usage u
   JOIN system.billing.list_prices p
     ON u.sku_name = p.sku_name AND u.cloud = p.cloud
@@ -165,6 +170,7 @@ FROM runs GROUP BY periode;
 - Vocabulaire : une baisse d'une dépense existante est une **économie** (*savings*) ; un coût évité sur un nouveau projet (taille de warehouse choisie d'emblée en Small) est de l'**évitement** (*cost avoidance*) : voir [FOCP — Savings vs avoidance](../../../03-finops-practitioner/topics/04-quantify-business-value/06-savings-vs-avoidance.md).
 
 ## Tableaux de comparaison / de décision
+
 | Symptôme (tables système) | Levier |
 |---|---|
 | Lignes `ALL_PURPOSE` la nuit, `job_id` NULL | Job compute ou serverless jobs |
@@ -246,6 +252,8 @@ Seulement pour des charges avec des bibliothèques accélérées GPU ; les restr
 ## Sources
 - https://learn.microsoft.com/en-us/azure/databricks/lakehouse-architecture/cost-optimization/best-practices — job compute, serverless, warehouse, Photon, autoscaling, auto-termination, pools, spot, `AvailableNow`, GPU, tags
 - https://learn.microsoft.com/en-us/azure/databricks/compute/configure — spot (driver on-demand, repli), autoscaling optimisé 40 s / 150 s, capacity reservation
+- https://learn.microsoft.com/en-us/azure/databricks/compute/clusters-manage — auto-termination de 10 à 43 200 min, `0` = désactivée, DBU et VM facturés pendant l'inactivité
+- https://databricks.github.io/sdk-js/api/interfaces/_databricks_sdk-jobs.v2.AzureAttributes.html — `spot_bid_max_price` : `-1` (défaut) = pas d'éviction pour le prix, valeur > 0 ou -1
 - https://learn.microsoft.com/en-us/azure/databricks/admin/clusters/policy-definition — `azure_attributes`, `workload_type`, `cluster_type`
 - https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/jobs-cost — requête des jobs sur all-purpose
 - https://learn.microsoft.com/en-us/azure/databricks/resources/pricing — Predictive Optimization 1× sur le SKU serverless

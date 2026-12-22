@@ -2,36 +2,40 @@
 > Fiche détaillée du sujet « Prévision » de la mind map de [04 — Valeur, estimation et prévision](../04-valeur-prevision.md). Domaine officiel : **Data-Driven Decision Making** (thème du cours FCE) ; capability *Forecasting* du domaine Framework *Quantify Business Value*.
 
 ## L'essentiel en 5 lignes
-- **Forecasting** = créer un modèle du **coût et de la valeur futurs** des systèmes, à partir de méthodes statistiques, de l'historique de dépense, des **changements prévus** et de métriques liées ; il définit un modèle de dépense future **par scope** et sert de **base au budget**.
-- **Méthodes par maturité** : Crawl = **historique**, manuel ou ad hoc ; Walk = **rolling et trend-based**, cadence régulière non automatisée ; Run = **rolling + trend + driver-based**, suivi sur des données **amorties et ajustées des remises**.
-- **Driver-based = unit economics à l'envers** : `coût = volume prévu du driver × coût unitaire attendu (+ part fixe)` ; sans unit metric fiable, pas de prévision driver-based.
-- **Forecast Accuracy Rate** = `(Forecast − Actual) ÷ Forecast` (variantes Spend, Usage, Carbon) ; négatif = réel **au-dessus** de la prévision ; **chaque organisation définit son écart acceptable** (les 20/15/12 % appartiennent au Budgeting).
-- **Forecast Drift Rate** = `(nouvelle prévision − prévision précédente) ÷ prévision précédente` : stabilité du modèle ; la saisonnalité n'est pas citée sur la page actuelle mais reste une bonne pratique statistique.
+- **Principe** : prévoir = s'engager sur un modèle de la dépense future d'un scope (historique, drivers, changements prévus) ; il sert de base au budget.
+- **Méthodes** : Crawl = historique ; Walk = rolling et trend-based ; Run = rolling + trend + driver-based, sur données amorties et remisées.
+- **Driver-based = unit economics à l'envers** : volume prévu du driver × coût unitaire attendu (+ part fixe) ; sans unit metric fiable, impossible.
+- **Forecast Accuracy Rate** = `(Forecast − Actual) ÷ Forecast` ; négatif = réel au-dessus ; l'écart acceptable est fixé par l'organisation.
+- **Forecast Drift Rate** compare deux prévisions successives (stabilité du modèle) ; la saisonnalité, absente de la page actuelle, reste une bonne pratique.
 
 ## Définition et place de la prévision
 
 ### Ce que dit le Framework
+- Définition : créer un modèle du **coût et de la valeur futurs** des systèmes, à partir de méthodes statistiques, de l'historique de dépense, des **changements prévus** et de métriques liées ; ce modèle de dépense future **par scope** sert de **base au budget**.
 - Activités : **gérer la stratégie** (critères, horizon, seuils de variance), **créer les modèles** (techniques selon le niveau d'organisation, paramètres de temps et de prix), **suivre et gérer** les prévisions (raffiner, décider comment elles alimentent le budget, gérer les exceptions et anomalies).
-- Entrées : coûts et usage (*Reporting & Analytics*), **estimations** (*Planning & Estimating*), exigences fonctionnelles et non fonctionnelles (*Architecting*, *Onboarding Workloads*, *Policy & Governance*).
+- Entrées : coûts et usage (*Reporting & Analytics*), **estimations** (*Planning & Estimating*), exigences fonctionnelles et non fonctionnelles (*Architecting & Workload Placement*, qui couvre aussi l'onboarding des workloads, et *Governance, Policy & Risk* ; la page Forecasting cite encore les anciens noms).
 - Sorties : attentes du modèle vers le **Budgeting**, modèles mis à jour.
-- Responsabilités **Engineering** : surveiller les prévisions qui **dépassent les budgets** ; identifier avec le FinOps les optimisations qui évitent le dépassement prévu ; **faire approuver** les changements planifiés qui dégradent les projections.
+- Responsabilités **Engineering** : surveiller les prévisions qui **dépassent les budgets** ; identifier avec le FinOps les optimisations qui évitent le dépassement prévu ; **faire approuver** les changements planifiés qui dégradent les projections ; produire des estimations dont l'exactitude est vérifiée.
+- Les **changements prévus** font partie de la définition (pas d'un niveau de maturité) : Walk y ajoute l'optimisation tarifaire et les remises d'engagement, Run les opportunités d'optimisation d'usage.
 - Distinction : **estimer = explorer** (avant que le workload existe, [Shift left](03-shift-left.md)) ; **prévoir = s'engager** sur un modèle maintenu de la dépense d'un scope.
 - Bases Practitioner : [fiche FOCP Forecasting](../../../03-finops-practitioner/topics/04-quantify-business-value/02-forecasting.md).
 
 ### Maturité détaillée
+
 | Niveau | Prévision |
 |---|---|
 | **Crawl** | Peu de sources et d'outils ; modèles **manuels ou ad hoc** ; surtout **historique** (workloads supposés stables) ; analyse de variance manuelle ; visibilité agrégée (BU, centre de coût) ; Engineering absent |
 | **Walk** | Prévisions comparées à l'usage réel et utilisées pour fixer les budgets ; incluent l'**optimisation tarifaire** et les **remises d'engagement** ; modèles **rolling et trend-based** ; cadence régulière non automatisée ; revue régulière des seuils avec les parties prenantes |
 | **Run** | Métadonnées d'allocation appliquées partout ; suivi sur usage **amorti et remisé** ; **rolling + trend + driver-based** ; inclut les **opportunités d'optimisation d'usage** ; visibilité granulaire (équipe, produit, service) ; source unique en temps réel ; flux automatique vers la comptabilité |
 
-## Historique en Crawl
+## Méthode historique (Crawl)
 
 ### Principe
 Prolonger la dépense passée, en général sur tableur : moyenne, dernier mois, ou dernier mois × (1 + croissance supposée).
 
 ### Calcul
 Dépense des trois derniers mois : 30 000, 32 000, 34 000 €.
+
 | Méthode historique | Prévision du mois suivant |
 |---|---|
 | Moyenne des 3 mois | (30 + 32 + 34) ÷ 3 = **32 000 €** |
@@ -41,7 +45,7 @@ Dépense des trois derniers mois : 30 000, 32 000, 34 000 €.
 - La moyenne **sous-estime** une série en croissance régulière : c'est la limite de l'historique pur.
 - Acceptable quand les workloads sont **stables ou simples** ; dangereux dès qu'un lancement, une migration ou un achat d'engagement arrive.
 
-## Rolling et trend
+## Prévisions trend-based et rolling (Walk)
 
 ### Trend-based
 - Tendance par régression linéaire ou moyenne mobile ; ajouter la **saisonnalité** quand elle existe.
@@ -76,12 +80,14 @@ FROM model CROSS JOIN (VALUES (1), (2), (3)) AS horizon(h);
 - Le Budgeting Run s'appuie sur un cycle court (**rolling quarterly**) avec collecte automatisée des prévisions ([Budgets](05-budgets-dashboards.md)).
 
 ### Outils fournisseurs
+
 | Outil | Méthode | À retenir |
 |---|---|---|
 | Azure Cost Analysis | Régression linéaire de séries temporelles sur l'historique, jusqu'à **un an** | Recommande **au moins 90 jours** d'historique pour une prévision annuelle ; les achats de réservation créent des pics temporaires à filtrer |
 | AWS Cost Explorer | Prévision sur l'usage passé, avec **intervalle de prédiction de 80 %** | Pas de prévision si les données ne suffisent pas (fréquent avec moins d'un cycle de facturation) ; remises incluses par défaut |
 
 Fenêtre d'historique d'Azure Cost Analysis :
+
 | Durée prévue | Période d'historique utilisée |
 |---|---|
 | Jusqu'à 28 jours | 28 jours |
@@ -90,7 +96,7 @@ Fenêtre d'historique d'Azure Cost Analysis :
 
 - Ces prévisions natives sont **trend-based** : elles ignorent les lancements et migrations à venir. Elles servent de socle, pas de prévision Run.
 
-## Driver based en Run
+## Prévision driver-based (Run)
 
 ### Formule
 `Coût prévu = Σ (volume prévu du driver × coût unitaire attendu) + part fixe + changements prévus`
@@ -99,6 +105,7 @@ Fenêtre d'historique d'Azure Cost Analysis :
 
 ### Calcul pas à pas (plateforme data, T1)
 Hypothèses : part fixe (socle réseau, catalogues, monitoring) **5 000 €/mois** ; coût variable **25 €/To** ; volumes annoncés par le métier : 160, 170, 190 To ; optimisation prévue (Photon + compaction) : −10 % sur le coût variable à partir de février.
+
 | Mois | Volume | Coût unitaire | Variable | Fixe | Total |
 |---|---|---|---|---|---|
 | Janvier | 160 To | 25,00 | 4 000 | 5 000 | **9 000 €** |
@@ -107,12 +114,13 @@ Hypothèses : part fixe (socle réseau, catalogues, monitoring) **5 000 €/mois
 | **T1** | 520 To | | | | **27 100 €** |
 
 ### Changements prévus à intégrer
+
 | Changement | Effet | Exemple chiffré |
 |---|---|---|
 | **Lancement** produit ou nouveau client | Nouveau driver ou volume supplémentaire | +40 To en mars × 22,50 = +900 € |
 | **Migration** | Coûts doublés pendant la bascule, puis extinction | Ancien et nouveau système en parallèle 2 mois |
-| **Optimisation** (Run : opportunités d'usage incluses) | Baisse du coût unitaire | −10 % ci-dessus |
-| **Expiration d'un engagement** | Retour au tarif on-demand | Voir ci-dessous |
+| **Optimisation d'usage** (citée en Run) | Baisse du coût unitaire | −10 % ci-dessus |
+| **Expiration d'un engagement** (bonne pratique, non citée par la page) | Retour au tarif on-demand | Voir ci-dessous |
 | **Achat d'engagement** | Baisse du coût effectif amorti | Inverse du cas ci-dessous |
 
 Expiration : un compute à **20 000 €/mois effectif** bénéficie d'une remise d'engagement de 40 %. Si l'engagement expire fin mars sans renouvellement, l'équivalent on-demand = 20 000 ÷ 0,6 ≈ **33 333 €** → **+13 333 €/mois** à partir d'avril. Une prévision trend-based ne le voit pas ; une prévision qui intègre le portefeuille d'engagements, si ([Portefeuille](../03-optimisation-tarif/04-portefeuille.md)).
@@ -133,9 +141,10 @@ Tendance pour décembre : **36 000 €** ; historique : décembre pèse en moyen
 - Sans indice : alerte de dépassement « surprise » chaque décembre, alors que le pic est prévisible.
 - Avec l'outil natif Azure, le lookback de 90 jours au maximum ne capte pas un cycle **annuel** : ajouter l'indice soi-même.
 
-## Accuracy et drift
+## Précision et dérive de la prévision
 
 ### Forecast Accuracy Rate
+
 | Variante | Formule |
 |---|---|
 | Spend | `(Forecasted Public Cloud Spend − Actual Public Cloud Spend) / Forecasted Public Cloud Spend` |
@@ -151,6 +160,7 @@ Calculs :
 
 ### Décomposer l'écart : volume vs coût unitaire
 Prévision : 500 To × 30 € = 15 000 €. Réel : 520 To pour 16 500 € (coût unitaire réel 16 500 ÷ 520 ≈ 31,73 €/To).
+
 | Effet | Formule | Montant |
 |---|---|---|
 | Volume | (V réel − V prévu) × u prévu = 20 × 30 | **600 €** |
@@ -164,7 +174,8 @@ Lecture : 40 % de l'écart vient du métier (plus de volume, plutôt une bonne n
 - Mesure la **stabilité** du modèle : changements de priorités, rightsizing, effets des engagements.
 - Exemple : prévision T2 faite en janvier 120 k€, refaite en mars 132 k€ → (132 − 120) ÷ 120 = **+10 %**. Un drift élevé et répété signale des hypothèses fragiles ou des changements non annoncés.
 
-## Tableaux de comparaison / de décision
+## Tableaux de comparaison et de décision
+
 | Méthode | Principe | Maturité | Point faible |
 |---|---|---|---|
 | Historique | Prolonger la dépense passée | Crawl | Rate croissance et ruptures |

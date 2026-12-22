@@ -2,13 +2,15 @@
 > Fiche détaillée du sujet « Leviers » de la mind map de [03 — Optimiser le tarif](../03-optimisation-tarif.md). Domaine officiel : **Optimizations** (thème du cours, côté tarif) ; capability **Rate Optimization** du domaine *Optimize Usage & Cost*.
 
 ## L'essentiel en 5 lignes
-- **Rate Optimization** (optimisation du tarif) : *« Driving rate efficiency through a combination of strategic vendor use, negotiated discounts, commitment discounts »* et d'autres mécanismes de prix ; on agit sur le **taux** payé, pas sur la quantité consommée (Coût = quantité × taux).
-- Deux familles d'engagement : **resource-based** (Reserved Instances AWS, Azure Reservations, resource-based CUD Google) et **spend-based** (Savings Plans AWS, savings plans Azure, compute flexible CUD et Flexible Savings Plans Google). **Plus c'est restrictif et long, plus c'est remisé.**
-- Remises maximales affichées (déc. 2026) : AWS Standard RI **72 %**, EC2 Instance SP **72 %**, Convertible RI et Compute SP **66 %**, SageMaker AI SP **64 %**, Database SP **35 %** ; Azure savings plan compute **65 %**, databases **35 %** ; Google resource-based CUD **55 %** (**70 %** memory-optimized), flex CUD **28 % / 46 %**.
-- **Spot** = capacité excédentaire interruptible : AWS préavis **2 min**, Azure **30 s** (Scheduled Events, *best effort*), Google jusqu'à **91 %** de remise, préavis 0 s par défaut ou 120 s puis arrêt *best effort* ≤ 30 s.
-- Leviers hors engagement : **remises négociées** (AWS Private Pricing, Azure MACC), **licences** (Azure Hybrid Benefit : 8 licences cœur minimum par VM, flag sans redémarrage), **pre-purchase** (Azure Databricks DBCU), Dev/Test, marketplace, crédits.
+- **Principe** : on baisse le **taux** payé, pas la quantité ; un engagement est un **coupon** de facturation, pas une ressource.
+- Deux familles : **resource-based** (RI, reservations, CUD resource-based) et **spend-based** (Savings Plans, flex CUD). Plus c'est restrictif et long, plus c'est remisé.
+- Remises max : Standard RI, EC2 Instance SP **72 %** ; Convertible RI, Compute SP **66 %** ; Azure compute **65 %** ; Database SP **35 %**.
+- **Spot** = capacité excédentaire reprise à tout moment : AWS jusqu'à **90 %**, préavis **2 min** ; Azure **30 s** ; Google jusqu'à **91 %**.
+- Hors engagement : **remises négociées** (AWS Private Pricing, MACC), **licences** (Hybrid Benefit : 8 cœurs minimum par VM), **pre-purchase** DBCU, Dev/Test, crédits.
 
 ## Vue d'ensemble : la boîte à outils du tarif
+Définition du Framework : *« Driving rate efficiency through a combination of strategic vendor use, negotiated discounts, commitment discounts »* et d'autres mécanismes de prix. On agit sur le **taux** (Coût = quantité × taux).
+
 Le Framework range les activités de Rate Optimization en quatre blocs :
 
 | Bloc d'activités (Framework) | Contenu | Qui pilote |
@@ -23,7 +25,7 @@ Le Framework range les activités de Rate Optimization en quatre blocs :
 | Engagement par ressource | *Resource-based* | Standard / Convertible RI | Reservations (VM, SQL, Cosmos DB…) | Resource-based CUD |
 | Engagement en dépense | *Spend-based* | Compute / EC2 Instance / SageMaker AI / Database SP | Savings plan for compute / for databases | Compute flexible CUD, Flexible Savings Plans, CUD par service |
 | Interruptible | Prix dynamique | Spot Instances | Spot VMs | Spot VMs (ex-preemptible) |
-| Remise négociée | Contrat global | AWS Private Pricing (ex-EDP) | MACC, prix négociés (ACD) | Commit contractuel (à vérifier selon contrat) |
+| Remise négociée | Contrat global | AWS Private Pricing (ex-EDP) | MACC, prix négociés (ACD) | Accord de dépense négocié (conditions propres au contrat) |
 | Licences | Réutiliser l'existant | BYOL | Azure Hybrid Benefit | BYOL, CUD de licences (SLES, RHEL) |
 | Offres programme | Tarif spécifique | Crédits, programmes de migration | Dev/Test, pre-purchase (DBCU Databricks…) | Crédits, programmes |
 
@@ -31,11 +33,12 @@ Bases (définitions, personas, maturité) : fiche FOCP [Rate Optimization](../..
 
 **Idée clé** : un engagement n'est **pas une ressource**. AWS le dit pour les RI : *« Reserved Instances are not physical instances, but rather a billing discount »*. C'est un **coupon** appliqué à de l'usage qui tourne déjà : l'usage non couvert paie le tarif à la demande, le coupon non consommé est payé quand même. Les savings plans Azure sont *« billing offers; they don't affect the runtime state of your resources »*.
 
-## Reservations, RI, CUD (resource-based)
+## Engagements par ressource : RI, reservations, CUD
 ### Principe
 On s'engage sur une **quantité** d'une ressource précise (famille, région, parfois OS, tenancy, zone) pendant 1 ou 3 ans. C'est la remise la plus forte, mais la moins flexible : si l'usage change de famille, de région ou de service, le coupon reste vide.
 
 ### AWS Reserved Instances
+
 | | Standard RI | Convertible RI |
 |---|---|---|
 | Remise max | **72 %** (moyenne ~40 % en 1 an, ~60 % en 3 ans) | **66 %** (moyenne ~31 % en 1 an, ~54 % en 3 ans) |
@@ -48,10 +51,10 @@ On s'engage sur une **quantité** d'une ressource précise (famille, région, pa
 - Les frais *Dedicated* de 2 $/h par région ne sont pas remisés par les Savings Plans.
 
 ### Azure Reservations
-- 1 ou 3 ans, pour VM, SQL Database / Managed Instance, Cosmos DB, stockage, App Service, Dedicated Host, etc. Certains services ne les acceptent pas (ex. Azure SQL serverless, Cosmos DB serverless).
-- Paiement **upfront ou mensuel**, **même coût total**, sans frais (pas de mensuel pour SUSE, Red Hat, pre-purchase).
+Même mécanique générique (1 ou 3 ans, produit, région, taille). Référence du détail Azure (scopes, paiement, échanges) : [Engagements Azure](../06-azure-databricks-finops/02-engagements-azure.md). Compléments :
+- Services sans reservation : ex. Azure SQL serverless, Cosmos DB serverless. Paiement mensuel sans frais, **même coût total** (pas de mensuel pour SUSE, Red Hat, pre-purchase).
 - VM : option **Optimize for** = *instance size flexibility* (défaut en scope shared) ou **capacity priority** (scope single seulement), qui priorise la capacité du datacenter pour ces VMs.
-- Achat : rôle intégré **Owner** ou **Reservation Purchaser** sur une subscription éligible (un rôle personnalisé équivalent ne suffit pas) ; la politique EA/MCA **Reserved Instances** peut réserver l'achat aux admins.
+- Achat : rôle intégré **Owner** ou **Reservation Purchaser** (un rôle personnalisé équivalent ne suffit pas) ; la politique EA/MCA **Reserved Instances** peut réserver l'achat aux admins.
 
 ### Google Cloud resource-based CUD
 - Porte sur des **vCPU, de la mémoire, des GPU, du Local SSD, des sole-tenant nodes, des licences d'OS** (et la capacité Exapool), pas sur une taille de machine.
@@ -64,11 +67,12 @@ VM à 0,200 $/h en pay-as-you-go ; reservation 3 ans à 0,088 $/h effectif.
 - Coût total = 0,088 × 8 760 × 3 = **2 312,64 $** par VM (upfront ou 64,24 $/mois sur 36 mois, même total).
 - Économie si utilisée 100 % du temps : (0,200 − 0,088) × 8 760 = **981 $/an** par VM.
 
-## Savings plans (spend-based)
+## Engagements en dépense : savings plans et flex CUD
 ### Principe
 On s'engage sur une **dépense horaire** (en $/h **au tarif remisé**), pas sur une ressource. Le plan s'applique à tout usage éligible, quelle que soit la famille, la région ou le service, dans les limites du type de plan. Remise un peu moindre, flexibilité bien plus grande.
 
 ### AWS Savings Plans
+
 | Type | Remise max | Couvre | Terme / paiement |
 |---|---|---|---|
 | **Compute SP** | **66 %** | EC2 toutes familles, tailles, régions, OS, tenancy ; **Fargate**, **Lambda** | 1 ou 3 ans ; All / Partial / No Upfront |
@@ -80,16 +84,12 @@ On s'engage sur une **dépense horaire** (en $/h **au tarif remisé**), pas sur 
 - Les SP Compute et EC2 Instance couvrent les instances EC2 sous EMR, EKS et ECS ; les frais EKS eux-mêmes ne sont pas couverts.
 
 ### Azure savings plans
-| Type | Remise max | Couvre |
-|---|---|---|
-| **Savings plan for compute** | **65 %** | VM, App Service, Functions premium, Container Instances, Dedicated Host, Container Apps, Spring Apps Enterprise ; **infrastructure uniquement** (ni logiciel, ni réseau, ni stockage) |
-| **Savings plan for databases** | **35 %** | SQL Database (dont Hyperscale, serverless), SQL MI, PostgreSQL, MySQL, Cosmos DB, DocumentDB, DMS, licences horaires SQL Server sur VM et Arc ; **infrastructure et IP logicielle** |
-
-- 1 ou 3 ans ; paiement upfront ou mensuel, **même coût total** ; remise par compteur qui dépend du **terme**, pas du montant engagé.
-- Réservé aux contrats **EA, MCA, MPA**. **Ni annulation ni remboursement.** Renouvellement automatique **désactivé par défaut**.
-- On peut acheter un savings plan en **échangeant (trade-in)** des reservations compute ou database (voir [Règles](05-regles.md)).
+- **For compute** (jusqu'à **65 %**, infrastructure seulement : ni logiciel, ni réseau, ni stockage) et **for databases** (jusqu'à **35 %**, infrastructure **et** IP logicielle SQL).
+- 1 ou 3 ans, contrats EA, MCA, MPA ; **ni annulation ni remboursement** ; on peut y entrer par **trade-in** de reservations (voir [Règles](05-regles.md)).
+- Liste des services couverts, paiement et application horaire : [Engagements Azure](../06-azure-databricks-finops/02-engagements-azure.md).
 
 ### Google Cloud spend-based
+
 | Offre | Remise | Couvre |
 |---|---|---|
 | **Compute flexible CUD** | **28 %** (1 an) / **46 %** (3 ans) sur Compute Engine généraliste ; Cloud Run à requêtes et Cloud Run functions : 17 % | Compute Engine, GKE, Cloud Run, tout projet et toute région du billing account ; ni réseau, ni GPU |
@@ -99,13 +99,13 @@ On s'engage sur une **dépense horaire** (en $/h **au tarif remisé**), pas sur 
 ### Calcul : un savings plan s'exprime en dollars remisés
 Engagement de **7 $/h** sur un plan où l'usage éligible est remisé de **30 %** : 7 ÷ (1 − 0,30) = **10 $/h d'usage on-demand** couvert. Pour couvrir 60 $/h ODE (*on-demand equivalent*) à 30 %, il faut saisir 60 × 0,7 = **42 $/h**. Confondre les deux = sur-engagement de 43 %.
 
-## Spot
+## Spot : la capacité interruptible
 ### Ce que c'est
 Capacité excédentaire du fournisseur, vendue avec une forte remise, **reprise à tout moment**. Pas d'engagement, pas de SLA.
 
 | | AWS Spot Instances | Azure Spot VMs | Google Spot VMs |
 |---|---|---|---|
-| Remise | Variable (souvent citée « jusqu'à 90 % », à vérifier sur la page de prix) | Variable selon région et SKU | Jusqu'à **91 %** ; prix modifiable une fois par jour |
+| Remise | Jusqu'à **90 %** du prix on-demand | Variable selon région et SKU | Jusqu'à **91 %** ; prix modifiable une fois par jour |
 | Préavis | **2 minutes** (événement EventBridge, métadonnée `spot/instance-action`) ; vérifier toutes les 5 s | Jusqu'à **30 s** via **Scheduled Events**, *best effort* | Préavis configurable **0 s (défaut) ou 120 s** (120 s recommandé), puis arrêt *best effort* **≤ 30 s** |
 | À l'éviction | *stop*, *terminate* ou *hibernate* | ***Deallocate*** (défaut, disques facturés, quota consommé) ou ***Delete*** | ***STOP*** (défaut) ou ***DELETE*** |
 | Particularités | Rebalance recommendation | Prix max en USD ou **`-1`** (jamais évincé pour raison de prix, jamais au-dessus du prix standard) ; pas de B-series ; pas de conversion VM standard ↔ Spot | Pas de durée maximale sauf limite fixée ; successeur des preemptible VMs |
@@ -128,19 +128,19 @@ Batch de 1 000 vCPU·h à 0,05 $/h on-demand (coût de référence **50 $**). Sp
 - **Shortfall** : si l'engagement n'est pas atteint, la différence est généralement due (clauses à lire dans chaque contrat).
 - Les remises négociées **se cumulent en général** avec les engagements (le RI ou le SP s'applique sur le prix négocié) ; les recommandations Azure tiennent compte des prix négociés.
 
-## Hybrid Benefit et BYOL
+## Licences : Hybrid Benefit et BYOL
 ### Azure Hybrid Benefit (AHB)
+
 | Licence | Condition | Effet |
 |---|---|---|
 | **Windows Server** | Licences cœur avec **Software Assurance** active ou abonnement éligible | VM facturée au tarif de base (sans la licence Windows) |
 | **SQL Server** | Software Assurance ou abonnement éligible | Remise sur SQL Database / MI en vCore, SQL Server sur VM |
-| **RHEL / SLES** | Abonnement éligible (à vérifier selon l'offre) | Retire la licence Linux payante |
+| **RHEL / SLES** | RHEL : compte inscrit à **Red Hat Cloud Access** ; SLES : abonnement SUSE (modèle BYOS) | Retire la licence Linux payante (`licenseType` `RHEL_BYOS` / `SLES_BYOS`) |
 
 - **Minimum 8 licences cœur par VM** (Standard ou Datacenter) : une VM de 4 cœurs consomme 8 licences ; une VM de 12 cœurs en consomme 12. **1 licence processeur = 16 licences cœur.**
 - Activation par le **flag `licenseType`** : *« doesn't cause the system to restart »*, seule une métadonnée change.
 - Valable **seulement pendant** la Software Assurance ou l'abonnement : à l'échéance, renouveler, désactiver l'AHB ou décommissionner.
 - **Se cumule** avec reservations et savings plans, qui ne couvrent que l'infrastructure.
-- Droit de double usage pendant une migration : **180 jours** (conditions exactes à vérifier dans les Product Terms).
 
 ```bash
 # Nouvelle VM avec AHB
@@ -162,17 +162,18 @@ Parc : 10 VMs de 4 cœurs et 2 VMs de 16 cœurs. Licences = 10 × 8 + 2 × 16 = 
 - **Dev/Test pricing** : tarifs réduits pour les subscriptions de développement (offre MS-AZR-0148P en EA).
 - **Azure Databricks pre-purchase** : achat de **DBCU** (*Databricks commit units*) pour 1 ou 3 ans, consommés **à tout moment du terme** (pas d'expiration horaire) ; couvre **uniquement les DBU** (pas les VMs, le stockage ni le réseau) ; décompte au ratio du prix catalogue (exemple Microsoft : 0,55 DBCU par DBU *All-purpose Premium*, 0,30 par DBU *Jobs Premium*) ; **ni annulation ni échange**.
 - **Crédits** (migration, startups, partenaires) : réduisent la facture mais **expirent** ; à tracer à part (FOCUS `ChargeCategory = Credit`).
-- **IA générative** (paper *FinOps for AI Overview*) : *pay-per-token* pour l'usage variable (risque : consommation sans plafond) ; **provisioned throughput** = *« Fixed block of throughput, billed whether used or not »*, risque de faible utilisation, modéliser l'utilisation de rentabilité avant d'acheter ; **batch** = remise contre délai (montant à vérifier par fournisseur) ; **spot + checkpointing** pour l'entraînement. Voir [IA et GenAI](../02-optimisation-usage/08-ia-genai.md).
+- **IA générative** (paper *FinOps for AI Overview*) : *pay-per-token* pour l'usage variable (risque : consommation sans plafond) ; **provisioned throughput** = *« Fixed block of throughput, billed whether used or not »*, risque de faible utilisation, modéliser l'utilisation de rentabilité avant d'acheter ; **batch** = remise contre délai (ex. Azure OpenAI Batch : **50 %** moins cher que le global standard, délai cible **24 h**) ; **spot + checkpointing** pour l'entraînement. Voir [IA et GenAI](../02-optimisation-usage/08-ia-genai.md).
 
 ### Calcul : dimensionner des DBCU
 Prévision annuelle : 100 000 DBU *All-purpose Premium* et 200 000 DBU *Jobs Premium*. DBCU = 100 000 × 0,55 + 200 000 × 0,30 = **115 000 DBCU/an**. Photon augmente le nombre de DBU : l'intégrer à la prévision.
 
-## Cas data engineer : Azure Databricks
+## Cas data engineer : Azure Databricks (approfondissement)
 - Cluster **classique** = **VMs Azure** (reservations, savings plan compute, Spot pour les workers) **+ DBU** (seulement le pre-purchase DBCU).
-- **Serverless** : le calcul est inclus dans le DBU, aucune reservation VM ne s'applique (à vérifier selon le contrat Databricks).
+- **Serverless** : le calcul tourne dans le **compte Azure Databricks**, pas dans votre subscription ; il est facturé en DBU, donc aucune reservation ni aucun savings plan VM ne s'y applique.
 - Détails : [Leviers Azure Databricks](../06-azure-databricks-finops/07-leviers.md) et [Coûts Databricks (DE Professional)](../../../02-databricks-de-professional/topics/05-cost-performance/07-couts.md).
 
 ## Tableaux de comparaison / de décision
+
 | Profil de workload | Levier | Pourquoi |
 |---|---|---|
 | Socle 24/7 stable, même famille et région depuis des mois | **Resource-based**, 3 ans si roadmap sûre | Remise maximale, faible risque |
@@ -186,6 +187,8 @@ Prévision annuelle : 100 000 DBU *All-purpose Premium* et 200 000 DBU *Jobs Pre
 | Grosse dépense multi-services sur plusieurs années | **Remise négociée** + engagements | Remise sur tout le catalogue |
 | Inférence GenAI à débit élevé et stable | **Provisioned throughput** sur le plancher | Payé utilisé ou non |
 | Inférence GenAI variable ou expérimentale | **Pay-per-token** | Les modèles changent vite |
+| Traitements IA non urgents (classification de masse, embeddings, évaluations) | **Batch** (tarif remisé, résultat différé) | Remise contre délai |
+| Training ou fine-tuning GPU planifié | **Réservation de capacité GPU** si la capacité est rare ; **Spot + checkpointing** si interruptible | La disponibilité GPU compte autant que le prix |
 
 | Critère | Resource-based | Spend-based | Spot |
 |---|---|---|---|
@@ -267,6 +270,9 @@ Seulement les **DBU** (pas les VMs, le stockage ni le réseau), consommés à to
 Services AWS éligibles, **Savings Plans**, **AWS Support** et achats **Marketplace** qualifiés.
 </details>
 
+## Points non confirmés
+- Droit de double usage Hybrid Benefit pendant une migration (souvent cité **180 jours**) : conditions par édition dans les *Microsoft Product Terms*, non lues ici.
+
 ## Sources
 - https://www.finops.org/framework/capabilities/rate-optimization/ — définition, blocs d'activités, personas
 - https://www.finops.org/wg/commitment-based-discounts-overview/ — resource vs spend-based, exemples par fournisseur
@@ -282,6 +288,10 @@ Services AWS éligibles, **Savings Plans**, **AWS Support** et achats **Marketpl
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/manage-reserved-vm-instance — capacity priority
 - https://learn.microsoft.com/en-us/azure/virtual-machines/spot-vms — éviction, 30 s, prix max -1
 - https://learn.microsoft.com/en-us/azure/virtual-machines/windows/hybrid-use-benefit-licensing — 8 cœurs, 16 par processeur, sans redémarrage
+- https://learn.microsoft.com/en-us/azure/virtual-machines/linux/azure-hybrid-benefit-linux — RHEL (Red Hat Cloud Access), SLES BYOS
+- https://aws.amazon.com/ec2/spot/ — Spot jusqu'à 90 %
+- https://learn.microsoft.com/en-us/azure/ai-foundry/openai/how-to/batch — Batch 50 % moins cher, 24 h
+- https://learn.microsoft.com/en-us/azure/databricks/getting-started/high-level-architecture — compute serverless dans le compte Databricks
 - https://learn.microsoft.com/en-us/marketplace/azure-consumption-commitment-benefit — MACC et Marketplace à 100 %
 - https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/prepay-databricks-reserved-capacity — DBCU, ratios 0,55 / 0,30
 - https://docs.cloud.google.com/compute/docs/instances/committed-use-discounts-overview — CUD resource-based 55 / 70 %, flex 28 / 46 %

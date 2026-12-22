@@ -2,15 +2,61 @@
 > Fiche détaillée du sujet « Cloud journey » de la mind map de [01 — Comprendre les coûts et les allouer](../01-comprendre-couts-allocation.md). Domaine officiel : **Cloud Journey for Organizations** (thème du cours FCE), capabilities *Data Ingestion*, *Allocation*, *Reporting & Analytics* et *Anomaly Management* du domaine **Understand Usage & Cost**.
 
 ## L'essentiel en 5 lignes
-- Les besoins FinOps de l'ingénieur **évoluent avec l'adoption du cloud** : console native et budgets au début, exports et tags obligatoires en croissance, pipeline de données **FOCUS** multi-sources à l'échelle, coût intégré aux outils des développeurs en régime établi.
-- Règle du Framework (Data Ingestion) : le but n'est **pas** *« to amass the largest and most granular dataset available in real-time »*, mais d'intégrer la donnée qui apporte de la valeur **au niveau de maturité actuel**.
-- Ce qui ne se rattrape pas doit être fait **tôt** : structure de comptes, tags obligatoires, activation des exports (GCP n'ajoute pas l'historique pour un dataset régional ; un tag posé aujourd'hui ne recolore pas le passé).
-- Une migration *lift & shift* transporte le surdimensionnement on-premises : les premiers gros gains viennent de l'**usage** (rightsizing, extinction), le **tarif** (engagements) vient ensuite, sur la base stable.
-- Chaque capability a son Crawl / Walk / Run : par exemple Data Ingestion passe de *« Cloud-provider tools which don't require specific data ingestion »* (Crawl) à *« a unified data repository »* (Run).
+- **Principe** : le cloud rend la dépense variable et décidée par les ingénieurs ; leurs besoins de données FinOps grandissent avec l'adoption, au rythme de la valeur.
+- Le Framework s'applique : six principes, dont « chacun est responsable de son usage », et un cycle Inform → Optimize → Operate parcouru en boucle.
+- Quatre stades : console et budgets, puis exports et tags obligatoires, puis pipeline **FOCUS** multi-sources, enfin coût dans les outils des développeurs.
+- À faire **tôt**, car irrattrapable : structure de comptes, tags obligatoires, exports activés. Un tag posé aujourd'hui ne recolore pas le passé.
+- Après un *lift & shift*, optimiser l'**usage** d'abord (rightsizing, extinction), puis le **tarif** (engagements) sur la base devenue stable.
 
-> Le contenu du module *Cloud Journey for Organizations* du cours (learn.finops.org) n'est pas lisible sans compte. Les stades ci-dessous sont une **synthèse** construite à partir des pages de capabilities du Framework et des docs fournisseurs ; les noms de stades ne sont pas officiels.
+## Pourquoi le cloud change le rôle de l'ingénieur
+### De l'achat central à la dépense variable et distribuée
 
-## Vue d'ensemble : quatre stades (synthèse)
+| | Datacenter (avant) | Cloud (après) |
+|---|---|---|
+| Qui engage la dépense | Achats et finance, par commandes de matériel planifiées | **Chaque ingénieur**, en provisionnant à la demande |
+| Rythme | Cycles d'achat de plusieurs mois, amortissement (capex) | À la seconde ou à l'heure, facture qui suit l'usage (opex) |
+| Prévisibilité | Coût fixe, connu d'avance | Coût **variable**, qui bouge à chaque déploiement |
+| Levier d'économie | Négocier l'achat | Concevoir, dimensionner, éteindre, puis engager |
+
+Conséquence : la finance ne peut plus contrôler seule la dépense. Le FinOps donne aux ingénieurs la donnée et la responsabilité du coût, avec l'appui d'une équipe centrale.
+
+Définition officielle (FinOps Foundation) : *« FinOps is an operational framework and cultural practice which maximizes the business value of technology, enables timely data-driven decision making, and creates financial accountability through collaboration between engineering, finance, and business teams. »*
+
+### Les six principes, lus par l'ingénieur
+
+| Principe (officiel) | Ce qu'il demande à l'ingénieur |
+|---|---|
+| *Teams need to collaborate* | Travailler avec Finance, Product et Leadership, au rythme de chaque catégorie technologique |
+| *Business value drives technology decisions* | Arbitrer coût, vitesse et qualité ; raisonner en coût unitaire plutôt qu'en total |
+| *Everyone takes ownership for their technology usage* | Porter le coût de la conception à l'exploitation ; le coût est une métrique de premier rang dès le début du cycle de développement |
+| *FinOps data should be accessible, timely, and accurate* | Exposer la donnée de coût dès qu'elle existe ; boucles de retour courtes ; normaliser avec FOCUS |
+| *FinOps should be enabled centrally* | Laisser l'équipe centrale gérer tarifs et engagements ; l'ingénieur se concentre sur l'**usage** |
+| *Take advantage of the variable cost model of the cloud* | Acheter la capacité « juste à temps », planifier de façon itérative, ajuster l'architecture en continu |
+
+Détail des principes : fiche FOCP [Six principes](../../../03-finops-practitioner/topics/01-principes-scopes-personas/02-six-principes.md).
+
+### Le cycle Inform, Optimize, Operate
+
+| Phase | Définition officielle | Exemple côté ingénieur |
+|---|---|---|
+| **Inform** | Examiner les données de coût, d'usage et d'efficacité | Exports, allocation par tags, showback, détection d'anomalies |
+| **Optimize** | Identifier les opportunités d'améliorer l'efficacité et la valeur | Repérer les VM surdimensionnées, les environnements de dev allumés la nuit |
+| **Operate** | Mettre en œuvre les changements identifiés en Optimize | Planifier l'arrêt automatique, imposer la règle aux nouveaux environnements, nommer un responsable du suivi |
+
+- Les phases tournent **en boucle** et rapidement ; deux équipes peuvent être dans des phases différentes au même moment.
+- Piège : Crawl, Walk, Run sont des niveaux de **maturité**, pas des phases.
+- Détail : fiches FOCP [Inform](../../../03-finops-practitioner/topics/02-phases-maturite/01-inform.md), [Optimize](../../../03-finops-practitioner/topics/02-phases-maturite/02-optimize.md), [Operate](../../../03-finops-practitioner/topics/02-phases-maturite/03-operate.md).
+
+### Le persona Engineering
+
+- **Objectif principal (officiel)** : *« Deliver technology solutions that balance cost, speed, and quality to achieve organizational objectives. »*
+- Le persona couvre toute personne qui conçoit ou livre de la technologie : développeurs, SRE, DevOps, architectes, data engineers, ingénieurs IA, platform engineering.
+- Activités attendues : choisir l'emplacement des ressources, rightsizer, n'allumer qu'au besoin, supprimer l'inutilisé, surveiller les anomalies.
+- Difficultés citées : incitations contradictoires (livrer vite, ajouter des fonctions, optimiser), manque de visibilité du coût des choix, propriétaire de service difficile à trouver.
+- Métriques citées : revenu par unité de coût d'infrastructure, coût par service déployé, taux d'utilisation, showback et chargeback.
+
+## Vue d'ensemble : quatre stades d'adoption (synthèse)
+
 | Stade | Situation typique | Besoin data / FinOps de l'ingénieur | Maturité |
 |---|---|---|---|
 | **Premiers workloads** | 1 compte / 1 subscription / 1 projet, quelques équipes, facture lisible à la main | Console native, budgets, structure de comptes propre dès le départ, tags minimaux | Crawl |
@@ -20,12 +66,13 @@
 
 Bases du modèle de maturité (Crawl / Walk / Run, maturité cible par capability) : voir la fiche FOCP [Maturity model](../../../03-finops-practitioner/topics/02-phases-maturite/05-maturity-model.md) et [Target maturity](../../../03-finops-practitioner/topics/02-phases-maturite/06-target-maturity.md). Ici on regarde ce que chaque stade **demande à l'ingénieur** en données, en outillage et en conventions.
 
-## Premiers workloads
+## Stade 1 : premiers workloads
 ### Situation
 - Un seul fournisseur, un seul compte (ou une poignée), peu d'équipes. La facture du mois se lit encore dans la console.
 - Le risque principal n'est pas le montant, c'est la **dette de structure** : tout ce qui n'est pas décidé maintenant (hiérarchie, tags, exports) coûtera cher à rattraper.
 
 ### Ce que l'ingénieur met en place
+
 | Action | Pourquoi maintenant | Exemple concret |
 |---|---|---|
 | **Structure de comptes** pensée pour l'allocation | La hiérarchie alloue sans tag ; changer de structure plus tard implique de migrer des ressources | AWS : Organization + OU `prod` / `nonprod` ; Azure : management group + une subscription par produit × environnement ; GCP : organization / folders / projects |
@@ -34,12 +81,17 @@ Bases du modèle de maturité (Crawl / Walk / Run, maturité cible par capabilit
 | **Activer les exports** même si personne ne les lit encore | Certains fournisseurs ne reconstituent pas l'historique | GCP : export BigQuery régional sans données rétroactives ; Azure et AWS permettent un rattrapage limité |
 | Outils **natifs** pour l'analyse | Suffisant à ce stade, coût nul | Cost analysis (Azure), Cost Explorer (AWS), rapports Cloud Billing (GCP) |
 
+### Repères Framework à ce stade (Crawl)
+- Data Ingestion : *« Decision to use Cloud-provider tools which don't require specific data ingestion »* ; données analysées séparément, sans normalisation ; Cost Visibility Delay de l'ordre d'un mois.
+- Allocation : *« Ownership and metadata are recorded manually and inconsistently, after deployment »*.
+- Anomaly Management : *« Manually checking for anomalous spending using reporting »*.
+
 ### Ce qu'il ne faut pas faire
 - Construire un data lake multi-cloud de coûts pour un seul compte : le Framework demande de dimensionner la donnée à la valeur actuelle.
 - Acheter des engagements sur 3 ans avant de connaître le profil d'usage : l'engagement vient **après** la stabilisation et le rightsizing (voir [Leviers de tarif](../03-optimisation-tarif/01-leviers.md)).
 - Repousser les tags « à plus tard » : AWS permet d'activer rétroactivement une clé de tag sur 12 mois (*backfill*), mais **sans ajouter de tag aux usages passés** des ressources qui ne le portaient pas.
 
-## Croissance multi comptes
+## Stade 2 : croissance, plusieurs comptes et équipes
 ### Situation
 - Plusieurs comptes ou subscriptions (par produit, par environnement), plusieurs équipes, premiers engagements (réservations, savings plans).
 - La question devient « **qui** dépense quoi ? » : le showback par équipe apparaît.
@@ -52,6 +104,7 @@ Bases du modèle de maturité (Crawl / Walk / Run, maturité cible par capabilit
 5. **Règles de coûts partagés** documentées : support, taxes, réseau hub, engagements inutilisés.
 
 ### Repères Framework à ce stade (Walk)
+
 | Capability | Description Walk (page officielle) |
 |---|---|
 | Data Ingestion | *« Normalizing cost metrics between sources to provide consistent repository »* ; données au niveau ressource de plusieurs sources, contrôles de complétude |
@@ -59,12 +112,13 @@ Bases du modèle de maturité (Crawl / Walk / Run, maturité cible par capabilit
 | Anomaly Management | *« Context-relevant thresholds »* ; *« Unexpected spending automatically routed to responsible teams »* |
 | Reporting & Analytics | Vues personnalisées, suivi de KPIs, showback, enrichissement, prévisions et détection d'anomalies ; début du self-service |
 
-## Échelle multi cloud
+## Stade 3 : échelle, multi-cloud et SaaS
 ### Situation
 - Plusieurs clouds, des SaaS facturés à l'usage (Databricks, Snowflake, API de modèles IA), des clusters Kubernetes mutualisés, des centaines d'équipes.
 - Chaque fournisseur a son schéma, ses noms de services, sa devise, sa granularité : sans normalisation, aucun rapport transverse n'est fiable.
 
 ### Ce que l'ingénieur met en place
+
 | Brique | Rôle | Fiche |
 |---|---|---|
 | **Pipeline** ingest → normalize → enrich → store → serve | Dépôt unique, idempotent, contrôlé | [Données de facturation](03-donnees-facturation.md) |
@@ -80,12 +134,13 @@ Bases du modèle de maturité (Crawl / Walk / Run, maturité cible par capabilit
 - Anomaly Management : *« Automation created to detect, suggest resolution, or resolve anomalous spending alerts »*.
 - Reporting & Analytics : jeux de données combinés en une source, écart prévu / réalisé remonté automatiquement dès qu'un seuil est franchi.
 
-## Optimisation continue : le coût comme métrique d'ingénierie
+## Stade 4 : optimisation continue, le coût comme métrique d'ingénierie
 - Le coût est affiché là où travaillent les ingénieurs (*data in the path*) : tableau de bord du service, pull request, ticket.
 - **Shift left** : estimation du coût avant déploiement, revue d'architecture, garde-fous en CI/CD (voir [Shift left](../04-valeur-prevision/03-shift-left.md) et [CI/CD](../05-automatisation-gouvernance/05-ci-cd.md)).
 - Les anomalies sont rapprochées des déploiements ; les lancements prévus sont annoncés pour ajuster l'attendu.
 
 ## Règle transverse : dimensionner la donnée à la valeur
+
 | Signal | Investissement data adapté |
 |---|---|
 | Mono-fournisseur, faible dépense, peu d'équipes | Outils natifs, budgets, exports activés « pour plus tard » |
@@ -94,9 +149,10 @@ Bases du modèle de maturité (Crawl / Walk / Run, maturité cible par capabilit
 | Cluster partagé, plateforme data partagée | Métriques d'usage (K8s, DBU) jointes à la facture |
 | Décisions produit pilotées par le coût unitaire | Données business jointes (transactions, clients) |
 
-Le Framework le formule ainsi pour Data Ingestion : les besoins de données doivent évoluer avec la maturité, la variété des services et les politiques de l'organisation.
+Le Framework le formule ainsi pour Data Ingestion : le but n'est **pas** *« to amass the largest and most granular dataset available in real-time »*, mais d'intégrer la donnée qui apporte de la valeur **au niveau de maturité actuel**. Les besoins de données évoluent avec la maturité, la variété des services et les politiques de l'organisation.
 
 ### KPIs Data Ingestion utiles pour piloter le parcours
+
 | KPI | Formule officielle | Lecture |
 |---|---|---|
 | **Cost Visibility Delay** | Time of Displaying Cost − Time of Cost Generation | Crawl : de l'ordre d'**un mois** ; vise J+1 |
@@ -114,7 +170,8 @@ Exemple : export quotidien livré à 06:00 UTC, pipeline terminé à 07:30, dash
 - Prévoir le **double run** (ancien et nouveau en parallèle) dans la prévision : c'est un coût attendu, pas une anomalie.
 - Les flux entre l'on-premises et le cloud (sortie de données, réplication) deviennent des coûts de transfert à estimer.
 
-## Les questions auxquelles la donnée doit répondre, par stade
+## Les questions auxquelles la donnée doit répondre, par stade (approfondissement)
+
 | Stade | Question typique | Données minimales | Exemple de requête (FOCUS) |
 |---|---|---|---|
 | Premiers workloads | Combien dépense-t-on ce mois et sur quel service ? | Console native ou export brut | `SUM(BilledCost) GROUP BY ServiceName` |
@@ -135,6 +192,7 @@ GROUP BY ALL ORDER BY effective_cost DESC;
 La ligne `(untagged)` reste **visible** dans le rapport : la masquer ferait croire à une allocation complète.
 
 ## Signaux de passage au stade suivant
+
 | Signal observé | Ce qu'il révèle | Investissement suivant |
 |---|---|---|
 | Les équipes demandent « combien coûte mon service ? » à l'équipe centrale | Pas de self-service | Showback amorti, vues par tag |
@@ -154,6 +212,7 @@ Une entreprise migre une application web vers un cloud public.
 À chaque étape, l'investissement reste proportionné à la valeur : l'export activé au mois 1 ne coûte presque rien, mais sans lui l'historique de l'année 2 serait incomplet.
 
 ## Tableaux de comparaison / de décision
+
 | Question d'examen | Réponse attendue |
 |---|---|
 | Startup, un seul compte, premiers workloads : quel investissement data ? | Outils natifs, budgets, structure de comptes et tags dès le départ |
@@ -171,6 +230,10 @@ Une entreprise migre une application web vers un cloud public.
 | Optimisation continue | `EffectiveCost` + unités business | Outils des devs | Garde-fous CI/CD |
 
 ## Pièges d'examen
+- « Le cloud rend la dépense plus prévisible » → **non** : elle devient variable et distribuée, décidée par les ingénieurs au provisioning.
+- « Le coût cloud est l'affaire de la finance » → contraire au principe *Everyone takes ownership for their technology usage*.
+- « L'ingénieur doit acheter ses propres engagements » → non : tarifs et engagements sont **centralisés** (*FinOps should be enabled centrally*) ; l'ingénieur optimise l'usage.
+- Confondre phases (Inform, Optimize, Operate) et maturité (Crawl, Walk, Run) : mettre en place un arrêt planifié et sa règle, c'est la phase **Operate**.
 - Proposer un data lake FOCUS multi-cloud à une organisation qui démarre sur un seul compte : surdimensionné.
 - Proposer des engagements pluriannuels juste après une migration : on optimise l'usage d'abord.
 - Croire qu'un tag ajouté aujourd'hui recolore l'historique : en général non (le backfill AWS change le **statut d'activation** des clés, pas les tags des usages passés).
@@ -241,7 +304,32 @@ Non : il applique le statut d'activation actuel des clés aux 12 mois précéden
 Non : c'est un coût attendu, à prévoir dans le forecast et à documenter pour ne pas déclencher de faux positifs.
 </details>
 
+11. Quel changement explique que la dépense soit plus difficile à prévoir après une migration vers le cloud ?
+<details><summary>Réponse</summary>
+
+Les décisions de dépense passent d'achats de matériel centralisés et planifiés à des ingénieurs qui provisionnent à la demande : la dépense devient **variable et distribuée**.
+</details>
+
+12. Quel principe répond à « le coût cloud, c'est le problème de la finance » ?
+<details><summary>Réponse</summary>
+
+*Everyone takes ownership for their technology usage* : les ingénieurs portent le coût de la conception à l'exploitation.
+</details>
+
+13. Une équipe met en place des arrêts planifiés et une règle pour les nouveaux environnements, après les avoir identifiés. Quelle phase ?
+<details><summary>Réponse</summary>
+
+**Operate** : mise en œuvre des changements identifiés en Optimize.
+</details>
+
+## Points non confirmés
+- Les objectifs détaillés du module *Cloud Journey for Organizations* du cours FCE (learn.finops.org) ne sont pas publics. Les quatre stades et leurs noms sont une **synthèse** construite à partir des pages du Framework (principes, phases, persona Engineering, capabilities) et des docs fournisseurs ; le rappel du Framework est inclus car l'examen blanc et le cours le rattachent à ce thème.
+
 ## Sources
+- https://www.finops.org/framework/ et https://www.finops.org/introduction/what-is-finops/ — définition officielle de FinOps
+- https://www.finops.org/framework/principles/ — six principes
+- https://www.finops.org/framework/phases/ — Inform, Optimize, Operate, cycle itératif
+- https://www.finops.org/framework/persona/engineering/ — objectif, activités, difficultés et métriques du persona Engineering
 - https://www.finops.org/framework/capabilities/data-ingestion/ — définition, KPIs (Cost Visibility Delay, ETL Processing Time…), Crawl/Walk/Run, règle « valeur actuelle », mise à jour au moins quotidienne
 - https://www.finops.org/framework/capabilities/allocation/ — Crawl/Walk/Run (métadonnées manuelles → requises dans le template → précondition au provisioning)
 - https://www.finops.org/framework/capabilities/anomaly-management/ — maturité (routage automatique, automatisation de la résolution)
