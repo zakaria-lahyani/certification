@@ -1,6 +1,6 @@
 # AZ-104 — Microsoft Azure Administrator
 
-**Examen cible : vendredi 30 juillet 2027** · Préparation : 11 semaines (17 mai → 30 juil.) · ~65 h
+**Examen cible : vendredi 23 avril 2027** · Préparation : 9 semaines (22 févr. → 23 avr.) · ~68 h (~7,5 h par semaine) · 3e certification du plan, après DE Associate et FOCP (9 semaines au lieu de 11 : tu travailles déjà sur Azure) ; ensuite : [DE Pro](../02-databricks-de-professional/README.md)
 
 ## Fiche examen (guide d'étude officiel, compétences au 17 avril 2026)
 

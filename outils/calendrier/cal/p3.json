@@ -1,0 +1,2383 @@
+{
+ "semaines": [
+  {
+   "lundi": "2027-08-16",
+   "cert": "05",
+   "semaine": "S1",
+   "objectif": "Examen réservé, AZ-104 vérifiée, point de départ mesuré (practice assessment + 60 Q de diagnostic)",
+   "heures": 3.5
+  },
+  {
+   "lundi": "2027-08-23",
+   "cert": "05",
+   "semaine": "S2",
+   "objectif": "Tu choisis la bonne solution d'authentification et d'identité hybride (PHS, PTA, Cloud Sync, External ID)",
+   "heures": 4.0
+  },
+  {
+   "lundi": "2027-08-30",
+   "cert": "05",
+   "semaine": "S3",
+   "objectif": "Tu conçois la gouvernance, les secrets et le monitoring d'un tenant (domaine 1 bouclé)",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-09-06",
+   "cert": "05",
+   "semaine": "S4",
+   "objectif": "Tu choisis le service SQL, le tier et la protection des données relationnelles",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-09-13",
+   "cert": "05",
+   "semaine": "S5",
+   "objectif": "Tu choisis le stockage non relationnel et la plateforme d'analyse adaptés (domaine 2 bouclé)",
+   "heures": 7.5
+  },
+  {
+   "lundi": "2027-09-20",
+   "cert": "05",
+   "semaine": "S6",
+   "objectif": "Tu relies une exigence RPO/RTO à la bonne solution et tu calcules un SLA composite",
+   "heures": 7.5
+  },
+  {
+   "lundi": "2027-09-27",
+   "cert": "05",
+   "semaine": "S7",
+   "objectif": "Tu choisis compute, messagerie, API et déploiement selon la contrainte",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-10-04",
+   "cert": "05",
+   "semaine": "S8",
+   "objectif": "Tu conçois migration, connectivité et répartition de charge ; 1er examen blanc externe passé",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-10-11",
+   "cert": "05",
+   "semaine": "S9",
+   "objectif": "Examen blanc à ≥ 80 %, puis AZ-305 passée le 15 oct.",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-10-18",
+   "cert": "06",
+   "semaine": "S1",
+   "objectif": "Examen acheté, FOCP rafraîchi, diagnostic fait, coûts et FOCUS maîtrisés",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-10-25",
+   "cert": "06",
+   "semaine": "S2",
+   "objectif": "Tu optimises l'usage et le tarif et refais de tête les formules d'engagement",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-11-01",
+   "cert": "06",
+   "semaine": "S3",
+   "objectif": "Tu chiffres la valeur, prévois et automatises la gouvernance des coûts",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-11-08",
+   "cert": "06",
+   "semaine": "S4",
+   "objectif": "Examen blanc ≥ 43/50, puis FCE passée le 12 nov.",
+   "heures": 6.0
+  },
+  {
+   "lundi": "2027-11-15",
+   "cert": "tampon",
+   "semaine": "T1",
+   "objectif": "Repassage décidé si besoin ; entretien des questions flash lancé",
+   "heures": 3.0
+  },
+  {
+   "lundi": "2027-11-22",
+   "cert": "tampon",
+   "semaine": "T2",
+   "objectif": "AZ-104 renouvelée : le titre Expert reste actif",
+   "heures": 3.0
+  },
+  {
+   "lundi": "2027-11-29",
+   "cert": "tampon",
+   "semaine": "T3",
+   "objectif": "Profil à jour : badges, Microsoft Learn, LinkedIn, CV ; repassage éventuel passé",
+   "heures": 5.0
+  },
+  {
+   "lundi": "2027-12-06",
+   "cert": "tampon",
+   "semaine": "T4",
+   "objectif": "Bilan de l'année fait, renouvellements dans l'agenda",
+   "heures": 2.0
+  },
+  {
+   "lundi": "2027-12-13",
+   "cert": "tampon",
+   "semaine": "T5",
+   "objectif": "Option IA générative 2028 explorée, choix provisoire noté",
+   "heures": 2.0
+  },
+  {
+   "lundi": "2027-12-20",
+   "cert": "tampon",
+   "semaine": "T6",
+   "objectif": "Année close, repos à partir du 24 déc.",
+   "heures": 1.0
+  },
+  {
+   "lundi": "2027-12-27",
+   "cert": "tampon",
+   "semaine": "T7",
+   "objectif": "Repos",
+   "heures": 0.0
+  }
+ ],
+ "jours": [
+  {
+   "date": "2027-08-16",
+   "cert": "05",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "Réserver l'AZ-305 du 15 oct. et vérifier l'AZ-104",
+   "taches": [
+    "Réserver l'examen AZ-305 chez Pearson VUE pour le ven. 15 oct. ; noter date et heure dans la checklist",
+    "Vérifier sur le profil Microsoft Learn que l'AZ-104 est active (condition du titre Expert)",
+    "Faire le test système OnVUE si passage en ligne"
+   ],
+   "liens": [
+    "05-az-305/checklist-examen.md",
+    "05-az-305/README.md"
+   ]
+  },
+  {
+   "date": "2027-08-17",
+   "cert": "05",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (vacances)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-08-18",
+   "cert": "05",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Practice assessment Microsoft AZ-305 à froid",
+   "taches": [
+    "Practice assessment Microsoft AZ-305 à froid (aka.ms/AZ305-PA, AI Skills Navigator), sans rien relire",
+    "Reporter le score par domaine dans suivi.md, colonne « Practice assessment à froid »"
+   ],
+   "liens": [
+    "05-az-305/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-19",
+   "cert": "05",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (vacances)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-08-20",
+   "cert": "05",
+   "minutes": 35,
+   "type": "diagnostic",
+   "titre": "Diagnostic : questions d'entraînement des fiches 01 et 02",
+   "taches": [
+    "Diagnostic : les 24 questions d'entraînement des fiches 01 et 02, sans lire les fiches",
+    "Noter le score de chaque fiche dans suivi.md (tableau « Diagnostic à froid »)"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md",
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-21",
+   "cert": "05",
+   "minutes": 90,
+   "type": "diagnostic",
+   "titre": "Diagnostic fiches 03 à 05 + Well-Architected Framework",
+   "taches": [
+    "Diagnostic : les 36 questions d'entraînement des fiches 03, 04 et 05, sans lire les fiches ; scores dans suivi.md",
+    "Lire la vue d'ensemble du Well-Architected Framework : les 5 piliers (section CAF et WAF de la fiche 05)",
+    "Relire la fiche d'erreurs AZ-104 (seul rappel AZ-104 utile)"
+   ],
+   "liens": [
+    "05-az-305/topics/03-continuite.md",
+    "05-az-305/topics/04-infra-compute-applicatif.md",
+    "05-az-305/topics/05-infra-migration-reseau.md",
+    "05-az-305/suivi.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-22",
+   "cert": "05",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (vacances)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-08-23",
+   "cert": "05",
+   "minutes": 30,
+   "type": "lecture",
+   "titre": "Fiche 01 : principe et authentification hybride",
+   "taches": [
+    "Lire Le principe et l'arbre de décision de la fiche 01",
+    "Lire Ce qu'il faut maîtriser §3 de la fiche 01 : PHS / PTA / AD FS, accès conditionnel"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md"
+   ]
+  },
+  {
+   "date": "2027-08-24",
+   "cert": "05",
+   "minutes": 30,
+   "type": "lecture",
+   "titre": "Fiche détaillée authentification + questions flash",
+   "taches": [
+    "Fiche détaillée authentification : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Noter les questions flash ratées ou hésitantes (elles reviendront à J+3 et J+7)"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring/03-authentification.md"
+   ]
+  },
+  {
+   "date": "2027-08-25",
+   "cert": "05",
+   "minutes": 45,
+   "type": "lecture",
+   "titre": "Fiche 01 §4 : identités + fiche détaillée",
+   "taches": [
+    "Lire §4 de la fiche 01 : Connect Sync vs Cloud Sync, B2B vs External ID, managed identities, workload identity federation",
+    "Fiche détaillée identités : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : authentification"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/04-identites.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/03-authentification.md"
+   ]
+  },
+  {
+   "date": "2027-08-26",
+   "cert": "05",
+   "minutes": 45,
+   "type": "lecture",
+   "titre": "Fiche 01 §5–6 : autorisation et accès on-premises",
+   "taches": [
+    "Lire §5–6 de la fiche 01 : RBAC, application proxy, Private Access, Entra Domain Services",
+    "Questions flash (15 min) — J+1 : identités"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/04-identites.md"
+   ]
+  },
+  {
+   "date": "2027-08-27",
+   "cert": "05",
+   "minutes": 35,
+   "type": "lecture",
+   "titre": "Fiche détaillée autorisation + questions flash",
+   "taches": [
+    "Fiche détaillée autorisation : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (10 min) — J+3, ratées seulement : authentification"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring/05-autorisation.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/03-authentification.md"
+   ]
+  },
+  {
+   "date": "2027-08-28",
+   "cert": "05",
+   "minutes": 60,
+   "type": "exercices",
+   "titre": "Tableau « mot-clé → réponse » de la fiche 01 de mémoire",
+   "taches": [
+    "Recopier de mémoire le tableau « mot-clé → réponse » de la fiche 01 (§11), puis corriger en rouge",
+    "Relire les Pièges d'examen de la fiche 01 (partie identité)",
+    "Questions flash (15 min) — J+1 : autorisation · J+3, ratées seulement : identités"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/04-identites.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/05-autorisation.md"
+   ]
+  },
+  {
+   "date": "2027-08-29",
+   "cert": "05",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-08-30",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 01 §10 et §7 : gouvernance des identités, Key Vault",
+   "taches": [
+    "Lire §10 de la fiche 01 : PIM, access reviews, entitlement management, licences",
+    "Lire §7 de la fiche 01 : Key Vault (tiers, soft delete, purge protection)",
+    "Questions flash (10 min) — J+3, ratées seulement : autorisation"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/05-autorisation.md"
+   ]
+  },
+  {
+   "date": "2027-08-31",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 01 §8–9 : landing zones, Policy, deployment stacks",
+   "taches": [
+    "Lire §8–9 de la fiche 01 : landing zones, management groups, Policy, deployment stacks, conformité",
+    "Questions flash (10 min) — J+7, ratées seulement : authentification"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/03-authentification.md"
+   ]
+  },
+  {
+   "date": "2027-09-01",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 01 §1–2 : logs et monitoring",
+   "taches": [
+    "Lire §1–2 de la fiche 01 : destinations des logs, plans de table Analytics / Basic / Auxiliary, topologie des workspaces",
+    "Questions flash (10 min) — J+7, ratées seulement : identités"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/04-identites.md"
+   ]
+  },
+  {
+   "date": "2027-09-02",
+   "cert": "05",
+   "minutes": 45,
+   "type": "lecture",
+   "titre": "Fiches détaillées logs et monitoring",
+   "taches": [
+    "Fiches détaillées logs et monitoring : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring/01-logs.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/02-monitoring.md"
+   ]
+  },
+  {
+   "date": "2027-09-03",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiches détaillées secrets et gouvernance",
+   "taches": [
+    "Fiches détaillées secrets et gouvernance : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : logs, monitoring · J+7, ratées seulement : autorisation"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring/06-secrets.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/07-gouvernance.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/05-autorisation.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/01-logs.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/02-monitoring.md"
+   ]
+  },
+  {
+   "date": "2027-09-04",
+   "cert": "05",
+   "minutes": 165,
+   "type": "exercices",
+   "titre": "Litware Pharma + entraînement fiche 01 + Architecture Center",
+   "taches": [
+    "Exercice d'architecture « Litware Pharma » de la fiche 01 (45–60 min), puis comparer avec la solution",
+    "12 questions d'entraînement + auto-test de la fiche 01, score dans suivi.md",
+    "Azure Architecture Center : survoler les arbres de décision compute, stockage de données et load balancing (30 min)",
+    "Questions flash (15 min) — J+1 : secrets, gouvernance"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring.md",
+    "05-az-305/suivi.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/06-secrets.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/07-gouvernance.md"
+   ]
+  },
+  {
+   "date": "2027-09-05",
+   "cert": "05",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+3, ratées seulement : logs, monitoring",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "05-az-305/topics/01-identite-gouvernance-monitoring/01-logs.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/02-monitoring.md"
+   ]
+  },
+  {
+   "date": "2027-09-06",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 02 : principe et choix du service relationnel",
+   "taches": [
+    "Lire Le principe et l'arbre de décision de la fiche 02",
+    "Lire §1 de la fiche 02 : SQL Database vs Managed Instance vs SQL Server sur VM",
+    "Questions flash (10 min) — J+3, ratées seulement : secrets, gouvernance"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/06-secrets.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/07-gouvernance.md"
+   ]
+  },
+  {
+   "date": "2027-09-07",
+   "cert": "05",
+   "minutes": 45,
+   "type": "lecture",
+   "titre": "Fiche 02 §2–3 : modèles d'achat, tiers, scalabilité",
+   "taches": [
+    "Lire §2–3 de la fiche 02 : DTU vs vCore, General Purpose / Business Critical / Hyperscale, serverless, elastic pools"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md"
+   ]
+  },
+  {
+   "date": "2027-09-08",
+   "cert": "05",
+   "minutes": 45,
+   "type": "lecture",
+   "titre": "Fiche 02 §4 : protection des données SQL",
+   "taches": [
+    "Lire §4 de la fiche 02 : TDE, Always Encrypted, masquage dynamique, RLS, Ledger",
+    "Recopier de mémoire le tableau des tiers SQL (GP / BC / Hyperscale), puis corriger"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md"
+   ]
+  },
+  {
+   "date": "2027-09-09",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiches détaillées relationnel et tiers SQL",
+   "taches": [
+    "Fiches détaillées relationnel et tiers SQL : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (10 min) — J+7, ratées seulement : logs, monitoring"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees/01-relationnel.md",
+    "05-az-305/topics/02-stockage-donnees/02-tiers-sql.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/01-logs.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/02-monitoring.md"
+   ]
+  },
+  {
+   "date": "2027-09-10",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche détaillée protection SQL + chiffres de la fiche 02",
+   "taches": [
+    "Fiche détaillée protection SQL : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Relire Cheat codes et Chiffres à connaître de la fiche 02 (partie SQL)",
+    "Questions flash (15 min) — J+1 : relationnel, tiers SQL · J+7, ratées seulement : secrets, gouvernance"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/topics/02-stockage-donnees/03-protection-sql.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/06-secrets.md",
+    "05-az-305/topics/01-identite-gouvernance-monitoring/07-gouvernance.md",
+    "05-az-305/topics/02-stockage-donnees/01-relationnel.md",
+    "05-az-305/topics/02-stockage-donnees/02-tiers-sql.md"
+   ]
+  },
+  {
+   "date": "2027-09-11",
+   "cert": "05",
+   "minutes": 165,
+   "type": "lab",
+   "titre": "Lab optionnel : SQL Database serverless + failover group",
+   "taches": [
+    "Lab optionnel dans un abonnement de lab : SQL Database serverless, puis failover group vers une 2e région ; tester un basculement",
+    "Supprimer le resource group du lab et vérifier dans Cost Management qu'il ne reste rien de facturé",
+    "Sans lab : 12 questions des fiches détaillées SQL ratées + relire Pièges d'examen de la fiche 02 (partie SQL)",
+    "Questions flash (15 min) — J+1 : protection SQL"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/topics/02-stockage-donnees/02-tiers-sql.md",
+    "05-az-305/topics/02-stockage-donnees/03-protection-sql.md"
+   ]
+  },
+  {
+   "date": "2027-09-12",
+   "cert": "05",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+3, ratées seulement : relationnel, tiers SQL",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees/01-relationnel.md",
+    "05-az-305/topics/02-stockage-donnees/02-tiers-sql.md"
+   ]
+  },
+  {
+   "date": "2027-09-13",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 02 §5 : Cosmos DB + fiche détaillée",
+   "taches": [
+    "Lire §5 de la fiche 02 : API, 5 niveaux de cohérence, modes de capacité",
+    "Fiche détaillée Cosmos DB : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (10 min) — J+3, ratées seulement : protection SQL"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/topics/02-stockage-donnees/04-cosmos-db.md",
+    "05-az-305/topics/02-stockage-donnees/03-protection-sql.md"
+   ]
+  },
+  {
+   "date": "2027-09-14",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 02 §6–7 : stockage non structuré",
+   "taches": [
+    "Lire §6–7 de la fiche 02 : Blob / ADLS Gen2 / Files / NetApp Files, équilibre fonctionnalités-performance-coût",
+    "Fiche détaillée non structuré (stockage) : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : Cosmos DB"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/topics/02-stockage-donnees/05-non-structure.md",
+    "05-az-305/topics/02-stockage-donnees/04-cosmos-db.md"
+   ]
+  },
+  {
+   "date": "2027-09-15",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 02 §8 : protection des blobs et redondance",
+   "taches": [
+    "Lire §8 de la fiche 02 : immuabilité, soft delete, versioning, LRS / ZRS / GRS / GZRS",
+    "Fiches détaillées protection des blobs et redondance : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : non structuré (stockage)"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/topics/02-stockage-donnees/06-protection-blobs.md",
+    "05-az-305/topics/02-stockage-donnees/07-redondance.md",
+    "05-az-305/topics/02-stockage-donnees/05-non-structure.md"
+   ]
+  },
+  {
+   "date": "2027-09-16",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 02 §9–10 : intégration et analyse (ton terrain)",
+   "taches": [
+    "Lire §9–10 de la fiche 02 : ADF vs Fabric vs Synapse vs Databricks vs Stream Analytics vs ADX (vise 100 %)",
+    "Fiche détaillée intégration et analyse : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : protection des blobs, redondance · J+3, ratées seulement : Cosmos DB · J+7, ratées seulement : relationnel, tiers SQL"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/topics/02-stockage-donnees/08-integration-analyse.md",
+    "05-az-305/topics/02-stockage-donnees/01-relationnel.md",
+    "05-az-305/topics/02-stockage-donnees/02-tiers-sql.md",
+    "05-az-305/topics/02-stockage-donnees/04-cosmos-db.md",
+    "05-az-305/topics/02-stockage-donnees/06-protection-blobs.md",
+    "05-az-305/topics/02-stockage-donnees/07-redondance.md"
+   ]
+  },
+  {
+   "date": "2027-09-17",
+   "cert": "05",
+   "minutes": 55,
+   "type": "revision",
+   "titre": "Fiche 02 : mind map, cheat codes, pièges",
+   "taches": [
+    "Recopier de mémoire la mind map de la fiche 02, puis corriger",
+    "Relire Cheat codes, Chiffres à connaître et Pièges d'examen de la fiche 02",
+    "Questions flash (15 min) — J+1 : intégration et analyse · J+3, ratées seulement : non structuré (stockage) · J+7, ratées seulement : protection SQL"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/topics/02-stockage-donnees/03-protection-sql.md",
+    "05-az-305/topics/02-stockage-donnees/05-non-structure.md",
+    "05-az-305/topics/02-stockage-donnees/08-integration-analyse.md"
+   ]
+  },
+  {
+   "date": "2027-09-18",
+   "cert": "05",
+   "minutes": 160,
+   "type": "exercices",
+   "titre": "Northwind Outfitters + entraînement fiche 02",
+   "taches": [
+    "Exercice d'architecture « Northwind Outfitters » de la fiche 02 (45–60 min), puis comparer avec la solution",
+    "12 questions d'entraînement + auto-test de la fiche 02, score dans suivi.md",
+    "Ajouter chaque erreur à la fiche d'erreurs de suivi.md (contrainte ratée → bonne réponse)",
+    "Questions flash (10 min) — J+3, ratées seulement : protection des blobs, redondance"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees.md",
+    "05-az-305/suivi.md",
+    "05-az-305/topics/02-stockage-donnees/06-protection-blobs.md",
+    "05-az-305/topics/02-stockage-donnees/07-redondance.md"
+   ]
+  },
+  {
+   "date": "2027-09-19",
+   "cert": "05",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+3, ratées seulement : intégration et analyse",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "05-az-305/topics/02-stockage-donnees/08-integration-analyse.md"
+   ]
+  },
+  {
+   "date": "2027-09-20",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 03 : principe, RPO/RTO, régions",
+   "taches": [
+    "Lire Le principe, l'arbre de décision, « Les notions qui pilotent tout » et Régions de la fiche 03",
+    "Fiche détaillée objectifs : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (10 min) — J+7, ratées seulement : Cosmos DB"
+   ],
+   "liens": [
+    "05-az-305/topics/03-continuite.md",
+    "05-az-305/topics/03-continuite/01-objectifs.md",
+    "05-az-305/topics/02-stockage-donnees/04-cosmos-db.md"
+   ]
+  },
+  {
+   "date": "2027-09-21",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 03 : Site Recovery et Azure Backup",
+   "taches": [
+    "Lire les sections Site Recovery et Sauvegarde du compute (Azure Backup) de la fiche 03",
+    "Fiches détaillées Site Recovery et Azure Backup : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : objectifs · J+7, ratées seulement : non structuré (stockage)"
+   ],
+   "liens": [
+    "05-az-305/topics/03-continuite.md",
+    "05-az-305/topics/03-continuite/02-site-recovery.md",
+    "05-az-305/topics/03-continuite/03-azure-backup.md",
+    "05-az-305/topics/02-stockage-donnees/05-non-structure.md",
+    "05-az-305/topics/03-continuite/01-objectifs.md"
+   ]
+  },
+  {
+   "date": "2027-09-22",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 03 : sauvegarde des bases et du non structuré",
+   "taches": [
+    "Lire Sauvegarde des bases de données et Sauvegarde des données non structurées de la fiche 03",
+    "Fiches détaillées bases de données et non structuré (continuité) : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : Site Recovery, Azure Backup · J+7, ratées seulement : protection des blobs, redondance"
+   ],
+   "liens": [
+    "05-az-305/topics/03-continuite.md",
+    "05-az-305/topics/03-continuite/04-bases-de-donnees.md",
+    "05-az-305/topics/03-continuite/05-non-structure.md",
+    "05-az-305/topics/02-stockage-donnees/06-protection-blobs.md",
+    "05-az-305/topics/02-stockage-donnees/07-redondance.md",
+    "05-az-305/topics/03-continuite/02-site-recovery.md",
+    "05-az-305/topics/03-continuite/03-azure-backup.md"
+   ]
+  },
+  {
+   "date": "2027-09-23",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 03 : HA, tableau maître RPO/RTO",
+   "taches": [
+    "Lire HA du compute et des données, le tableau maître RPO/RTO et la décision Backup vs ASR vs failover groups vs geo-replication",
+    "Relire dans le tableau maître : redondance du stockage et Cosmos DB multi-région",
+    "Fiche détaillée HA : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : bases de données, non structuré (continuité) · J+3, ratées seulement : objectifs · J+7, ratées seulement : intégration et analyse"
+   ],
+   "liens": [
+    "05-az-305/topics/03-continuite.md",
+    "05-az-305/topics/03-continuite/06-ha.md",
+    "05-az-305/topics/02-stockage-donnees/08-integration-analyse.md",
+    "05-az-305/topics/03-continuite/01-objectifs.md",
+    "05-az-305/topics/03-continuite/04-bases-de-donnees.md",
+    "05-az-305/topics/03-continuite/05-non-structure.md"
+   ]
+  },
+  {
+   "date": "2027-09-24",
+   "cert": "05",
+   "minutes": 55,
+   "type": "exercices",
+   "titre": "Les 3 calculs de SLA composite à la main",
+   "taches": [
+    "Refaire les 3 calculs de SLA composite de la fiche 03 sans regarder les solutions, puis vérifier",
+    "Questions flash (15 min) — J+1 : HA · J+3, ratées seulement : Site Recovery, Azure Backup"
+   ],
+   "liens": [
+    "05-az-305/topics/03-continuite.md",
+    "05-az-305/topics/03-continuite/02-site-recovery.md",
+    "05-az-305/topics/03-continuite/03-azure-backup.md",
+    "05-az-305/topics/03-continuite/06-ha.md"
+   ]
+  },
+  {
+   "date": "2027-09-25",
+   "cert": "05",
+   "minutes": 160,
+   "type": "exercices",
+   "titre": "Fabrikam Freight + entraînement fiche 03",
+   "taches": [
+    "Exercice d'architecture « Fabrikam Freight » de la fiche 03 (45–60 min), puis comparer avec la solution",
+    "12 questions d'entraînement + auto-test de la fiche 03, score dans suivi.md",
+    "Ajouter chaque erreur à la fiche d'erreurs de suivi.md",
+    "Questions flash (10 min) — J+3, ratées seulement : bases de données, non structuré (continuité)"
+   ],
+   "liens": [
+    "05-az-305/topics/03-continuite.md",
+    "05-az-305/suivi.md",
+    "05-az-305/topics/03-continuite/04-bases-de-donnees.md",
+    "05-az-305/topics/03-continuite/05-non-structure.md"
+   ]
+  },
+  {
+   "date": "2027-09-26",
+   "cert": "05",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+3, ratées seulement : HA",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "05-az-305/topics/03-continuite/06-ha.md"
+   ]
+  },
+  {
+   "date": "2027-09-27",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 04 : arbre de décision compute et VM",
+   "taches": [
+    "Lire Le principe, l'arbre de décision compute et §1–2 de la fiche 04",
+    "Fiches détaillées compute et VM : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (10 min) — J+7, ratées seulement : objectifs"
+   ],
+   "liens": [
+    "05-az-305/topics/04-infra-compute-applicatif.md",
+    "05-az-305/topics/04-infra-compute-applicatif/01-compute.md",
+    "05-az-305/topics/04-infra-compute-applicatif/02-vm.md",
+    "05-az-305/topics/03-continuite/01-objectifs.md"
+   ]
+  },
+  {
+   "date": "2027-09-28",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 04 §3–5 : conteneurs, serverless, Batch",
+   "taches": [
+    "Lire §3–5 de la fiche 04 : AKS vs Container Apps vs ACI, plans Functions, Logic Apps, Batch",
+    "Fiches détaillées serverless et Batch : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : compute, VM · J+7, ratées seulement : Site Recovery, Azure Backup"
+   ],
+   "liens": [
+    "05-az-305/topics/04-infra-compute-applicatif.md",
+    "05-az-305/topics/04-infra-compute-applicatif/03-serverless.md",
+    "05-az-305/topics/04-infra-compute-applicatif/04-batch.md",
+    "05-az-305/topics/03-continuite/02-site-recovery.md",
+    "05-az-305/topics/03-continuite/03-azure-backup.md",
+    "05-az-305/topics/04-infra-compute-applicatif/01-compute.md",
+    "05-az-305/topics/04-infra-compute-applicatif/02-vm.md"
+   ]
+  },
+  {
+   "date": "2027-09-29",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 04 §6–7 : messagerie et événements",
+   "taches": [
+    "Lire §6–7 de la fiche 04 : Service Bus vs Storage Queue vs Event Grid vs Event Hubs",
+    "Fiche détaillée messagerie : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : serverless, Batch · J+7, ratées seulement : bases de données, non structuré (continuité)"
+   ],
+   "liens": [
+    "05-az-305/topics/04-infra-compute-applicatif.md",
+    "05-az-305/topics/04-infra-compute-applicatif/05-messagerie.md",
+    "05-az-305/topics/03-continuite/04-bases-de-donnees.md",
+    "05-az-305/topics/03-continuite/05-non-structure.md",
+    "05-az-305/topics/04-infra-compute-applicatif/03-serverless.md",
+    "05-az-305/topics/04-infra-compute-applicatif/04-batch.md"
+   ]
+  },
+  {
+   "date": "2027-09-30",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 04 §8–9 : API Management et cache",
+   "taches": [
+    "Lire §8–9 de la fiche 04 : APIM (tiers, politiques), Managed Redis",
+    "Fiche détaillée API et cache : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : messagerie · J+3, ratées seulement : compute, VM · J+7, ratées seulement : HA"
+   ],
+   "liens": [
+    "05-az-305/topics/04-infra-compute-applicatif.md",
+    "05-az-305/topics/04-infra-compute-applicatif/06-api-cache.md",
+    "05-az-305/topics/03-continuite/06-ha.md",
+    "05-az-305/topics/04-infra-compute-applicatif/01-compute.md",
+    "05-az-305/topics/04-infra-compute-applicatif/02-vm.md",
+    "05-az-305/topics/04-infra-compute-applicatif/05-messagerie.md"
+   ]
+  },
+  {
+   "date": "2027-10-01",
+   "cert": "05",
+   "minutes": 65,
+   "type": "lecture",
+   "titre": "J-14 : guide d'étude + fiche 04 §10–12",
+   "taches": [
+    "J-14 : relire le guide d'étude officiel AZ-305 : la liste des compétences a-t-elle changé ? (15 min)",
+    "Lire §10–12 de la fiche 04 : App Configuration, deployment stacks, mots-clés de contrainte",
+    "Fiches détaillées configuration et déploiement : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : API et cache · J+3, ratées seulement : serverless, Batch"
+   ],
+   "liens": [
+    "05-az-305/topics/04-infra-compute-applicatif.md",
+    "05-az-305/checklist-examen.md",
+    "05-az-305/README.md",
+    "05-az-305/topics/04-infra-compute-applicatif/07-configuration.md",
+    "05-az-305/topics/04-infra-compute-applicatif/08-deploiement.md",
+    "05-az-305/topics/04-infra-compute-applicatif/03-serverless.md",
+    "05-az-305/topics/04-infra-compute-applicatif/04-batch.md",
+    "05-az-305/topics/04-infra-compute-applicatif/06-api-cache.md"
+   ]
+  },
+  {
+   "date": "2027-10-02",
+   "cert": "05",
+   "minutes": 165,
+   "type": "exercices",
+   "titre": "Northwind Logistics + entraînement fiche 04",
+   "taches": [
+    "Exercice d'architecture « Northwind Logistics » de la fiche 04 (45–60 min), puis comparer avec la solution",
+    "12 questions d'entraînement + auto-test de la fiche 04, score dans suivi.md",
+    "Ajouter chaque erreur à la fiche d'erreurs de suivi.md",
+    "Questions flash (15 min) — J+1 : configuration, déploiement · J+3, ratées seulement : messagerie"
+   ],
+   "liens": [
+    "05-az-305/topics/04-infra-compute-applicatif.md",
+    "05-az-305/suivi.md",
+    "05-az-305/topics/04-infra-compute-applicatif/05-messagerie.md",
+    "05-az-305/topics/04-infra-compute-applicatif/07-configuration.md",
+    "05-az-305/topics/04-infra-compute-applicatif/08-deploiement.md"
+   ]
+  },
+  {
+   "date": "2027-10-03",
+   "cert": "05",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+3, ratées seulement : API et cache",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "05-az-305/topics/04-infra-compute-applicatif/06-api-cache.md"
+   ]
+  },
+  {
+   "date": "2027-10-04",
+   "cert": "05",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 05 : principe, CAF et stratégies de migration",
+   "taches": [
+    "Lire Le principe, l'arbre de décision et la section CAF / WAF (stratégies de migration) de la fiche 05",
+    "Fiche détaillée CAF : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (10 min) — J+3, ratées seulement : configuration, déploiement · J+7, ratées seulement : compute, VM"
+   ],
+   "liens": [
+    "05-az-305/topics/05-infra-migration-reseau.md",
+    "05-az-305/topics/05-infra-migration-reseau/01-caf.md",
+    "05-az-305/topics/04-infra-compute-applicatif/01-compute.md",
+    "05-az-305/topics/04-infra-compute-applicatif/02-vm.md",
+    "05-az-305/topics/04-infra-compute-applicatif/07-configuration.md",
+    "05-az-305/topics/04-infra-compute-applicatif/08-deploiement.md"
+   ]
+  },
+  {
+   "date": "2027-10-05",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Azure Catalyst (ex-Migrate), DMS et MI link",
+   "taches": [
+    "Lire les sections Azure Migrate (Azure Catalyst) et Migrer les bases de données (DMS, MI link) de la fiche 05",
+    "Fiches détaillées Azure Catalyst / Migrate et bases (migration) : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : CAF · J+7, ratées seulement : serverless, Batch"
+   ],
+   "liens": [
+    "05-az-305/topics/05-infra-migration-reseau.md",
+    "05-az-305/topics/05-infra-migration-reseau/02-azure-migrate.md",
+    "05-az-305/topics/05-infra-migration-reseau/03-bases.md",
+    "05-az-305/topics/04-infra-compute-applicatif/03-serverless.md",
+    "05-az-305/topics/04-infra-compute-applicatif/04-batch.md",
+    "05-az-305/topics/05-infra-migration-reseau/01-caf.md"
+   ]
+  },
+  {
+   "date": "2027-10-06",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Migrer les fichiers : Data Box et temps de transfert",
+   "taches": [
+    "Lire « Migrer les données non structurées » de la fiche 05 : Data Box, AzCopy, calcul du temps de transfert",
+    "Refaire un calcul de temps de transfert (volume / débit utile) sans regarder la fiche",
+    "Fiche détaillée fichiers : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : Azure Catalyst / Migrate, bases (migration) · J+7, ratées seulement : messagerie"
+   ],
+   "liens": [
+    "05-az-305/topics/05-infra-migration-reseau.md",
+    "05-az-305/topics/05-infra-migration-reseau/04-fichiers.md",
+    "05-az-305/topics/04-infra-compute-applicatif/05-messagerie.md",
+    "05-az-305/topics/05-infra-migration-reseau/02-azure-migrate.md",
+    "05-az-305/topics/05-infra-migration-reseau/03-bases.md"
+   ]
+  },
+  {
+   "date": "2027-10-07",
+   "cert": "05",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Connectivité et sécurité réseau",
+   "taches": [
+    "Lire Connectivité, Performances réseau et Sécurité réseau de la fiche 05 : VPN vs ExpressRoute vs Virtual WAN, Firewall, DDoS",
+    "Fiches détaillées connectivité et sécurité réseau : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : fichiers · J+3, ratées seulement : CAF · J+7, ratées seulement : API et cache"
+   ],
+   "liens": [
+    "05-az-305/topics/05-infra-migration-reseau.md",
+    "05-az-305/topics/05-infra-migration-reseau/05-connectivite.md",
+    "05-az-305/topics/05-infra-migration-reseau/06-securite.md",
+    "05-az-305/topics/04-infra-compute-applicatif/06-api-cache.md",
+    "05-az-305/topics/05-infra-migration-reseau/01-caf.md",
+    "05-az-305/topics/05-infra-migration-reseau/04-fichiers.md"
+   ]
+  },
+  {
+   "date": "2027-10-08",
+   "cert": "05",
+   "minutes": 65,
+   "type": "lecture",
+   "titre": "J-7 : load balancing + re-test système",
+   "taches": [
+    "Lire Répartition de charge de la fiche 05 : LB vs App Gateway vs Front Door vs Traffic Manager",
+    "Fiche détaillée load balancing : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "J-7 : refaire le test système OnVUE",
+    "Questions flash (15 min) — J+1 : connectivité, sécurité réseau · J+3, ratées seulement : Azure Catalyst / Migrate, bases (migration) · J+7, ratées seulement : configuration, déploiement"
+   ],
+   "liens": [
+    "05-az-305/topics/05-infra-migration-reseau.md",
+    "05-az-305/checklist-examen.md",
+    "05-az-305/topics/05-infra-migration-reseau/07-load-balancing.md",
+    "05-az-305/topics/04-infra-compute-applicatif/07-configuration.md",
+    "05-az-305/topics/04-infra-compute-applicatif/08-deploiement.md",
+    "05-az-305/topics/05-infra-migration-reseau/02-azure-migrate.md",
+    "05-az-305/topics/05-infra-migration-reseau/03-bases.md",
+    "05-az-305/topics/05-infra-migration-reseau/05-connectivite.md",
+    "05-az-305/topics/05-infra-migration-reseau/06-securite.md"
+   ]
+  },
+  {
+   "date": "2027-10-09",
+   "cert": "05",
+   "minutes": 180,
+   "type": "exercices",
+   "titre": "Northwind Freight + MeasureUp n°1",
+   "taches": [
+    "Exercice d'architecture « Northwind Freight » de la fiche 05 (40 min), puis comparer avec la solution",
+    "12 questions d'entraînement + auto-test de la fiche 05, score dans suivi.md",
+    "Examen blanc externe MeasureUp n°1 avec études de cas, en mode examen ; score par domaine dans suivi.md (≥ 80 % visé à J-7)",
+    "Questions flash (15 min) — J+1 : load balancing · J+3, ratées seulement : fichiers"
+   ],
+   "liens": [
+    "05-az-305/topics/05-infra-migration-reseau.md",
+    "05-az-305/suivi.md",
+    "05-az-305/checklist-examen.md",
+    "05-az-305/topics/05-infra-migration-reseau/04-fichiers.md",
+    "05-az-305/topics/05-infra-migration-reseau/07-load-balancing.md"
+   ]
+  },
+  {
+   "date": "2027-10-10",
+   "cert": "05",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+3, ratées seulement : connectivité, sécurité réseau",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "05-az-305/topics/05-infra-migration-reseau/05-connectivite.md",
+    "05-az-305/topics/05-infra-migration-reseau/06-securite.md"
+   ]
+  },
+  {
+   "date": "2027-10-11",
+   "cert": "05",
+   "minutes": 120,
+   "type": "examen-blanc",
+   "titre": "Examen blanc AZ-305 en conditions réelles (J-4)",
+   "taches": [
+    "Examen blanc (examen-blanc.md) : 54 Q, 100 min, sans revenir sur les séries oui/non ni les études de cas",
+    "Reporter le score par domaine dans suivi.md (≥ 80 % visé) et noter les 2 domaines les plus faibles"
+   ],
+   "liens": [
+    "05-az-305/examen-blanc.md",
+    "05-az-305/suivi.md",
+    "05-az-305/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-10-12",
+   "cert": "05",
+   "minutes": 115,
+   "type": "revision",
+   "titre": "Corriger l'examen blanc + practice assessment final",
+   "taches": [
+    "Relire les explications de toutes les questions ratées ou hésitantes de l'examen blanc ; les ajouter à la fiche d'erreurs",
+    "Relire la fiche détaillée de chaque sujet raté à l'examen blanc (L'essentiel et pièges)",
+    "Practice assessment Microsoft final (≥ 85 % visé), score dans suivi.md",
+    "Questions flash (10 min) — J+3, ratées seulement : load balancing · J+7, ratées seulement : CAF, Azure Catalyst / Migrate, bases (migration), fichiers, connectivité, sécurité réseau"
+   ],
+   "liens": [
+    "05-az-305/examen-blanc.md",
+    "05-az-305/suivi.md",
+    "05-az-305/topics/05-infra-migration-reseau/01-caf.md",
+    "05-az-305/topics/05-infra-migration-reseau/02-azure-migrate.md",
+    "05-az-305/topics/05-infra-migration-reseau/03-bases.md",
+    "05-az-305/topics/05-infra-migration-reseau/04-fichiers.md",
+    "05-az-305/topics/05-infra-migration-reseau/05-connectivite.md",
+    "05-az-305/topics/05-infra-migration-reseau/06-securite.md",
+    "05-az-305/topics/05-infra-migration-reseau/07-load-balancing.md"
+   ]
+  },
+  {
+   "date": "2027-10-13",
+   "cert": "05",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "J-2 : fiche de synthèse, fiche d'erreurs, glossaire",
+   "taches": [
+    "Fiche de synthèse en entier : la contrainte décide, réflexes par domaine, chiffres, pièges",
+    "Fiche d'erreurs de suivi.md + glossaire",
+    "Aucun nouveau sujet"
+   ],
+   "liens": [
+    "05-az-305/fiche-synthese.md",
+    "05-az-305/suivi.md",
+    "05-az-305/glossaire.md",
+    "05-az-305/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-10-14",
+   "cert": "05",
+   "minutes": 20,
+   "type": "revision",
+   "titre": "J-1 : relecture légère, puis repos",
+   "taches": [
+    "Relire la section 1 de la fiche de synthèse (« la contrainte décide »)",
+    "Relire revision-express.md (10 min), puis repos"
+   ],
+   "liens": [
+    "05-az-305/fiche-synthese.md",
+    "05-az-305/revision-express.md"
+   ]
+  },
+  {
+   "date": "2027-10-15",
+   "cert": "05",
+   "minutes": 150,
+   "type": "examen",
+   "titre": "Examen AZ-305",
+   "taches": [
+    "Matin : pièce d'identité, pièce vide, connexion OnVUE 30 min avant",
+    "Pour chaque question : repérer la contrainte (coût ? HA ? effort ? conformité ?), éliminer ce qui la viole, garder le plus simple",
+    "Études de cas : lire les exigences techniques et business, puis les questions (pas de retour après validation)"
+   ],
+   "liens": [
+    "05-az-305/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-10-16",
+   "cert": "05",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "Repos + 30 min : résultat AZ-305 et bloc FCE",
+   "taches": [
+    "Noter le résultat dans suivi.md et le statut dans le README racine ; vérifier le badge Azure Solutions Architect Expert",
+    "Badge Credly + LinkedIn ; agenda : renouvellement AZ-305 ouvert ~avr. 2028, échéance ~oct. 2028",
+    "Préparer lundi : relire le todo FCE (S1) ; le renouvellement AZ-104 (ouvert depuis ~oct. 2027) est calé fin novembre"
+   ],
+   "liens": [
+    "05-az-305/suivi.md",
+    "README.md",
+    "05-az-305/checklist-examen.md",
+    "06-finops-engineer/todo.md"
+   ]
+  },
+  {
+   "date": "2027-10-17",
+   "cert": "05",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-10-18",
+   "cert": "06",
+   "minutes": 50,
+   "type": "admin",
+   "titre": "Acheter l'examen FCE + rappel FOCP (1/2)",
+   "taches": [
+    "Acheter l'examen sur learn.finops.org ; noter la date d'achat (12 mois pour réussir)",
+    "Confirmer prix, nombre de tentatives et conditions de passage ; les reporter dans le README (Fiche examen)",
+    "Rappel FOCP : relire la fiche de synthèse FOCP (principes, personas, phases, maturité, domaines, capabilities)"
+   ],
+   "liens": [
+    "06-finops-engineer/README.md",
+    "06-finops-engineer/checklist-examen.md",
+    "03-finops-practitioner/fiche-synthese.md"
+   ]
+  },
+  {
+   "date": "2027-10-19",
+   "cert": "06",
+   "minutes": 50,
+   "type": "revision",
+   "titre": "Rappel FOCP (2/2) : stickers, récitation, Framework",
+   "taches": [
+    "Relire les stickers FOCP, puis réciter de tête les principes et les 4 domaines",
+    "Relire la fiche d'erreurs du suivi FOCP",
+    "Vérifier sur finops.org si le Framework a changé depuis février (domaines, capabilities) et noter les écarts"
+   ],
+   "liens": [
+    "03-finops-practitioner/stickers.md",
+    "03-finops-practitioner/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-10-20",
+   "cert": "06",
+   "minutes": 70,
+   "type": "diagnostic",
+   "titre": "Diagnostic à froid : 74 questions des 6 fiches",
+   "taches": [
+    "Questions d'entraînement des 6 fiches (74 Q), sans lire les fiches",
+    "Scores par fiche dans suivi.md ; repérer les fiches détaillées du topic 01 à prioriser"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/01-comprendre-couts-allocation.md",
+    "06-finops-engineer/topics/02-optimisation-usage.md",
+    "06-finops-engineer/topics/03-optimisation-tarif.md",
+    "06-finops-engineer/topics/04-valeur-prevision.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops.md",
+    "06-finops-engineer/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-10-21",
+   "cert": "06",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Thèmes officiels, version de FOCUS, fiche 01 §1–4",
+   "taches": [
+    "Copier la description officielle de chaque thème du cours dans le README (Thèmes officiels du cours) ; noter les écarts avec les fiches",
+    "Vérifier la version de FOCUS enseignée dans le cours (1.0 à 1.5) et corriger la fiche 01 si besoin",
+    "Lire Le principe et §1–4 de la fiche 01 : cloud journey, cost drivers, facturation, FOCUS"
+   ],
+   "liens": [
+    "06-finops-engineer/README.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation.md"
+   ]
+  },
+  {
+   "date": "2027-10-22",
+   "cert": "06",
+   "minutes": 45,
+   "type": "lecture",
+   "titre": "Fiche 01 §5–9 + cloud journey, cost drivers",
+   "taches": [
+    "Lire §5–9 de la fiche 01 : pipeline de coût, tags, allocation, Kubernetes, anomalies",
+    "Fiches détaillées cloud journey et cost drivers : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/01-comprendre-couts-allocation.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/01-cloud-journey.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/02-cost-drivers.md"
+   ]
+  },
+  {
+   "date": "2027-10-23",
+   "cert": "06",
+   "minutes": 180,
+   "type": "lab",
+   "titre": "Lab guidé fiche 01 (DuckDB sur FOCUS) + 3 fiches détaillées",
+   "taches": [
+    "Lab guidé de la fiche 01, étapes 0 à 5 : mini-jeu FOCUS, 8 requêtes d'allocation DuckDB, exercice Kubernetes, cleanup (~80 min)",
+    "Fiches détaillées données de facturation, FOCUS et allocation : L'essentiel en 5 lignes, tableaux de décision, pièges (sauter l'approfondissement), puis questions flash",
+    "Questions flash (15 min) — J+1 : cloud journey, cost drivers"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/01-comprendre-couts-allocation.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/03-donnees-facturation.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/04-focus.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/05-allocation.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/01-cloud-journey.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/02-cost-drivers.md"
+   ]
+  },
+  {
+   "date": "2027-10-24",
+   "cert": "06",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+1 : données de facturation, FOCUS, allocation",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/03-donnees-facturation.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/04-focus.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/05-allocation.md"
+   ]
+  },
+  {
+   "date": "2027-10-25",
+   "cert": "06",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fin du topic 01 + fiche 02 §1–4",
+   "taches": [
+    "Fiches détaillées Kubernetes (allocation) et anomalies en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Lire Le principe, l'arbre de décision et §1–4 de la fiche 02 : Iron Triangle, rightsizing, allumer si utile, orphelins",
+    "Questions flash (10 min) — J+3, ratées seulement : cloud journey, cost drivers"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/02-optimisation-usage.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/06-kubernetes.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/07-anomalies.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/01-cloud-journey.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/02-cost-drivers.md"
+   ]
+  },
+  {
+   "date": "2027-10-26",
+   "cert": "06",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 02 §5–14 + Iron Triangle, rightsizing",
+   "taches": [
+    "Lire §5–14 de la fiche 02 : stockage, architecture, Kubernetes, egress, savings vs avoidance, GreenOps, FinOps pour l'IA",
+    "Fiches détaillées Iron Triangle et rightsizing en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Questions flash (15 min) — J+1 : Kubernetes (allocation), anomalies · J+3, ratées seulement : données de facturation, FOCUS, allocation"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/02-optimisation-usage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/01-iron-triangle.md",
+    "06-finops-engineer/topics/02-optimisation-usage/02-rightsizing.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/03-donnees-facturation.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/04-focus.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/05-allocation.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/06-kubernetes.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/07-anomalies.md"
+   ]
+  },
+  {
+   "date": "2027-10-27",
+   "cert": "06",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiches détaillées 02 : allumer, gaspillage, stockage, archi",
+   "taches": [
+    "Fiches détaillées allumer si utile, gaspillage, stockage et architecture en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Questions flash (15 min) — J+1 : Iron Triangle, rightsizing"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/02-optimisation-usage/03-allumer-si-utile.md",
+    "06-finops-engineer/topics/02-optimisation-usage/04-gaspillage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/05-stockage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/06-architecture.md",
+    "06-finops-engineer/topics/02-optimisation-usage/01-iron-triangle.md",
+    "06-finops-engineer/topics/02-optimisation-usage/02-rightsizing.md"
+   ]
+  },
+  {
+   "date": "2027-10-28",
+   "cert": "06",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiches détaillées 02 : Kubernetes, IA, priorisation, GreenOps",
+   "taches": [
+    "Fiches détaillées Kubernetes (usage), IA et GenAI, priorisation et sustainability en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Questions flash (15 min) — J+1 : allumer si utile, gaspillage, stockage, architecture · J+3, ratées seulement : Kubernetes (allocation), anomalies"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/02-optimisation-usage/07-kubernetes.md",
+    "06-finops-engineer/topics/02-optimisation-usage/08-ia-genai.md",
+    "06-finops-engineer/topics/02-optimisation-usage/09-priorisation.md",
+    "06-finops-engineer/topics/02-optimisation-usage/10-sustainability.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/06-kubernetes.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/07-anomalies.md",
+    "06-finops-engineer/topics/02-optimisation-usage/03-allumer-si-utile.md",
+    "06-finops-engineer/topics/02-optimisation-usage/04-gaspillage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/05-stockage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/06-architecture.md"
+   ]
+  },
+  {
+   "date": "2027-10-29",
+   "cert": "06",
+   "minutes": 65,
+   "type": "lecture",
+   "titre": "Fiche 03 : tarif et Partnerships + 3 fiches détaillées",
+   "taches": [
+    "Lire Le principe, l'arbre de décision et §1–9 de la fiche 03 (leviers, application, métriques, portefeuille, Partnerships, FOCUS)",
+    "Fiches détaillées portefeuille, règles et partnerships en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Questions flash (15 min) — J+1 : Kubernetes (usage), IA et GenAI, priorisation, sustainability · J+3, ratées seulement : Iron Triangle, rightsizing · J+7, ratées seulement : cloud journey, cost drivers"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/03-optimisation-tarif.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/04-portefeuille.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/05-regles.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/06-partnerships.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/01-cloud-journey.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/02-cost-drivers.md",
+    "06-finops-engineer/topics/02-optimisation-usage/01-iron-triangle.md",
+    "06-finops-engineer/topics/02-optimisation-usage/02-rightsizing.md",
+    "06-finops-engineer/topics/02-optimisation-usage/07-kubernetes.md",
+    "06-finops-engineer/topics/02-optimisation-usage/08-ia-genai.md",
+    "06-finops-engineer/topics/02-optimisation-usage/09-priorisation.md",
+    "06-finops-engineer/topics/02-optimisation-usage/10-sustainability.md"
+   ]
+  },
+  {
+   "date": "2027-10-30",
+   "cert": "06",
+   "minutes": 180,
+   "type": "lab",
+   "titre": "Lab guidé fiche 02 + exercice pratique fiche 03",
+   "taches": [
+    "Lab guidé de la fiche 02, parties 0 à 6 : rightsizing, orphelins via Resource Graph, auto-shutdown, lifecycle policy, priorisation, nettoyage (~90 min)",
+    "Exercice pratique de la fiche 03 (niveaux d'engagement, laddering) à la main, puis refaire de tête : coverage, utilization, ESR officiel (base ContractedCost) vs taux d'économie total (base ListCost), break-even, point de bascule",
+    "Fiches détaillées leviers de tarif, application des engagements et métriques de tarif en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Questions flash (15 min) — J+1 : portefeuille, règles, partnerships · J+3, ratées seulement : allumer si utile, gaspillage, stockage, architecture · J+7, ratées seulement : données de facturation, FOCUS, allocation"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/02-optimisation-usage.md",
+    "06-finops-engineer/topics/03-optimisation-tarif.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/01-leviers.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/02-application.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/03-metriques.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/03-donnees-facturation.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/04-focus.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/05-allocation.md",
+    "06-finops-engineer/topics/02-optimisation-usage/03-allumer-si-utile.md",
+    "06-finops-engineer/topics/02-optimisation-usage/04-gaspillage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/05-stockage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/06-architecture.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/04-portefeuille.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/05-regles.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/06-partnerships.md"
+   ]
+  },
+  {
+   "date": "2027-10-31",
+   "cert": "06",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+1 : leviers de tarif, application des engagements, métriques de tarif · J+3, ratées seulement : Kubernetes (usage), IA et GenAI, priorisation, sustainability",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/02-optimisation-usage/07-kubernetes.md",
+    "06-finops-engineer/topics/02-optimisation-usage/08-ia-genai.md",
+    "06-finops-engineer/topics/02-optimisation-usage/09-priorisation.md",
+    "06-finops-engineer/topics/02-optimisation-usage/10-sustainability.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/01-leviers.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/02-application.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/03-metriques.md"
+   ]
+  },
+  {
+   "date": "2027-11-01",
+   "cert": "06",
+   "minutes": 120,
+   "type": "ferie",
+   "titre": "Férié : bloc long fiche 04 + lab unit economics",
+   "taches": [
+    "Mettre à jour la fiche d'erreurs de suivi.md avec les erreurs des topics 01 à 03",
+    "Lire la fiche 04 : Le principe, l'arbre de décision et §1–10 (unit economics, shift-left, prévision, budgets, décision)",
+    "Lab guidé de la fiche 04 : (a) Infracost sur un changement de SKU, (b) requête SQL de coût unitaire par To et par run",
+    "Questions flash (10 min) — J+3, ratées seulement : portefeuille, règles, partnerships · J+7, ratées seulement : Kubernetes (allocation), anomalies"
+   ],
+   "liens": [
+    "06-finops-engineer/suivi.md",
+    "06-finops-engineer/topics/04-valeur-prevision.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/06-kubernetes.md",
+    "06-finops-engineer/topics/01-comprendre-couts-allocation/07-anomalies.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/04-portefeuille.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/05-regles.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/06-partnerships.md"
+   ]
+  },
+  {
+   "date": "2027-11-02",
+   "cert": "06",
+   "minutes": 45,
+   "type": "lecture",
+   "titre": "Fiches détaillées 04 : unit economics, KPIs, shift-left",
+   "taches": [
+    "Fiches détaillées unit economics, KPIs d'ingénierie et shift-left en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Questions flash (10 min) — J+3, ratées seulement : leviers de tarif, application des engagements, métriques de tarif · J+7, ratées seulement : Iron Triangle, rightsizing"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/04-valeur-prevision/01-unit-economics.md",
+    "06-finops-engineer/topics/04-valeur-prevision/02-kpis-ingenierie.md",
+    "06-finops-engineer/topics/04-valeur-prevision/03-shift-left.md",
+    "06-finops-engineer/topics/02-optimisation-usage/01-iron-triangle.md",
+    "06-finops-engineer/topics/02-optimisation-usage/02-rightsizing.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/01-leviers.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/02-application.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/03-metriques.md"
+   ]
+  },
+  {
+   "date": "2027-11-03",
+   "cert": "06",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiches détaillées 04 : prévision, budgets, décider",
+   "taches": [
+    "Fiches détaillées prévision, budgets et dashboards et décider en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Questions flash (15 min) — J+1 : unit economics, KPIs d'ingénierie, shift-left · J+7, ratées seulement : allumer si utile, gaspillage, stockage, architecture"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/04-valeur-prevision/04-prevision.md",
+    "06-finops-engineer/topics/04-valeur-prevision/05-budgets-dashboards.md",
+    "06-finops-engineer/topics/04-valeur-prevision/06-decider.md",
+    "06-finops-engineer/topics/02-optimisation-usage/03-allumer-si-utile.md",
+    "06-finops-engineer/topics/02-optimisation-usage/04-gaspillage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/05-stockage.md",
+    "06-finops-engineer/topics/02-optimisation-usage/06-architecture.md",
+    "06-finops-engineer/topics/04-valeur-prevision/01-unit-economics.md",
+    "06-finops-engineer/topics/04-valeur-prevision/02-kpis-ingenierie.md",
+    "06-finops-engineer/topics/04-valeur-prevision/03-shift-left.md"
+   ]
+  },
+  {
+   "date": "2027-11-04",
+   "cert": "06",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 05 + pièges de transposition de la fiche 06",
+   "taches": [
+    "Lire Le principe, l'arbre de décision et §1–10 de la fiche 05 (automatisation et gouvernance)",
+    "Fiche 06 : lire les Pièges d'examen (transposition) : ramener chaque produit Azure ou Databricks au concept neutre",
+    "Questions flash (15 min) — J+1 : prévision, budgets et dashboards, décider · J+7, ratées seulement : Kubernetes (usage), IA et GenAI, priorisation, sustainability"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/05-automatisation-gouvernance.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops.md",
+    "06-finops-engineer/topics/02-optimisation-usage/07-kubernetes.md",
+    "06-finops-engineer/topics/02-optimisation-usage/08-ia-genai.md",
+    "06-finops-engineer/topics/02-optimisation-usage/09-priorisation.md",
+    "06-finops-engineer/topics/02-optimisation-usage/10-sustainability.md",
+    "06-finops-engineer/topics/04-valeur-prevision/04-prevision.md",
+    "06-finops-engineer/topics/04-valeur-prevision/05-budgets-dashboards.md",
+    "06-finops-engineer/topics/04-valeur-prevision/06-decider.md"
+   ]
+  },
+  {
+   "date": "2027-11-05",
+   "cert": "06",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiches détaillées 05 : quoi automatiser → guardrail",
+   "taches": [
+    "Fiches détaillées quoi automatiser, maturité, policy as code et guardrail ou gate en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Questions flash (10 min) — J+3, ratées seulement : unit economics, KPIs d'ingénierie, shift-left · J+7, ratées seulement : portefeuille, règles, partnerships"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/05-automatisation-gouvernance/01-quoi-automatiser.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/02-maturite.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/03-policy-as-code.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/04-guardrail-ou-gate.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/04-portefeuille.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/05-regles.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/06-partnerships.md",
+    "06-finops-engineer/topics/04-valeur-prevision/01-unit-economics.md",
+    "06-finops-engineer/topics/04-valeur-prevision/02-kpis-ingenierie.md",
+    "06-finops-engineer/topics/04-valeur-prevision/03-shift-left.md"
+   ]
+  },
+  {
+   "date": "2027-11-06",
+   "cert": "06",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Lab guidé fiche 05 + fiches détaillées 05 et 06",
+   "taches": [
+    "Lab guidé de la fiche 05, étapes 0 à 5 : budget + action group en Bicep, Azure Policy deny/modify + remédiation, Cloud Custodian en dry-run, nettoyage (~80 min)",
+    "Fiches détaillées CI/CD, remédiation, outillage et mesure en lecture rapide : L'essentiel en 5 lignes et pièges, puis questions flash",
+    "Topic 06 (hors examen) en lecture rapide : L'essentiel en 5 lignes des 8 fiches détaillées et leurs questions flash (25 min)",
+    "Questions flash (15 min) — J+1 : quoi automatiser, maturité, policy as code, guardrail ou gate · J+3, ratées seulement : prévision, budgets et dashboards, décider · J+7, ratées seulement : leviers de tarif, application des engagements, métriques de tarif"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/05-automatisation-gouvernance.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops/01-cost-management.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops/02-engagements-azure.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops/03-gouvernance.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops/04-durabilite.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops/05-tables-systeme.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops/06-modele-de-cout.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops/07-leviers.md",
+    "06-finops-engineer/topics/06-azure-databricks-finops/08-outils.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/05-ci-cd.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/06-remediation.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/07-outillage.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/08-mesure.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/01-leviers.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/02-application.md",
+    "06-finops-engineer/topics/03-optimisation-tarif/03-metriques.md",
+    "06-finops-engineer/topics/04-valeur-prevision/04-prevision.md",
+    "06-finops-engineer/topics/04-valeur-prevision/05-budgets-dashboards.md",
+    "06-finops-engineer/topics/04-valeur-prevision/06-decider.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/01-quoi-automatiser.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/02-maturite.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/03-policy-as-code.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/04-guardrail-ou-gate.md"
+   ]
+  },
+  {
+   "date": "2027-11-07",
+   "cert": "06",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + 20 min de questions flash",
+   "taches": [
+    "Questions flash (20 min) — J+1 : CI/CD, remédiation, outillage, mesure",
+    "Reste de la journée : repos"
+   ],
+   "liens": [
+    "06-finops-engineer/topics/05-automatisation-gouvernance/05-ci-cd.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/06-remediation.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/07-outillage.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/08-mesure.md"
+   ]
+  },
+  {
+   "date": "2027-11-08",
+   "cert": "06",
+   "minutes": 75,
+   "type": "examen-blanc",
+   "titre": "Examen blanc FCE en conditions réelles (J-4)",
+   "taches": [
+    "Examen blanc (examen-blanc.md) : 50 Q, 60 min, sans notes, d'une traite",
+    "Score par thème dans suivi.md (visé ≥ 43/50) ; chaque erreur dans la fiche d'erreurs"
+   ],
+   "liens": [
+    "06-finops-engineer/examen-blanc.md",
+    "06-finops-engineer/suivi.md",
+    "06-finops-engineer/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-11-09",
+   "cert": "06",
+   "minutes": 85,
+   "type": "revision",
+   "titre": "Corriger l'examen blanc + fiches ratées au diagnostic",
+   "taches": [
+    "Revoir chaque erreur de l'examen blanc dans la fiche concernée et sa fiche détaillée ; compléter la fiche d'erreurs",
+    "Repasser les questions d'entraînement des fiches ratées au diagnostic du 20 oct. (et, si < 38/50, celles des 2 thèmes les plus faibles)",
+    "Questions flash (10 min) — J+3, ratées seulement : quoi automatiser, maturité, policy as code, guardrail ou gate, CI/CD, remédiation, outillage, mesure · J+7, ratées seulement : unit economics, KPIs d'ingénierie, shift-left, prévision, budgets et dashboards, décider"
+   ],
+   "liens": [
+    "06-finops-engineer/examen-blanc.md",
+    "06-finops-engineer/suivi.md",
+    "06-finops-engineer/topics/04-valeur-prevision/01-unit-economics.md",
+    "06-finops-engineer/topics/04-valeur-prevision/02-kpis-ingenierie.md",
+    "06-finops-engineer/topics/04-valeur-prevision/03-shift-left.md",
+    "06-finops-engineer/topics/04-valeur-prevision/04-prevision.md",
+    "06-finops-engineer/topics/04-valeur-prevision/05-budgets-dashboards.md",
+    "06-finops-engineer/topics/04-valeur-prevision/06-decider.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/01-quoi-automatiser.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/02-maturite.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/03-policy-as-code.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/04-guardrail-ou-gate.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/05-ci-cd.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/06-remediation.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/07-outillage.md",
+    "06-finops-engineer/topics/05-automatisation-gouvernance/08-mesure.md"
+   ]
+  },
+  {
+   "date": "2027-11-10",
+   "cert": "06",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "J-2 : fiche de synthèse et fiche d'erreurs",
+   "taches": [
+    "Fiche de synthèse en entier + fiche d'erreurs de suivi.md, rien d'autre",
+    "Refaire de tête les 9 calculs types (section 9 de la fiche de synthèse) ; relire la carte des chiffres",
+    "Colonnes FOCUS : les 4 coûts, ChargeCategory, ChargeClass, CommitmentDiscountStatus, x_"
+   ],
+   "liens": [
+    "06-finops-engineer/fiche-synthese.md",
+    "06-finops-engineer/suivi.md",
+    "06-finops-engineer/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-11-11",
+   "cert": "06",
+   "minutes": 20,
+   "type": "ferie",
+   "titre": "Férié, J-1 : révision express puis repos",
+   "taches": [
+    "Relire revision-express.md (10 min) et survoler le glossaire, puis repos"
+   ],
+   "liens": [
+    "06-finops-engineer/revision-express.md",
+    "06-finops-engineer/glossaire.md"
+   ]
+  },
+  {
+   "date": "2027-11-12",
+   "cert": "06",
+   "minutes": 75,
+   "type": "examen",
+   "titre": "Examen FCE : dernière certification du plan",
+   "taches": [
+    "Créneau calme de 60 min, connexion stable ; ~1 min par question, ne pas aller chercher les réponses",
+    "« Choose two » : les deux réponses sont nécessaires",
+    "Réflexes : la valeur avant le coût, l'usage avant le tarif, progressif avant bloquant, le concept avant le nom de produit"
+   ],
+   "liens": [
+    "06-finops-engineer/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-11-13",
+   "cert": "06",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "Repos + 30 min : résultat FCE, plan terminé",
+   "taches": [
+    "Noter le résultat dans suivi.md et le statut dans le README racine (plan terminé)",
+    "Badge + LinkedIn ; expiration FCE (~nov. 2029) dans l'agenda",
+    "En cas d'échec : vérifier si l'achat inclut une nouvelle tentative et la caler dans le tampon"
+   ],
+   "liens": [
+    "06-finops-engineer/suivi.md",
+    "README.md",
+    "06-finops-engineer/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-11-14",
+   "cert": "06",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-11-15",
+   "cert": "tampon",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "Tampon : faire le point sur les résultats et le repassage",
+   "taches": [
+    "Si l'AZ-305 ou la FCE est ratée : réserver le repassage (AZ-305 : Pearson VUE, 24 h d'attente après un 1er échec ; FCE : selon les tentatives incluses) pour le ven. 3 déc.",
+    "Sinon : rien à réserver ; les créneaux marqués (conditionnel) du tampon deviennent du repos"
+   ],
+   "liens": [
+    "05-az-305/checklist-examen.md",
+    "06-finops-engineer/checklist-examen.md",
+    "05-az-305/suivi.md",
+    "06-finops-engineer/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-11-16",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-11-17",
+   "cert": "tampon",
+   "minutes": 25,
+   "type": "revision",
+   "titre": "Entretien des questions flash : DE Associate",
+   "taches": [
+    "Relire les stickers de DE Associate, puis refaire les questions flash notées comme ratées dans la fiche d'erreurs (25 min)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/stickers.md",
+    "01-databricks-de-associate/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-11-18",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-11-19",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-11-20",
+   "cert": "tampon",
+   "minutes": 120,
+   "type": "revision",
+   "titre": "Repassage (conditionnel) : les 2 domaines faibles",
+   "taches": [
+    "Conditionnel, seulement si repassage : relire la fiche d'erreurs et les fiches des 2 domaines les plus faibles (suivi.md)",
+    "Refaire leurs questions d'entraînement et auto-tests ; sinon : repos"
+   ],
+   "liens": [
+    "05-az-305/suivi.md",
+    "06-finops-engineer/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-11-21",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-11-22",
+   "cert": "tampon",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "Repassage (conditionnel) : examen d'entraînement",
+   "taches": [
+    "Conditionnel, si repassage AZ-305 : practice assessment Microsoft (≥ 85 % visé) ; si repassage FCE : refaire l'examen blanc FCE en 60 min",
+    "Sinon : repos"
+   ],
+   "liens": [
+    "05-az-305/suivi.md",
+    "06-finops-engineer/examen-blanc.md"
+   ]
+  },
+  {
+   "date": "2027-11-23",
+   "cert": "tampon",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "Renouvellement AZ-104 : préparer",
+   "taches": [
+    "Sur Microsoft Learn (profil, Certifications), vérifier que l'évaluation de renouvellement AZ-104 est ouverte et noter l'échéance (~avr. 2028)",
+    "Relire la fiche de synthèse et revision-express.md de l'AZ-104"
+   ],
+   "liens": [
+    "04-az-104/fiche-synthese.md",
+    "04-az-104/revision-express.md",
+    "04-az-104/README.md"
+   ]
+  },
+  {
+   "date": "2027-11-24",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-11-25",
+   "cert": "tampon",
+   "minutes": 25,
+   "type": "revision",
+   "titre": "Entretien des questions flash : FOCP",
+   "taches": [
+    "Relire les stickers de FOCP, puis refaire les questions flash notées comme ratées dans la fiche d'erreurs (25 min)"
+   ],
+   "liens": [
+    "03-finops-practitioner/stickers.md",
+    "03-finops-practitioner/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-11-26",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-11-27",
+   "cert": "tampon",
+   "minutes": 75,
+   "type": "examen",
+   "titre": "Renouvellement AZ-104 sur Microsoft Learn",
+   "taches": [
+    "Passer l'évaluation de renouvellement gratuite AZ-104 sur Microsoft Learn (en ligne, non surveillée, retentable en cas d'échec)",
+    "Vérifier la nouvelle date d'expiration (~avr. 2029) et que le titre Azure Solutions Architect Expert reste actif",
+    "Noter la date dans le README racine (Validité et renouvellements)"
+   ],
+   "liens": [
+    "04-az-104/README.md",
+    "README.md"
+   ]
+  },
+  {
+   "date": "2027-11-28",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-11-29",
+   "cert": "tampon",
+   "minutes": 45,
+   "type": "admin",
+   "titre": "Profil : badges Credly, Microsoft Learn, LinkedIn",
+   "taches": [
+    "Credly : accepter et rendre publics tous les badges reçus (vérifier pour chaque certification la plateforme de badge utilisée)",
+    "Microsoft Learn : profil public et transcript partageable (AZ-104, DP-750, AZ-305, titre Expert)",
+    "LinkedIn : section Licences et certifications (7 certifications, dates, identifiants) et titre « Data engineer senior · Azure data & FinOps »"
+   ],
+   "liens": [
+    "README.md"
+   ]
+  },
+  {
+   "date": "2027-11-30",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-01",
+   "cert": "tampon",
+   "minutes": 45,
+   "type": "revision",
+   "titre": "Repassage (conditionnel) : J-2",
+   "taches": [
+    "Conditionnel, seulement si repassage : fiche de synthèse + fiche d'erreurs de la certification concernée, aucun nouveau sujet",
+    "Sinon : repos"
+   ],
+   "liens": [
+    "05-az-305/fiche-synthese.md",
+    "06-finops-engineer/fiche-synthese.md",
+    "05-az-305/suivi.md",
+    "06-finops-engineer/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-12-02",
+   "cert": "tampon",
+   "minutes": 25,
+   "type": "revision",
+   "titre": "Entretien des questions flash : DE Pro",
+   "taches": [
+    "Relire les stickers de DE Pro, puis refaire les questions flash notées comme ratées dans la fiche d'erreurs (25 min)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/stickers.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-12-03",
+   "cert": "tampon",
+   "minutes": 120,
+   "type": "examen",
+   "titre": "Repassage de l'examen raté (conditionnel)",
+   "taches": [
+    "Conditionnel, seulement si repassage : suivre la section Jour J de la checklist de la certification concernée",
+    "Sinon : repos"
+   ],
+   "liens": [
+    "05-az-305/checklist-examen.md",
+    "06-finops-engineer/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-12-04",
+   "cert": "tampon",
+   "minutes": 60,
+   "type": "admin",
+   "titre": "CV : intégrer les certifications 2027",
+   "taches": [
+    "Mettre à jour le CV : bloc Certifications (7 + titre Expert), accroche « Azure data + FinOps »",
+    "Ajouter 2 ou 3 réalisations chiffrées en coût (économie, coût unitaire) issues de ton poste ; exporter en PDF (FR et EN si besoin)"
+   ],
+   "liens": [
+    "README.md"
+   ]
+  },
+  {
+   "date": "2027-12-05",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-06",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-07",
+   "cert": "tampon",
+   "minutes": 25,
+   "type": "revision",
+   "titre": "Entretien des questions flash : DP-750",
+   "taches": [
+    "Relire les stickers de DP-750, puis refaire les questions flash notées comme ratées dans la fiche d'erreurs (25 min)"
+   ],
+   "liens": [
+    "07-dp-750/suivi.md",
+    "07-dp-750/README.md"
+   ]
+  },
+  {
+   "date": "2027-12-08",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-09",
+   "cert": "tampon",
+   "minutes": 45,
+   "type": "admin",
+   "titre": "Bilan de l'année (1/2) : les chiffres",
+   "taches": [
+    "Compiler depuis les 7 suivi.md les scores de chaque examen blanc et de chaque examen réel",
+    "Lister ce qui a marché (rythme, répétition espacée, examens blancs) et ce qui a coincé"
+   ],
+   "liens": [
+    "01-databricks-de-associate/suivi.md",
+    "03-finops-practitioner/suivi.md",
+    "04-az-104/suivi.md",
+    "02-databricks-de-professional/suivi.md",
+    "07-dp-750/suivi.md",
+    "05-az-305/suivi.md",
+    "06-finops-engineer/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-12-10",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-11",
+   "cert": "tampon",
+   "minutes": 60,
+   "type": "admin",
+   "titre": "Bilan de l'année (2/2) : renouvellements et cap 2028",
+   "taches": [
+    "Agenda des renouvellements : DP-750 (~août 2028, ouverture ~févr.), AZ-305 (~oct. 2028, ouverture ~avr.), DE Associate (~janv. 2029), FOCP (~févr. 2029), DE Pro (~juil. 2029), FCE (~nov. 2029)",
+    "Vérifier l'éligibilité au FinOps Certified Professional (FOCP ou FCE actif + 6 mois de pratique FinOps)",
+    "Écrire le cap 2028 en 10 lignes (expertise visée, rythme, budget) et mettre le statut final de chaque certification dans le README racine"
+   ],
+   "liens": [
+    "README.md"
+   ]
+  },
+  {
+   "date": "2027-12-12",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-13",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-14",
+   "cert": "tampon",
+   "minutes": 25,
+   "type": "revision",
+   "titre": "Entretien des questions flash : AZ-305",
+   "taches": [
+    "Relire les stickers de AZ-305, puis refaire les questions flash notées comme ratées dans la fiche d'erreurs (25 min)"
+   ],
+   "liens": [
+    "05-az-305/stickers.md",
+    "05-az-305/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-12-15",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-16",
+   "cert": "tampon",
+   "minutes": 45,
+   "type": "lecture",
+   "titre": "Option 2028 : guide officiel d'une certif IA générative",
+   "taches": [
+    "Lire le guide officiel de la Databricks Generative AI Engineer Associate (à vérifier : intitulé, version, domaines, prix)",
+    "Noter les domaines déjà couverts par DE Pro et DP-750, et ceux à apprendre (RAG, vector search, évaluation, agents)"
+   ],
+   "liens": [
+    "README.md"
+   ]
+  },
+  {
+   "date": "2027-12-17",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-18",
+   "cert": "tampon",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Option 2028 : comparer et choisir",
+   "taches": [
+    "Comparer avec la certification IA de Microsoft en vigueur (à vérifier : intitulé actuel) et le volet FinOps de l'IA (fiche détaillée IA et GenAI de la FCE)",
+    "Choisir provisoirement une certification et une date cible 2028 ; la noter dans le README racine"
+   ],
+   "liens": [
+    "README.md",
+    "06-finops-engineer/topics/02-optimisation-usage/08-ia-genai.md"
+   ]
+  },
+  {
+   "date": "2027-12-19",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-20",
+   "cert": "tampon",
+   "minutes": 25,
+   "type": "revision",
+   "titre": "Entretien des questions flash : FCE",
+   "taches": [
+    "Relire les stickers de FCE, puis refaire les questions flash notées comme ratées dans la fiche d'erreurs (25 min)"
+   ],
+   "liens": [
+    "06-finops-engineer/stickers.md",
+    "06-finops-engineer/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-12-21",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-22",
+   "cert": "tampon",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "Clôture 2027",
+   "taches": [
+    "Vérifier que le README racine est à jour : statuts, dates de renouvellement, option 2028",
+    "Repérer dans chaque dossier la fiche d'erreurs à relire avant les renouvellements 2028"
+   ],
+   "liens": [
+    "README.md"
+   ]
+  },
+  {
+   "date": "2027-12-23",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-24",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (fêtes de fin d'année)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-25",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (fêtes de fin d'année)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-26",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (fêtes de fin d'année)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-27",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (fêtes de fin d'année)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-28",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (fêtes de fin d'année)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-29",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (fêtes de fin d'année)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-30",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (fêtes de fin d'année)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-12-31",
+   "cert": "tampon",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (fêtes de fin d'année)",
+   "taches": [
+    "Repos : aucune révision"
+   ],
+   "liens": []
+  }
+ ]
+}

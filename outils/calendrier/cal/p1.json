@@ -1,0 +1,1895 @@
+{
+ "semaines": [
+  {
+   "lundi": "2027-01-04",
+   "cert": "01",
+   "semaine": "S1",
+   "objectif": "Examen réservé, diagnostic fait ; tu charges des données avec COPY INTO et Auto Loader sur Delta",
+   "heures": 9.0
+  },
+  {
+   "lundi": "2027-01-11",
+   "cert": "01",
+   "semaine": "S2",
+   "objectif": "Tu nettoies bronze → silver → gold et tu orchestres un job (If/else, For each, repair, triggers)",
+   "heures": 9.0
+  },
+  {
+   "lundi": "2027-01-18",
+   "cert": "01",
+   "semaine": "S3",
+   "objectif": "Tu poses les droits UC (grants, masques, ABAC), tu déploies un bundle et tu diagnostiques un skew",
+   "heures": 9.0
+  },
+  {
+   "lundi": "2027-01-25",
+   "cert": "01",
+   "semaine": "S4",
+   "objectif": "Examen blanc ≥ 80 %, révision ciblée, puis examen DE Associate le ven. 29",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-02-01",
+   "cert": "03",
+   "semaine": "S1",
+   "objectif": "Examen acheté ; tu récites les 6 principes, les phases, Crawl/Walk/Run et les 22 capabilities",
+   "heures": 9.0
+  },
+  {
+   "lundi": "2027-02-08",
+   "cert": "03",
+   "semaine": "S2",
+   "objectif": "Tu traites les 4 domaines (facture, unit cost, engagements, pratique) ; commence par les 2 fiches les plus faibles au diagnostic",
+   "heures": 9.0
+  },
+  {
+   "lundi": "2027-02-15",
+   "cert": "03",
+   "semaine": "S3",
+   "objectif": "Examen blanc ≥ 85 %, J-2 sur la fiche de synthèse, puis examen FOCP le ven. 19",
+   "heures": 5.5
+  },
+  {
+   "lundi": "2027-02-22",
+   "cert": "04",
+   "semaine": "S1",
+   "objectif": "Examen réservé, diagnostic fait ; tu gères utilisateurs, groupes, B2B et tu distingues rôle Entra et rôle Azure",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-03-01",
+   "cert": "04",
+   "semaine": "S2",
+   "objectif": "Tu lis une attribution RBAC, poses une policy Deny/Modify avec remediation, des locks et un budget",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-03-08",
+   "cert": "04",
+   "semaine": "S3",
+   "objectif": "Tu convertis une redondance, émets et révoques 3 types de SAS, restaures un blob versionné",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-03-15",
+   "cert": "04",
+   "semaine": "S4",
+   "objectif": "Tu modifies et déploies un ARM/Bicep, exportes, décompiles ; tu crées, redimensionnes une VM",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-03-22",
+   "cert": "04",
+   "semaine": "S5",
+   "objectif": "Tu choisis entre VMSS, ACI, Container Apps et App Service ; tu fais un swap de slot",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-03-29",
+   "cert": "04",
+   "semaine": "S6",
+   "objectif": "Tu construis un hub-and-spoke, prouves la non-transitivité, poses UDR, NSG et ASG",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-04-05",
+   "cert": "04",
+   "semaine": "S7",
+   "objectif": "Tu relies un private endpoint à son DNS privé, dépannes un ILB ; MeasureUp n°1 fait",
+   "heures": 9.0
+  },
+  {
+   "lundi": "2027-04-12",
+   "cert": "04",
+   "semaine": "S8",
+   "objectif": "Tu écris du KQL, poses une alerte, sauvegardes et restaures une VM ; MeasureUp n°2 fait",
+   "heures": 9.0
+  },
+  {
+   "lundi": "2027-04-19",
+   "cert": "04",
+   "semaine": "S9",
+   "objectif": "Examen blanc ≥ 80 %, practice assessment ≥ 85 %, puis examen AZ-104 le ven. 23",
+   "heures": 7.5
+  }
+ ],
+ "jours": [
+  {
+   "date": "2027-01-04",
+   "cert": "01",
+   "minutes": 60,
+   "type": "admin",
+   "titre": "Réservation de l'examen et espace de lab",
+   "taches": [
+    "Créer le compte Webassessor (nom identique à la pièce d'identité), réserver l'examen le ven. 29 janv. et noter date, heure et mode dans checklist-examen.md (20 min)",
+    "En ligne : installer le logiciel de surveillance et passer le test système sur le PC du jour J (15 min)",
+    "Créer l'espace de lab : Databricks Free Edition, ou Azure Databricks Premium avec une alerte de budget (15 min)",
+    "Lire le guide officiel (PDF août 2026) et faire ses 10 questions types (10 min)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/checklist-examen.md",
+    "01-databricks-de-associate/guide-officiel-aout-2026.pdf",
+    "01-databricks-de-associate/README.md"
+   ]
+  },
+  {
+   "date": "2027-01-05",
+   "cert": "01",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Diagnostic à froid, session 1 (fiches 01 à 04)",
+   "taches": [
+    "Questions d'entraînement des fiches 01, 02, 03 et 04 sans rien lire (~45 Q, 50 min)",
+    "Corriger et noter le score des sections 1 à 4 dans suivi.md, colonne « À froid » (10 min)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/01-platform.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading.md",
+    "01-databricks-de-associate/topics/03-transformation-modeling.md",
+    "01-databricks-de-associate/topics/04-lakeflow-jobs.md",
+    "01-databricks-de-associate/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-01-06",
+   "cert": "01",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Diagnostic à froid, session 2 (fiches 05 à 07)",
+   "taches": [
+    "Questions d'entraînement des fiches 05, 06 et 07 sans rien lire (~35 Q, 40 min)",
+    "Noter les scores des sections 5 à 7 et le global dans suivi.md, puis tes 2 sections les plus faibles (10 min)",
+    "Reporter chaque question ratée dans la fiche d'erreurs de suivi.md (10 min)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/05-cicd.md",
+    "01-databricks-de-associate/topics/06-troubleshooting-optimization.md",
+    "01-databricks-de-associate/topics/07-governance-security.md",
+    "01-databricks-de-associate/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-01-07",
+   "cert": "01",
+   "minutes": 70,
+   "type": "lecture",
+   "titre": "Fiche 01 Plateforme + fiches détaillées 01/01 à 01/03",
+   "taches": [
+    "Fiche 01 Plateforme : lire Le principe (et son arbre de décision), Ce qu'il faut maîtriser, la mind map et Chiffres à connaître (25 min)",
+    "Fiches détaillées 01/01 architecture, 01/02 Delta Lake, 01/03 Unity Catalog : lecture + questions flash sans regarder les réponses (45 min)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/01-platform.md",
+    "01-databricks-de-associate/topics/01-platform/01-architecture.md",
+    "01-databricks-de-associate/topics/01-platform/02-delta-lake.md",
+    "01-databricks-de-associate/topics/01-platform/03-unity-catalog.md"
+   ]
+  },
+  {
+   "date": "2027-01-08",
+   "cert": "01",
+   "minutes": 70,
+   "type": "lecture",
+   "titre": "Fiches détaillées 01/04–01/05 + lecture de la fiche 02",
+   "taches": [
+    "Fiches détaillées 01/04 compute et 01/05 coûts + questions flash (30 min)",
+    "Fiche 02 Ingestion : lire Le principe (et son arbre de décision), Ce qu'il faut maîtriser, la mind map et Chiffres à connaître (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01–01/03 (architecture, Delta Lake, UC) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/01-platform/04-compute.md",
+    "01-databricks-de-associate/topics/01-platform/05-couts.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading.md"
+   ]
+  },
+  {
+   "date": "2027-01-09",
+   "cert": "01",
+   "minutes": 195,
+   "type": "lab",
+   "titre": "Labs des fiches 01 et 02 + fiches détaillées 02/01 à 02/04",
+   "taches": [
+    "Lab guidé fiche 01, parties A à C : architecture, Delta Lake de bout en bout sur Serverless, volumes et coûts (40 min)",
+    "Lab guidé fiche 02, étapes 1 à 9 : COPY INTO, Auto Loader, évolution du schéma, rescue, read_files et JSON imbriqué (80 min)",
+    "Fiches détaillées 02/01 modes, 02/02 COPY INTO, 02/03 Auto Loader, 02/04 read_files + questions flash (60 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/04–01/05 (compute, coûts) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/01-platform.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading/01-modes-ingestion.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading/02-copy-into.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading/03-auto-loader.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading/04-ingestion-sql-read-files.md"
+   ]
+  },
+  {
+   "date": "2027-01-10",
+   "cert": "01",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + questions flash",
+   "taches": [
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01–01/03 (architecture, Delta Lake, UC) J+3 ; 02/01–02/04 (modes, COPY INTO, Auto Loader, read_files) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-01-11",
+   "cert": "01",
+   "minutes": 75,
+   "type": "lecture",
+   "titre": "Fin des fiches détaillées 02 + lecture de la fiche 03",
+   "taches": [
+    "Fiches détaillées 02/05 Lakeflow Connect, 02/06 JDBC/REST, 02/07 semi-structuré + questions flash (35 min)",
+    "Fiche 03 Transformation : lire Le principe (et son arbre de décision), Ce qu'il faut maîtriser, la mind map et Chiffres à connaître (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/04–01/05 (compute, coûts) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/02-ingestion-loading/05-lakeflow-connect.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading/06-ingestion-notebook-jdbc-rest.md",
+    "01-databricks-de-associate/topics/02-ingestion-loading/07-donnees-semi-structurees.md",
+    "01-databricks-de-associate/topics/03-transformation-modeling.md"
+   ]
+  },
+  {
+   "date": "2027-01-12",
+   "cert": "01",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiches détaillées 03/01 à 03/03",
+   "taches": [
+    "Fiches détaillées 03/01 bronze → silver, 03/02 jointures et unions, 03/03 colonnes et lignes + questions flash (40 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/01–02/04 (modes, COPY INTO, Auto Loader, read_files) J+3 ; 02/05–02/07 (Lakeflow Connect, JDBC/REST, semi-structuré) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/03-transformation-modeling/01-bronze-vers-silver.md",
+    "01-databricks-de-associate/topics/03-transformation-modeling/02-combiner-jointures-unions.md",
+    "01-databricks-de-associate/topics/03-transformation-modeling/03-colonnes-et-lignes.md"
+   ]
+  },
+  {
+   "date": "2027-01-13",
+   "cert": "01",
+   "minutes": 65,
+   "type": "lecture",
+   "titre": "Fiches détaillées 03/04 à 03/07",
+   "taches": [
+    "Fiches détaillées 03/04 dédup et agrégats, 03/05 tuning Spark, 03/06 couche Gold, 03/07 qualité + questions flash (50 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/01–03/03 (silver, jointures, colonnes) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/03-transformation-modeling/04-dedup-et-agregats.md",
+    "01-databricks-de-associate/topics/03-transformation-modeling/05-tuning-spark.md",
+    "01-databricks-de-associate/topics/03-transformation-modeling/06-couche-gold.md",
+    "01-databricks-de-associate/topics/03-transformation-modeling/07-qualite-des-donnees.md"
+   ]
+  },
+  {
+   "date": "2027-01-14",
+   "cert": "01",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 04 Lakeflow Jobs + fiches détaillées 04/01–04/02",
+   "taches": [
+    "Fiche 04 Lakeflow Jobs : lire Le principe (et son arbre de décision), Ce qu'il faut maîtriser, la mind map et Chiffres à connaître (20 min)",
+    "Fiches détaillées 04/01 tâches et 04/02 compute des jobs + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01–01/03 (architecture, Delta Lake, UC) J+7 ; 02/05–02/07 (Lakeflow Connect, JDBC/REST, semi-structuré) J+3 ; 03/04–03/07 (agrégats, tuning, Gold, qualité) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/04-lakeflow-jobs.md",
+    "01-databricks-de-associate/topics/04-lakeflow-jobs/01-taches.md",
+    "01-databricks-de-associate/topics/04-lakeflow-jobs/02-compute-des-jobs.md"
+   ]
+  },
+  {
+   "date": "2027-01-15",
+   "cert": "01",
+   "minutes": 70,
+   "type": "lecture",
+   "titre": "J-14 : guide relu + fiches détaillées 04/03 à 04/06",
+   "taches": [
+    "J-14 : relire le guide d'examen sur la page officielle ; la version a-t-elle changé ? (10 min)",
+    "Fiches détaillées 04/03 DAG, 04/04 contrôle de flux, 04/05 déclencheurs, 04/06 concurrence + questions flash (45 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/04–01/05 (compute, coûts) J+7 ; 03/01–03/03 (silver, jointures, colonnes) J+3 ; 04/01–04/02 (tâches, compute des jobs) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/checklist-examen.md",
+    "01-databricks-de-associate/topics/04-lakeflow-jobs/03-dag-et-dependances.md",
+    "01-databricks-de-associate/topics/04-lakeflow-jobs/04-controle-de-flux.md",
+    "01-databricks-de-associate/topics/04-lakeflow-jobs/05-declencheurs.md",
+    "01-databricks-de-associate/topics/04-lakeflow-jobs/06-concurrence.md"
+   ]
+  },
+  {
+   "date": "2027-01-16",
+   "cert": "01",
+   "minutes": 185,
+   "type": "lab",
+   "titre": "Labs des fiches 03 et 04 + questions ratées au diagnostic",
+   "taches": [
+    "Lab guidé fiche 03, étapes 1 à 10 : silver PySpark et SQL, jointures, explode, tuning, Gold avec expectation, quarantaine (65 min)",
+    "Lab guidé fiche 04, parties A à F : If/else, For each, retry, timeout, repair, déclencheurs file arrival et table update (65 min)",
+    "Refaire les questions des fiches 03 et 04 ratées au diagnostic, relire leurs explications et mettre la fiche d'erreurs à jour (40 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/01–02/04 (modes, COPY INTO, Auto Loader, read_files) J+7 ; 03/04–03/07 (agrégats, tuning, Gold, qualité) J+3 ; 04/03–04/06 (DAG, contrôle de flux, déclencheurs, concurrence) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/03-transformation-modeling.md",
+    "01-databricks-de-associate/topics/04-lakeflow-jobs.md",
+    "01-databricks-de-associate/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-01-17",
+   "cert": "01",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + questions flash",
+   "taches": [
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/01–04/02 (tâches, compute des jobs) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-01-18",
+   "cert": "01",
+   "minutes": 70,
+   "type": "lecture",
+   "titre": "Fiche 07 Gouvernance + fiches détaillées 07/01 à 07/03",
+   "taches": [
+    "Fiche 07 Gouvernance : lire Le principe (et son arbre de décision), Ce qu'il faut maîtriser, la mind map et Chiffres à connaître (20 min)",
+    "Fiches détaillées 07/01 hiérarchie UC, 07/02 managée vs externe, 07/03 privilèges + questions flash (35 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/05–02/07 (Lakeflow Connect, JDBC/REST, semi-structuré) J+7 ; 04/03–04/06 (DAG, contrôle de flux, déclencheurs, concurrence) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/07-governance-security.md",
+    "01-databricks-de-associate/topics/07-governance-security/01-hierarchie-uc.md",
+    "01-databricks-de-associate/topics/07-governance-security/02-managee-vs-externe.md",
+    "01-databricks-de-associate/topics/07-governance-security/03-privileges.md"
+   ]
+  },
+  {
+   "date": "2027-01-19",
+   "cert": "01",
+   "minutes": 70,
+   "type": "lecture",
+   "titre": "Fiches détaillées 07/04–07/06 + lecture de la fiche 05",
+   "taches": [
+    "Fiches détaillées 07/04 masques et filtres, 07/05 ABAC, 07/06 audit et lineage + questions flash (35 min)",
+    "Fiche 05 CI/CD : lire Le principe (et son arbre de décision), Ce qu'il faut maîtriser, la mind map et Chiffres à connaître (20 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/01–03/03 (silver, jointures, colonnes) J+7 ; 07/01–07/03 (hiérarchie UC, managée/externe, privilèges) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/07-governance-security/04-masques-et-filtres.md",
+    "01-databricks-de-associate/topics/07-governance-security/05-abac.md",
+    "01-databricks-de-associate/topics/07-governance-security/06-audit-et-lineage.md",
+    "01-databricks-de-associate/topics/05-cicd.md"
+   ]
+  },
+  {
+   "date": "2027-01-20",
+   "cert": "01",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 05/01 à 05/04",
+   "taches": [
+    "Fiches détaillées 05/01 Git folders, 05/02 bundles, 05/03 targets, 05/04 variables + questions flash (45 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/04–03/07 (agrégats, tuning, Gold, qualité) J+7 ; 07/04–07/06 (masques, ABAC, audit) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/05-cicd/01-git-folders.md",
+    "01-databricks-de-associate/topics/05-cicd/02-bundles.md",
+    "01-databricks-de-associate/topics/05-cicd/03-targets.md",
+    "01-databricks-de-associate/topics/05-cicd/04-variables.md"
+   ]
+  },
+  {
+   "date": "2027-01-21",
+   "cert": "01",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiches détaillées 05/05–05/06 + lecture de la fiche 06",
+   "taches": [
+    "Fiches détaillées 05/05 CLI et 05/06 sécurité CI + questions flash (20 min)",
+    "Fiche 06 Troubleshooting : lire Le principe (et son arbre de décision), Ce qu'il faut maîtriser, la mind map et Chiffres à connaître (20 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/01–04/02 (tâches, compute des jobs) J+7 ; 07/01–07/03 (hiérarchie UC, managée/externe, privilèges) J+3 ; 05/01–05/04 (Git folders, bundles, targets, variables) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/05-cicd/05-cli.md",
+    "01-databricks-de-associate/topics/05-cicd/06-securite-ci.md",
+    "01-databricks-de-associate/topics/06-troubleshooting-optimization.md"
+   ]
+  },
+  {
+   "date": "2027-01-22",
+   "cert": "01",
+   "minutes": 75,
+   "type": "lecture",
+   "titre": "J-7 : re-test système + fiches détaillées 06/01 à 06/05",
+   "taches": [
+    "Fiches détaillées 06/01 Jobs UI, 06/02 Spark UI, 06/03 liquid clustering, 06/04 predictive optimization, 06/05 compute + questions flash (50 min)",
+    "J-7 : re-tester le système de surveillance (mises à jour Windows, webcam, micro) (10 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/03–04/06 (DAG, contrôle de flux, déclencheurs, concurrence) J+7 ; 07/04–07/06 (masques, ABAC, audit) J+3 ; 05/05–05/06 (CLI, sécurité CI) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/06-troubleshooting-optimization/01-lakeflow-jobs-ui.md",
+    "01-databricks-de-associate/topics/06-troubleshooting-optimization/02-spark-ui.md",
+    "01-databricks-de-associate/topics/06-troubleshooting-optimization/03-liquid-clustering.md",
+    "01-databricks-de-associate/topics/06-troubleshooting-optimization/04-predictive-optimization.md",
+    "01-databricks-de-associate/topics/06-troubleshooting-optimization/05-troubleshooting-compute.md",
+    "01-databricks-de-associate/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-01-23",
+   "cert": "01",
+   "minutes": 185,
+   "type": "lab",
+   "titre": "Labs des fiches 07, 05 et 06",
+   "taches": [
+    "Lab guidé fiche 07, étapes 1 à 10 : GRANT/REVOKE, SET/UNSET MANAGED, row filter, column mask, ABAC (60 min)",
+    "Lab guidé fiche 05, étapes 1 à 13 : bundle dev/prod, variables surchargées, BUNDLE_VAR_, Git folder (65 min)",
+    "Lab guidé fiche 06, parties A à D : skew + salting, liquid clustering, conflit %pip, statuts de job et repair (45 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 05/01–05/04 (Git folders, bundles, targets, variables) J+3 ; 06/01–06/05 (Jobs UI, Spark UI, clustering, PO, compute) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/topics/07-governance-security.md",
+    "01-databricks-de-associate/topics/05-cicd.md",
+    "01-databricks-de-associate/topics/06-troubleshooting-optimization.md"
+   ]
+  },
+  {
+   "date": "2027-01-24",
+   "cert": "01",
+   "minutes": 20,
+   "type": "repos",
+   "titre": "Repos + questions flash",
+   "taches": [
+    "Mettre la fiche d'erreurs de suivi.md à jour avec les ratés de la semaine (5 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 05/05–05/06 (CLI, sécurité CI) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "01-databricks-de-associate/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-01-25",
+   "cert": "01",
+   "minutes": 120,
+   "type": "examen-blanc",
+   "titre": "Examen blanc en conditions réelles (45 Q, 90 min)",
+   "taches": [
+    "Examen blanc : 45 questions en 90 min, sans aide ni pause (examen-blanc.md)",
+    "Corriger et reporter le barème par section dans suivi.md, colonne « Blanc 2 » (20 min)",
+    "Sous 80 % (36/45) : envisager de décaler la date sur Webassessor (10 min)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/examen-blanc.md",
+    "01-databricks-de-associate/suivi.md",
+    "01-databricks-de-associate/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-01-26",
+   "cert": "01",
+   "minutes": 70,
+   "type": "revision",
+   "titre": "Correction de l'examen blanc + lab de la section faible",
+   "taches": [
+    "Relire les explications de toutes les questions ratées de l'examen blanc (25 min)",
+    "Refaire le lab de la section la plus faible à l'examen blanc (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 07/01–07/03 (hiérarchie UC, managée/externe, privilèges) J+7 ; 07/04–07/06 (masques, ABAC, audit) J+7 ; 06/01–06/05 (Jobs UI, Spark UI, clustering, PO, compute) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation ; ne pas relire les sections (approfondissement)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/examen-blanc.md"
+   ]
+  },
+  {
+   "date": "2027-01-27",
+   "cert": "01",
+   "minutes": 55,
+   "type": "revision",
+   "titre": "J-2 : fiche de synthèse et fiche d'erreurs",
+   "taches": [
+    "J-2 : relire uniquement la fiche de synthèse + la fiche d'erreurs de suivi.md, aucun nouveau sujet (40 min)",
+    "Relire la table Retraits et renommages de la fiche de synthèse (anciens noms → noms actuels) (15 min)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/fiche-synthese.md",
+    "01-databricks-de-associate/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-01-28",
+   "cert": "01",
+   "minutes": 30,
+   "type": "revision",
+   "titre": "J-1 : révision express + derniers passages flash",
+   "taches": [
+    "J-1 : relire revision-express.md (10 min)",
+    "Vérifier l'heure de convocation et que le logiciel de surveillance est à jour (5 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 05/01–05/04 (Git folders, bundles, targets, variables) J+7 ; 05/05–05/06 (CLI, sécurité CI) J+7 ; 06/01–06/05 (Jobs UI, Spark UI, clustering, PO, compute) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation ; ne pas relire les sections (approfondissement)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/revision-express.md",
+    "01-databricks-de-associate/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-01-29",
+   "cert": "01",
+   "minutes": 120,
+   "type": "examen",
+   "titre": "EXAMEN Databricks DE Associate",
+   "taches": [
+    "Matin : pièce d'identité valide à portée de main ; pièce rangée, bureau vide, porte fermée, second écran débranché",
+    "Se connecter 15 min avant l'heure",
+    "Examen (45 Q, 90 min) : premier passage rapide en marquant les questions douteuses, puis second passage (2 min par question)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-01-30",
+   "cert": "01",
+   "minutes": 30,
+   "type": "repos",
+   "titre": "Repos + bilan de l'examen et préparation du FOCP",
+   "taches": [
+    "Noter le résultat dans suivi.md et mettre à jour le statut dans le README racine (10 min)",
+    "Récupérer le badge Credly, l'ajouter sur LinkedIn, noter l'expiration (+2 ans, ~janv. 2029) dans l'agenda (10 min)",
+    "En cas d'échec : noter les sections faibles du rapport ; repassage possible après 14 jours minimum",
+    "Préparer le bloc suivant : lire le todo et la checklist du FOCP (achat de l'examen lun. 1er févr.) (10 min)"
+   ],
+   "liens": [
+    "01-databricks-de-associate/suivi.md",
+    "README.md",
+    "01-databricks-de-associate/checklist-examen.md",
+    "03-finops-practitioner/todo.md",
+    "03-finops-practitioner/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-01-31",
+   "cert": "01",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-02-01",
+   "cert": "03",
+   "minutes": 60,
+   "type": "admin",
+   "titre": "Achat de l'examen FOCP et objectifs officiels",
+   "taches": [
+    "Créer le compte learn.finops.org, acheter l'examen (ou cours + examen), noter la date d'achat (3 tentatives en 12 mois) dans checklist-examen.md (20 min)",
+    "Vérifier les règles de passage (surveillé ou non, navigateur, conditions) et corriger le tableau Fiche examen du README si besoin (15 min)",
+    "Copier la liste officielle des objectifs dans le README et la comparer au Programme ; ajuster si un thème manque (25 min)"
+   ],
+   "liens": [
+    "03-finops-practitioner/checklist-examen.md",
+    "03-finops-practitioner/README.md"
+   ]
+  },
+  {
+   "date": "2027-02-02",
+   "cert": "03",
+   "minutes": 75,
+   "type": "diagnostic",
+   "titre": "Diagnostic à froid : questions des 6 fiches",
+   "taches": [
+    "Diagnostic à froid : questions d'entraînement des 6 fiches sans rien lire (~74 Q, 65 min)",
+    "Noter le score par fiche dans suivi.md, repérer les 2 fiches les plus faibles (10 min)"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/01-principes-scopes-personas.md",
+    "03-finops-practitioner/topics/02-phases-maturite.md",
+    "03-finops-practitioner/topics/03-understand-usage-cost.md",
+    "03-finops-practitioner/topics/04-quantify-business-value.md",
+    "03-finops-practitioner/topics/05-optimize-usage-cost.md",
+    "03-finops-practitioner/topics/06-manage-finops-practice.md",
+    "03-finops-practitioner/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-02-03",
+   "cert": "03",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 01 + fiches détaillées 01/01 à 01/03",
+   "taches": [
+    "Fiche 01 : Ce qu'il faut maîtriser, les 6 principes mot pour mot, la définition, la table « qui possède quoi » (30 min)",
+    "Fiches détaillées 01/01 définition, 01/02 six principes, 01/03 scopes : L'essentiel en 5 lignes + questions flash (30 min)"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/01-principes-scopes-personas.md",
+    "03-finops-practitioner/topics/01-principes-scopes-personas/01-definition.md",
+    "03-finops-practitioner/topics/01-principes-scopes-personas/02-six-principes.md",
+    "03-finops-practitioner/topics/01-principes-scopes-personas/03-scopes.md"
+   ]
+  },
+  {
+   "date": "2027-02-04",
+   "cert": "03",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 01/04 à 01/07",
+   "taches": [
+    "Fiches détaillées 01/04 technology categories, 01/05 core personas, 01/06 allied personas, 01/07 team models : L'essentiel + questions flash (45 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01–01/03 (définition, principes, scopes) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/01-principes-scopes-personas/04-technology-categories.md",
+    "03-finops-practitioner/topics/01-principes-scopes-personas/05-core-personas.md",
+    "03-finops-practitioner/topics/01-principes-scopes-personas/06-allied-personas.md",
+    "03-finops-practitioner/topics/01-principes-scopes-personas/07-team-models.md"
+   ]
+  },
+  {
+   "date": "2027-02-05",
+   "cert": "03",
+   "minutes": 75,
+   "type": "lecture",
+   "titre": "Fiche 02 Phases et maturité + fiches 02/01 à 02/03",
+   "taches": [
+    "Fiche 02 : Ce qu'il faut maîtriser, le tableau « quelle phase ? », les chiffres Crawl/Walk/Run (30 min)",
+    "Fiches détaillées 02/01 Inform, 02/02 Optimize, 02/03 Operate : L'essentiel + questions flash (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/04–01/07 (catégories, personas, team models) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/02-phases-maturite.md",
+    "03-finops-practitioner/topics/02-phases-maturite/01-inform.md",
+    "03-finops-practitioner/topics/02-phases-maturite/02-optimize.md",
+    "03-finops-practitioner/topics/02-phases-maturite/03-operate.md"
+   ]
+  },
+  {
+   "date": "2027-02-06",
+   "cert": "03",
+   "minutes": 180,
+   "type": "exercices",
+   "titre": "Exercices ShopNova et DataNova + 22 capabilities",
+   "taches": [
+    "Exercice ShopNova (fiche 01) et exercice DataNova (fiche 02), puis leurs questions d'entraînement ratées au diagnostic et leurs auto-tests (80 min)",
+    "Fiches détaillées 02/04 lifecycle, 02/05 maturity model, 02/06 target maturity, 02/07 assessment + questions flash (50 min)",
+    "Recopier de mémoire les 22 capabilities par domaine (4-5-5-8) jusqu'à zéro erreur, puis lire la table Retraits et renommages de la fiche de synthèse (35 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01–01/03 (définition, principes, scopes) J+3 ; 02/01–02/03 (Inform, Optimize, Operate) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/01-principes-scopes-personas.md",
+    "03-finops-practitioner/topics/02-phases-maturite.md",
+    "03-finops-practitioner/topics/02-phases-maturite/04-lifecycle.md",
+    "03-finops-practitioner/topics/02-phases-maturite/05-maturity-model.md",
+    "03-finops-practitioner/topics/02-phases-maturite/06-target-maturity.md",
+    "03-finops-practitioner/topics/02-phases-maturite/07-assessment.md",
+    "03-finops-practitioner/fiche-synthese.md"
+   ]
+  },
+  {
+   "date": "2027-02-07",
+   "cert": "03",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + questions flash",
+   "taches": [
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/04–01/07 (catégories, personas, team models) J+3 ; 02/04–02/07 (lifecycle, maturité, assessment) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-02-08",
+   "cert": "03",
+   "minutes": 70,
+   "type": "lecture",
+   "titre": "Fiche 03 Understand Usage & Cost + exercice de la facture",
+   "taches": [
+    "Fiche 03 : Ce qu'il faut maîtriser (billed vs amorti, répartition des coûts partagés), puis l'exercice de la facture (45 min)",
+    "Fiche détaillée 03/01 data ingestion : L'essentiel + questions flash (10 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/01–02/03 (Inform, Optimize, Operate) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/03-understand-usage-cost.md",
+    "03-finops-practitioner/topics/03-understand-usage-cost/01-data-ingestion.md"
+   ]
+  },
+  {
+   "date": "2027-02-09",
+   "cert": "03",
+   "minutes": 70,
+   "type": "lecture",
+   "titre": "FOCUS + fiches détaillées 03/02 à 03/05",
+   "taches": [
+    "Lire l'introduction de FOCUS (focus.finops.org) et les colonnes ListCost, ContractedCost, BilledCost, EffectiveCost (15 min)",
+    "Fiches détaillées 03/02 FOCUS, 03/03 allocation, 03/04 showback/chargeback, 03/05 reporting + questions flash (40 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/04–02/07 (lifecycle, maturité, assessment) J+3 ; 03/01 (data ingestion) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/03-understand-usage-cost/02-focus.md",
+    "03-finops-practitioner/topics/03-understand-usage-cost/03-allocation.md",
+    "03-finops-practitioner/topics/03-understand-usage-cost/04-showback-chargeback.md",
+    "03-finops-practitioner/topics/03-understand-usage-cost/05-reporting-analytics.md"
+   ]
+  },
+  {
+   "date": "2027-02-10",
+   "cert": "03",
+   "minutes": 70,
+   "type": "lecture",
+   "titre": "Fiche 04 Quantify Business Value + exercice unit cost",
+   "taches": [
+    "Fiche détaillée 03/06 anomaly management : L'essentiel + questions flash (10 min)",
+    "Fiche 04 : Ce qu'il faut maîtriser (formules d'écart, savings vs avoidance), puis l'exercice unit cost (45 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01–01/03 (définition, principes, scopes) J+7 ; 03/02–03/05 (FOCUS, allocation, showback, reporting) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/03-understand-usage-cost/06-anomaly-management.md",
+    "03-finops-practitioner/topics/04-quantify-business-value.md"
+   ]
+  },
+  {
+   "date": "2027-02-11",
+   "cert": "03",
+   "minutes": 75,
+   "type": "lecture",
+   "titre": "Fiches détaillées 04/01 à 04/06",
+   "taches": [
+    "Fiches détaillées 04/01 planning, 04/02 forecasting, 04/03 budgeting + questions flash (30 min)",
+    "Fiches détaillées 04/04 KPIs et benchmarking, 04/05 unit economics, 04/06 savings vs avoidance + questions flash (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/04–01/07 (catégories, personas, team models) J+7 ; 03/01 (data ingestion) J+3 ; 03/06 (anomalies) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/04-quantify-business-value/01-planning-estimating.md",
+    "03-finops-practitioner/topics/04-quantify-business-value/02-forecasting.md",
+    "03-finops-practitioner/topics/04-quantify-business-value/03-budgeting.md",
+    "03-finops-practitioner/topics/04-quantify-business-value/04-kpis-benchmarking.md",
+    "03-finops-practitioner/topics/04-quantify-business-value/05-unit-economics.md",
+    "03-finops-practitioner/topics/04-quantify-business-value/06-savings-vs-avoidance.md"
+   ]
+  },
+  {
+   "date": "2027-02-12",
+   "cert": "03",
+   "minutes": 75,
+   "type": "lecture",
+   "titre": "Fiche 05 Optimize Usage & Cost + exercice de la flotte",
+   "taches": [
+    "Fiche 05 : Ce qu'il faut maîtriser (coverage, utilization, ESR, break-even), puis l'exercice de la flotte (40 min)",
+    "Fiches détaillées 05/01 architecting et placement, 05/02 usage optimization + questions flash (20 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/01–02/03 (Inform, Optimize, Operate) J+7 ; 03/02–03/05 (FOCUS, allocation, showback, reporting) J+3 ; 04/01–04/06 (planning à savings vs avoidance) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/05-optimize-usage-cost.md",
+    "03-finops-practitioner/topics/05-optimize-usage-cost/01-architecting-placement.md",
+    "03-finops-practitioner/topics/05-optimize-usage-cost/02-usage-optimization.md"
+   ]
+  },
+  {
+   "date": "2027-02-13",
+   "cert": "03",
+   "minutes": 160,
+   "type": "exercices",
+   "titre": "Fiche 06 + fiches détaillées 05/03 à 06/04 + diagnostic",
+   "taches": [
+    "Fiche 06 : Ce qu'il faut maîtriser (meilleure première étape, showback/chargeback), puis l'exercice de la pratique à construire (45 min)",
+    "Fiches détaillées 05/03 rate, 05/04 licensing, 05/05 sustainability, 06/01 lead, 06/02 team, 06/03 rules and money, 06/04 tools + questions flash (70 min)",
+    "Refaire les questions d'entraînement ratées au diagnostic (6 fiches) et reporter les erreurs dans la fiche d'erreurs (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/04–02/07 (lifecycle, maturité, assessment) J+7 ; 03/06 (anomalies) J+3 ; 05/01–05/02 (placement, usage) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "03-finops-practitioner/topics/06-manage-finops-practice.md",
+    "03-finops-practitioner/topics/05-optimize-usage-cost/03-rate-optimization.md",
+    "03-finops-practitioner/topics/05-optimize-usage-cost/04-licensing-saas.md",
+    "03-finops-practitioner/topics/05-optimize-usage-cost/05-sustainability.md",
+    "03-finops-practitioner/topics/06-manage-finops-practice/01-lead.md",
+    "03-finops-practitioner/topics/06-manage-finops-practice/02-team.md",
+    "03-finops-practitioner/topics/06-manage-finops-practice/03-rules-and-money.md",
+    "03-finops-practitioner/topics/06-manage-finops-practice/04-tools-and-neighbors.md",
+    "03-finops-practitioner/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-02-14",
+   "cert": "03",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + questions flash",
+   "taches": [
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/01–04/06 (planning à savings vs avoidance) J+3 ; 05/03–06/04 (rate à tools) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-02-15",
+   "cert": "03",
+   "minutes": 75,
+   "type": "examen-blanc",
+   "titre": "Examen blanc FOCP en conditions réelles (50 Q, 60 min)",
+   "taches": [
+    "Examen blanc : 50 questions en 60 min, sans aide (examen-blanc.md)",
+    "Score par thème dans suivi.md (visé ≥ 85 %, barre 75 %) (15 min)"
+   ],
+   "liens": [
+    "03-finops-practitioner/examen-blanc.md",
+    "03-finops-practitioner/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-02-16",
+   "cert": "03",
+   "minutes": 70,
+   "type": "revision",
+   "titre": "Correction de l'examen blanc + sujets ratés",
+   "taches": [
+    "Relire les explications de toutes les questions ratées ou hésitantes, et la section Pièges d'examen des fiches concernées (25 min)",
+    "Fiches détaillées des sujets ratés à l'examen blanc + leurs questions flash (30 min)",
+    "Optionnel : un 2e examen blanc externe (questions du cours officiel s'il a été acheté)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/01 (data ingestion) J+7 ; 03/02–03/05 (FOCUS, allocation, showback, reporting) J+7 ; 03/06 (anomalies) J+7 ; 04/01–04/06 (planning à savings vs avoidance) J+7 ; 05/01–05/02 (placement, usage) J+3/J+7 ; 05/03–06/04 (rate à tools) J+3/J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation ; ne pas relire les sections (approfondissement)"
+   ],
+   "liens": [
+    "03-finops-practitioner/examen-blanc.md",
+    "03-finops-practitioner/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-02-17",
+   "cert": "03",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "J-2 : fiche de synthèse, fiche d'erreurs, glossaire",
+   "taches": [
+    "J-2 : fiche de synthèse (principes, 22 capabilities, carte des chiffres, formules, Retraits et renommages) (35 min)",
+    "Fiche d'erreurs de suivi.md + glossaire ; aucun nouveau sujet (25 min)"
+   ],
+   "liens": [
+    "03-finops-practitioner/fiche-synthese.md",
+    "03-finops-practitioner/suivi.md",
+    "03-finops-practitioner/glossaire.md"
+   ]
+  },
+  {
+   "date": "2027-02-18",
+   "cert": "03",
+   "minutes": 25,
+   "type": "revision",
+   "titre": "J-1 : repos, cheat codes et révision express",
+   "taches": [
+    "Repos : relire seulement les cheat codes des fiches (15 min)",
+    "J-1 : relire revision-express.md (10 min)"
+   ],
+   "liens": [
+    "03-finops-practitioner/revision-express.md"
+   ]
+  },
+  {
+   "date": "2027-02-19",
+   "cert": "03",
+   "minutes": 75,
+   "type": "examen",
+   "titre": "EXAMEN FinOps Certified Practitioner",
+   "taches": [
+    "Réserver un créneau calme de 60 min, vérifier la connexion",
+    "Rythme : 50 questions en 60 min (~1 min 10 par question)",
+    "Examen sur learn.finops.org : choisir la réponse la plus conforme au framework, pas la plus « terrain »"
+   ],
+   "liens": [
+    "03-finops-practitioner/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-02-20",
+   "cert": "03",
+   "minutes": 30,
+   "type": "repos",
+   "titre": "Repos + bilan du FOCP et préparation d'AZ-104",
+   "taches": [
+    "Noter le résultat dans suivi.md et mettre à jour le statut dans le README racine (10 min)",
+    "Badge + LinkedIn ; noter l'expiration (+2 ans, ~févr. 2029) dans l'agenda (5 min)",
+    "En cas d'échec : tentative 2 dans la semaine, ciblée sur les domaines faibles",
+    "Préparer AZ-104 : lire son todo ; optionnel : créer l'abonnement Azure de lab et poser les alertes de budget (15 min)"
+   ],
+   "liens": [
+    "03-finops-practitioner/suivi.md",
+    "README.md",
+    "03-finops-practitioner/checklist-examen.md",
+    "04-az-104/todo.md"
+   ]
+  },
+  {
+   "date": "2027-02-21",
+   "cert": "03",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-02-22",
+   "cert": "04",
+   "minutes": 60,
+   "type": "admin",
+   "titre": "Réservation AZ-104, abonnement de lab, labs officiels",
+   "taches": [
+    "Profil Microsoft Learn (nom identique à la pièce d'identité), réserver l'examen le ven. 23 avr. chez Pearson VUE, noter date, heure et limite de report (24 h avant) (20 min)",
+    "En ligne : passer le test système OnVUE sur le PC et le réseau du jour J (15 min)",
+    "Abonnement Azure de lab + budget avec alerte, si ce n'est pas fait le 20 févr. (15 min)",
+    "Cloner les labs officiels GitHub MicrosoftLearning/AZ-104-MicrosoftAzureAdministrator (10 min)"
+   ],
+   "liens": [
+    "04-az-104/checklist-examen.md",
+    "04-az-104/README.md"
+   ]
+  },
+  {
+   "date": "2027-02-23",
+   "cert": "04",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Practice assessment Microsoft à froid",
+   "taches": [
+    "Practice assessment Microsoft à froid (le nouveau, sur AI Skills Navigator, lié depuis la page de l'examen) (50 min)",
+    "Noter le score par domaine dans suivi.md, colonne « Practice assessment à froid » (10 min)"
+   ],
+   "liens": [
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-02-24",
+   "cert": "04",
+   "minutes": 50,
+   "type": "diagnostic",
+   "titre": "Diagnostic complémentaire, session 1 (fiches 01 à 03)",
+   "taches": [
+    "Questions d'entraînement des fiches 01, 02 et 03 sans rien lire (36 Q, 45 min)",
+    "Noter les 3 scores dans suivi.md (5 min)"
+   ],
+   "liens": [
+    "04-az-104/topics/01-identites-gouvernance.md",
+    "04-az-104/topics/02-stockage.md",
+    "04-az-104/topics/03-compute.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-02-25",
+   "cert": "04",
+   "minutes": 50,
+   "type": "diagnostic",
+   "titre": "Diagnostic complémentaire, session 2 (fiches 04 et 05)",
+   "taches": [
+    "Questions d'entraînement des fiches 04 et 05 sans rien lire (24 Q, 30 min)",
+    "Scores dans suivi.md et 2 domaines les plus faibles ; une fiche à 9/12 ou plus : lecture rapide, lab gardé (10 min)",
+    "Reporter les questions ratées dans la fiche d'erreurs (10 min)"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md",
+    "04-az-104/topics/05-monitoring-sauvegarde.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-02-26",
+   "cert": "04",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 01 (partie 1) : identité Entra",
+   "taches": [
+    "Fiche 01 : lire Le principe, puis utilisateurs et groupes, licences, B2B, SSPR, rôles Entra vs rôles Azure (30 min)",
+    "Fiche détaillée 01/01 Entra ID + questions flash (25 min)"
+   ],
+   "liens": [
+    "04-az-104/topics/01-identites-gouvernance.md",
+    "04-az-104/topics/01-identites-gouvernance/01-entra-id.md"
+   ]
+  },
+  {
+   "date": "2027-02-27",
+   "cert": "04",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Labs Entra : fiche 01 étape 1 + lab officiel",
+   "taches": [
+    "Lab fiche 01, étapes 0 et 1 : variables et RG, utilisateur et groupe Entra (repli managed identity si le tenant bloque), puis supprimer le RG (25 min)",
+    "Lab officiel du dépôt cloné (MicrosoftLearning/AZ-104) : utilisateurs, groupes dynamiques, invité B2B (75 min)",
+    "Refaire les questions Entra ratées au diagnostic ; noter chaque « rôle Entra ou rôle Azure ? » raté dans la fiche d'erreurs (35 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01 (Entra ID) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/01-identites-gouvernance.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-02-28",
+   "cert": "04",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-03-01",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 01 (partie 2) : RBAC et héritage",
+   "taches": [
+    "Fiche 01 : lire RBAC et héritage, rôles intégrés et rôles custom (20 min)",
+    "Fiche détaillée 01/02 Azure RBAC + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01 (Entra ID) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/01-identites-gouvernance.md",
+    "04-az-104/topics/01-identites-gouvernance/02-azure-rbac.md"
+   ]
+  },
+  {
+   "date": "2027-03-02",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 01 (partie 2) : Policy, locks, déplacements",
+   "taches": [
+    "Fiche 01 : lire Policy (effets, ordre D-AM-D-A, remediation), locks, déplacements, budgets (20 min)",
+    "Fiche détaillée 01/03 gouvernance + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/02 (RBAC) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/01-identites-gouvernance.md",
+    "04-az-104/topics/01-identites-gouvernance/03-gouvernance.md"
+   ]
+  },
+  {
+   "date": "2027-03-03",
+   "cert": "04",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche détaillée coûts (révision FOCP) + chiffres",
+   "taches": [
+    "Fiche détaillée 01/04 coûts + questions flash : révision de FOCP, vise les scopes et les commandes Azure (20 min)",
+    "Fiche 01 : relire l'arbre de décision, Chiffres à connaître et Pièges d'examen (15 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/03 (gouvernance) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/01-identites-gouvernance/04-couts.md",
+    "04-az-104/topics/01-identites-gouvernance.md"
+   ]
+  },
+  {
+   "date": "2027-03-04",
+   "cert": "04",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Commandes et glossaire du domaine 1",
+   "taches": [
+    "Fiche de synthèse : lire les commandes du domaine identités et gouvernance (rôles, policy, locks) et savoir dire ce que fait chaque option (20 min)",
+    "Glossaire : vérifier les termes du domaine identités et gouvernance (10 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/02 (RBAC) J+3 ; 01/04 (coûts) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/fiche-synthese.md",
+    "04-az-104/glossaire.md"
+   ]
+  },
+  {
+   "date": "2027-03-05",
+   "cert": "04",
+   "minutes": 45,
+   "type": "lab",
+   "titre": "Lab fiche 01, étape 2 : rôle personnalisé",
+   "taches": [
+    "Lab fiche 01, étapes 0 et 2 : variables et RG, rôle personnalisé + attribution à la portée RG + Check access ; garder le RG pour samedi (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/01 (Entra ID) J+7 ; 01/03 (gouvernance) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/01-identites-gouvernance.md"
+   ]
+  },
+  {
+   "date": "2027-03-06",
+   "cert": "04",
+   "minutes": 165,
+   "type": "lab",
+   "titre": "Lab fiche 01 étapes 3 à 8 + questions d'entraînement",
+   "taches": [
+    "Lab fiche 01, étapes 3 à 6 : policy Deny puis Modify + remediation, locks (dont listKeys sous ReadOnly), budget ; étapes 7 et 8 : interpréter, puis supprimer le RG (60 min)",
+    "Questions d'entraînement (12 Q) + auto-test de la fiche 01 sans relire ; score et erreurs dans suivi.md (45 min)",
+    "Lab officiel du dépôt cloné (MicrosoftLearning/AZ-104) : un exercice RBAC ou Azure Policy du domaine 1 (45 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/04 (coûts) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/01-identites-gouvernance.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-03-07",
+   "cert": "04",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-03-08",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 02 Stockage : redondance et niveaux d'accès",
+   "taches": [
+    "Fiche 02 : lire Le principe, puis redondance et conversions, niveaux d'accès (20 min)",
+    "Fiche détaillée 02/02 compte + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/02 (RBAC) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/02-stockage.md",
+    "04-az-104/topics/02-stockage/02-compte.md"
+   ]
+  },
+  {
+   "date": "2027-03-09",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 02 : SAS, protection des données, Files",
+   "taches": [
+    "Fiche 02 : lire SAS (anatomie de l'URL), soft delete vs versioning vs snapshots, object replication, Azure Files avec identité (20 min)",
+    "Fiche détaillée 02/01 accès + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/03 (gouvernance) J+7 ; 02/02 (compte) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/02-stockage.md",
+    "04-az-104/topics/02-stockage/01-acces.md"
+   ]
+  },
+  {
+   "date": "2027-03-10",
+   "cert": "04",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche détaillée données + pièges du stockage",
+   "taches": [
+    "Fiche détaillée 02/03 données + questions flash (25 min)",
+    "Fiche 02 : Chiffres à connaître et Pièges d'examen (conversions de redondance, SAS, soft delete vs versioning) (10 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 01/04 (coûts) J+7 ; 02/01 (accès) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/02-stockage/03-donnees.md",
+    "04-az-104/topics/02-stockage.md"
+   ]
+  },
+  {
+   "date": "2027-03-11",
+   "cert": "04",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Commandes et glossaire du stockage",
+   "taches": [
+    "Fiche de synthèse : lire les commandes du stockage (comptes, SAS, AzCopy) et savoir dire ce que fait chaque option (20 min)",
+    "Glossaire : vérifier les termes du domaine stockage (10 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/02 (compte) J+3 ; 02/03 (données) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/fiche-synthese.md",
+    "04-az-104/glossaire.md"
+   ]
+  },
+  {
+   "date": "2027-03-12",
+   "cert": "04",
+   "minutes": 45,
+   "type": "lab",
+   "titre": "Lab fiche 02, étapes 0 à 2",
+   "taches": [
+    "Lab fiche 02, étapes 0 à 2 : variables (noter SUF), compte + changement de redondance, accès aux données par RBAC ; garder le compte pour samedi (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/01 (accès) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/02-stockage.md"
+   ]
+  },
+  {
+   "date": "2027-03-13",
+   "cert": "04",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Lab fiche 02 étapes 3 à 10 + questions d'entraînement",
+   "taches": [
+    "Lab fiche 02, étapes 3 à 9 : versioning et restauration, 3 types de SAS et révocation, lifecycle, AzCopy, partage + snapshot, pare-feu, Shared Key désactivé (80 min)",
+    "Lab fiche 02, étape 10 : nettoyage obligatoire (supprimer le resource group) (5 min)",
+    "Questions d'entraînement (12 Q) + auto-test de la fiche 02 ; score et erreurs dans suivi.md (50 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/03 (données) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/02-stockage.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-03-14",
+   "cert": "04",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-03-15",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 03 Compute : ARM, Bicep et déploiements",
+   "taches": [
+    "Fiche 03 : lire Le principe, puis Bicep et ARM, modes de déploiement, export (20 min)",
+    "Fiche détaillée 03/01 ARM et Bicep + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/02 (compte) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md",
+    "04-az-104/topics/03-compute/01-arm-bicep.md"
+   ]
+  },
+  {
+   "date": "2027-03-16",
+   "cert": "04",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Exercices « quoi modifier » 1 à 4",
+   "taches": [
+    "Exercices « quoi modifier » 1 à 4 de la fiche 03, en ARM et en Bicep, sans regarder la solution (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/01 (accès) J+7 ; 03/01 (ARM et Bicep) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md"
+   ]
+  },
+  {
+   "date": "2027-03-17",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 03 : VM, disques, disponibilité",
+   "taches": [
+    "Fiche 03 : lire VM, disques, encryption at host, availability sets vs zones (20 min)",
+    "Fiche détaillée 03/02 VM + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 02/03 (données) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md",
+    "04-az-104/topics/03-compute/02-vm.md"
+   ]
+  },
+  {
+   "date": "2027-03-18",
+   "cert": "04",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Exercices « quoi modifier » 5 à 8",
+   "taches": [
+    "Exercices « quoi modifier » 5 à 8 de la fiche 03, en ARM et en Bicep, sans regarder la solution (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/01 (ARM et Bicep) J+3 ; 03/02 (VM) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md"
+   ]
+  },
+  {
+   "date": "2027-03-19",
+   "cert": "04",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Commandes de déploiement et de VM, quota",
+   "taches": [
+    "Fiche de synthèse : lire les commandes de déploiement (modes, what-if, decompile) et de VM (resize, disques) (20 min)",
+    "Vérifier le quota vCPU de la région de lab pour samedi (10 min)",
+    "Glossaire : vérifier les termes du domaine compute (15 min)"
+   ],
+   "liens": [
+    "04-az-104/fiche-synthese.md",
+    "04-az-104/glossaire.md"
+   ]
+  },
+  {
+   "date": "2027-03-20",
+   "cert": "04",
+   "minutes": 155,
+   "type": "lab",
+   "titre": "Lab fiche 03 : Bicep et VM",
+   "taches": [
+    "Lab fiche 03, étapes 0 à 3 : déployer un fichier Bicep, modifier et redéployer, exporter et decompile ; étape 4 : VM + resize + disque de données ; étape 9 : supprimer le RG (65 min)",
+    "Lab officiel du dépôt cloné (MicrosoftLearning/AZ-104) : déploiement de templates ARM/Bicep (45 min)",
+    "Refaire sans aide les exercices « quoi modifier » ratés, et mettre la fiche d'erreurs à jour (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/02 (VM) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-03-21",
+   "cert": "04",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-03-22",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 03 : VMSS et conteneurs",
+   "taches": [
+    "Fiche 03 : lire VMSS Uniform vs Flexible, ACR, ACI, Container Apps (20 min)",
+    "Fiche détaillée 03/03 conteneurs + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/01 (ARM et Bicep) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md",
+    "04-az-104/topics/03-compute/03-conteneurs.md"
+   ]
+  },
+  {
+   "date": "2027-03-23",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 03 : App Service",
+   "taches": [
+    "Fiche 03 : lire niveaux App Service, slots, domaines et TLS, backup (20 min)",
+    "Fiche détaillée 03/04 App Service + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/03 (conteneurs) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md",
+    "04-az-104/topics/03-compute/04-app-service.md"
+   ]
+  },
+  {
+   "date": "2027-03-24",
+   "cert": "04",
+   "minutes": 50,
+   "type": "exercices",
+   "titre": "Fiche 03 : chiffres, pièges et tableau de choix",
+   "taches": [
+    "Fiche 03 : Chiffres à connaître et Pièges d'examen (20 min)",
+    "De mémoire : quand choisir VMSS, ACI, Container Apps ou App Service, puis vérifier dans la fiche 03 (15 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/02 (VM) J+7 ; 03/04 (App Service) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md"
+   ]
+  },
+  {
+   "date": "2027-03-25",
+   "cert": "04",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Commandes conteneurs et App Service",
+   "taches": [
+    "Fiche de synthèse : lire les commandes des conteneurs et d'App Service (ACR, Container Apps, slots) (20 min)",
+    "Glossaire : vérifier les termes conteneurs et App Service (10 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/03 (conteneurs) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/fiche-synthese.md",
+    "04-az-104/glossaire.md"
+   ]
+  },
+  {
+   "date": "2027-03-26",
+   "cert": "04",
+   "minutes": 45,
+   "type": "lab",
+   "titre": "Lab fiche 03, étape 6 : ACR + ACI",
+   "taches": [
+    "Lab fiche 03, étapes 0 et 6 : ACR build puis exécution dans ACI, puis supprimer le resource group (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/04 (App Service) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md"
+   ]
+  },
+  {
+   "date": "2027-03-27",
+   "cert": "04",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Lab fiche 03 : VMSS, Container Apps, App Service",
+   "taches": [
+    "Lab fiche 03, étapes 0, 5 et 7 : VMSS + autoscale (optionnel selon quota), Container App avec règle de scale (35 min)",
+    "Lab fiche 03, étapes 8 et 9 : App Service + slot + swap + setting sticky, puis nettoyage (25 min)",
+    "Questions d'entraînement (12 Q) + auto-test de la fiche 03 ; score et erreurs dans suivi.md (45 min)",
+    "Lab officiel du dépôt cloné (MicrosoftLearning/AZ-104) : conteneurs ou App Service (45 min)"
+   ],
+   "liens": [
+    "04-az-104/topics/03-compute.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-03-28",
+   "cert": "04",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-03-29",
+   "cert": "04",
+   "minutes": 145,
+   "type": "ferie",
+   "titre": "Lundi de Pâques : fiche 04 Réseau + lab long",
+   "taches": [
+    "Fiche 04 : lire Le principe, plan d'adressage (table CIDR), peering et transit, UDR et routes effectives, NSG (exemple pas à pas) et ASG (40 min)",
+    "Lab fiche 04, étapes 0 à 6 : hub + 2 spokes, preuve de non-transitivité, UDR vers la NVA simulée + IP forwarding, NSG + ASG + IP flow verify, puis nettoyage (90 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/03 (conteneurs) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md"
+   ]
+  },
+  {
+   "date": "2027-03-30",
+   "cert": "04",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiches détaillées VNet et peering",
+   "taches": [
+    "Fiches détaillées 04/01 VNet et sous-réseaux, 04/02 peering + questions flash (40 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 03/04 (App Service) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau/01-vnet-sous-reseaux.md",
+    "04-az-104/topics/04-reseau/02-peering.md"
+   ]
+  },
+  {
+   "date": "2027-03-31",
+   "cert": "04",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiches détaillées UDR et NSG/ASG",
+   "taches": [
+    "Fiches détaillées 04/03 UDR, 04/04 NSG/ASG + questions flash (40 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/01–04/02 (VNet, peering) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau/03-routage-udr.md",
+    "04-az-104/topics/04-reseau/04-nsg-asg.md"
+   ]
+  },
+  {
+   "date": "2027-04-01",
+   "cert": "04",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Exemple NSG pas à pas, sans la solution",
+   "taches": [
+    "Refaire l'exemple pas à pas NSG de la fiche 04 sans regarder la solution (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/03–04/04 (UDR, NSG/ASG) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md"
+   ]
+  },
+  {
+   "date": "2027-04-02",
+   "cert": "04",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Plan d'adressage CIDR de mémoire",
+   "taches": [
+    "Refaire de mémoire la table CIDR de la fiche 04 (adresses utilisables par masque, 5 adresses réservées par sous-réseau), puis vérifier (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/01–04/02 (VNet, peering) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md"
+   ]
+  },
+  {
+   "date": "2027-04-03",
+   "cert": "04",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Exam sandbox + lab officiel réseau",
+   "taches": [
+    "Exam sandbox Microsoft : parcourir l'interface et les études de cas (45 min)",
+    "Lab officiel du dépôt cloné (MicrosoftLearning/AZ-104) : VNet, peering et NSG (60 min)",
+    "Relire les Pièges d'examen réseau (peering non transitif, priorité NSG, UDR) et mettre la fiche d'erreurs à jour (30 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/03–04/04 (UDR, NSG/ASG) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-04",
+   "cert": "04",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-04-05",
+   "cert": "04",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 04 : accès privé et DNS",
+   "taches": [
+    "Fiche 04 : lire service endpoint vs private endpoint, DNS privé, Azure DNS et alias (25 min)",
+    "Fiche détaillée 04/05 accès privé + questions flash (25 min)"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md",
+    "04-az-104/topics/04-reseau/05-acces-prive.md"
+   ]
+  },
+  {
+   "date": "2027-04-06",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 04 : Bastion, Load Balancer, accès sortant",
+   "taches": [
+    "Fiche 04 : lire Bastion, Load Balancer et dépannage, accès sortant par défaut (20 min)",
+    "Fiche détaillée 04/06 DNS + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/01–04/02 (VNet, peering) J+7 ; 04/05 (accès privé) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md",
+    "04-az-104/topics/04-reseau/06-dns.md"
+   ]
+  },
+  {
+   "date": "2027-04-07",
+   "cert": "04",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées Load Balancer et Network Watcher",
+   "taches": [
+    "Fiches détaillées 04/07 Load Balancer, 04/08 Network Watcher + questions flash (45 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/03–04/04 (UDR, NSG/ASG) J+7 ; 04/06 (DNS) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau/07-load-balancer.md",
+    "04-az-104/topics/04-reseau/08-network-watcher.md"
+   ]
+  },
+  {
+   "date": "2027-04-08",
+   "cert": "04",
+   "minutes": 50,
+   "type": "exercices",
+   "titre": "Fiche 04 : chiffres, pièges, fiche d'erreurs",
+   "taches": [
+    "Fiche 04 : Chiffres à connaître et Pièges d'examen (20 min)",
+    "Fiche d'erreurs : reporter les questions flash réseau ratées (15 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/05 (accès privé) J+3 ; 04/07–04/08 (Load Balancer, Network Watcher) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-09",
+   "cert": "04",
+   "minutes": 45,
+   "type": "admin",
+   "titre": "J-14 : guide d'étude relu + commandes réseau",
+   "taches": [
+    "J-14 : relire le guide d'étude AZ-104 ; la liste des compétences a-t-elle changé depuis le 17 avril 2026 ? (15 min)",
+    "Fiche de synthèse : lire les commandes réseau (peering, routes, NSG, private endpoint) (15 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/06 (DNS) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/checklist-examen.md",
+    "04-az-104/fiche-synthese.md"
+   ]
+  },
+  {
+   "date": "2027-04-10",
+   "cert": "04",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Lab fiche 04, seconde moitié + questions",
+   "taches": [
+    "Lab fiche 04 : relancer les étapes 0 à 3, puis étape 7 : private endpoint + zone privatelink + nslookup (50 min)",
+    "Lab fiche 04, étapes 8 à 10 : ILB Standard + sonde, panne de sonde volontaire, Bastion Developer (optionnel), puis nettoyage (40 min)",
+    "Questions d'entraînement (12 Q) + auto-test de la fiche 04 ; score et erreurs dans suivi.md (45 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/07–04/08 (Load Balancer, Network Watcher) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/04-reseau.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-11",
+   "cert": "04",
+   "minutes": 115,
+   "type": "examen-blanc",
+   "titre": "Examen blanc externe n°1 (MeasureUp)",
+   "taches": [
+    "Examen blanc externe n°1 : MeasureUp en mode certification (100 min)",
+    "Score par domaine dans suivi.md, colonne « MeasureUp n°1 » ; le monitoring n'est pas encore vu, un score faible y est normal (15 min)"
+   ],
+   "liens": [
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-12",
+   "cert": "04",
+   "minutes": 65,
+   "type": "lecture",
+   "titre": "Fiche 05 : Azure Monitor, KQL, alertes",
+   "taches": [
+    "Fiche 05 : lire Le principe, métriques et logs, diagnostic settings, KQL (antisèche SQL ↔ KQL), alertes et action groups (25 min)",
+    "Fiches détaillées 05/01 Azure Monitor, 05/02 alertes + questions flash, sans les sections (approfondissement) (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/05 (accès privé) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/05-monitoring-sauvegarde.md",
+    "04-az-104/topics/05-monitoring-sauvegarde/01-azure-monitor.md",
+    "04-az-104/topics/05-monitoring-sauvegarde/02-alertes.md"
+   ]
+  },
+  {
+   "date": "2027-04-13",
+   "cert": "04",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 05 : Network Watcher, coffres, ASR",
+   "taches": [
+    "Fiche 05 : lire Network Watcher, Recovery Services vault vs Backup vault, ASR (15 min)",
+    "Fiches détaillées 05/03 insights et réseau, 05/04 coffres + questions flash (25 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/06 (DNS) J+7 ; 05/01–05/02 (Azure Monitor, alertes) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/05-monitoring-sauvegarde.md",
+    "04-az-104/topics/05-monitoring-sauvegarde/03-insights-reseau.md",
+    "04-az-104/topics/05-monitoring-sauvegarde/04-coffres.md"
+   ]
+  },
+  {
+   "date": "2027-04-14",
+   "cert": "04",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiches détaillées restauration, ASR, rapports",
+   "taches": [
+    "Fiches détaillées 05/05 restauration, 05/06 Site Recovery, 05/07 rapports et alertes backup + questions flash (35 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 04/07–04/08 (Load Balancer, Network Watcher) J+7 ; 05/03–05/04 (insights, coffres) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/05-monitoring-sauvegarde/05-restauration.md",
+    "04-az-104/topics/05-monitoring-sauvegarde/06-site-recovery.md",
+    "04-az-104/topics/05-monitoring-sauvegarde/07-rapports-alertes-backup.md"
+   ]
+  },
+  {
+   "date": "2027-04-15",
+   "cert": "04",
+   "minutes": 65,
+   "type": "lab",
+   "titre": "Lab fiche 05 (1/2) : VM, coffre, Log Analytics",
+   "taches": [
+    "Lab fiche 05, étapes 0, 1 et 6 : variables, VM de test, Recovery Services vault + sauvegarde à la demande, lancée tôt pour que l'attente court pendant la suite (30 min)",
+    "Lab fiche 05, étapes 2 et 3 : workspace + diagnostic setting, trois requêtes KQL ; désallouer la VM jusqu'à demain (20 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 05/01–05/02 (Azure Monitor, alertes) J+3 ; 05/05–05/07 (restauration, ASR, rapports) J+1. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/05-monitoring-sauvegarde.md"
+   ]
+  },
+  {
+   "date": "2027-04-16",
+   "cert": "04",
+   "minutes": 75,
+   "type": "lab",
+   "titre": "J-7 + lab fiche 05 (2/2) et nettoyage du coffre",
+   "taches": [
+    "J-7 : relire le guide d'étude (compétences changées ?) et repasser le test système OnVUE (15 min)",
+    "Lab fiche 05, étapes 4, 5 et 7 : action group + alerte métrique + processing rule, Network Watcher (rapide), restaurer les disques (35 min)",
+    "Étape 9 : nettoyage obligatoire du coffre (soft delete) et suppression des ressources de lab inutiles (10 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 05/03–05/04 (insights, coffres) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/05-monitoring-sauvegarde.md",
+    "04-az-104/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-04-17",
+   "cert": "04",
+   "minutes": 160,
+   "type": "examen-blanc",
+   "titre": "Questions fiche 05 + examen blanc externe n°2",
+   "taches": [
+    "Questions d'entraînement (12 Q) + auto-test de la fiche 05 ; score et erreurs dans suivi.md (35 min)",
+    "Examen blanc externe n°2 : MeasureUp en mode certification (100 min)",
+    "Score par domaine dans suivi.md, colonne « MeasureUp n°2 » ; J-7 : les examens blancs externes sont-ils à 80 % ou plus ? (10 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 05/05–05/07 (restauration, ASR, rapports) J+3. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation"
+   ],
+   "liens": [
+    "04-az-104/topics/05-monitoring-sauvegarde.md",
+    "04-az-104/suivi.md",
+    "04-az-104/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-04-18",
+   "cert": "04",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "Reprise des 2 domaines les plus faibles",
+   "taches": [
+    "Domaines les plus faibles aux MeasureUp n°1 et n°2 : relire leurs Pièges d'examen (20 min)",
+    "Refaire l'étape de lab de chaque erreur, puis nettoyage (40 min)"
+   ],
+   "liens": [
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-19",
+   "cert": "04",
+   "minutes": 120,
+   "type": "examen-blanc",
+   "titre": "Examen blanc AZ-104 en conditions réelles (100 min)",
+   "taches": [
+    "Examen blanc : 50 Q en 100 min, sans revenir sur les séries oui/non ni l'étude de cas (examen-blanc.md)",
+    "Score par domaine dans suivi.md (visé ≥ 80 %) (20 min)"
+   ],
+   "liens": [
+    "04-az-104/examen-blanc.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-20",
+   "cert": "04",
+   "minutes": 75,
+   "type": "revision",
+   "titre": "Correction + practice assessment Microsoft final",
+   "taches": [
+    "Relire les explications de toutes les questions ratées ou hésitantes de l'examen blanc (25 min)",
+    "Practice assessment Microsoft final (visé ≥ 85 %), score dans suivi.md (35 min)",
+    "Répétition espacée (15 min) : refaire sans regarder les questions flash ratées de 05/01–05/02 (Azure Monitor, alertes) J+7 ; 05/03–05/04 (insights, coffres) J+7 ; 05/05–05/07 (restauration, ASR, rapports) J+7. Ratée → fiche d'erreurs ; réussie 3 fois → hors rotation ; ne pas relire les sections (approfondissement)"
+   ],
+   "liens": [
+    "04-az-104/examen-blanc.md",
+    "04-az-104/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-21",
+   "cert": "04",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "J-2 : fiche de synthèse, fiche d'erreurs, glossaire",
+   "taches": [
+    "J-2 : fiche de synthèse (réflexes, chiffres, commandes, pièges) (35 min)",
+    "Fiche d'erreurs de suivi.md + glossaire ; aucun nouveau sujet (25 min)"
+   ],
+   "liens": [
+    "04-az-104/fiche-synthese.md",
+    "04-az-104/suivi.md",
+    "04-az-104/glossaire.md"
+   ]
+  },
+  {
+   "date": "2027-04-22",
+   "cert": "04",
+   "minutes": 25,
+   "type": "revision",
+   "titre": "J-1 : repos, cheat codes et révision express",
+   "taches": [
+    "Repos : relire seulement les cheat codes des fiches (15 min)",
+    "J-1 : relire revision-express.md (10 min)"
+   ],
+   "liens": [
+    "04-az-104/revision-express.md"
+   ]
+  },
+  {
+   "date": "2027-04-23",
+   "cert": "04",
+   "minutes": 150,
+   "type": "examen",
+   "titre": "EXAMEN AZ-104",
+   "taches": [
+    "Matin : pièce d'identité ; pièce vide, bureau dégagé, téléphone hors de portée mais joignable pour les photos",
+    "Se connecter 30 min avant (l'enregistrement OnVUE est long)",
+    "Études de cas : lire d'abord la question ; vérifier avant de valider les sections sans retour arrière",
+    "Microsoft Learn seulement pour un détail précis : il coûte du temps"
+   ],
+   "liens": [
+    "04-az-104/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-04-24",
+   "cert": "04",
+   "minutes": 30,
+   "type": "repos",
+   "titre": "Repos + bilan d'AZ-104 et préparation de DE Pro",
+   "taches": [
+    "Noter le résultat dans suivi.md et mettre à jour le statut dans le README racine (10 min)",
+    "Badge Credly + LinkedIn ; rappel agenda : renouvellement gratuit dès oct. 2027, échéance avr. 2028 (5 min)",
+    "En cas d'échec : noter le rapport par domaine ; repassage possible après 24 h, viser la semaine suivante",
+    "Préparer DE Pro (démarrage lun. 26 avr.) : lire son todo (15 min)"
+   ],
+   "liens": [
+    "04-az-104/suivi.md",
+    "README.md",
+    "04-az-104/checklist-examen.md",
+    "02-databricks-de-professional/todo.md"
+   ]
+  },
+  {
+   "date": "2027-04-25",
+   "cert": "04",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  }
+ ]
+}

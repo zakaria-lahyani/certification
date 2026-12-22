@@ -32,4 +32,4 @@
 - [ ] Badge Credly récupéré et ajouté sur LinkedIn
 - [ ] Date d'expiration (+2 ans) notée dans l'agenda
 - [ ] En cas d'échec : noter les sections faibles du rapport, repasser après 14 jours minimum
-- [ ] Lundi 1er févr. : démarrer le [Databricks Pro](../02-databricks-de-professional/todo.md)
+- [ ] Lundi 1er févr. : démarrer le [FinOps Certified Practitioner](../03-finops-practitioner/todo.md)

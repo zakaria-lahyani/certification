@@ -12,7 +12,7 @@
 
 ## Examens blancs (score en % par domaine)
 
-| Domaine (poids) | Practice assessment à froid | MeasureUp n°1 | MeasureUp n°2 | [Examen blanc](examen-blanc.md) (26 juil.) | Practice assessment final |
+| Domaine (poids) | Practice assessment à froid (S1) | MeasureUp n°1 (11 avr.) | MeasureUp n°2 (17 avr.) | [Examen blanc](examen-blanc.md) (19 avr.) | Practice assessment final (20 avr.) |
 |---|---|---|---|---|---|
 | Identités & gouvernance (20–25 %) | | | | __/12 | |
 | Stockage (15–20 %) | | | | __/9 | |

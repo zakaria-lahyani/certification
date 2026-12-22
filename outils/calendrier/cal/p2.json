@@ -1,0 +1,1838 @@
+{
+ "semaines": [
+  {
+   "lundi": "2027-04-26",
+   "cert": "02",
+   "semaine": "S1",
+   "objectif": "Tu as réservé l'examen, monté le workspace Premium et connais tes 2 sections faibles",
+   "heures": 7.0
+  },
+  {
+   "lundi": "2027-05-03",
+   "cert": "02",
+   "semaine": "S2",
+   "objectif": "Tu sais structurer un projet en bundle et monter un pipeline Auto Loader + AUTO CDC SCD2",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-05-10",
+   "cert": "02",
+   "semaine": "S3",
+   "objectif": "Tu testes, déploies par la CLI et maîtrises jobs, compute et streaming avec état",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-05-17",
+   "cert": "02",
+   "semaine": "S4",
+   "objectif": "Tu choisis entre partitionnement, ZORDER et liquid, et lis un query profile",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-05-24",
+   "cert": "02",
+   "semaine": "S5",
+   "objectif": "Tu choisis l'outil d'ingestion ou de partage selon la source et la contrainte",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-05-31",
+   "cert": "02",
+   "semaine": "S6",
+   "objectif": "Tu manipules fenêtres, VARIANT, fonctions IA et quarantaine d'expectations",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-06-07",
+   "cert": "02",
+   "semaine": "S7",
+   "objectif": "Tu surveilles pipelines et jobs, et attribues les DBU par job ou par tag",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-06-14",
+   "cert": "02",
+   "semaine": "S8",
+   "objectif": "Tu sécurises avec UC, ABAC, masques et tu sais faire une purge RGPD",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-06-21",
+   "cert": "02",
+   "semaine": "S9",
+   "objectif": "Tu diagnostiques un échec, répares un run et déploies un bundle avec wheel",
+   "heures": 7.5
+  },
+  {
+   "lundi": "2027-06-28",
+   "cert": "02",
+   "semaine": "S10",
+   "objectif": "Tu gouvernes par tags et commentaires et modélises en étoile avec MV et metric views",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-07-05",
+   "cert": "02",
+   "semaine": "S11",
+   "objectif": "Tu connais ton score à l'examen blanc et as retravaillé tes 2 sections faibles",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-07-12",
+   "cert": "02",
+   "semaine": "S12",
+   "objectif": "Fiche d'erreurs soldée, examen DE Pro passé le ven. 16 juillet",
+   "heures": 6.0
+  },
+  {
+   "lundi": "2027-07-19",
+   "cert": "07",
+   "semaine": "S1",
+   "objectif": "Examen réservé, diagnostic fait, topics 01 et 02 bouclés côté Azure",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-07-26",
+   "cert": "07",
+   "semaine": "S2",
+   "objectif": "Tu ingères depuis Event Hubs et Data Factory et maîtrises transformation et qualité",
+   "heures": 7.5
+  },
+  {
+   "lundi": "2027-08-02",
+   "cert": "07",
+   "semaine": "S3",
+   "objectif": "Tu déploies en CI/CD et supervises avec Azure Monitor et KQL",
+   "heures": 8.0
+  },
+  {
+   "lundi": "2027-08-09",
+   "cert": "07",
+   "semaine": "S4",
+   "objectif": "Examen blanc analysé, examen DP-750 passé le ven. 13 août",
+   "heures": 7.5
+  }
+ ],
+ "jours": [
+  {
+   "date": "2027-04-26",
+   "cert": "02",
+   "minutes": 45,
+   "type": "admin",
+   "titre": "DE Pro J1 : réserver l'examen du ven. 16 juillet",
+   "taches": [
+    "Réserver l'examen Databricks DE Professional le ven. 16 juil. sur Webassessor ; noter date, heure et mode dans checklist-examen.md",
+    "Installer le logiciel de surveillance en ligne et passer le test système ; noter que l'examen est en anglais uniquement",
+    "Relire le todo.md S1 → S12 et la liste des 9 sections du README (poids de chaque section)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/todo.md",
+    "02-databricks-de-professional/checklist-examen.md",
+    "02-databricks-de-professional/README.md"
+   ]
+  },
+  {
+   "date": "2027-04-27",
+   "cert": "02",
+   "minutes": 45,
+   "type": "admin",
+   "titre": "Workspace Azure Databricks Premium + alerte de budget",
+   "taches": [
+    "Créer le workspace Azure Databricks Premium (30 min max, même méthode qu'en AZ-104)",
+    "Créer une alerte de budget Azure sur l'abonnement des labs (seuils 50 % / 80 % / 100 %)",
+    "Vérifier que le compte Databricks Free Edition fonctionne (pour les labs gratuits)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/README.md"
+   ]
+  },
+  {
+   "date": "2027-04-28",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Guide officiel DE Pro + ses 10 questions types",
+   "taches": [
+    "Lire le guide officiel (PDF) : 9 sections, poids, format (60 questions, 120 min)",
+    "Faire les 10 questions types du guide sans aide, noter le score dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/guide-officiel-oct-2026.pdf",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-29",
+   "cert": "02",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Diagnostic à froid 1/3 : fiches 01, 02, 03",
+   "taches": [
+    "Faire les questions d'entraînement des fiches 01, 02 et 03 sans rien lire (~34 questions)",
+    "Reporter le score par section dans la colonne « À froid » de suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql.md",
+    "02-databricks-de-professional/topics/02-ingestion-acquisition.md",
+    "02-databricks-de-professional/topics/03-data-manipulation.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-04-30",
+   "cert": "02",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Diagnostic à froid 2/3 : fiches 04, 05, 06",
+   "taches": [
+    "Faire les questions d'entraînement des fiches 04, 05 et 06 sans rien lire (~32 questions)",
+    "Reporter le score par section dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/04-monitoring-alerting.md",
+    "02-databricks-de-professional/topics/05-cost-performance.md",
+    "02-databricks-de-professional/topics/06-security-compliance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-01",
+   "cert": "02",
+   "minutes": 150,
+   "type": "diagnostic",
+   "titre": "Diagnostic 3/3 : fiches 07, 08, 09 + classement",
+   "taches": [
+    "Faire les questions d'entraînement des fiches 07, 08 et 09 sans rien lire (~27 questions)",
+    "Compléter la colonne « À froid » de suivi.md (9 sections + global)",
+    "Classer les 9 sections de la plus faible à la plus forte ; noter les 2 plus faibles dans suivi.md",
+    "Ajuster l'ordre des semaines S2 → S10 du todo si une section faible est placée trop tard"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/07-governance.md",
+    "02-databricks-de-professional/topics/08-debugging-deploying.md",
+    "02-databricks-de-professional/topics/09-data-modeling.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-02",
+   "cert": "02",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-05-03",
+   "cert": "02",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 01 : principe, chiffres, maîtriser §1–5",
+   "taches": [
+    "Lire « Le principe », l'arbre de décision et « Chiffres à connaître » de la fiche 01",
+    "Lire « Ce qu'il faut maîtriser » §1–5 (bundles, dépendances, UDF, pipelines + Auto Loader, ST vs MV)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql.md"
+   ]
+  },
+  {
+   "date": "2027-05-04",
+   "cert": "02",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 01 : maîtriser §6–11, mind map, pièges",
+   "taches": [
+    "Lire « Ce qu'il faut maîtriser » §6–11 (AUTO CDC, streaming vs SDP, jobs, compute, tests, streaming avec état)",
+    "Lire la mind map, les cheat codes et les « Pièges d'examen » de la fiche 01"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql.md"
+   ]
+  },
+  {
+   "date": "2027-05-05",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 01-01 bundles et 01-02 dépendances",
+   "taches": [
+    "Lire les fiches détaillées 01-01 bundles, 01-02 dependances et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql/01-bundles.md",
+    "02-databricks-de-professional/topics/01-code-python-sql/02-dependances.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-06",
+   "cert": "02",
+   "minutes": 90,
+   "type": "lab",
+   "titre": "Ascension (férié) : lab fiche 01, étapes 1 à 3",
+   "taches": [
+    "Lab guidé fiche 01, étapes 1 à 3 (Free Edition) : données, pipeline Auto Loader + AUTO CDC SCD2 + MV, évolution du schéma et événements hors ordre",
+    "Noter dans suivi.md ce qui diffère de la fiche (marqueurs « à vérifier »)",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-01, 01-02 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-07",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 01-03 UDF et 01-04 pipelines",
+   "taches": [
+    "Lire les fiches détaillées 01-03 udf, 01-04 pipelines et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql/03-udf.md",
+    "02-databricks-de-professional/topics/01-code-python-sql/04-pipelines.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-08",
+   "cert": "02",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Bloc samedi : 01-05 choix moteur + relance du pipeline SCD2",
+   "taches": [
+    "Lire les fiches détaillées 01-05 choix-moteur et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Relancer le pipeline du lab (étape 3) avec 3 événements hors ordre et vérifier __START_AT / __END_AT de la table SCD2",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-01, 01-02 (J+3); 01-03, 01-04 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql/05-choix-moteur.md",
+    "02-databricks-de-professional/topics/01-code-python-sql.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-09",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-05 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-10",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche détaillée 01-06 jobs",
+   "taches": [
+    "Lire les fiches détaillées 01-06 jobs et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-03, 01-04 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql/06-jobs.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-11",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche détaillée 01-07 compute",
+   "taches": [
+    "Lire les fiches détaillées 01-07 compute et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-05 (J+3); 01-06 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql/07-compute.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-12",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche détaillée 01-08 tests",
+   "taches": [
+    "Lire les fiches détaillées 01-08 tests et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-01, 01-02 (J+7); 01-07 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql/08-tests.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-13",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche détaillée 01-09 streaming avec état",
+   "taches": [
+    "Lire les fiches détaillées 01-09 streaming-etat et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-06 (J+3); 01-08 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql/09-streaming-etat.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-14",
+   "cert": "02",
+   "minutes": 45,
+   "type": "admin",
+   "titre": "Préparer le lab de samedi : CLI Databricks + pytest",
+   "taches": [
+    "Installer en local pyspark et pytest, puis la CLI Databricks ; authentifier la CLI sur le workspace (databricks auth login)",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-03, 01-04 (J+7); 01-07 (J+3); 01-09 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-15",
+   "cert": "02",
+   "minutes": 180,
+   "type": "lab",
+   "titre": "Lab fiche 01 étapes 4 à 7 + questions d'entraînement",
+   "taches": [
+    "Lab guidé fiche 01, étapes 4 à 7 : streaming avec état + foreachBatch/MERGE, test unitaire local, bundle avec job If/else + For each lancé par la CLI, réglage workspace payant",
+    "Questions d'entraînement de la fiche 01 sans relire ; reporter chaque erreur dans la fiche d'erreurs de suivi.md",
+    "Auto-test de la fiche 01",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-05 (J+7); 01-08 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/01-code-python-sql.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-16",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-09 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-17",
+   "cert": "02",
+   "minutes": 110,
+   "type": "lab",
+   "titre": "Pentecôte (férié) : fiche 05 lecture + lab A à E et G",
+   "taches": [
+    "Lire « Le principe », « Chiffres à connaître », « Ce qu'il faut maîtriser » §1–9 et la mind map de la fiche 05",
+    "Lab guidé fiche 05, étapes A à E et G : partitionné vs ZORDER vs liquid dans le query profile, deletion vectors, CDF, shuffle, nettoyage",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-06 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/05-cost-performance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-18",
+   "cert": "02",
+   "minutes": 50,
+   "type": "exercices",
+   "titre": "Questions d'entraînement fiche 05",
+   "taches": [
+    "Questions d'entraînement de la fiche 05 (12) sans relire ; erreurs dans la fiche d'erreurs de suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-07 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/05-cost-performance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "cert": "02",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiches détaillées 05-01 plateforme et 05-02 layout",
+   "taches": [
+    "Lire les fiches détaillées 05-01 plateforme, 05-02 layout et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-08 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/05-cost-performance/01-plateforme.md",
+    "02-databricks-de-professional/topics/05-cost-performance/02-layout.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-20",
+   "cert": "02",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiches détaillées 05-03 écritures et 05-04 incrémental",
+   "taches": [
+    "Lire les fiches détaillées 05-03 ecritures, 05-04 incremental et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 01-09 (J+7); 05-01, 05-02 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/05-cost-performance/03-ecritures.md",
+    "02-databricks-de-professional/topics/05-cost-performance/04-incremental.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-21",
+   "cert": "02",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiches détaillées 05-05 cache et 05-06 query profile",
+   "taches": [
+    "Lire les fiches détaillées 05-05 cache, 05-06 query-profile et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-03, 05-04 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/05-cost-performance/05-cache.md",
+    "02-databricks-de-professional/topics/05-cost-performance/06-query-profile.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-22",
+   "cert": "02",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Bloc samedi : 05-07 coûts (lien FOCP) + cache disque",
+   "taches": [
+    "Lire les fiches détaillées 05-07 couts et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md ; écrire dans suivi.md 2 exemples de « consommer moins » (usage) et 2 de « payer moins cher » (tarif) appliqués aux DBU",
+    "Lab guidé fiche 05, étape F (cache disque) sur le workspace Premium, puis arrêter le compute",
+    "Auto-test de la fiche 05",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-01, 05-02 (J+3); 05-05, 05-06 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/05-cost-performance/07-couts.md",
+    "02-databricks-de-professional/topics/05-cost-performance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-23",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-03, 05-04 (J+3); 05-07 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-24",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 02 : principe, chiffres, ce qu'il faut maîtriser",
+   "taches": [
+    "Lire « Le principe », « Chiffres à connaître », « Ce qu'il faut maîtriser » (formats → Federation) et la mind map de la fiche 02",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-05, 05-06 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/02-ingestion-acquisition.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-25",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 02, étapes 1 à 5 (Free Edition)",
+   "taches": [
+    "Lab guidé fiche 02, étapes 1 à 5 : terrain, binary + glob, Kafka simulé, Delta comme source (skipChangeCommits, CDF), AUTO CDC SCD2 puis Iceberg",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-07 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/02-ingestion-acquisition.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-26",
+   "cert": "02",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Questions d'entraînement fiche 02",
+   "taches": [
+    "Questions d'entraînement de la fiche 02 (10) sans relire ; erreurs dans la fiche d'erreurs de suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-01, 05-02 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/02-ingestion-acquisition.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-27",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 02-01 formats et 02-02 message buses",
+   "taches": [
+    "Lire les fiches détaillées 02-01 formats, 02-02 message-buses et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-03, 05-04 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/02-ingestion-acquisition/01-formats.md",
+    "02-databricks-de-professional/topics/02-ingestion-acquisition/02-message-buses.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-28",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 02-03 CDC et 02-04 Lakeflow Connect",
+   "taches": [
+    "Lire les fiches détaillées 02-03 cdc-pipelines, 02-04 lakeflow-connect et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-05, 05-06 (J+7); 02-01, 02-02 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/02-ingestion-acquisition/03-cdc-pipelines.md",
+    "02-databricks-de-professional/topics/02-ingestion-acquisition/04-lakeflow-connect.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-29",
+   "cert": "02",
+   "minutes": 180,
+   "type": "lab",
+   "titre": "Lab payant fiche 02 (étapes 6–9) + 02-05 à 02-07",
+   "taches": [
+    "Lab guidé fiche 02, étapes 6 à 9 sur le workspace Premium : OpenSharing, Federation (PostgreSQL Flexible Server), Lakeflow Connect, Clean Rooms si 2 metastores ; puis le nettoyage et la suppression du serveur PostgreSQL",
+    "Lire les fiches détaillées 02-05 opensharing, 02-06 clean-rooms, 02-07 federation et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Auto-test de la fiche 02",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 05-07 (J+7); 02-03, 02-04 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/02-ingestion-acquisition.md",
+    "02-databricks-de-professional/topics/02-ingestion-acquisition/05-opensharing.md",
+    "02-databricks-de-professional/topics/02-ingestion-acquisition/06-clean-rooms.md",
+    "02-databricks-de-professional/topics/02-ingestion-acquisition/07-federation.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-30",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 02-01, 02-02 (J+3); 02-05 à 02-07 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-05-31",
+   "cert": "02",
+   "minutes": 55,
+   "type": "lecture",
+   "titre": "Fiche 03 : principe, chiffres, maîtriser §1–6",
+   "taches": [
+    "Lire « Le principe », « Chiffres à connaître », « Ce qu'il faut maîtriser » §1–6 et la mind map de la fiche 03",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 02-03, 02-04 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/03-data-manipulation.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-01",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 03, étapes 1 à 6 (VARIANT, fenêtres)",
+   "taches": [
+    "Lab guidé fiche 03, étapes 1 à 6 : JSON brut, parse_json vs try_parse_json, chemins et cast, silver typée, fenêtres ROWS vs RANGE + QUALIFY",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 02-05 à 02-07 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/03-data-manipulation.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-02",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 03, étapes 7 à 11 (fonctions IA, quarantaine)",
+   "taches": [
+    "Lab guidé fiche 03, étapes 7 à 11 : sessionisation, agrégations multi-niveaux, range join, fonctions IA, pipeline avec expectations et quarantaine (+ bonus fail)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/03-data-manipulation.md"
+   ]
+  },
+  {
+   "date": "2027-06-03",
+   "cert": "02",
+   "minutes": 50,
+   "type": "exercices",
+   "titre": "Questions d'entraînement fiche 03",
+   "taches": [
+    "Questions d'entraînement de la fiche 03 (10) sans relire ; erreurs dans la fiche d'erreurs de suivi.md ; puis auto-test de la fiche 03",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 02-01, 02-02 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/03-data-manipulation.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-04",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 03-01 fenêtres et 03-02 jointures",
+   "taches": [
+    "Lire les fiches détaillées 03-01 fenetres, 03-02 jointures et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 02-03, 02-04 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/03-data-manipulation/01-fenetres.md",
+    "02-databricks-de-professional/topics/03-data-manipulation/02-jointures.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-05",
+   "cert": "02",
+   "minutes": 180,
+   "type": "exercices",
+   "titre": "Bloc samedi : 03-03 à 03-06 + rattrapage du diagnostic",
+   "taches": [
+    "Lire les fiches détaillées 03-03 agregations, 03-04 variant et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Lire les fiches détaillées 03-05 fonctions-ia, 03-06 expectations et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Refaire les questions ratées au diagnostic à froid pour les sections 1, 2, 3 et 5 (fiches 01, 02, 03, 05) ; noter le nouveau score dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 02-05 à 02-07 (J+7); 03-01, 03-02 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/03-data-manipulation/03-agregations.md",
+    "02-databricks-de-professional/topics/03-data-manipulation/04-variant.md",
+    "02-databricks-de-professional/topics/03-data-manipulation/05-fonctions-ia.md",
+    "02-databricks-de-professional/topics/03-data-manipulation/06-expectations.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-06",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 03-03 à 03-06 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-07",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 04 : principe, chiffres, maîtriser §0–5",
+   "taches": [
+    "Lire « Le principe », « Chiffres à connaître », « Ce qu'il faut maîtriser » §0–5 et la mind map de la fiche 04",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 03-01, 03-02 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/04-monitoring-alerting.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-08",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 04, étapes A à C",
+   "taches": [
+    "Lab guidé fiche 04, étapes A à C : pipeline avec expectations, requêtes sur l'event log, job avec health rule + alerte + If/else",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 03-03 à 03-06 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/04-monitoring-alerting.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-09",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 04 D–E + lien FOCP : DBU par job et par tag",
+   "taches": [
+    "Lab guidé fiche 04, étapes D et E : API, CLI, SDK, puis tables système sur le workspace Premium",
+    "Lien FOCP : écrire une requête sur system.billing.usage qui somme les DBU par job_id et par tag (custom_tags), et noter dans suivi.md en quoi c'est l'allocation des coûts vue en FinOps"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/04-monitoring-alerting.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-10",
+   "cert": "02",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Questions d'entraînement fiche 04",
+   "taches": [
+    "Questions d'entraînement de la fiche 04 (10) sans relire ; erreurs dans la fiche d'erreurs de suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/04-monitoring-alerting.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-11",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 04-01 tables système et 04-02 API/CLI/SDK",
+   "taches": [
+    "Lire les fiches détaillées 04-01 tables-systeme, 04-02 api-cli-sdk et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 03-01, 03-02 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/04-monitoring-alerting/01-tables-systeme.md",
+    "02-databricks-de-professional/topics/04-monitoring-alerting/02-api-cli-sdk.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-12",
+   "cert": "02",
+   "minutes": 165,
+   "type": "lecture",
+   "titre": "Bloc samedi : 04-03 à 04-05 + qualité d'un agent (S4.4)",
+   "taches": [
+    "Lire les fiches détaillées 04-03 event-log, 04-04 alertes-sql, 04-05 jobs-ui et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Lire la partie « qualité d'un agent » de la fiche détaillée 03-05 fonctions IA (objectif S4.4) et faire ses questions flash",
+    "Auto-test de la fiche 04, puis refaire l'étape C du lab sans regarder la fiche",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 03-03 à 03-06 (J+7); 04-01, 04-02 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/04-monitoring-alerting/03-event-log.md",
+    "02-databricks-de-professional/topics/04-monitoring-alerting/04-alertes-sql.md",
+    "02-databricks-de-professional/topics/04-monitoring-alerting/05-jobs-ui.md",
+    "02-databricks-de-professional/topics/03-data-manipulation/05-fonctions-ia.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-13",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 04-03 à 04-05 et 03-05 agent (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-14",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 06 : principe, chiffres, maîtriser §1–7",
+   "taches": [
+    "Lire « Le principe », « Chiffres à connaître », « Ce qu'il faut maîtriser » §1–7 et la mind map de la fiche 06 ; survoler Entra ID / RBAC (acquis en AZ-104), insister sur Unity Catalog et les ACL",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 04-01, 04-02 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/06-security-compliance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-15",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 06, étapes 1 à 4 (privilèges, ACL, pseudonymisation)",
+   "taches": [
+    "Lab guidé fiche 06, étapes 1 à 4 : données sensibles, moindre privilège UC (groupe lab_analysts), ACL du workspace, pseudonymisation et anonymisation",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 04-03 à 04-05 et 03-05 agent (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/06-security-compliance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-16",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 06, étapes 5 à 9 (ABAC, purge RGPD)",
+   "taches": [
+    "Lab guidé fiche 06, étapes 5 à 9 sur le workspace Premium : mask(), data classification + ABAC, purge RGPD du client 42, stream aval avec skipChangeCommits, rétention et nettoyage"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/06-security-compliance.md"
+   ]
+  },
+  {
+   "date": "2027-06-17",
+   "cert": "02",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Questions d'entraînement fiche 06",
+   "taches": [
+    "Questions d'entraînement de la fiche 06 (10) sans relire ; erreurs dans la fiche d'erreurs de suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/06-security-compliance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-18",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 06-01 moindre privilège et 06-02 ACL",
+   "taches": [
+    "Lire les fiches détaillées 06-01 moindre-privilege-uc, 06-02 acl-workspace et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 04-01, 04-02 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/06-security-compliance/01-moindre-privilege-uc.md",
+    "02-databricks-de-professional/topics/06-security-compliance/02-acl-workspace.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-19",
+   "cert": "02",
+   "minutes": 165,
+   "type": "lecture",
+   "titre": "Bloc samedi : fiches détaillées 06-03 à 06-06",
+   "taches": [
+    "Lire les fiches détaillées 06-03 abac, 06-04 anonymisation et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Lire les fiches détaillées 06-05 pipeline-pii, 06-06 purge-rgpd et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Auto-test de la fiche 06",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 04-03 à 04-05 et 03-05 agent (J+7); 06-01, 06-02 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/06-security-compliance/03-abac.md",
+    "02-databricks-de-professional/topics/06-security-compliance/04-anonymisation.md",
+    "02-databricks-de-professional/topics/06-security-compliance/05-pipeline-pii.md",
+    "02-databricks-de-professional/topics/06-security-compliance/06-purge-rgpd.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-20",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 06-03 à 06-06 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-21",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 08 : principe, chiffres, maîtriser §1–5",
+   "taches": [
+    "Lire « Le principe », « Chiffres à connaître », « Ce qu'il faut maîtriser » §1–5 et la mind map de la fiche 08",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 06-01, 06-02 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/08-debugging-deploying.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-22",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 08, étapes 1 à 6 (bundle avec wheel)",
+   "taches": [
+    "Lab guidé fiche 08, étapes 1 à 6 : squelette, pyproject.toml, main.py, databricks.yml, job à 3 tâches, validate / deploy",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 06-03 à 06-06 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/08-debugging-deploying.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-23",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 08, étapes 7 à 12 (repair, generate + bind)",
+   "taches": [
+    "Lab guidé fiche 08, étapes 7 à 12 : provoquer l'échec, diagnostiquer, repair UI avec surcharge, repair par la CLI, generate + bind d'un job UI, Git folder de prod (repos update)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/08-debugging-deploying.md"
+   ]
+  },
+  {
+   "date": "2027-06-24",
+   "cert": "02",
+   "minutes": 45,
+   "type": "exercices",
+   "titre": "Questions d'entraînement fiche 08",
+   "taches": [
+    "Questions d'entraînement de la fiche 08 (10) sans relire ; erreurs dans la fiche d'erreurs de suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/08-debugging-deploying.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-25",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiches détaillées 08-01 diagnostic et 08-02 erreurs",
+   "taches": [
+    "Lire les fiches détaillées 08-01 diagnostic, 08-02 erreurs et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 06-01, 06-02 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/08-debugging-deploying/01-diagnostic.md",
+    "02-databricks-de-professional/topics/08-debugging-deploying/02-erreurs.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-26",
+   "cert": "02",
+   "minutes": 150,
+   "type": "lecture",
+   "titre": "Bloc samedi : fiches détaillées 08-03 à 08-05",
+   "taches": [
+    "Lire les fiches détaillées 08-03 repair-run, 08-04 bundles, 08-05 git-folders et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Auto-test de la fiche 08, puis refaire les étapes 9 et 10 du lab (repair UI + CLI) sans la fiche, et faire bundle destroy",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 06-03 à 06-06 (J+7); 08-01, 08-02 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/08-debugging-deploying/03-repair-run.md",
+    "02-databricks-de-professional/topics/08-debugging-deploying/04-bundles.md",
+    "02-databricks-de-professional/topics/08-debugging-deploying/05-git-folders.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-27",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 08-03 à 08-05 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-28",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 07 Governance : principe, chiffres, maîtriser §1–8",
+   "taches": [
+    "Lire « Le principe », « Chiffres à connaître », « Ce qu'il faut maîtriser » §1–8 et la mind map de la fiche 07",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 08-01, 08-02 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/07-governance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-29",
+   "cert": "02",
+   "minutes": 60,
+   "type": "lab",
+   "titre": "Lab fiche 07 (tags, commentaires, héritage)",
+   "taches": [
+    "Lab guidé fiche 07, étapes 1 à 9 : commentaires (dont IA), tags, requêtes sur les tags, héritage d'un grant, MANAGE et BROWSE, nettoyage",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 08-03 à 08-05 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/07-governance.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-06-30",
+   "cert": "02",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 09 Data Modeling : principe, chiffres, maîtriser",
+   "taches": [
+    "Lire « Le principe », « Chiffres à connaître », « Ce qu'il faut maîtriser » §1–5 et la mind map de la fiche 09"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/09-data-modeling.md"
+   ]
+  },
+  {
+   "date": "2027-07-01",
+   "cert": "02",
+   "minutes": 55,
+   "type": "lab",
+   "titre": "Lab fiche 09 (étoile, IDENTITY, RELY, MV, metric view)",
+   "taches": [
+    "Lab guidé fiche 09, étapes 1 à 9 : dimensions IDENTITY, faits clusterisés, RELY, changement de clés, MV d'agrégat, metric view, DROP CATALOG lab_dm"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/09-data-modeling.md"
+   ]
+  },
+  {
+   "date": "2027-07-02",
+   "cert": "02",
+   "minutes": 60,
+   "type": "exercices",
+   "titre": "J-14 : guide officiel + questions fiches 07 et 09",
+   "taches": [
+    "J-14 : vérifier sur la page officielle que le guide d'examen est toujours celui du 9 oct. 2026 (checklist-examen.md)",
+    "Questions d'entraînement des fiches 07 (9) et 09 (8) sans relire ; erreurs dans suivi.md ; puis auto-test des deux fiches",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 08-01, 08-02 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/checklist-examen.md",
+    "02-databricks-de-professional/topics/07-governance.md",
+    "02-databricks-de-professional/topics/09-data-modeling.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-03",
+   "cert": "02",
+   "minutes": 180,
+   "type": "lecture",
+   "titre": "Bloc samedi : fiches détaillées 07 (6) et 09 (7)",
+   "taches": [
+    "Lire les fiches détaillées 07-01 commentaires, 07-02 tags, 07-03 governed-tags, 07-04 decouverte, 07-05 heritage, 07-06 propriete et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Lire les fiches détaillées 09-01 partitionnement, 09-02 liquid-clustering, 09-03 compaction et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md (survol : déjà vu en 05-02 layout)",
+    "Lire les fiches détaillées 09-04 iceberg, 09-05 etoile, 09-06 materialized-views, 09-07 metric-views et faire leurs questions flash ; noter les ratées et la date (J) dans suivi.md",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 08-03 à 08-05 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/topics/07-governance/01-commentaires.md",
+    "02-databricks-de-professional/topics/07-governance/03-governed-tags.md",
+    "02-databricks-de-professional/topics/07-governance/05-heritage.md",
+    "02-databricks-de-professional/topics/09-data-modeling/01-partitionnement.md",
+    "02-databricks-de-professional/topics/09-data-modeling/05-etoile.md",
+    "02-databricks-de-professional/topics/09-data-modeling/07-metric-views.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-04",
+   "cert": "02",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : refaire les questions flash ratées de 07-01 à 07-06 et 09-01 à 09-07 (J+1), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-05",
+   "cert": "02",
+   "minutes": 135,
+   "type": "examen-blanc",
+   "titre": "Examen blanc DE Pro : 60 questions en 120 min",
+   "taches": [
+    "Faire l'examen blanc en conditions réelles : 60 questions, 120 min chrono, sans doc ni aide",
+    "Corriger et reporter le barème par section dans la colonne « N°2 » de suivi.md (objectif ≥ 80 %, J-11 de la checklist)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/examen-blanc.md",
+    "02-databricks-de-professional/suivi.md",
+    "02-databricks-de-professional/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-07-06",
+   "cert": "02",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "Examen blanc : explications des questions 1 à 30",
+   "taches": [
+    "Relire les explications des questions ratées Q1 à Q30 et reporter chaque erreur dans la fiche d'erreurs",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 07-01 à 07-06 et 09-01 à 09-07 (J+3), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/examen-blanc.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-07",
+   "cert": "02",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "Examen blanc : explications des questions 31 à 60",
+   "taches": [
+    "Relire les explications des questions ratées Q31 à Q60 et reporter chaque erreur dans la fiche d'erreurs",
+    "Noter dans suivi.md les 2 sections les plus faibles de l'examen blanc"
+   ],
+   "liens": [
+    "02-databricks-de-professional/examen-blanc.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-08",
+   "cert": "02",
+   "minutes": 45,
+   "type": "revision",
+   "titre": "Pièges d'examen des 2 sections les plus faibles",
+   "taches": [
+    "Relire « Pièges d'examen » et « Chiffres à connaître » des fiches de topic des 2 sections les plus faibles",
+    "Repérer les termes ratés dans le glossaire et les ajouter à la fiche d'erreurs"
+   ],
+   "liens": [
+    "02-databricks-de-professional/glossaire.md",
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-09",
+   "cert": "02",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "J-7 : re-test système de la surveillance en ligne",
+   "taches": [
+    "J-7 : refaire le test système de la surveillance en ligne sur le PC et le réseau du jour J (checklist-examen.md)",
+    "Vérifier l'heure de l'examen et la pièce prévue (calme, second écran débranchable)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-07-10",
+   "cert": "02",
+   "minutes": 150,
+   "type": "lab",
+   "titre": "Refaire les labs des 2 sections les plus faibles",
+   "taches": [
+    "Refaire le lab guidé de la section la plus faible (d'après l'examen blanc), sans regarder la solution",
+    "Refaire le lab guidé de la 2e section la plus faible, puis arrêter tout compute",
+    "Répétition espacée 15 min : refaire les questions flash ratées de 07-01 à 07-06 et 09-01 à 09-07 (J+7), cocher la case dans suivi.md"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-11",
+   "cert": "02",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-07-12",
+   "cert": "02",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "Fiche d'erreurs : questions ratées fiches 01 à 05",
+   "taches": [
+    "Refaire toutes les questions d'entraînement ratées des fiches 01 à 05 (fiche d'erreurs de suivi.md)",
+    "Refaire les questions flash ratées des fiches détaillées 01 à 05 encore non cochées"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-13",
+   "cert": "02",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "Fiche d'erreurs : fiches 06 à 09 + décision go / no-go",
+   "taches": [
+    "Refaire toutes les questions d'entraînement et flash ratées des fiches 06 à 09",
+    "Décision : si l'examen blanc est sous 80 %, décaler la date sur Webassessor (conditions de report ; 200 USD par tentative)"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md",
+    "02-databricks-de-professional/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-07-14",
+   "cert": "02",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "14 juillet (férié) J-2 : fiche de synthèse + fiche d'erreurs",
+   "taches": [
+    "Relire uniquement la fiche de synthèse : principes, carte des chiffres, retraits et renommages",
+    "Relire la fiche d'erreurs de suivi.md et la section « Pièges types » du README",
+    "Pas de nouveau sujet"
+   ],
+   "liens": [
+    "02-databricks-de-professional/fiche-synthese.md",
+    "02-databricks-de-professional/suivi.md",
+    "02-databricks-de-professional/README.md"
+   ]
+  },
+  {
+   "date": "2027-07-15",
+   "cert": "02",
+   "minutes": 15,
+   "type": "revision",
+   "titre": "J-1 : révision express (10 min), puis rien",
+   "taches": [
+    "Relire revision-express.md (10 min)",
+    "Préparer pièce d'identité, pièce rangée, second écran débranché ; se coucher tôt"
+   ],
+   "liens": [
+    "02-databricks-de-professional/revision-express.md",
+    "02-databricks-de-professional/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-07-16",
+   "cert": "02",
+   "minutes": 150,
+   "type": "examen",
+   "titre": "EXAMEN Databricks DE Professional",
+   "taches": [
+    "Matin : pièce d'identité, pièce rangée, second écran débranché ; connexion 15 min avant",
+    "Examen : 60 questions en 120 min (2 min par question) ; lire la contrainte du scénario (coût ? latence ? zéro code ? gouvernance ?), marquer les douteuses et y revenir"
+   ],
+   "liens": [
+    "02-databricks-de-professional/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-07-17",
+   "cert": "02",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "Repos + 30 min : bilan DE Pro, préparer la DP-750",
+   "taches": [
+    "Noter le résultat dans suivi.md et le statut dans le README racine ; badge Credly + LinkedIn ; expiration ~juil. 2029 dans l'agenda",
+    "En cas d'échec : noter les sections faibles, repassage après 14 jours minimum (tampon de mi-novembre)",
+    "Préparer le bloc DP-750 : ouvrir le todo, vérifier que le workspace Premium et l'alerte de budget sont toujours là"
+   ],
+   "liens": [
+    "02-databricks-de-professional/suivi.md",
+    "README.md",
+    "07-dp-750/todo.md"
+   ]
+  },
+  {
+   "date": "2027-07-18",
+   "cert": "02",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  },
+  {
+   "date": "2027-07-19",
+   "cert": "07",
+   "minutes": 45,
+   "type": "admin",
+   "titre": "DP-750 J1 : réserver l'examen du ven. 13 août",
+   "taches": [
+    "Ouvrir le profil Microsoft Learn avec un compte Microsoft personnel (MSA), nom identique à la pièce d'identité",
+    "Réserver l'examen DP-750 le ven. 13 août chez Pearson VUE (OnVUE ou centre), choisir la langue ; noter prix réel, statut bêta/GA dans le README et la limite de report (jeu. 12 août)",
+    "Passer le test système OnVUE sur le PC et le réseau du jour J",
+    "Été : si tu pars en vacances, garde les 1 h de semaine et déplace le bloc de 3 h ; ne bouge ni le lun. 9 ni le ven. 13 août"
+   ],
+   "liens": [
+    "07-dp-750/checklist-examen.md",
+    "07-dp-750/README.md",
+    "07-dp-750/todo.md"
+   ]
+  },
+  {
+   "date": "2027-07-20",
+   "cert": "07",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Guide d'étude + practice assessment Microsoft à froid",
+   "taches": [
+    "Lire le guide d'étude DP-750 (aka.ms/DP750-StudyGuide) : la liste des compétences est-elle toujours celle du 14 janv. 2027 ?",
+    "Practice assessment Microsoft à froid (aka.ms/DP750-PA), sans rien relire ; score par domaine dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/README.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-21",
+   "cert": "07",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Diagnostic 1/2 : questions des fiches 01, 02, 03",
+   "taches": [
+    "Faire les questions d'entraînement des fiches de topic 01, 02 et 03 sans rien lire",
+    "Reporter le score à froid par topic dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/topics/01-environnement-compute-uc.md",
+    "07-dp-750/topics/02-securite-gouvernance.md",
+    "07-dp-750/topics/03-modelisation-ingestion.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-22",
+   "cert": "07",
+   "minutes": 60,
+   "type": "diagnostic",
+   "titre": "Diagnostic 2/2 : fiches 04, 05, 06 + classement",
+   "taches": [
+    "Faire les questions d'entraînement des fiches de topic 04, 05 et 06 sans rien lire ; scores dans suivi.md",
+    "Classer les 6 topics du plus faible au plus fort ; un topic déjà au-dessus de 80 % se réduit à ses questions ratées",
+    "Vérifier l'alerte de budget Azure sur l'abonnement des labs"
+   ],
+   "liens": [
+    "07-dp-750/topics/04-transformation-qualite.md",
+    "07-dp-750/topics/05-pipelines-jobs-cicd.md",
+    "07-dp-750/topics/06-supervision-optimisation.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-23",
+   "cert": "07",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 01 DP-750 : principe, maîtriser, « Déjà vu »",
+   "taches": [
+    "Lire « Le principe », « Ce qu'il faut maîtriser » et la mind map de la fiche 01 Environnement, compute et objets UC",
+    "Section « Déjà vu » en rappel actif : questions flash des fiches listées sans relire, puis relire seulement la section liée à chaque ratée ; ratées dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/topics/01-environnement-compute-uc.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-24",
+   "cert": "07",
+   "minutes": 180,
+   "type": "lab",
+   "titre": "Bloc samedi : fin de la fiche 01 + lab Key Vault / identités (02)",
+   "taches": [
+    "Fiche 01 : lab guidé, puis questions d'entraînement sans relire (erreurs dans la fiche d'erreurs)",
+    "Fiche 01 : lire les fiches détaillées 01 compute Azure et 02 bibliothèques et permissions + leurs questions flash (date J dans suivi.md)",
+    "Fiche 02 Sécurité et gouvernance : lire « Le principe », « Ce qu'il faut maîtriser », mind map ; section « Déjà vu » en rappel actif",
+    "Fiche 02 : lab guidé Key Vault (secret scope), service principal, managed identity ; supprimer les ressources à la fin"
+   ],
+   "liens": [
+    "07-dp-750/topics/01-environnement-compute-uc.md",
+    "07-dp-750/topics/01-environnement-compute-uc/01-compute-azure.md",
+    "07-dp-750/topics/01-environnement-compute-uc/02-bibliotheques-permissions.md",
+    "07-dp-750/topics/02-securite-gouvernance.md"
+   ]
+  },
+  {
+   "date": "2027-07-25",
+   "cert": "07",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : flash ratées de la fiche 01 (détaillées + « Déjà vu ») (J+1), cocher dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-26",
+   "cert": "07",
+   "minutes": 60,
+   "type": "exercices",
+   "titre": "Fin de la fiche 02 : questions + fiches détaillées",
+   "taches": [
+    "Questions d'entraînement de la fiche 02 sans relire ; erreurs dans la fiche d'erreurs de suivi.md",
+    "Lire les fiches détaillées de la fiche 02 (secrets Key Vault, service principals, …) et faire leurs questions flash ; date J dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/topics/02-securite-gouvernance.md",
+    "07-dp-750/topics/02-securite-gouvernance/01-secrets-key-vault.md",
+    "07-dp-750/topics/02-securite-gouvernance/02-service-principals.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-27",
+   "cert": "07",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 03 Modélisation et ingestion : lecture + « Déjà vu »",
+   "taches": [
+    "Lire « Le principe », « Ce qu'il faut maîtriser » et la mind map de la fiche 03",
+    "Section « Déjà vu » en rappel actif (flash sans relire, ratées dans suivi.md)",
+    "Répétition espacée 15 min : flash ratées fiche 01 (J+3) et fiche 02 (J+1)"
+   ],
+   "liens": [
+    "07-dp-750/topics/03-modelisation-ingestion.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-28",
+   "cert": "07",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 04 Transformation et qualité : lecture + « Déjà vu »",
+   "taches": [
+    "Lire « Le principe », « Ce qu'il faut maîtriser » et la mind map de la fiche 04",
+    "Section « Déjà vu » en rappel actif (flash sans relire, ratées dans suivi.md)"
+   ],
+   "liens": [
+    "07-dp-750/topics/04-transformation-qualite.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-29",
+   "cert": "07",
+   "minutes": 50,
+   "type": "lab",
+   "titre": "Lab fiche 04 (transformation et qualité)",
+   "taches": [
+    "Lab guidé de la fiche 04 sur le workspace Premium, puis arrêter le compute",
+    "Répétition espacée 15 min : flash ratées fiche 02 (J+3)"
+   ],
+   "liens": [
+    "07-dp-750/topics/04-transformation-qualite.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-30",
+   "cert": "07",
+   "minutes": 55,
+   "type": "exercices",
+   "titre": "J-14 : guide d'étude + questions et fiches détaillées 04",
+   "taches": [
+    "J-14 : relire le guide d'étude ; noter dans suivi.md tout changement depuis le 14 janv. 2027",
+    "Questions d'entraînement de la fiche 04 sans relire ; erreurs dans suivi.md",
+    "Lire les fiches détaillées de la fiche 04 (dont 01 profilage) + questions flash ; date J dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/checklist-examen.md",
+    "07-dp-750/topics/04-transformation-qualite.md",
+    "07-dp-750/topics/04-transformation-qualite/01-profilage.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-07-31",
+   "cert": "07",
+   "minutes": 165,
+   "type": "lab",
+   "titre": "Bloc samedi : lab Event Hubs + Data Factory (fiche 03)",
+   "taches": [
+    "Lab guidé de la fiche 03 : ingestion depuis Event Hubs et pipeline Azure Data Factory, puis supprimer Event Hubs et Data Factory",
+    "Questions d'entraînement de la fiche 03 sans relire ; erreurs dans suivi.md",
+    "Lire les fiches détaillées de la fiche 03 (dont 01 conception de l'ingestion) + questions flash ; date J dans suivi.md",
+    "Répétition espacée 15 min : flash ratées fiche 01 (J+7) et fiche 04 (J+1)"
+   ],
+   "liens": [
+    "07-dp-750/topics/03-modelisation-ingestion.md",
+    "07-dp-750/topics/03-modelisation-ingestion/01-conception-ingestion.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-01",
+   "cert": "07",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : flash ratées fiche 03 (J+1), cocher dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-02",
+   "cert": "07",
+   "minutes": 50,
+   "type": "lecture",
+   "titre": "Fiche 05 Pipelines, jobs, CI/CD : lecture + « Déjà vu »",
+   "taches": [
+    "Lire « Le principe », « Ce qu'il faut maîtriser » et la mind map de la fiche 05",
+    "Section « Déjà vu » en rappel actif (flash sans relire, ratées dans suivi.md)",
+    "Répétition espacée 15 min : flash ratées fiche 02 (J+7) et fiche 04 (J+3)"
+   ],
+   "liens": [
+    "07-dp-750/topics/05-pipelines-jobs-cicd.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-03",
+   "cert": "07",
+   "minutes": 50,
+   "type": "lab",
+   "titre": "Lab fiche 05 (pipelines, jobs, CI/CD)",
+   "taches": [
+    "Lab guidé de la fiche 05, puis bundle destroy et arrêt du compute",
+    "Répétition espacée 15 min : flash ratées fiche 03 (J+3)"
+   ],
+   "liens": [
+    "07-dp-750/topics/05-pipelines-jobs-cicd.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-04",
+   "cert": "07",
+   "minutes": 55,
+   "type": "exercices",
+   "titre": "Fiche 05 : questions + fiches détaillées",
+   "taches": [
+    "Questions d'entraînement de la fiche 05 sans relire ; erreurs dans suivi.md",
+    "Lire les fiches détaillées de la fiche 05 (dont 01 conception des pipelines) + questions flash ; date J dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/topics/05-pipelines-jobs-cicd.md",
+    "07-dp-750/topics/05-pipelines-jobs-cicd/01-conception-pipelines.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-05",
+   "cert": "07",
+   "minutes": 60,
+   "type": "lecture",
+   "titre": "Fiche 06 Supervision et optimisation : lecture + questions",
+   "taches": [
+    "Lire « Le principe », « Ce qu'il faut maîtriser », la mind map ; section « Déjà vu » en rappel actif",
+    "Questions d'entraînement de la fiche 06 sans relire ; erreurs dans suivi.md",
+    "Répétition espacée 15 min : flash ratées fiche 05 (J+1)"
+   ],
+   "liens": [
+    "07-dp-750/topics/06-supervision-optimisation.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-06",
+   "cert": "07",
+   "minutes": 70,
+   "type": "exercices",
+   "titre": "J-7 : practice assessment n°2 + re-test OnVUE",
+   "taches": [
+    "J-7 : refaire le practice assessment Microsoft (≥ 80 % visé), score par domaine dans suivi.md",
+    "Re-test système OnVUE",
+    "Répétition espacée 15 min : flash ratées fiche 04 (J+7)"
+   ],
+   "liens": [
+    "07-dp-750/checklist-examen.md",
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-07",
+   "cert": "07",
+   "minutes": 170,
+   "type": "lab",
+   "titre": "Bloc samedi : lab Azure Monitor / Log Analytics + rattrapage",
+   "taches": [
+    "Lab Azure Monitor : envoyer les logs du workspace vers Log Analytics, écrire une requête KQL, créer une alerte avec un groupe d'actions, puis tout supprimer",
+    "Lire les fiches détaillées de la fiche 06 (dont 01 consommation et coûts Azure) + questions flash ; date J dans suivi.md",
+    "Refaire les questions ratées au diagnostic de S1 ; nouveau score par topic dans suivi.md",
+    "Contrôle J-7 décalé : Event Hubs, Data Factory, Log Analytics, Key Vault supprimés, aucun cluster qui tourne ; flash ratées fiche 03 (J+7) et 05 (J+3)"
+   ],
+   "liens": [
+    "07-dp-750/topics/06-supervision-optimisation.md",
+    "07-dp-750/topics/06-supervision-optimisation/01-consommation-couts-azure.md",
+    "07-dp-750/suivi.md",
+    "07-dp-750/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-08-08",
+   "cert": "07",
+   "minutes": 15,
+   "type": "repos",
+   "titre": "Repos + 15 min de questions flash",
+   "taches": [
+    "Répétition espacée 15 min : flash ratées fiche 06 (J+1), cocher dans suivi.md"
+   ],
+   "liens": [
+    "07-dp-750/suivi.md"
+   ]
+  },
+  {
+   "date": "2027-08-09",
+   "cert": "07",
+   "minutes": 135,
+   "type": "examen-blanc",
+   "titre": "Examen blanc DP-750 en conditions réelles (120 min)",
+   "taches": [
+    "Faire l'examen blanc DP-750 (examen-blanc.md du dossier) en 120 min, sans aide",
+    "Reporter le score par domaine dans la colonne « Examen blanc » de suivi.md (≥ 80 % visé, J-4 de la checklist)"
+   ],
+   "liens": [
+    "07-dp-750/suivi.md",
+    "07-dp-750/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-08-10",
+   "cert": "07",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "Explications de l'examen blanc + décision de report",
+   "taches": [
+    "Relire les explications des questions ratées et reporter chaque erreur dans la fiche d'erreurs de suivi.md",
+    "Refaire les questions flash ratées depuis le début (dont la fiche 06 à J+3)",
+    "Si l'examen blanc est sous 80 % : décider aujourd'hui de décaler (report gratuit jusqu'à 24 h avant)"
+   ],
+   "liens": [
+    "07-dp-750/suivi.md",
+    "07-dp-750/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-08-11",
+   "cert": "07",
+   "minutes": 60,
+   "type": "revision",
+   "titre": "J-2 : fiche de synthèse + fiche d'erreurs + vocabulaire",
+   "taches": [
+    "Relire uniquement la fiche de synthèse DP-750 et la fiche d'erreurs de suivi.md",
+    "Relire la table « Vocabulaire Microsoft ↔ Databricks » du README",
+    "Pas de nouveau sujet"
+   ],
+   "liens": [
+    "07-dp-750/suivi.md",
+    "07-dp-750/README.md",
+    "07-dp-750/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-08-12",
+   "cert": "07",
+   "minutes": 15,
+   "type": "revision",
+   "titre": "J-1 : révision express (10 min), puis rien de nouveau",
+   "taches": [
+    "Relire la révision express DP-750 (10 min), puis rien de nouveau",
+    "Préparer pièce d'identité, pièce vide, bureau dégagé, second écran débranché"
+   ],
+   "liens": [
+    "07-dp-750/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-08-13",
+   "cert": "07",
+   "minutes": 150,
+   "type": "examen",
+   "titre": "EXAMEN DP-750 (Pearson VUE)",
+   "taches": [
+    "Matin : pièce d'identité ; connexion OnVUE 30 min avant (ou arrivée en centre 30 min avant)",
+    "Examen 120 min : vérifier avant de valider les séries sans retour arrière ; lire la contrainte (coût ? sécurité ? outil Azure ou Databricks ?) ; traduire le vocabulaire Microsoft"
+   ],
+   "liens": [
+    "07-dp-750/checklist-examen.md"
+   ]
+  },
+  {
+   "date": "2027-08-14",
+   "cert": "07",
+   "minutes": 30,
+   "type": "admin",
+   "titre": "Repos + 30 min : bilan DP-750, préparer l'AZ-305",
+   "taches": [
+    "Noter le résultat dans suivi.md et le statut dans le README racine ; certification visible sur Microsoft Learn, partage LinkedIn",
+    "Rappel agenda : renouvellement août 2028, évaluation gratuite ouverte vers février 2028 ; en cas d'échec, rapport par domaine dans suivi.md",
+    "Préparer le bloc AZ-305 (démarrage lun. 16 août) : ouvrir son todo"
+   ],
+   "liens": [
+    "07-dp-750/suivi.md",
+    "README.md",
+    "05-az-305/todo.md"
+   ]
+  },
+  {
+   "date": "2027-08-15",
+   "cert": "07",
+   "minutes": 0,
+   "type": "repos",
+   "titre": "Repos (15 août, Assomption)",
+   "taches": [
+    "Repos complet : pas de révision"
+   ],
+   "liens": []
+  }
+ ]
+}

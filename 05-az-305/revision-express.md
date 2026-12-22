@@ -3,7 +3,7 @@
 > Une page à relire la veille. Le détail est dans la [fiche de synthèse](fiche-synthese.md) et les topics.
 
 ## L'examen en 3 lignes
-- **Vendredi 8 octobre 2027** · 700 / 1000 pour réussir · 100 min d'examen (120 min de siège) · Microsoft Learn accessible, avec parcimonie.
+- **Vendredi 15 octobre 2027** · 700 / 1000 pour réussir · 100 min d'examen (120 min de siège) · Microsoft Learn accessible, avec parcimonie.
 - Format : QCM, **études de cas longues**, glisser-déposer ; pas de retour après validation dans les études de cas et les séries oui/non.
 - Domaines : identité, gouvernance et monitoring **25–30 %** · stockage **20–25 %** · continuité **15–20 %** · infrastructure **30–35 %**.
 

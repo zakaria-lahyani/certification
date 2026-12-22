@@ -1,6 +1,6 @@
 # Databricks Certified Data Engineer Associate
 
-**Examen cible : vendredi 29 janvier 2027** · Préparation : 4 semaines (4 → 29 janv.) · ~24 h
+**Examen cible : vendredi 29 janvier 2027** · Préparation : 4 semaines (4 → 29 janv.) · ~34 h
 
 ## Fiche examen (guide officiel, mis à jour le 6 août 2026)
 

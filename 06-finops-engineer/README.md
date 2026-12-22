@@ -1,6 +1,8 @@
 # FinOps Certified Engineer (FCE)
 
-**Examen cible : vendredi 5 novembre 2027** · Préparation : 4 semaines (11 oct. → 5 nov.) · ~20 h
+**Examen cible : vendredi 12 novembre 2027** · Préparation : 4 semaines (18 oct. → 12 nov.) · ~30 h (~7,5 h par semaine)
+
+7e et dernière certification du plan, juste après l'AZ-305 (15 oct.) : elle réutilise le FOCP (février), l'AZ-104, l'AZ-305 et Databricks (DE Associate, DE Pro, DP-750).
 
 ## Fiche examen
 
@@ -12,9 +14,9 @@
 | Surveillance | **Non surveillé**, en ligne |
 | Tentatives | 12 mois pour réussir à partir de l'achat ; nombre de tentatives **à confirmer à l'inscription** (le « 3 tentatives » figure sur la page FOCP, pas sur celle du FCE) |
 | Prix | **À confirmer à l'inscription** : 325 USD l'examen seul et ~500 USD cours + examen selon des sources secondaires (Flexera, DevOpsCube), non confirmés sur learn.finops.org |
-| Prérequis | Aucun formel ; FOCP non obligatoire mais acquis dans ce plan |
+| Prérequis | Aucun formel ; FOCP non obligatoire mais acquis dans ce plan (19 févr. 2027) |
 | Niveau | Intermédiaire, technique ; **neutre vis-à-vis des fournisseurs** (multi-cloud) |
-| Validité | 24 mois (extrait de la page learn.finops.org) ; examen de recertification séparé (source secondaire) |
+| Validité | 24 mois (extrait de la page learn.finops.org), soit une échéance vers nov. 2029 ; examen de recertification séparé (source secondaire) |
 
 Sources (vérifiées le 22 déc. 2026) : la page officielle de l'[examen FCE](https://learn.finops.org/finops-certified-engineer-certification-exam) (12 mois pour réussir, non surveillé, validité 24 mois) et la page [contenu du cours](https://learn.finops.org/finops-certified-engineer-course-materials) pour les thèmes. learn.finops.org bloque les accès automatisés et finops.org n'a pas de page FCE avec prix ou tentatives : ces informations viennent des extraits de recherche. Le prix vient de sources secondaires ([Flexera](https://www.flexera.com/blog/finops/finops-certifications/)) ; le nombre de questions et la durée aussi (à confirmer à l'inscription). Guide tiers : [FinOps Weekly](https://finopsweekly.com/blog/finops-certified-engineer-fce-complete-certification-guide/).
 
@@ -36,7 +38,7 @@ Aucune pondération n'est publiée. **Première tâche après l'achat : copier i
 > Base de travail construite à partir du Framework et des thèmes officiels ci-dessus (le FinOps vu par l'ingénieur qui conçoit et opère l'infrastructure).
 
 ### Rappel FOCP (à revalider, pas à réapprendre)
-- [ ] Principes, personas, phases, maturité, 4 domaines : relire la fiche du [FOCP](../03-finops-practitioner/README.md)
+- [ ] Principes, personas, phases, maturité, 4 domaines : relire la fiche du [FOCP](../03-finops-practitioner/README.md). Le FOCP date de février, 8 mois plus tôt : rappel planifié en S1 du [todo](todo.md)
 
 ### Comprendre les coûts (vue ingénieur)
 - [ ] Les leviers de coût du cloud : compute, stockage, **transfert de données et egress**, licences, services managés
@@ -70,7 +72,7 @@ Aucune pondération n'est publiée. **Première tâche après l'achat : copier i
 - [ ] FinOps as code : politiques (Azure Policy, cluster policies Databricks), budgets en IaC (Bicep), garde-fous en CI/CD
 - [ ] Remédiation automatique (arrêt, redimensionnement, nettoyage)
 
-### Tes acquis à réinvestir (Azure + Databricks)
+### Tes acquis à réinvestir (Azure + Databricks : AZ-104, AZ-305, DE Pro, DP-750)
 - [ ] Azure : Cost Management (exports, budgets, vues), Advisor, réservations et savings plans, Hybrid Benefit
 - [ ] Databricks : `system.billing.usage` + `list_prices`, cluster policies, serverless vs classique, auto-termination, Photon, job vs all-purpose compute
 
@@ -108,7 +110,7 @@ Chaque fiche a été vérifiée en décembre 2026 sur le FinOps Framework (finop
 | [06 — FinOps appliqué à Azure et Databricks](topics/06-azure-databricks-finops.md) | 8 : Cost Management, engagements Azure, gouvernance, durabilité, tables système, modèle de coût, leviers, outils |
 
 ## Révision et entraînement
-- [Examen blanc](examen-blanc.md) : 50 questions neutres, réparties sur les thèmes officiels, dont 9 calculs et 4 « Choose two » ; à passer le lun. 1 nov. (J-4).
+- [Examen blanc](examen-blanc.md) : 50 questions neutres, réparties sur les thèmes officiels, dont 9 calculs et 4 « Choose two » ; à passer le lun. 8 nov. (J-4).
 - [Fiche de synthèse](fiche-synthese.md) : le condensé à relire à J-2 (principes en une page, réflexes, FOCUS, formules, calculs types, carte des chiffres, retraits et renommages).
 - [Révision express J-1](revision-express.md) : une page à relire la veille
 - [Stickers](stickers.md) : un post-it par topic, ce qu'il faut apprendre et ne pas oublier

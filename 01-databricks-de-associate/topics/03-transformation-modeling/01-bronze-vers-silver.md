@@ -217,7 +217,7 @@ SELECT * FROM staging WHERE order_date >= '2026-12-01';          -- overwrite s�
 - Sans liste de colonnes ni `BY NAME`, `INSERT` associe **par position**.
 - `INSERT OVERWRITE` sans partition : la table est **tronquée** avant l'insertion ; le schéma Delta est **appliqué** (schema enforcement) : une colonne en trop → erreur, sauf schema evolution.
 - `REPLACE WHERE` : toutes les lignes de la requête doivent satisfaire le prédicat, sinon l'insertion **échoue sans rien écrire**.
-- Récents (culture) : `INSERT ... REPLACE USING` (DBR 16.3+), `REPLACE ON` (DBR 17.1+), `INSERT WITH SCHEMA EVOLUTION` (DBR 16.0+).
+- Récents (culture) : `INSERT ... REPLACE USING` (DBR 16.3+), `REPLACE ON` (DBR 17.1+), `INSERT WITH SCHEMA EVOLUTION` (DBR 18.1+).
 
 ### 4.3 `MERGE INTO` (upsert)
 ```sql

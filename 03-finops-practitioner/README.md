@@ -1,6 +1,8 @@
 # FinOps Certified Practitioner (FOCP)
 
-**Examen cible : vendredi 14 mai 2027** · Préparation : 3 semaines (26 avr. → 14 mai) · ~15–18 h
+**Examen cible : vendredi 19 février 2027** · Préparation : 3 semaines (1er → 19 févr.) · ~23 h (~8 h par semaine)
+
+2e certification du plan : juste après Databricks DE Associate (examen le 29 janv.), avant AZ-104 (démarrage le lun. 22 févr.). Renouvellement : ~févr. 2029.
 
 ## Fiche examen
 

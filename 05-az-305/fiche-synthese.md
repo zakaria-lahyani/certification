@@ -303,7 +303,7 @@
 
 ## Retraits et renommages
 
-> Table unique pour tous les fichiers de cette certification. À la date de l'examen (8 oct. 2027), tout ce qui est daté avant est déjà retiré ; dans une réponse « nouveau design », un service en retrait est toujours faux.
+> Table unique pour tous les fichiers de cette certification. À la date de l'examen (15 oct. 2027), tout ce qui est daté avant est déjà retiré ; dans une réponse « nouveau design », un service en retrait est toujours faux.
 
 | Date | Service | Remplaçant ou action | Topic |
 |---|---|---|---|

@@ -1,6 +1,7 @@
 # AZ-305 — Designing Microsoft Azure Infrastructure Solutions
 
-**Examen cible : vendredi 8 octobre 2027** · Préparation : 10 semaines (2 août → 8 oct., dont août allégé) · ~50 h
+**Examen cible : vendredi 15 octobre 2027** · Préparation : 9 semaines (16 août → 15 oct., fin août allégée) · ~61 h
+**Ordre de passage :** 6e certification, après [AZ-104](../04-az-104/README.md) (avril) et [DP-750](../07-dp-750/README.md) (13 août) ; ensuite [FinOps Certified Engineer (FCE)](../06-finops-engineer/README.md)
 **Donne le titre :** Microsoft Certified: Azure Solutions Architect Expert, avec une **AZ-104 active** (prérequis obligatoire)
 
 ## Fiche examen (guide d'étude officiel, compétences au 17 avril 2026)
@@ -62,7 +63,7 @@ Chaque question cache une **contrainte prioritaire**. Repère-la avant de lire l
 
 **Intégration de données**
 - [ ] Intégration : Data Factory, Synapse pipelines, Event Hubs, Fabric
-- [ ] Analyse : **Azure Databricks**, Synapse, Fabric, Stream Analytics (ton terrain : vise 100 % ici)
+- [ ] Analyse : **Azure Databricks**, Synapse, Fabric, Stream Analytics (ton terrain, acquis en DE Pro et DP-750 : vise 100 % ici)
 
 ### 3. Design business continuity solutions — 15–20 %
 **Sauvegarde et reprise**

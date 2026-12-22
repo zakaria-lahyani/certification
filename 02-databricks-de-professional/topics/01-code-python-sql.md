@@ -228,7 +228,7 @@ mindmap
 | 7 jours | Durée max d'un run serverless | |
 | 2 jours | Rétention des tombstones AUTO CDC (`pipelines.cdc.tombstoneGCThresholdInSeconds`) | |
 | 2 h | Cluster gardé après un run manuel de pipeline (`pipelines.clusterShutdown.delay`) | |
-| 5 s / 1 min / 10 min | Défauts de `pipelines.trigger.interval` (streaming / complet sur Delta / sources non Delta), mode continu seulement | |
+| 4 s / 1 min / 10 min | Défauts de `pipelines.trigger.interval` (streaming / complet sur Delta / sources non Delta), mode continu seulement | |
 | 50 Go ou 1 000 fichiers | Échantillon d'inférence de schéma Auto Loader | |
 | 1 | `concurrency` d'un For each et `max_concurrent_runs` d'un job, par défaut | Un à la fois |
 | 5 000 car. / 48 Ko / 10 000 car. | Limites d'entrée d'un For each : zone *Inputs* / task value / job parameter | |

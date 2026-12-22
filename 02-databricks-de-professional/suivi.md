@@ -2,7 +2,7 @@
 
 ## Examens blancs (score en % par section)
 
-| Section (poids) | À froid __/__ | N°2 __/__ | N°3 __/__ | N°4 __/__ |
+| Section (poids) | À froid (S1, semaine du 26/04) __/__ | N°2 = [examen blanc](examen-blanc.md) (lun. 05/07) __/__ | N°3 __/__ | N°4 __/__ |
 |---|---|---|---|---|
 | 1. Code Python & SQL (23 %) | | | | |
 | 2. Ingestion & Acquisition (12 %) | | | | |

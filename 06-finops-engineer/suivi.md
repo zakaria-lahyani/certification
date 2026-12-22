@@ -1,6 +1,6 @@
 # Suivi — FinOps Certified Engineer
 
-## Diagnostic à froid (mar. 12 oct.) : Questions d'entraînement des fiches
+## Diagnostic à froid (mer. 20 oct.) : Questions d'entraînement des fiches
 
 | Fiche | Score | Fiche | Score |
 |---|---|---|---|
@@ -12,7 +12,7 @@
 
 Aucune pondération officielle n'est publiée : la répartition ci-dessous est celle de l'[examen blanc](examen-blanc.md).
 
-| Thème officiel | Questions | Examen blanc (lun. 1 nov.) | Externe (optionnel) |
+| Thème officiel | Questions | Examen blanc (lun. 8 nov.) | Externe (optionnel) |
 |---|---|---|---|
 | Cloud Journey & rappel Framework | 4 | __/4 | |
 | Data & FOCUS | 9 | __/9 | |

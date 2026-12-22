@@ -1,6 +1,6 @@
 # To-do — Databricks DE Associate (4 → 29 janv. 2027)
 
-Environ 6 h par semaine. Chaque fiche topic contient un **lab guidé** (45–60 min), **10 à 12 questions d'entraînement** et un auto-test. La méthode par fiche :
+Environ 7 h par semaine. Chaque fiche topic contient un **lab guidé** (45–60 min), **10 à 12 questions d'entraînement** et un auto-test. La méthode par fiche :
 1. lire « Le principe » (et son arbre de décision), « Ce qu'il faut maîtriser », la mind map et « Chiffres à connaître » ;
 2. faire le lab ;
 3. faire les questions d'entraînement **avant** de relire, et reporter les erreurs dans [suivi.md](suivi.md) ;

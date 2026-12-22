@@ -201,7 +201,7 @@ dp.create_auto_cdc_flow(
 | Réglage | Valeur / règle |
 |---|---|
 | Pipeline mode | Triggered (`"continuous": false`, **défaut**) : 10 min → quotidien, flows en `AvailableNow`, s'arrête après l'update. Continuous : 10 s → quelques minutes, cluster toujours allumé |
-| `pipelines.trigger.interval` | **Continu seulement**, à régler par table. Défauts : 5 s (requêtes streaming), 1 min (requêtes complètes sur sources Delta), 10 min (sources pas toutes Delta) |
+| `pipelines.trigger.interval` | **Continu seulement**, à régler par table. Défauts : 4 s (requêtes streaming), 1 min (requêtes complètes sur sources Delta), 10 min (sources pas toutes Delta) |
 | Run manuel (UI, ad hoc, non continu) | Cluster réutilisé (**2 h**, `pipelines.clusterShutdown.delay`), **retries désactivés** |
 | Run par job / API / continu | Restart sur erreurs récupérables, retries, cluster arrêté **dès la fin** |
 | Pipeline continu | Databricks recommande un **job continu** qui lance un pipeline laissé en triggered (le job prime sur le pipeline mode, et permet le performance mode Standard) |

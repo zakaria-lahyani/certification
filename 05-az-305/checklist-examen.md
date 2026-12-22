@@ -1,26 +1,26 @@
-# Checklist examen — AZ-305 (ven. 8 oct. 2027)
+# Checklist examen — AZ-305 (ven. 15 oct. 2027)
 
 ## Réservation (S1)
 - [ ] Examen réservé chez Pearson VUE : date et heure notées
 - [ ] **AZ-104 bien active** sur le profil Microsoft Learn (sinon pas de titre Expert)
 - [ ] Test système OnVUE si passage en ligne
 
-## J-14 (vers le 24 sept.)
+## J-14 (ven. 1er oct.)
 - [ ] Guide d'étude relu : la liste des compétences a-t-elle changé ?
 
-## J-7
+## J-7 (ven. 8 oct.)
 - [ ] Examens blancs externes ≥ 80 %
 - [ ] Re-test système
 
-## J-4 (lun. 4 oct.)
+## J-4 (lun. 11 oct.)
 - [ ] [Examen blanc](examen-blanc.md) fait en 100 min, score par domaine reporté dans [suivi.md](suivi.md) (≥ 80 % visé)
 
-## J-2 (mer. 6 oct.)
+## J-2 (mer. 13 oct.)
 - [ ] [Fiche de synthèse](fiche-synthese.md) : la contrainte décide, réflexes par domaine, chiffres, pièges
 - [ ] Fiche d'erreurs ([suivi.md](suivi.md)) + [glossaire](glossaire.md)
 - [ ] Pas de nouveau sujet
 
-## J-1 (jeu. 7 oct.)
+## J-1 (jeu. 14 oct.)
 - [ ] Relire [revision-express.md](revision-express.md) (10 min)
 
 ## Jour J
@@ -34,4 +34,5 @@
 - [ ] Résultat noté dans le [README racine](../README.md)
 - [ ] Badge Credly + LinkedIn
 - [ ] Rappel agenda : renouvellement gratuit à partir d'avr. 2028, échéance oct. 2028
-- [ ] Lundi 11 oct. : démarrer [FinOps Engineer](../06-finops-engineer/todo.md)
+- [ ] AZ-104 : l'évaluation de renouvellement gratuite est ouverte (depuis ~oct. 2027, échéance ~avr. 2028) ; la planifier sans tarder, le titre Expert exige une AZ-104 active
+- [ ] Lundi 18 oct. : démarrer [FinOps Engineer](../06-finops-engineer/todo.md)

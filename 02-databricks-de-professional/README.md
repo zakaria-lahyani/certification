@@ -1,6 +1,6 @@
 # Databricks Certified Data Engineer Professional
 
-**Examen cible : vendredi 23 avril 2027** · Préparation : 12 semaines (1 févr. → 23 avr.) · ~70 h
+**Examen cible : vendredi 16 juillet 2027** · Préparation : 12 semaines (26 avr. → 16 juil.) · ~92 h · 4e certification du plan, après DE Associate, FOCP et AZ-104 ; ensuite : [DP-750](../07-dp-750/README.md), qui recoupe fortement ce programme
 
 ## Fiche examen (guide officiel : nouvel examen publié le 9 oct. 2026)
 
@@ -13,7 +13,7 @@
 | Passage | En ligne surveillé ou en centre (Kryterion / Webassessor) |
 | Langue | **Anglais uniquement** |
 | Expérience recommandée | 1 an sur les tâches du programme |
-| Validité | 2 ans (recertification = repasser l'examen en vigueur) |
+| Validité | 2 ans, échéance ~juil. 2029 (recertification = repasser l'examen en vigueur) |
 
 ⚠️ **Le programme a changé le 9 oct. 2026** : 9 sections au lieu de 10, avec de nouvelles pondérations. La page web officielle affichait encore l'ancien découpage en déc. 2026. Le PDF du guide fait foi.
 ⚠️ La plupart des examens blancs du marché datent d'avant ce changement. Vérifie leur date et ignore les questions hors programme (DLT « classique », `APPLY CHANGES`, ZORDER comme réponse par défaut…). Anciens noms et retraits : table [Retraits et renommages](fiche-synthese.md#retraits-et-renommages).
@@ -84,7 +84,9 @@
 - [ ] Modèle dimensionnel avec materialized views et **Metric Views UC**
 
 ## Ce que tu peux sauter
-- Ce que l'Associate a déjà couvert (jointures de base, GRANT simples, déclencheurs). Ne repasse dessus que si l'examen blanc à froid le demande.
+- Ce que l'Associate a déjà couvert (jointures de base, GRANT simples, déclencheurs). Ne repasse dessus que si le diagnostic à froid le demande.
+- Ce que l'AZ-104 t'a appris côté Azure : Entra ID, RBAC Azure, réseau (VNet, private endpoints), budgets et alertes de coût. L'examen DE Pro reste sur la couche Databricks (Unity Catalog, ACL du workspace) : ne révise pas la sécurité Azure.
+- Le vocabulaire FinOps vu en FOCP (allocation, showback, unit economics) : ici, on l'applique seulement aux tables système `billing` et aux tags.
 - ZORDER et le partitionnement « à l'ancienne » en profondeur : l'examen les compare au Liquid Clustering, qui est presque toujours la bonne réponse.
 
 ## Pièges types (questions officielles)

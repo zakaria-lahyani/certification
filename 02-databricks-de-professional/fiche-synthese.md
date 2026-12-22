@@ -167,7 +167,7 @@ Tous les « Chiffres à connaître » des topics, sans doublon, triés par thèm
 | **Pipelines, streaming, ingestion** | | |
 | 2 jours | Rétention des tombstones AUTO CDC | [01](topics/01-code-python-sql.md) |
 | 2 h | Cluster gardé après un run manuel de pipeline | [01](topics/01-code-python-sql.md) |
-| 5 s / 1 min / 10 min | `pipelines.trigger.interval` par défaut (streaming / complet sur Delta / sources non Delta), mode continu | [01](topics/01-code-python-sql.md) |
+| 4 s / 1 min / 10 min | `pipelines.trigger.interval` par défaut (streaming / complet sur Delta / sources non Delta), mode continu | [01](topics/01-code-python-sql.md) |
 | 50 Go ou 1 000 fichiers | Échantillon d'inférence de schéma Auto Loader | [01](topics/01-code-python-sql.md) |
 | 1 000 | `maxFilesPerTrigger` par défaut (source Delta et Auto Loader) | [02](topics/02-ingestion-acquisition.md) |
 | 30 jours | `cloudFiles.cleanSource.retentionDuration` par défaut ; purge du staging volume de la gateway Lakeflow Connect | [02](topics/02-ingestion-acquisition.md) |

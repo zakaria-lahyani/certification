@@ -313,13 +313,13 @@ az lock list -g $RG -o table                            # attendu : vide
 Résultat attendu : messages `ScopeLocked` tant que les verrous existent, toi Owner compris.
 
 **Étape 6 — Budget avec alertes (10 min)**
-Portail (le plus simple) : RG > *Budgets* > *Add* → montant **5**, *Reset period* Monthly, expiration fin juillet 2027 ; alertes **Actual 80 %** et **Forecasted 100 %**, ton e-mail. Ou en CLI via l'API REST :
+Portail (le plus simple) : RG > *Budgets* > *Add* → montant **5**, *Reset period* Monthly, expiration fin avril 2027 (fin de ta préparation) ; alertes **Actual 80 %** et **Forecasted 100 %**, ton e-mail. Ou en CLI via l'API REST :
 ```bash
 START=$(date -u +%Y-%m-01)
 az rest --method put \
   --url "$RG_ID/providers/Microsoft.Consumption/budgets/bdg-lab?api-version=2023-05-01" \
   --body "{\"properties\":{\"category\":\"Cost\",\"amount\":5,\"timeGrain\":\"Monthly\",
-  \"timePeriod\":{\"startDate\":\"${START}T00:00:00Z\",\"endDate\":\"2027-07-31T00:00:00Z\"},
+  \"timePeriod\":{\"startDate\":\"${START}T00:00:00Z\",\"endDate\":\"2027-04-30T00:00:00Z\"},
   \"notifications\":{\"actual80\":{\"enabled\":true,\"operator\":\"GreaterThanOrEqualTo\",\"threshold\":80,
   \"thresholdType\":\"Actual\",\"contactEmails\":[\"toi@example.com\"]},
   \"forecast100\":{\"enabled\":true,\"operator\":\"GreaterThan\",\"threshold\":100,

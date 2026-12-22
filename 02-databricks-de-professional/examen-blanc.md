@@ -2,6 +2,7 @@
 
 > 60 questions · 120 minutes · conditions réelles : pas de doc, chrono lancé. Visé : ≥ 80 %.
 > Reporter le score par section dans [suivi.md](suivi.md).
+> Gardé intact pour le **lundi 5 juillet 2027** (S11, 11 jours avant l'examen du ven. 16 juil.) : ne pas l'ouvrir avant.
 >
 > Calé sur le guide officiel publié le 9 oct. 2026 (9 sections, mêmes pondérations). Questions en anglais comme le vrai examen, corrigé et explications en français. Faits vérifiés sur docs.databricks.com en déc. 2026. Anciens noms et retraits : voir la table [Retraits et renommages](fiche-synthese.md#retraits-et-renommages).
 

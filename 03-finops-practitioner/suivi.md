@@ -1,6 +1,6 @@
 # Suivi — FinOps Certified Practitioner
 
-## Diagnostic à froid (mar. 27 avr.) : Questions d'entraînement des fiches
+## Diagnostic à froid (mar. 2 févr.) : Questions d'entraînement des fiches
 
 | Fiche | Score | Fiche | Score |
 |---|---|---|---|
@@ -10,7 +10,7 @@
 
 ## Examens blancs (score par thème)
 
-| Thème ([examen blanc](examen-blanc.md)) | Questions | Examen blanc (lun. 10 mai) | Externe (optionnel) |
+| Thème ([examen blanc](examen-blanc.md)) | Questions | Examen blanc (lun. 15 févr.) | Externe (optionnel) |
 |---|---|---|---|
 | Principes, définition et culture | 8 | __/8 | |
 | Personas et collaboration | 6 | __/6 | |
