@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Jointures » de la mind map de [03 — Data Manipulation](../03-data-manipulation.md). Section(s) du guide officiel : **Section 3 — Data Manipulation** (« Apply advanced data transformations, including window functions, joins, and aggregations, using Spark SQL and PySpark to process large datasets ») ; recoupe **Section 5** (« Use the query profile to identify [...] join strategies, and shuffle operations »).
 
 ## L'essentiel en 5 lignes
-- `LEFT SEMI` = `EXISTS` (colonnes de gauche seulement, pas de duplication) ; `LEFT ANTI` = `NOT EXISTS` ; `NOT IN (sous-requête)` renvoie **0 ligne** dès que la sous-requête contient un `NULL`.
-- Hints : `BROADCAST` (alias `BROADCASTJOIN`, `MAPJOIN`) > `MERGE` (alias `SHUFFLE_MERGE`, `MERGEJOIN`) > `SHUFFLE_HASH` > `SHUFFLE_REPLICATE_NL` ; un hint n'est **pas garanti** (type de jointure non supporté → ignoré).
-- **AQE** actif par défaut (batch uniquement) : sort-merge → broadcast à l'exécution (seuil **30 Mo**), coalesce des partitions, **découpe des partitions skewées** (facteur **5** × médiane et > **256 Mo**). Hint `SKEW` **retiré**. Skew d'un `groupBy` → **salting**.
-- **Range join** : `/*+ RANGE_JOIN(r, binSize) */` ou `df.hint("range_join", binSize)` ; colonnes numériques / `DATE` / `TIMESTAMP` **du même type** ; automatique (bin size dérivé) en **Databricks SQL**.
-- As-of : pas de `ASOF JOIN` dans la référence `JOIN` → pattern **jointure bornée + `QUALIFY row_number() = 1`** ; streaming : stream-static = dernière version Delta à chaque micro-batch, stream-stream = watermarks des deux côtés.
+- **Principe** : choisir le sens de la jointure (semi, anti, as-of), puis son plan physique ; l'AQE corrige ce plan avec les tailles réelles.
+- `LEFT SEMI` = `EXISTS`, `LEFT ANTI` = `NOT EXISTS` ; `NOT IN (sous-requête)` renvoie 0 ligne dès qu'un `NULL` y figure.
+- Petit côté → broadcast ; deux gros côtés → sort-merge. Un hint n'est pas garanti ; priorité `BROADCAST` > `MERGE` > `SHUFFLE_HASH` > `SHUFFLE_REPLICATE_NL`.
+- L'**AQE** (batch seulement) convertit en broadcast et découpe le skew des jointures ; hint `SKEW` retiré ; skew d'un `groupBy` → salting.
+- `BETWEEN` dans le `ON` → `RANGE_JOIN` (même type des deux côtés, automatique en Databricks SQL) ; as-of → jointure bornée + `QUALIFY`.
 
-## Semi anti NOT EXISTS
+## Semi-jointure, anti-jointure et piège du NOT IN
 ### Types de jointure Databricks SQL
+
 | Syntaxe | Résultat | Remarque |
 |---|---|---|
 | `[INNER] JOIN` | Lignes qui matchent des deux côtés | Défaut |
@@ -37,6 +38,7 @@ SELECT c.* FROM customers c LEFT ANTI JOIN orders o ON o.customer_id = c.id;   -
 - PySpark : `df.join(other, "k", "left_semi")`, `"left_anti"` (aussi `"semi"`, `"anti"`).
 
 ### NULL-safe
+
 | Comparaison | `NULL` vs `NULL` | `1` vs `NULL` |
 |---|---|---|
 | `a = b` | `NULL` (pas de match) | `NULL` |
@@ -48,8 +50,9 @@ SELECT c.* FROM customers c LEFT ANTI JOIN orders o ON o.customer_id = c.id;   -
 ### Expansion (fan-out)
 - Une jointure sur une clé **non unique** des deux côtés multiplie les lignes (n × m). Vérifie l'unicité (`GROUP BY k HAVING count(*) > 1`) avant un `INNER JOIN` en gold ; dans un pipeline, une MV de validation de PK fait ce contrôle (voir [06 — Expectations](06-expectations.md)).
 
-## Broadcast sort merge
+## Stratégies physiques et hints de jointure
 ### Stratégies physiques
+
 | Stratégie | Plan | Quand | Coût |
 |---|---|---|---|
 | **Broadcast hash join** | `BroadcastHashJoin` | Un côté petit (équi-jointure) | Aucun shuffle du gros côté |
@@ -71,6 +74,7 @@ from pyspark.sql import functions as F
 fact.join(F.broadcast(dim), "dim_id")
 fact.join(dim.hint("merge"), "dim_id")
 ```
+- Alias : `BROADCAST` = `BROADCASTJOIN` = `MAPJOIN` ; `MERGE` = `SHUFFLE_MERGE` = `MERGEJOIN`.
 - Priorité si deux côtés portent des hints différents : **BROADCAST > MERGE > SHUFFLE_HASH > SHUFFLE_REPLICATE_NL** ; le hint écrasé est ignoré avec un warning (« is overridden by another hint »).
 - Deux `BROADCAST` (ou deux `SHUFFLE_HASH`) : le côté de build est choisi selon le type de jointure et la taille.
 - `BROADCAST` s'applique **quel que soit** `spark.sql.autoBroadcastJoinThreshold`.
@@ -78,8 +82,9 @@ fact.join(dim.hint("merge"), "dim_id")
 - Hints de partitionnement (même famille) : `COALESCE(n)`, `REPARTITION(n, cols)`, `REPARTITION_BY_RANGE`, `REBALANCE` (découpe les partitions trop grosses, **ignoré sans AQE**).
 - Vérifier : `EXPLAIN EXTENDED` / `EXPLAIN FORMATTED`, `df.explain("formatted")`, ou le **query profile** (seule vue disponible en serverless, pas de Spark UI). Lecture approfondie : [06 — Query profile](../05-cost-performance/06-query-profile.md).
 
-## AQE skew jointures
+## L'AQE et le skew des jointures
 ### Ce que fait l'AQE
+
 | Fonction | Paramètre (défaut) |
 |---|---|
 | Activation | `spark.databricks.optimizer.adaptive.enabled` = `true` |
@@ -105,8 +110,9 @@ result  = partial.groupBy("customer_id").agg(F.sum("s").alias("amount"), F.sum("
 - Double agrégation : agrégats **décomposables** seulement (`sum`, `count`, `min`, `max`) ; `avg` = `sum / count` recombinés, pas une moyenne de moyennes.
 - Autres leviers : filtrer / traiter à part la valeur dominante (`NULL` souvent), `REBALANCE`.
 
-## RANGE_JOIN bin size
+## La range join optimization et le bin size
 ### Formes reconnues
+
 | Forme | Prédicat |
 |---|---|
 | Point dans intervalle | `p.v BETWEEN r.start AND r.end`, ou `p.v >= r.start AND p.v < r.end` ; aussi longueur fixe (`end = start + c`) et distance (`abs(a - b) <= N`) |
@@ -140,9 +146,9 @@ spark.conf.set("spark.databricks.optimizer.rangeJoin.binSize", 65536)   # toute 
 ### Équi + range dans la même condition
 - Si une colonne d'**égalité numérique** (ID entier, `DATE`) pourrait elle aussi être vue comme une colonne de range, l'optimiseur peut la biner et dégrader le plan : la doc conseille de **caster la colonne d'égalité en `STRING`** pour l'exclure.
 
-## As of QUALIFY
+## La jointure as-of : jointure bornée et QUALIFY
 ### Le problème
-« Pour chaque trade, le **dernier prix connu à ou avant** l'instant du trade ». Pas d'égalité de temps possible ; la référence `JOIN` de Databricks SQL ne documente pas de clause `ASOF JOIN`. Il existe pourtant une classe d'erreur `AS_OF_JOIN` (`MATCH_CONDITION`, `tolerance`, directions) dans la doc des messages d'erreur : une syntaxe as-of native existe peut-être, mais sans page de référence (à vérifier). À l'examen, raisonne avec le pattern ci-dessous.
+« Pour chaque trade, le **dernier prix connu à ou avant** l'instant du trade ». Pas d'égalité de temps possible. La référence `JOIN` de Databricks SQL ne liste aucun type as-of (`INNER`, `LEFT`/`RIGHT`/`FULL OUTER`, `SEMI`, `ANTI`, `CROSS`, plus `LATERAL`) : à l'examen, raisonne avec le pattern ci-dessous.
 
 ### Pattern jointure bornée + QUALIFY
 ```sql
@@ -161,6 +167,7 @@ QUALIFY row_number() OVER (PARTITION BY t.trade_id ORDER BY p.ts DESC) = 1;
 - pandas API on Spark : `pyspark.pandas.merge_asof` existe (hors périmètre probable).
 
 ## Jointures en streaming
+
 | Type | État | Règles |
 |---|---|---|
 | **Stream-static** | Sans état | Chaque micro-batch joint la **dernière version valide** de la table Delta statique ; pas de watermark ; si la table statique change, rejouer le flux peut donner un autre résultat |
@@ -176,6 +183,7 @@ joined = imp.join(clk, F.expr("""
 - Pour un résultat de jointure **incrémental et toujours à jour** en batch : une **materialized view** (les jointures inner/outer/semi/anti sont incrémentalisables ; une semi-jointure non-équi ou un range join forcent un recalcul ou nuisent à l'incrémental). Détails streaming : [09 — Streaming avec état](../01-code-python-sql/09-streaming-etat.md).
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse |
 |---|---|
 | Lignes de A ayant un match dans B, sans colonnes de B | `LEFT SEMI` / `EXISTS` |
@@ -269,6 +277,9 @@ La dernière version valide de la table Delta statique.
 
 `LEFT JOIN` sur `symbol` avec `p.ts <= t.ts` et une borne inférieure, puis `QUALIFY row_number() OVER (PARTITION BY trade_id ORDER BY p.ts DESC) = 1`.
 </details>
+
+## Points non confirmés
+- La liste des classes d'erreur contient `AS_OF_JOIN` (« Invalid as-of join » : `MATCH_CONDITION`, tolérance, direction) : une syntaxe as-of native semble exister, mais sans page de référence publiée.
 
 ## Sources
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join — types de jointure, `SEMI`/`ANTI`, `LATERAL`, `NATURAL`, absence de clause as-of

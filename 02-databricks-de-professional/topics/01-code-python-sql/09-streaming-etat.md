@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Streaming etat » de la mind map de [01 — Code Python & SQL](../01-code-python-sql.md). Section(s) du guide officiel : **Section 1 — Developing Code for Data Processing using Python and SQL**, objectif « Apply Structured Streaming stateful-processing semantics, including watermarks, output modes, foreachBatch, and checkpoints for fault-tolerant exactly-once state recovery ».
 
 ## L'essentiel en 5 lignes
-- **Watermark** (`withWatermark("ts", "10 minutes")`) : borne l'état ; données dans le seuil **toujours** traitées, au-delà **non garanties** ; obligatoire pour l'append d'un agrégat, pour les jointures **outer** stream-stream et pour `dropDuplicatesWithinWatermark`.
-- **Output modes** : append (défaut, émet une fenêtre **une fois finalisée**), update (lignes modifiées à chaque trigger, **non supporté par le sink Delta**), complete (agrégats seulement, état **jamais purgé**).
-- **`foreachBatch`** = **at-least-once** : rendre l'écriture idempotente (`txnAppId` + `txnVersion = batchId`, ou `MERGE` qui écrase par clé) ; gérer les lots vides ; upsert streaming = `foreachBatch` + `MERGE`.
-- **Checkpoint** = offsets + commits + état + id de requête → reprise **exactly-once** ; **un checkpoint par requête**, jamais partagé ; pas de changement d'opérateur à état entre deux redémarrages.
-- Serverless : triggers `availableNow` (recommandé) ou `once` (déprécié) ; `processingTime` et continuous → `INFINITE_STREAMING_TRIGGER_NOT_SUPPORTED`.
+- Principe : le watermark décide ce qu'on peut **oublier**, le checkpoint retient où on en **est** ; ensemble, état borné et reprise sans doublon.
+- Watermark : données dans le seuil toujours traitées, au-delà non garanties ; requis pour l'append d'agrégat, les jointures outer, `dropDuplicatesWithinWatermark`.
+- Output modes : append émet une fenêtre finalisée, update les lignes modifiées (**refusé par le sink Delta**), complete tout (état jamais purgé).
+- `foreachBatch` est **at-least-once** : écriture idempotente par `txnAppId` + `txnVersion`, ou `MERGE` qui écrase par clé.
+- Un checkpoint **par requête**, jamais partagé. Serverless : `availableNow` (ou `once`, déprécié), jamais `processingTime` ni continuous.
 
-## watermark borne etat
+## Le watermark borne l'état
 ### Mécanique
 - Le moteur suit le **max de l'event time observé** ; le watermark ≈ max(event time) − délai. Une fenêtre / clé dont la fin est plus ancienne que le watermark est **finalisée** puis son état **purgé**.
 - Garanties doc : « Queries always process records that arrive within the threshold » ; au-delà, traitement possible mais **non garanti**.
@@ -24,6 +24,7 @@ counts = (events
 ```
 
 ### Choisir le délai
+
 | Délai | Effet |
 |---|---|
 | Court (1 min) | État petit, latence faible en append, **plus de données tardives perdues** |
@@ -31,6 +32,7 @@ counts = (events
 - Règle : délai ≥ retard réaliste maximal des données (mesuré), arbitré contre le coût de l'état.
 
 ### Jointures stream-stream
+
 | Type | Watermark | Mode |
 |---|---|---|
 | Inner | **Recommandé** sur chaque flux (sinon état non borné) + condition temporelle | Append uniquement (micro-batch) |
@@ -49,13 +51,15 @@ joined = imp.join(clk, F.expr("""
 - `spark.sql.streaming.multipleWatermarkPolicy = max` : suit le flux le plus rapide → latence moindre mais **les données du flux le plus lent sont perdues**.
 
 ### Déduplication
+
 | API | État | Watermark |
 |---|---|---|
 | `dropDuplicates(cols)` en streaming | Garde toutes les clés vues (borné seulement si la colonne d'event time fait partie des clés + watermark) | Optionnel |
 | `dropDuplicatesWithinWatermark(cols)` | Borné par le watermark ; doublons dont les timestamps diffèrent tolérés | **Obligatoire** ; délai > écart max entre doublons |
 - Ne pas changer l'access mode du compute entre redémarrages d'une requête avec déduplication (seules certaines transitions sont permises : dedicated ↔ no isolation, standard ↔ serverless).
 
-## output modes
+## Les modes de sortie (output modes)
+
 | Mode | Émet | Agrégat avec watermark | Sink Delta | Remarques |
 |---|---|---|---|---|
 | **Append** (défaut) | Lignes **finales**, jamais réémises | Fenêtre émise **après** que le watermark a dépassé sa fin → latence ≥ délai | **Oui** | Seul mode des jointures stream-stream |
@@ -72,7 +76,7 @@ joined = imp.join(clk, F.expr("""
    .toTable("main.gold.store_counts"))
 ```
 
-## foreachBatch idempotent
+## foreachBatch idempotent : upsert et append rejouables
 ### Sémantique
 - Signature : `func(batch_df: DataFrame, batch_id: int)` ; le lot est un **DataFrame batch** (toutes les API batch disponibles : `MERGE`, écritures JDBC, plusieurs tables).
 - Garantie : **at-least-once** — un lot peut être **rejoué** avec le même `batch_id` après une panne entre l'écriture et le commit du checkpoint.
@@ -122,8 +126,9 @@ def append_idem(batch_df, batch_id):
 - Si on garde un seul `foreachBatch` (cohérence entre tables), `batch_df.persist()` évite de relire la source deux fois (puis `unpersist()`) — en serverless, `persist()` n'est disponible qu'en preview environment version ≥ 5.
 - Erreurs : laisser la requête **échouer vite** et confier les retries à l'orchestrateur (Lakeflow Jobs) ; router les enregistrements invalides vers une **table DLQ** (dead-letter queue).
 
-## checkpoint par requete
+## Un checkpoint par requête
 ### Contenu
+
 | Élément | Rôle |
 |---|---|
 | Offsets | Positions de source traitées par micro-batch (et configuration) |
@@ -135,6 +140,7 @@ def append_idem(batch_df, batch_id):
 - Supprimer le checkpoint ou en changer = la requête **repart de zéro** (retraitement complet ou perte selon la source).
 
 ### Changements entre deux redémarrages
+
 | Changement | Autorisé ? |
 |---|---|
 | Ajouter / retirer un filtre | Oui |
@@ -150,6 +156,7 @@ def append_idem(batch_df, batch_id):
 - Logique interne d'une fonction d'état arbitraire : modifiable, mais schéma d'état inchangé.
 
 ### Exactly-once de bout en bout
+
 | Maillon | Garantie |
 |---|---|
 | Source rejouable (Delta, Kafka, fichiers Auto Loader) | Offsets dans le checkpoint |
@@ -158,7 +165,8 @@ def append_idem(batch_df, batch_id):
 | `foreachBatch` | At-least-once → idempotence à construire |
 | Sink externe (API) | Clé d'idempotence côté cible |
 
-## Triggers
+## Les triggers de requête
+
 | Trigger | Comportement | Serverless |
 |---|---|---|
 | Défaut (aucun) | Micro-batch dès que le précédent finit | Non (requête infinie) |
@@ -166,10 +174,12 @@ def append_idem(batch_df, batch_id):
 | `availableNow=True` | Traite tout ce qui est disponible en plusieurs lots puis **s'arrête** | **Oui (recommandé)** |
 | `once=True` | Un seul lot puis arrêt | Oui mais **déprécié** |
 | `continuous="1 second"` | Continuous processing expérimental | **Non** |
-| Real-time mode | Latence sub-seconde, output mode **update** | Selon configuration (à vérifier) |
+| Real-time mode | Latence sub-seconde, output mode **update** obligatoire, compute dédié | **Non** pour une requête directe en notebook ou job serverless ; oui dans un pipeline serverless |
+- Serverless refuse `processingTime` et continuous avec l'erreur `INFINITE_STREAMING_TRIGGER_NOT_SUPPORTED`.
 - Pattern coût : requête `availableNow` planifiée (job, file arrival trigger) au lieu d'un stream permanent.
 
 ## Tableaux de comparaison / de décision
+
 | Exigence | Configuration |
 |---|---|
 | Borner l'état d'un agrégat fenêtré | Watermark |
@@ -264,3 +274,4 @@ Les écritures dans un `foreachBatch` sont sérialisées ; plusieurs writers par
 - https://docs.databricks.com/aws/en/structured-streaming/delta-lake — `MERGE` en streaming via `foreachBatch`
 - https://docs.databricks.com/aws/en/compute/serverless/limitations — triggers supportés en serverless
 - https://docs.databricks.com/aws/en/stateful-applications/ — `transformWithState` et output modes
+- https://docs.databricks.com/aws/en/structured-streaming/real-time/reference — real-time mode : update seulement, compute supporté (pas de requête directe en serverless)

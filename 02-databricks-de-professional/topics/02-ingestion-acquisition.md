@@ -3,6 +3,29 @@
 
 ~7 questions. L'examen teste surtout **« quel outil pour quelle source et quelle contrainte »** (CDC, confidentialité, zéro copie, gouvernance). Les bases (Auto Loader, `COPY INTO`, vocabulaire Lakeflow Connect) sont dans la [fiche Associate 02](../../01-databricks-de-associate/topics/02-ingestion-loading.md) : ici on va plus loin.
 
+## Le principe
+- **En une phrase :** chaque outil répond à un verbe (regarder sur place, copier en continu, donner à lire, calculer ensemble) ; la source et la contrainte choisissent le verbe.
+- **L'image à retenir :** les données du partenaire sont une maison. **Federation** regarde par la fenêtre, **Lakeflow Connect** déménage les meubles au fil de l'eau, **OpenSharing** prête une clé en lecture seule, **Clean Room** loue une salle neutre où l'on travaille ensemble sans ouvrir les cartons de l'autre.
+- **La question à se poser à l'examen :** « Faut-il copier la donnée, et qui a le droit de la voir ? » Puis : la source, ce sont des fichiers, un bus, une base ou un autre Databricks ?
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Fichiers dans S3/ADLS/GCS ou un volume, millions, schéma qui évolue | **Auto Loader** (`cloudFiles`) ou `STREAM read_files` (incrémental, exactly-once) |
+| Bucket énorme, listing lent, pas de permission cloud en plus | **File events** (`cloudFiles.useManagedFileEvents`), même checkpoint |
+| Kafka, Event Hubs, Kinesis, Pub/Sub, transformations sur mesure | **Structured Streaming** ou pipeline (`read_kafka`), offsets dans le checkpoint |
+| Event Hubs ou MSK « sans secret dans le code, gouverné par UC » | **Service credential UC** (`databricks.serviceCredential`) |
+| Table Delta source qui reçoit updates et deletes, l'aval doit les refléter | **Change Data Feed** + AUTO CDC (`skipChangeCommits` les ignorerait) |
+| SQL Server, MySQL, PostgreSQL, deletes compris, continu, peu de code | **Lakeflow Connect** (connecteur CDC managé) |
+| Flux de changements déjà dans le lakehouse (Debezium, CDF, fichiers CDC) | **AUTO CDC** dans un pipeline (SCD 1 ou 2, `SEQUENCE BY`) |
+| Seulement des snapshots complets périodiques | **AUTO CDC FROM SNAPSHOT** (compare les snapshots) |
+| CDC + lecteurs Iceberg externes (Trino, Snowflake) | AUTO CDC vers **Delta** + Iceberg reads **V3** (jamais `USING ICEBERG`) |
+| Interroger une base externe **sans copier**, gouverné par UC | **Query federation** (JDBC, pushdown, lecture seule) |
+| Tables Hive metastore ou Glue à gouverner dans UC sans copier | **Catalog federation** (stockage direct, compute Databricks) |
+| Donner des données à un partenaire, zéro copie | **OpenSharing** : D2D s'il est sur Databricks, sinon D2O |
+| Analyse conjointe sans que personne ne voie les données de l'autre | **Clean Rooms** (notebooks approuvés, sorties seulement) |
+
 ## Fiches détaillées par sujet
 - [Formats de données et de tables](02-ingestion-acquisition/01-formats.md) — Delta source (`skipChangeCommits`), CDF, `binaryFile`, Iceberg (REST catalog, Iceberg reads), JSON/CSV/VARIANT, Auto Loader niveau Pro
 - [Bus de messages](02-ingestion-acquisition/02-message-buses.md) — Kafka/Event Hubs (options, `value` binaire, auth, service credential), Kinesis, Pub/Sub, `read_kafka`, écriture vers Kafka
@@ -14,218 +37,120 @@
 
 ## Ce qu'il faut maîtriser
 
-### Arbre de décision : quel outil ?
-| Besoin dans l'énoncé | Outil attendu | Pourquoi / mot-clé |
-|---|---|---|
-| Fichiers qui arrivent dans S3/ADLS/GCS ou un volume, millions de fichiers | **Auto Loader** (`cloudFiles`) ou `STREAM read_files` | Incrémental, exactly-once, évolution de schéma |
-| Kafka, Event Hubs, Kinesis, Pub/Sub, transformations sur mesure | **Structured Streaming** ou Lakeflow pipeline (`read_kafka`…) | Offsets dans le checkpoint |
-| SQL Server / MySQL / PostgreSQL, inserts + updates + **deletes**, continu, peu de code | **Lakeflow Connect** (connecteur managé CDC) | « *minimal custom code* », « *replicate changes* » |
-| Flux de changements déjà dans le lakehouse (Debezium, CDF, fichiers CDC) | **AUTO CDC** dans un Lakeflow pipeline | SCD 1 / SCD 2, gestion du désordre via `SEQUENCE BY` |
-| Seulement des snapshots complets périodiques | **AUTO CDC FROM SNAPSHOT** | Dérive les changements par comparaison |
-| Interroger une base externe **sans copier**, gouverné par UC | **Lakehouse Federation** (query federation) | Lecture seule, pushdown JDBC |
-| Tables d'un Hive metastore / Glue / Snowflake à gouverner dans UC sans copier | **Catalog federation** | Lit directement le stockage objet, compute Databricks |
-| Donner des données à un partenaire (lecture seule, zéro copie) | **OpenSharing** (ex-Delta Sharing) | D2D ou Databricks-to-Open |
-| Analyse conjointe **sans que personne ne voie les données brutes de l'autre** | **Clean Rooms** | Notebooks approuvés, sorties seulement |
-
-> Règle 2026 : Federation = **regarder** sur place. Connect = **copier** en continu. Sharing = **donner** à lire. Clean Room = **calculer ensemble** sans montrer.
-
 ### Formats de fichiers et de tables
+
 | Format | Lecture | Points clés |
 |---|---|---|
-| **Delta** | `spark.readStream.table("t")` | Source streaming native, **append-only** par défaut (voir plus bas) |
+| **Delta** | `spark.readStream.table("t")` | Source streaming native, **append only** par défaut (voir plus bas) |
 | **Parquet** | `cloudFiles.format = parquet` | Types encodés dans le fichier, pas d'inférence coûteuse |
 | **JSON** | `cloudFiles.format = json` | Tout en STRING sans `inferColumnTypes`, `_rescued_data`, ou ingestion en **VARIANT** (`singleVariantColumn`) |
 | **CSV** | `header`, `delimiter`, schéma ou `schemaHints` | Fournir un schéma pour éviter l'inférence |
-| **Binary** | `format("binaryFile")`, `cloudFiles.format = binaryFile`, `read_files(..., format => 'binaryFile')` | **Une ligne par fichier** : `path`, `modificationTime`, `length`, `content` (+ colonnes de partition). Options `pathGlobFilter` (`*.pdf`), `recursiveFileLookup`. Écrire ensuite en Delta |
-| **Iceberg** | Table Iceberg managée UC : `spark.read.table(...)` ; table Iceberg **étrangère** (Glue, HMS, Snowflake Horizon) via catalog federation | Pas un format `cloudFiles`. On lit des **tables** Iceberg, pas des fichiers |
+| **Binary** | `format("binaryFile")`, `cloudFiles.format = binaryFile`, `read_files(..., format => 'binaryFile')` | **Une ligne par fichier** : `path`, `modificationTime`, `length`, `content`. Filtres `pathGlobFilter`, `recursiveFileLookup`. Écrire ensuite en Delta |
+| **Iceberg** | Table managée UC : `spark.read.table(...)` ; table **étrangère** (Glue, HMS, Snowflake Horizon) via catalog federation | Pas un format `cloudFiles` : on lit des **tables** Iceberg, pas des fichiers |
 
 #### Delta comme source streaming
-- Le stream n'accepte que des **appends** : un `UPDATE`, `DELETE`, `MERGE` ou `OVERWRITE` sur la source le fait **échouer**.
-- `skipChangeCommits = true` : ignore les commits qui modifient des lignes existantes, ne traite que les appends. Les changements ignorés doivent être propagés autrement.
-- `ignoreChanges` est **déprécié** (remplacé par `skipChangeCommits`). `ignoreDeletes` ne gère que les suppressions de partitions entières.
-- Besoin de propager **toutes** les modifications (insert, update, delete) → **Change Data Feed** : `option("readChangeFeed", "true")` sur une table avec `delta.enableChangeDataFeed = true`, puis AUTO CDC ou `MERGE` en aval.
-- Point de départ : `startingVersion` **ou** `startingTimestamp` (pas les deux). Débit : `maxFilesPerTrigger` (défaut **1 000**), `maxBytesPerTrigger` (non défini par défaut).
-- `withEventTimeOrder` : évite de perdre des lignes à cause du watermark pendant le snapshot initial.
+- **Append only** : un `UPDATE`, `DELETE`, `MERGE` ou `OVERWRITE` sur la source fait **échouer** le stream.
+- **Ignorer** ces commits : `skipChangeCommits = true` (`ignoreChanges` est **déprécié**). **Propager** toutes les modifications : **CDF** (`readChangeFeed = true` sur une table avec `delta.enableChangeDataFeed = true`), puis AUTO CDC ou `MERGE`.
+- Départ : `startingVersion` **ou** `startingTimestamp`, jamais les deux. Débit : `maxFilesPerTrigger` (**1 000** par défaut), `maxBytesPerTrigger` (non défini). Détail : [fiche Formats](02-ingestion-acquisition/01-formats.md).
 
 ### Auto Loader au niveau Pro : détection, débit, nettoyage
-**Modes de détection des fichiers**
+
 | Mode | Activation | À retenir |
 |---|---|---|
-| **Directory listing** | **Défaut** | Liste le répertoire à chaque micro-batch ; ne demande que l'accès aux données ; démarre vite. Volume UC : DBR 13.3 LTS+ |
-| **File notification avec file events** (recommandé « pour la plupart des workloads ») | `cloudFiles.useManagedFileEvents = true` (défaut `false`, **DBR 14.3 LTS+**) ; automatique quand c'est possible dès **DBR 18.1** | Exige une **external location UC avec file events activés** (owner ou `MANAGE` pour l'activer). Une seule file d'événements par emplacement, partagée par tous les consommateurs, aucune permission cloud supplémentaire. Cache des événements = fichiers modifiés sur les **7 derniers jours** : lancer le stream au moins tous les 7 jours, sinon retour à un listing complet. Non supporté sur Azure Blob Storage |
-| File notification « classique » | `cloudFiles.useNotifications = true` (+ options cloud) | Une souscription + une queue **par stream** créées dans le compte cloud. Ne pas combiner avec `useManagedFileEvents` |
-- On peut **changer de mode entre deux redémarrages** en gardant le **même checkpoint** : l'exactly-once est conservé. L'ordre de découverte des fichiers n'est garanti dans aucun mode.
-- Avec file events, `cloudFiles.backfillInterval` est inutile (à ne pas utiliser). En cas d'erreur `CF_MANAGED_FILE_EVENTS_INVALID_CONTINUATION_TOKEN` : `cloudFiles.listOnStart = true` le temps d'un run.
+| **Directory listing** | **Défaut** | Liste le répertoire à chaque micro-batch ; ne demande que l'accès aux données |
+| **File events** (recommandé) | `cloudFiles.useManagedFileEvents = true`, DBR **14.3 LTS+** ; automatique dès DBR **18.1** | External location UC avec file events ; une file partagée par tous, aucune permission cloud en plus |
+| Notifications classiques | `cloudFiles.useNotifications = true` | Une file **par stream** dans le compte cloud ; ne pas combiner avec les file events |
 
-**Options de production**
-| Option | Défaut | Effet |
-|---|---|---|
-| `cloudFiles.includeExistingFiles` | `true` | Traite les fichiers déjà présents au **premier** démarrage. Sans effet après le premier run (stocké dans le checkpoint) |
-| `cloudFiles.maxFilesPerTrigger` | **1 000** | Plafond de fichiers par micro-batch |
-| `cloudFiles.maxBytesPerTrigger` | Aucun | Plafond **souple** d'octets par micro-batch (avec les deux, le premier atteint s'applique) |
-| `cloudFiles.cleanSource` | `OFF` | `DELETE` ou `MOVE` (+ `cloudFiles.cleanSource.moveDestination`) les fichiers traités, après `cloudFiles.cleanSource.retentionDuration` (**30 jours** par défaut) |
-| `cloudFiles.allowOverwrites` | `false` | Un fichier réécrit sous le même nom n'est **pas** retraité par défaut |
-| `cloudFiles.backfillInterval` | Aucun | Listing asynchrone périodique pour rattraper des notifications perdues (mode classique) |
-| `modifiedAfter` / `modifiedBefore`, `pathGlobFilter` | Aucun | Filtrer par date de modification / par motif de nom |
-- Combiné à un **file arrival trigger** de job + `trigger(availableNow=True)` : pas de cluster allumé en permanence, exactly-once (détails des triggers : [fiche 01](01-code-python-sql.md)).
+- File events : lancer le stream **au moins tous les 7 jours**, sinon retour à un listing complet ; non supportés sur Azure Blob Storage. Changer de mode en gardant le **même checkpoint** conserve l'exactly-once.
+- Défauts : `includeExistingFiles = true` (lu au **premier** démarrage seulement), `maxFilesPerTrigger = 1 000`, `cleanSource = OFF` (`DELETE` ou `MOVE` après **30 jours**), `allowOverwrites = false` (fichier réécrit non retraité).
+- Production : **file arrival trigger** de job + `trigger(availableNow=True)`. Détail : [fiche Formats](02-ingestion-acquisition/01-formats.md#fichiers-en-stockage-cloud--auto-loader-au-niveau-pro) ; triggers : [fiche 01](01-code-python-sql.md).
 
 ### Bus de messages
-```python
-kafka = (spark.readStream.format("kafka")
-  .option("kafka.bootstrap.servers", "myns.servicebus.windows.net:9093")  # obligatoire, host:port séparés par des virgules
-  .option("subscribe", "orders")                 # ou subscribePattern (regex) ou assign (JSON partitions)
-  .option("startingOffsets", "earliest")         # défaut streaming = latest !
-  .option("maxOffsetsPerTrigger", 100000)        # limite le volume par micro-batch
-  .option("databricks.serviceCredential", "eh_cred")  # DBR 16.1+, credential UC (Event Hubs, MSK IAM)
-  .load()
-  .select(col("key").cast("string"),
-          parse_json(col("value").cast("string")).alias("payload"),   # ou from_json / from_avro
-          "topic", "partition", "offset", "timestamp"))
-```
-| Source | Format | Options clés (vérifiées) | Authentification |
-|---|---|---|---|
-| **Kafka** / Event Hubs (endpoint Kafka, port **9093**) / MSK / Confluent | `kafka` | `kafka.bootstrap.servers` ; **un** parmi `subscribe` / `subscribePattern` / `assign` ; `startingOffsets` (**latest** en streaming, **earliest** en batch) ; `maxOffsetsPerTrigger` ; `failOnDataLoss` (défaut `true`) ; `includeHeaders` (défaut `false`) | `databricks.serviceCredential` (UC, **DBR 16.1+**, recommandé en standard/serverless), SASL/PLAIN, SCRAM, SSL, OAUTHBEARER Entra ID |
-| **Kinesis** | `kinesis` | `streamName` **ou** `streamARN` (DBR 16.1+) ; `region` ; `initialPosition` (défaut **latest** ; `trim_horizon` = `earliest`, `at_timestamp`) ; `consumerMode` = `polling` (défaut) ou `efo` | `serviceCredential` (DBR 16.1+), instance profile, `roleArn`, `awsAccessKey` + `awsSecretKey` |
-| **Pub/Sub** | `pubsub` | `subscriptionId`, `topicId`, `projectId` (requis) ; la souscription est **créée** si absente (rôle editor) ; `deleteSubscriptionOnStreamStop` | `serviceCredential` (DBR 16.1+) ou `clientEmail`, `clientId`, `privateKey`, `privateKeyId` (en secrets) |
 
-- **Toutes les configs du client Kafka passent avec le préfixe `kafka.`** (`kafka.security.protocol`, `kafka.sasl.mechanism`, `kafka.group.id`…). Les options du connecteur Spark (`subscribe`, `startingOffsets`…) n'ont pas de préfixe.
-- Colonnes Kafka : `key` et `value` en **binary**, `topic`, `partition`, `offset`, `timestamp`, `timestampType`. Kinesis : champ `data` binaire. Pub/Sub : `payload` binaire, `messageId`, `attributes`, `publishTimestampInMillis`.
-- Avec un service credential, **ne pas** définir `kafka.sasl.mechanism`, `kafka.sasl.jaas.config`, `kafka.security.protocol`.
-- Classes dans `kafka.sasl.jaas.config` : utiliser le préfixe **`kafkashaded.`**, sinon erreur `RESTRICTED_STREAMING_OPTION_PERMISSION_ENFORCED`.
-- Pub/Sub : traitement exactly-once côté abonné, mais Pub/Sub **peut publier des doublons et du désordre** → dédupliquer (`dropDuplicatesWithinWatermark`, AUTO CDC).
-- SQL : `read_kafka(bootstrapServers => ..., subscribe => ...)`, `read_kinesis`, `read_pubsub`. En streaming seulement dans une **streaming table** ou un pipeline (`STREAM read_kafka(...)`).
-- Serverless : `trigger(availableNow=True)` uniquement (Kafka, Kinesis 13.1+ et Pub/Sub le supportent).
-- Écrire vers Kafka : colonne `value` obligatoire (STRING/BINARY), écritures idempotentes par défaut en DBR 13.3+.
+| Source | Départ par défaut | Authentification recommandée | À retenir |
+|---|---|---|---|
+| **Kafka** / Event Hubs (port **9093**) / MSK / Confluent | `startingOffsets` : **latest** en streaming, earliest en batch | `databricks.serviceCredential` (UC, DBR **16.1+**) | Un seul parmi `subscribe` / `subscribePattern` / `assign` ; `failOnDataLoss = true` |
+| **Kinesis** | `initialPosition` : **latest** (`trim_horizon` = depuis le début) | `serviceCredential` (DBR 16.1+), instance profile, `roleArn` | `streamName` **ou** `streamARN` ; `consumerMode` = `polling` ou `efo` |
+| **Pub/Sub** | Souscription, créée si absente | `serviceCredential` (DBR 16.1+) ou clés du compte de service en secrets | `subscriptionId`, `topicId`, `projectId` requis ; doublons possibles |
+
+- Configs du client Kafka : préfixe **`kafka.`** ; options du connecteur Spark (`subscribe`, `startingOffsets`) : sans préfixe. Avec un service credential, **aucune** option `kafka.sasl.*` ni `kafka.security.protocol`. Classes JAAS : préfixe **`kafkashaded.`**.
+- `key` et `value` arrivent en **binary** : les décoder. Pub/Sub : **dédupliquer** (`dropDuplicatesWithinWatermark`, AUTO CDC). Serverless : `trigger(availableNow=True)` uniquement.
+- SQL : `read_kafka` lit en **batch** (simple `SELECT`, y compris dans Databricks SQL) et en **streaming** (`STREAM read_kafka(...)`, seulement dans une streaming table ou un pipeline Lakeflow) ; équivalents `read_kinesis`, `read_pubsub`. Détail : [fiche Bus de messages](02-ingestion-acquisition/02-message-buses.md).
 
 ### CDC incrémental avec Lakeflow Pipelines (cible Delta ou Iceberg)
-```sql
-CREATE OR REFRESH STREAMING TABLE customers_scd2;            -- cible Delta (défaut)
+- Squelette SQL : `CREATE OR REFRESH STREAMING TABLE t;` puis `CREATE FLOW f AS AUTO CDC INTO t FROM STREAM(src) KEYS (...) APPLY AS DELETE WHEN ... SEQUENCE BY ... STORED AS SCD TYPE 2` (exemple complet dans le lab, étape 5).
+- Python : `dp.create_auto_cdc_flow(target=..., source=..., keys=[...], sequence_by=..., stored_as_scd_type=2)`. **FROM SNAPSHOT** existe en SQL **et** Python. 3e mode : `STORED AS BITEMPORAL`.
+- Prérequis : pipeline **serverless** ou édition **Pro / Advanced**. `APPLY CHANGES` marche encore mais n'est plus recommandé. Sources typiques : Debezium sur Kafka, CDF d'une table Delta, fichiers CDC, tables de Lakeflow Connect.
 
-CREATE FLOW customers_cdc AS AUTO CDC INTO customers_scd2
-FROM STREAM(customers_changes)
-KEYS (customer_id)
-APPLY AS DELETE WHEN op = 'd'
-SEQUENCE BY event_ts                     -- STRUCT(col1, col2) pour départager
-COLUMNS * EXCEPT (op, event_ts)
-STORED AS SCD TYPE 2
-TRACK HISTORY ON * EXCEPT (last_login);   -- SCD2 : n'historise pas ce champ
-```
-- Python : `dp.create_streaming_table("customers_scd2")` puis `dp.create_auto_cdc_flow(target=..., source=..., keys=[...], sequence_by=..., apply_as_deletes=expr("op = 'd'"), stored_as_scd_type=2)`.
-- **AUTO CDC FROM SNAPSHOT** : SQL **et** Python (`create_auto_cdc_from_snapshot_flow`). 3e mode de stockage récent : `STORED AS BITEMPORAL` (AUTO CDC seulement).
-- Prérequis : pipeline **serverless** ou édition **Pro / Advanced**. `APPLY CHANGES` marche encore mais n'est plus recommandé. Détails SCD : [fiche 01](01-code-python-sql.md).
-- Sources typiques : topic Kafka Debezium, CDF d'une table Delta, fichiers CDC déposés par un outil tiers, tables de Lakeflow Connect.
+#### Et la cible Iceberg ? (point à bien comprendre)
 
-#### Et la cible **Iceberg** ? (point à bien comprendre)
-| Option | Syntaxe | AUTO CDC ? | Statut (déc. 2026) |
+| Option | AUTO CDC ? | Statut | Clients Iceberg externes |
 |---|---|---|---|
-| **Streaming table Iceberg managée** | `CREATE OR REFRESH STREAMING TABLE t USING ICEBERG CLUSTER BY (...)` / Python `format="iceberg"` | **Non** : « *Managed Iceberg tables in pipelines don't support AUTO CDC, REPLACE WHERE, or REPLACE USING flows* » | **Beta** |
-| **MV Iceberg managée** | `CREATE MATERIALIZED VIEW mv USING ICEBERG` | N/A (MV recalculée incrémentalement) | **Public Preview**, lecture seule pour les clients externes |
-| **Streaming table Delta + Iceberg reads** | `TBLPROPERTIES ('delta.columnMapping.mode'='name', 'delta.enableRowTracking'='true', 'delta.enableIcebergCompatV3'='true', 'delta.universalFormat.enabledFormats'='iceberg', 'pipelines.externalMetadata.enabled'='true')` | Cible Delta classique, exposée en Iceberg v3 (combinaison AUTO CDC + IcebergCompatV3 non citée explicitement par la doc, à vérifier) | DBR **17.3+**, clients Iceberg **v3** via l'API Iceberg REST, **lecture seule** |
+| **Streaming table Iceberg managée** (`USING ICEBERG CLUSTER BY (...)`) | **Non**, ni `REPLACE WHERE` / `REPLACE USING` | **Beta** | Lecture + écriture |
+| **MV Iceberg managée** (`USING ICEBERG`) | Sans objet | **Public Preview** | Lecture seule |
+| **Streaming table Delta + Iceberg reads V3** (`IcebergCompatV3`, `pipelines.externalMetadata.enabled`) | **Oui** : la cible reste Delta | DBR **17.3+** | **Lecture seule**, clients v3 via Iceberg REST |
 
-- Limites des tables Iceberg de pipeline : **pas de colonnes de partition** (Liquid Clustering), pas de CDF « legacy » (CDF automatique en **Iceberg v3** seulement). Nouvelles tables en **v3 par défaut** (v2 si `delta.enableRowTracking = false`). Le format est **figé à la création**.
-- Iceberg reads classiques (`IcebergCompatV2`) : **impossibles** sur streaming tables et MV, et incompatibles avec les deletion vectors. Pour un objet de pipeline, il faut **`IcebergCompatV3`**.
-- **Comment répondre à l'examen** :
-  1. « CDC + historique SCD » → **AUTO CDC** dans une streaming table (Delta par défaut).
-  2. « Consommateurs Iceberg externes (Trino, Snowflake, Spark OSS) » → exposer via le **catalogue Iceberg REST d'Unity Catalog** : table Iceberg managée (append, MV) ou Delta avec Iceberg reads.
-  3. Une option « AUTO CDC dans une table `USING ICEBERG` » ou « `PARTITIONED BY` sur une table Iceberg de pipeline » est **fausse** selon la doc actuelle.
-- L'objectif « *Delta or Iceberg as target* » vise surtout à savoir que **le format est un paramètre de la table** (`USING ICEBERG` / `format="iceberg"`), et à connaître ses limites.
+- Tables Iceberg de pipeline : **pas de colonnes de partition** (liquid clustering), **v3 par défaut**, format **figé à la création**. Iceberg reads `IcebergCompatV2` : **impossibles** sur streaming tables et MV.
+- **Comment répondre à l'examen** : « CDC + historique SCD » → AUTO CDC dans une streaming table Delta. « Consommateurs Iceberg externes » → catalogue **Iceberg REST d'UC** (table Iceberg managée en append, MV, ou Delta + Iceberg reads V3). « AUTO CDC dans `USING ICEBERG` » ou « `PARTITIONED BY` sur une table Iceberg de pipeline » → **faux**.
+- L'objectif « *Delta or Iceberg as target* » vise surtout à savoir que **le format est un paramètre de la table** (`USING ICEBERG` / `format="iceberg"`) et à connaître ses limites. Détail : [fiche CDC](02-ingestion-acquisition/03-cdc-pipelines.md).
 
 ### Iceberg dans Unity Catalog : lecture et exposition
-| Type | Qui gère les métadonnées | Lecture/écriture Databricks | Clients externes |
-|---|---|---|---|
-| **Table Iceberg managée** (UC) | Unity Catalog. Maintenance auto (compaction, expiration des snapshots) | Lecture + écriture (DBR 16.4 LTS+, serverless pour la maintenance) | **Lecture + écriture** via l'API **Iceberg REST Catalog** d'UC, avec credential vending |
-| **Table Iceberg étrangère** | Glue, Hive metastore, Snowflake Horizon… (catalog federation) | **Lecture seule** | Leur propre catalogue |
-| **Delta + Iceberg reads (UniForm)** | Delta (métadonnées Iceberg générées en asynchrone) | Lecture + écriture en Delta | **Lecture seule** |
-
-- Lecteur externe : privilège **`EXTERNAL USE SCHEMA`** sur le schéma + `SELECT` sur la table. Client Iceberg recommandé : 1.9.2+.
-- Uniquement Parquet. Pas de position/equality deletes en Iceberg v2. Iceberg v3 = deletion vectors, `VARIANT`, row lineage.
-- Métadonnées Iceberg en retard → `REPAIR TABLE … SYNC METADATA` (aussi écrit `MSCK REPAIR TABLE … SYNC METADATA`).
+- **Table Iceberg managée** UC : lecture + écriture dans Databricks (DBR 16.4 LTS+) **et** pour les clients externes via l'API **Iceberg REST Catalog** d'UC.
+- **Table Iceberg étrangère** (Glue, HMS, Snowflake Horizon, via catalog federation) : **lecture seule**. **Delta + Iceberg reads** (UniForm) : clients externes en **lecture seule**.
+- Lecteur externe : **`EXTERNAL USE SCHEMA`** sur le schéma + `SELECT` sur la table (client Iceberg 1.9.2+). Détail : [fiche Formats](02-ingestion-acquisition/01-formats.md#iceberg-dans-unity-catalog-et-api-iceberg-rest).
 
 ### Lakeflow Connect : bases relationnelles en CDC
-**Architectures** (briques : [fiche Associate](../../01-databricks-de-associate/topics/02-ingestion-loading.md#lakeflow-connect--connecteurs-managés))
+- **Gateway-based** : connexion UC + **ingestion gateway** sur compute classique, **continue** et payée même pipeline inactif (capte les changements avant troncature des logs) + **staging volume** + **ingestion pipeline** serverless planifié. SQL Server ; PostgreSQL (Public Preview) ; MySQL fermé aux nouveaux clients.
+- **Integrated CDC** : **un seul pipeline** qui extrait à chaque update, sans gateway continue ; plus simple et moins cher sans besoin de capture continue. SQL Server et MySQL. Briques de base : [fiche Associate](../../01-databricks-de-associate/topics/02-ingestion-loading.md#lakeflow-connect--connecteurs-managés).
 
-| | **Gateway-based** | **Integrated CDC** |
-|---|---|---|
-| Composants | Connexion UC + **ingestion gateway** (continue) + **staging volume** UC + **ingestion pipeline** | Connexion UC + **un seul pipeline** qui extrait à chaque update |
-| Compute | Gateway sur **compute classique** dans ton VNet, **payée même si le pipeline est inactif**. Pipeline sur **serverless** | Pas de gateway continue |
-| Intérêt | Capte les changements **avant que les logs source soient tronqués**, planning libre du pipeline | Plus simple et moins cher quand une capture continue n'est pas nécessaire |
-| Disponibilité | SQL Server ; PostgreSQL (Public Preview) ; MySQL : « *Public Preview and isn't available to new customers* » | **SQL Server**, **MySQL** (chemin documenté pour les nouveaux clients) |
+**Prérequis côté source**
 
-- Staging purgé automatiquement après **30 jours**. Destination : **streaming tables** (Delta). Max **250 tables** par pipeline.
-- SCD type 1 par défaut, **SCD type 2** supporté (`__START_AT`, `__END_AT`).
-- Évolution de schéma : ajout/suppression de colonnes OK. **Changement de type non supporté**, renommage = full refresh (SQL Server, PostgreSQL) ou « nouvelle colonne + colonne supprimée » (MySQL).
-- Auth : **basic (user/password)** pour MySQL et PostgreSQL ; SQL Server accepte aussi **OAuth U2M / M2M**.
-- Réseau : tout chemin qui permet à la gateway de joindre la base (VPN, ExpressRoute, peering, endpoint public), y compris **cross-cloud**. Pas en Free Edition.
-
-**Prérequis côté source (vérifiés)**
 | Source | Mécanisme | À configurer |
 |---|---|---|
-| **SQL Server** | **Change Tracking** (CT) ou **Change Data Capture** (CDC) | CT exige une **clé primaire** et est **recommandé** pour toute table avec PK. CDC fonctionne sans PK mais pèse plus sur la source. Si les deux sont actifs → CT est utilisé. CT : SQL Server **2012+**. CDC : 2012 SP1 CU3+ (et Enterprise avant 2016). Préparer avec le **script d'objets utilitaires** fourni, utilisateur dédié |
-| **MySQL** | **Binlog** | Binlog activé, `binlog_format = ROW`, `binlog_row_image = FULL`, `binlog_row_value_options` vide (pas `PARTIAL_JSON`). Utilisateur avec privilèges de réplication (détail des GRANT : à vérifier). RDS, Aurora (primaire seulement), Aurora Serverless, Azure Flexible, EC2, Cloud SQL, **5.7.44+**. Pas de proxy (RDS Proxy non supporté) |
-| **PostgreSQL** (Public Preview) | **Réplication logique** (plugin `pgoutput` uniquement) | `wal_level = logical` (+ redémarrage). Azure : paramètre serveur ; RDS/Aurora : `rds.logical_replication = 1` ; Cloud SQL : `cloudsql.logical_decoding`. User `ALTER USER … WITH REPLICATION` (+ `rds_replication` sur AWS). **1 publication + 1 slot par base** (publication avant le slot). `REPLICA IDENTITY FULL` pour les tables sans PK ou avec colonnes TOAST. `max_replication_slots`, `max_wal_senders` suffisants. Ne pas laisser `max_slot_wal_keep_size = -1` (WAL illimité). PostgreSQL **13+** |
+| **SQL Server** | **Change Tracking** (CT) ou **CDC** | CT exige une **clé primaire** et est **recommandé** ; CDC pour les tables sans PK (plus lourd). Les deux actifs → CT. Script d'objets utilitaires fourni |
+| **MySQL** | **Binlog** | `binlog_format = ROW`, `binlog_row_image = FULL` ; utilisateur `REPLICATION SLAVE` + `REPLICATION CLIENT` ; **5.7.44+** ; Aurora : primaire seulement ; pas de RDS Proxy |
+| **PostgreSQL** (Public Preview) | **Réplication logique** (`pgoutput`) | `wal_level = logical` ; user `WITH REPLICATION` ; **1 publication + 1 slot par base** ; `REPLICA IDENTITY FULL` sans PK ; PostgreSQL **13+** |
 
-- Alternatives à éliminer : JDBC nocturne en full reload (pas de deletes, pas continu), export CSV + Auto Loader (perd les deletes, latence), OpenSharing (ne lit pas une base OLTP), Federation (ne réplique pas).
-- Base sans CDC activable → **connecteur query-based** (colonne curseur, via une connexion Federation). Ne capte pas les deletes intermédiaires.
+- Destination : **streaming tables** Delta, **250 tables** max par pipeline, staging purgé après **30 jours**. SCD 1 par défaut, **SCD 2** en option. Changement de **type** de colonne non supporté.
+- Auth : basic pour MySQL et PostgreSQL ; SQL Server accepte aussi OAuth U2M / M2M. Pas en Free Edition (gateway sur compute classique).
+- À éliminer : JDBC nocturne en full reload, export CSV + Auto Loader (perdent les deletes), OpenSharing, Federation. Base sans CDC activable → **connecteur query-based** (colonne curseur). Détail : [fiche Lakeflow Connect](02-ingestion-acquisition/04-lakeflow-connect.md).
 
 ### OpenSharing (ex-Delta Sharing, renommé en juin 2026)
+
 | | **Databricks-to-Databricks (D2D)** | **Databricks-to-Open (D2O)** |
 |---|---|---|
-| Destinataire | Workspace **UC**, n'importe quel compte, cloud ou région | N'importe quelle plateforme : pandas, Spark OSS, Power BI, Tableau, clients Iceberg (via Iceberg REST)… |
-| Auth | **Sharing identifier** du metastore destinataire, **sans token** | **Bearer token** long (fichier de credentials, lien d'activation téléchargeable **une seule fois**, **1 an max**, rotation avec 2 tokens max) **ou OIDC federation** (JWT de l'IdP du destinataire échangé contre un token OAuth Databricks court) |
-| Contenu partageable | Tables (Delta, Iceberg managée), vues, MV, streaming tables **+ volumes, notebooks, modèles, metric views** | Tables, vues, MV, streaming tables |
-| Côté destinataire | `CREATE CATALOG … USING SHARE provider.share` (privilège `CREATE CATALOG`), gouverné par UC | Client open source `delta-sharing` ou connecteur BI |
+| Destinataire | Workspace **UC**, n'importe quel compte, cloud ou région | N'importe quelle plateforme : pandas, Spark OSS, Power BI, Tableau, clients Iceberg… |
+| Auth | **Sharing identifier** du metastore destinataire, **sans token** | **Bearer token** (lien d'activation **une seule fois**, **1 an max**) **ou OIDC federation** (JWT de l'IdP échangé contre un token court) |
+| Contenu | Tables, vues, MV, streaming tables **+ volumes, notebooks, modèles, metric views** | Tables, vues, MV, streaming tables |
+| Côté destinataire | `CREATE CATALOG … USING SHARE provider.share`, gouverné par UC | Client open source `delta-sharing` ou connecteur BI |
 
-```sql
-CREATE SHARE sales_share;                                       -- CREATE SHARE sur le metastore
-ALTER SHARE sales_share ADD TABLE main.gold.sales WITH HISTORY;  -- historique : time travel + streaming côté destinataire
-CREATE RECIPIENT partner_db USING ID 'aws:eu-west-1:<metastore-uuid>';  -- D2D
-CREATE RECIPIENT partner_open;                                   -- D2O : type TOKEN
-DESCRIBE RECIPIENT partner_open;                                 -- activation_link
-GRANT SELECT ON SHARE sales_share TO RECIPIENT partner_db;       -- SELECT = seul privilège possible
-REVOKE SELECT ON SHARE sales_share FROM RECIPIENT partner_db;
-```
-- Créer un recipient : metastore admin ou `CREATE RECIPIENT`. Accorder : metastore admin, ou (`USE SHARE` + `SET SHARE PERMISSION` ou owner du share) **et** (`USE RECIPIENT` ou owner du recipient).
-- Partage **zero-copy**, **lecture seule**, révocable. Même région : **pas d'egress** ; cross-region/cloud : egress facturé.
-- Option D2O : **listes d'IP** sur le recipient. ⚠️ Les tokens émis avant le 25/02/2026 sans expiration (ou au-delà du 25/02/2027) expirent automatiquement le **25/02/2027**.
-- Invitation par email (Beta) : pas compatible avec OIDC federation.
+- Chaîne : `CREATE SHARE` → `ALTER SHARE … ADD TABLE … WITH HISTORY` → `CREATE RECIPIENT` (`USING ID '<sharing identifier>'` en D2D, sans option en D2O) → `GRANT SELECT ON SHARE … TO RECIPIENT …` (lab, étape 6).
+- Accorder : metastore admin, ou (`USE SHARE` + `SET SHARE PERMISSION` ou owner du share) **et** (`USE RECIPIENT` ou owner du recipient).
+- **Zero-copy**, **lecture seule**, révocable. Même région : pas d'egress ; cross-region ou cross-cloud : egress facturé. Anciens tokens D2O sans expiration : fin forcée le **25/02/2027**. Détail : [fiche OpenSharing](02-ingestion-acquisition/05-opensharing.md).
 
 ### Clean Rooms
-- Environnement **central géré par Databricks** (serverless isolé, cloud/région au choix). **Aucun** collaborateur n'y est admin.
-- Prérequis : **chaque** collaborateur a un workspace Databricks avec **UC + serverless + OpenSharing** activés. Une organisation sans Databricks **ne peut pas** rejoindre.
-- **10 collaborateurs max** (créateur inclus). Cross-cloud et cross-region possibles. Limite : **100 clean rooms par metastore** (quota fixe).
-- Assets : tables (**Delta ou Iceberg managée** ; pas d'external tables Parquet/CSV/JSON), vues, volumes, notebooks. Partagés vers la clean room via OpenSharing.
-- Confidentialité : les autres voient **noms et types de colonnes**, jamais les données.
-- **Notebooks** : chaque notebook doit être **approuvé par tous les collaborateurs sauf celui qui l'a déposé** avant exécution (modèle « no trust »), y compris le tien. Seule la dernière version tourne. Seul le **runner désigné** par l'uploader peut le lancer ; l'auto-approbation est le défaut quand on est le runner désigné du notebook d'un autre.
-- **Output tables** : tables **lecture seule** produites par un notebook, lisibles par le collaborateur dans son workspace, conservées **30 jours**.
-- Privilèges : `CREATE CLEAN ROOM` (ou metastore admin) pour créer, **uniquement depuis Catalog Explorer**. `MODIFY CLEAN ROOM` pour ajouter des assets, `EXECUTE CLEAN ROOM TASK` pour lancer un notebook. Invitation par le **clean room sharing identifier** (global metastore ID + workspace ID + email du contact).
-- Audit : `system.access.clean_room_events` et logs d'audit (service `clean-room`).
+- Environnement **central géré par Databricks** (serverless isolé). Son **cloud est celui du workspace créateur** ; seule la **région** est au choix. **Aucun** collaborateur n'y est admin.
+- Prérequis : **chaque** collaborateur a un workspace Databricks avec **UC + serverless + OpenSharing**. Une organisation sans Databricks **ne peut pas** participer. Pas en Free Edition.
+- **10 collaborateurs max** (créateur inclus), éventuellement dans d'autres régions ou clouds. **100 clean rooms par metastore** (quota fixe).
+- Assets : tables **Delta ou Iceberg managée** (pas d'external tables Parquet/CSV/JSON), vues, volumes, notebooks. Les autres voient **noms et types de colonnes**, jamais les données.
+- **Notebooks** : approuvés par **tous les collaborateurs sauf l'uploader**, dernière version seulement, exécutés par le **runner désigné**. **Output tables** : lecture seule, **30 jours**.
+- Privilèges : `CREATE CLEAN ROOM` (création depuis Catalog Explorer), `MODIFY CLEAN ROOM` (assets, approbation), `EXECUTE CLEAN ROOM TASK` (exécution). Audit : `system.access.clean_room_events`. Détail : [fiche Clean Rooms](02-ingestion-acquisition/06-clean-rooms.md).
 
 ### Lakehouse Federation
+
 | | **Query federation** | **Catalog federation** |
 |---|---|---|
-| Principe | Requête envoyée à la base externe en **JDBC**, avec **pushdown** | Lit les tables **directement dans le stockage objet** |
+| Principe | Requête envoyée à la base en **JDBC**, avec **pushdown** | Lit les tables **directement dans le stockage objet** |
 | Compute | Databricks + compute de la source | **Databricks seulement** → moins cher, plus rapide |
-| Sources | MySQL, PostgreSQL, SQL Server, Azure Synapse, Oracle, Teradata, Redshift, Snowflake, BigQuery, Salesforce Data 360, Databricks | Hive metastore (legacy ou externe), AWS Glue, Snowflake, Salesforce Data 360, Palantir Foundry, Workday Data Connect |
-| Objets | Connexion (host, port, credentials) + foreign catalog | Connexion au catalogue externe + foreign catalog + storage credential / external location (chemins autorisés) |
+| Sources | MySQL, PostgreSQL, SQL Server, Synapse, Oracle, Teradata, Redshift, Snowflake, BigQuery, Data 360, Databricks | Hive metastore, AWS Glue, Snowflake, Salesforce Data 360, Palantir Foundry, Workday Data Connect |
+| Objets | Connexion (host, port, credentials) + foreign catalog | Connexion + foreign catalog + storage credential / external location |
 | Écriture | **Lecture seule** | Lecture seule (sauf Hive metastore interne) |
 | Cas d'usage | Ad hoc, BI, POC, accès live | Migration progressive vers UC, hybride long terme |
 
-```sql
-CREATE CONNECTION pg_conn TYPE postgresql                 -- metastore admin ou CREATE CONNECTION
-OPTIONS (host 'pg.example.com', port '5432',
-         user secret('fed', 'pg_user'), password secret('fed', 'pg_pwd'));
-
-CREATE FOREIGN CATALOG pg_sales USING CONNECTION pg_conn  -- CREATE CATALOG (metastore) + owner ou CREATE FOREIGN CATALOG (connexion)
-OPTIONS (database 'sales');
-
-GRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG pg_sales TO `analysts`;
-```
-- Catalog federation : métadonnées rafraîchies à la requête, mais Databricks recommande des `REFRESH FOREIGN …` planifiés (Lakeflow Jobs).
-- **Identifiants au niveau de la connexion** (idéalement via `secret()`). Les utilisateurs n'en ont jamais connaissance : ils reçoivent des **grants UC** sur le foreign catalog (lineage et audit inclus). Connexion toujours chiffrée SSL.
-- `USE CONNECTION` sert à **réutiliser** une connexion (pipelines Lakeflow Connect, query-based). Pour interroger un foreign catalog, les grants catalog/schéma/table suffisent.
-- Compute : DBR **13.3 LTS+** en accès *Standard* ou *Dedicated*, ou SQL warehouse **Pro / Serverless** (2023.40+). Accès réseau à la source requis.
-- Pushdown (PostgreSQL) : filtres, projections, `LIMIT`, agrégats, opérateurs booléens… Fonctions date/math/string poussées **dans les filtres seulement**.
-- Doc : « *Databricks recommends Lakeflow Connect if performance on higher data volumes and lower latency are priorities* ». Besoin d'écrire ou source non supportée → Spark data source / JDBC.
+- Chaîne : `CREATE CONNECTION … OPTIONS (host, port, user secret(...), password secret(...))` (metastore admin ou `CREATE CONNECTION`) → `CREATE FOREIGN CATALOG … USING CONNECTION …` (`CREATE CATALOG` + owner ou `CREATE FOREIGN CATALOG` sur la connexion) → grants UC (lab, étape 7).
+- **Identifiants au niveau de la connexion** (via `secret()`), jamais connus des utilisateurs, qui reçoivent des **grants UC** (lineage et audit inclus). `USE CONNECTION` sert à **réutiliser** la connexion, pas à interroger.
+- Compute : DBR **13.3 LTS+** (Standard ou Dedicated) ou SQL warehouse **Pro / Serverless** 2023.40+. Catalog federation : planifier des `REFRESH FOREIGN …`.
+- « *Databricks recommends Lakeflow Connect if performance on higher data volumes and lower latency are priorities* ». Écrire ou source non supportée → Spark JDBC. Détail : [fiche Federation](02-ingestion-acquisition/07-federation.md).
 
 ## Mind map
 ```mermaid
@@ -234,15 +159,19 @@ mindmap
     Formats
       Delta skipChangeCommits
       CDF readChangeFeed
-      binaryFile une ligne
+      binaryFile une ligne par fichier
       Iceberg REST catalog
+      Auto Loader
+        Listing par défaut
+        File events recommandés
+        Lancer chaque semaine
     Message buses
       Kafka value binaire
-      databricks serviceCredential
-      Kinesis initialPosition latest
+      Service credential UC
+      Kinesis démarre à latest
       PubSub doublons possibles
     CDC pipelines
-      AUTO CDC Delta
+      AUTO CDC vers Delta
       FROM SNAPSHOT
       Iceberg sans AUTO CDC
       Iceberg reads V3
@@ -250,53 +179,85 @@ mindmap
       SQL Server CT ou CDC
       MySQL binlog ROW FULL
       PostgreSQL wal logical
-      Gateway classique continue
+      Gateway continue payée
       Integrated CDC
     OpenSharing
       D2D sharing identifier
       D2O token ou OIDC
       GRANT SELECT ON SHARE
     Clean Rooms
-      Notebooks approuves
-      Output tables 30 jours
+      Cloud du créateur région libre
+      Notebooks approuvés
+      Output tables trente jours
       Dix collaborateurs
     Federation
       Query federation JDBC
       Catalog federation stockage
-      Connexion porte secrets
+      Connexion porte les secrets
       CREATE FOREIGN CATALOG
 ```
 
 ## Cheat codes
-- **« Regarder, Copier, Donner, Calculer ensemble »** = Federation, Connect, Sharing, Clean Rooms.
-- **« Base + CDC + peu de code = Lakeflow Connect »**. Jamais JDBC nocturne, export CSV ou OpenSharing.
-- **« Kafka value = bytes, Kafka démarre à latest »** : `cast("string")` puis `from_json`/`parse_json`, et `startingOffsets = earliest` pour l'historique.
-- **« kafka. pour le client, rien pour Spark »** : `kafka.bootstrap.servers` mais `subscribe`, `startingOffsets`.
-- **« Service credential = pas de SASL »** : `databricks.serviceCredential` (Kafka) / `serviceCredential` (Kinesis, Pub/Sub), DBR 16.1+.
-- **« Delta stream = append only »** : update en amont → `skipChangeCommits` (ignorer) ou **CDF** (propager).
-- **« Iceberg de pipeline : ni AUTO CDC, ni partition »** → Liquid Clustering, et CDC dans une table Delta.
-- **« V2 sur table, V3 sur pipeline »** : Iceberg reads `IcebergCompatV2` impossible sur ST/MV, il faut `IcebergCompatV3`.
-- **« CT = PK, CDC = sans PK »** (SQL Server). **« ROW + FULL »** (MySQL binlog). **« logical + pgoutput + slot »** (PostgreSQL).
-- **« La gateway ne dort jamais »** : compute classique continu, payé même pipeline à l'arrêt.
-- **« D2D = identifiant, D2O = token ou OIDC »**. **« Notebooks et volumes = D2D only »**.
-- **« Sur un share, on ne donne que SELECT »**.
-- **« Clean Room : tout le monde sur Databricks, tout le monde approuve, 10 max, 30 jours de sortie »**.
-- **« Le secret dans la connexion, le droit dans UC »** (Federation).
-- **« Query = JDBC pushdown, Catalog = stockage direct »**.
-- **« Listing par défaut, file events recommandé »** : `cloudFiles.useManagedFileEvents = true` (DBR 14.3+), external location avec file events, stream lancé au moins tous les 7 jours.
-- **« Auto Loader : 1 000 fichiers par batch, existants inclus, rien n'est nettoyé »** : `maxFilesPerTrigger`, `includeExistingFiles = true`, `cleanSource = OFF`.
+- **« Regarder, Copier, Donner, Calculer ensemble ».**
+  Federation regarde sur place, Lakeflow Connect copie en continu, OpenSharing donne à lire, Clean Room calcule sans montrer.
+- **« Kafka parle binaire et ne lit que la suite ».**
+  `key` et `value` arrivent en bytes (`cast("string")`) ; `startingOffsets = latest` en streaming, donc un topic déjà rempli ne renvoie rien sans `earliest`.
+- **« `kafka.` parle au client, rien ne parle à Spark ».**
+  `kafka.bootstrap.servers`, `kafka.security.protocol` vont au client Kafka ; `subscribe`, `startingOffsets` au connecteur Spark, sans préfixe.
+- **« Le badge UC remplace le mot de passe ».**
+  Avec un service credential (`databricks.serviceCredential`, DBR 16.1+), on ne met aucune option `kafka.sasl.*`.
+- **« Skip ignore, CDF raconte ».**
+  `skipChangeCommits` fait comme si les updates et deletes n'existaient pas ; le CDF raconte chaque changement (`_change_type`) pour le propager.
+- **« Le CDC en Delta, l'Iceberg en vitrine ».**
+  AUTO CDC n'écrit jamais dans une table `USING ICEBERG` ; on expose la table Delta en Iceberg reads V3, en lecture seule.
+- **« La gateway ne dort jamais ».**
+  Compute classique continu, payé même pipeline à l'arrêt : l'arrêter, c'est risquer des logs source tronqués.
+- **« Le secret dans la connexion, le droit dans UC ».**
+  Federation : les identifiants restent dans la connexion, les utilisateurs reçoivent `USE CATALOG`, `USE SCHEMA`, `SELECT`.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 12 %, ~7 questions | Poids de la section à l'examen | |
+| 1 000 | `maxFilesPerTrigger` par défaut (source Delta et Auto Loader) | |
+| 30 jours | `cloudFiles.cleanSource.retentionDuration` par défaut | |
+| 7 jours | Fréquence minimale d'un stream Auto Loader en file events | « Lancer chaque semaine » |
+| DBR 14.3 LTS / 18.1 | File events (`useManagedFileEvents`) / utilisés automatiquement si disponibles | |
+| DBR 19 | CDF automatique sur tables UC avec row tracking | |
+| DBR 13.3 LTS | `read_kafka` ; compute minimal pour Lakehouse Federation | |
+| DBR 16.1 | Service credential UC pour Kafka, Kinesis, Pub/Sub | |
+| 9093 | Port Kafka d'Event Hubs | |
+| DBR 13.1 | `availableNow` pour Kinesis (indispensable en serverless) | |
+| 2 MB/s, 20 | Kinesis EFO : débit par shard et par consumer, consumers max par stream | |
+| DBR 17.3 | Iceberg reads V3 sur streaming tables et MV | |
+| 1.9.2 | Version de client Iceberg recommandée pour l'API REST d'UC | |
+| 250 | Tables max par pipeline Lakeflow Connect | |
+| 30 jours | Purge du staging volume de la gateway | |
+| 5.7.44 / 13 | Versions minimales MySQL / PostgreSQL pour Lakeflow Connect | |
+| 2012 / 2012 SP1 CU3 | SQL Server minimal pour Change Tracking / pour CDC (Enterprise avant 2016) | |
+| 1 an, 2 tokens | Durée max d'un token D2O ; tokens actifs pendant une rotation | |
+| 25/02/2027 | Expiration forcée des anciens tokens D2O sans expiration | |
+| 10 | Collaborateurs max d'une clean room, créateur inclus | |
+| 100 | Clean rooms par metastore (quota fixe) | |
+| 30 jours | Conservation des output tables de clean room | « Un mois pour copier » |
+| 2023.40 | Version minimale d'un SQL warehouse Pro ou Serverless pour Federation | |
 
 ## Pièges d'examen
 - **Export CSV + Auto Loader** ou **JDBC full reload** pour répliquer une base OLTP : perd les deletes, latence. Réponse : Lakeflow Connect.
 - **OpenSharing pour lire une base PostgreSQL** : OpenSharing partage des objets UC, il ne se connecte pas à une base opérationnelle.
 - **Federation pour de gros volumes à faible latence** : la doc recommande Lakeflow Connect. Federation ne sait pas **écrire** non plus.
+- **Query federation pour des tables AWS Glue ou Hive metastore** : ce sont des catalogues, il faut la **catalog federation**.
 - **Donner le mot de passe aux analystes** : les identifiants restent dans la connexion, les analystes reçoivent `USE CATALOG` / `USE SCHEMA` / `SELECT`.
 - **Accorder `CREATE CONNECTION` pour interroger** un foreign catalog : excès de privilèges.
 - **Clean Room alors qu'un simple accès en lecture suffit** : OpenSharing suffit si aucune contrainte de confidentialité.
 - **Clean Room avec un partenaire sans Databricks** : impossible. Pour lui donner des données → D2O.
 - **Partager un volume ou un notebook en D2O** : seulement en D2D.
+- **`GRANT MODIFY` ou `ALL PRIVILEGES` sur un share** : `SELECT` est le seul privilège accordable à un recipient.
+- **Central clean room dans un autre cloud que celui du créateur** : impossible, seule la région se choisit.
 - **Croire qu'un notebook de clean room s'exécute dès l'upload** : il doit être approuvé par les autres collaborateurs.
 - **Stream Kafka qui ne renvoie rien** au premier lancement : `startingOffsets` vaut `latest` par défaut en streaming.
+- **Croire que `read_kafka` ne sert qu'en streaming** : un `SELECT … FROM read_kafka(...)` lit en batch, y compris dans Databricks SQL ; seul `STREAM read_kafka` exige une streaming table ou un pipeline Lakeflow.
 - **Configurer `kafka.sasl.*` en plus d'un service credential**, ou utiliser des classes non shaded (`org.apache.kafka…` au lieu de `kafkashaded.…`).
 - **Oublier de dédupliquer Pub/Sub** : doublons et désordre possibles.
 - **Lire un Delta mis à jour en streaming sans option** : échec. `ignoreChanges` est déprécié → `skipChangeCommits` ou CDF.
@@ -307,6 +268,7 @@ mindmap
 - **MySQL avec `binlog_format = STATEMENT` ou `MIXED`** ou derrière RDS Proxy : non supporté.
 - **PostgreSQL sans `REPLICA IDENTITY FULL`** sur une table sans PK, ou `max_slot_wal_keep_size = -1` : risque de disque saturé par le WAL si la gateway s'arrête.
 - **Lakeflow Connect database en Free Edition** : la gateway demande du compute classique.
+- **Arrêter la gateway la nuit pour économiser** : elle doit tourner en continu, sinon les logs source peuvent être tronqués avant d'être lus.
 - **`COPY INTO` ou listing manuel** pour des millions de fichiers en continu : Auto Loader.
 - **Auto Loader lent sur un bucket énorme en directory listing** : passer en **file events** (`useManagedFileEvents`), sans changer de checkpoint.
 - **Changer `includeExistingFiles` après le premier démarrage** pour rattraper l'historique : sans effet (lu une seule fois) ; il faut un nouveau checkpoint ou un backfill séparé.
@@ -414,7 +376,7 @@ AS SELECT id, name, city, op, ts FROM STREAM(customers_changes);
 - Remplace `CLUSTER BY (id)` par `PARTITIONED BY (city)` → 👀 refus (pas de colonnes de partition). Change ensuite la cible de `customers_flow` en une streaming table `USING ICEBERG` → 👀 refus attendu (pas d'AUTO CDC sur Iceberg de pipeline).
 
 **6. OpenSharing**
-- **Premium (ou Free Edition si OpenSharing y est disponible, à vérifier)** :
+- **Premium** (la page des limites de Free Edition ne cite pas OpenSharing parmi les fonctionnalités non supportées : essaie aussi en Free Edition) :
 ```sql
 CREATE SHARE lab_share;
 ALTER SHARE lab_share ADD TABLE workspace.lab_ing2.customers WITH HISTORY;
@@ -423,14 +385,7 @@ DESCRIBE RECIPIENT lab_open;                       -- 👀 activation_link
 GRANT SELECT ON SHARE lab_share TO RECIPIENT lab_open;
 SHOW GRANTS TO RECIPIENT lab_open;
 ```
-- Ouvre le lien d'activation, télécharge le fichier de credentials (**une seule fois**), puis sur ton laptop :
-```python
-# pip install delta-sharing
-import delta_sharing
-profile = "config.share"                            # fichier téléchargé
-print(delta_sharing.SharingClient(profile).list_all_tables())
-df = delta_sharing.load_as_pandas(f"{profile}#lab_share.lab_ing2.customers")
-```
+- Ouvre le lien d'activation, télécharge le fichier de credentials (**une seule fois**), puis lis la table sur ton laptop avec `delta_sharing.load_as_pandas("config.share#lab_share.lab_ing2.customers")` (`pip install delta-sharing` ; code complet dans la [fiche OpenSharing](02-ingestion-acquisition/05-opensharing.md)).
 - **Fallback sans workspace payant** : même code avec le profil public de démo `examples/open-datasets.share` du dépôt GitHub `delta-io/delta-sharing` (si le serveur de démo est toujours en ligne). 👀 Tu joues le rôle du destinataire D2O, sans Databricks.
 
 **7. Lakehouse Federation** (Premium + Azure Database for PostgreSQL Flexible Server, ~15 €/mois en Burstable B1ms)
@@ -447,21 +402,11 @@ EXPLAIN FORMATTED SELECT count(*) FROM lab_pg_cat.public.orders WHERE amount > 1
 - Fallback Free Edition : lire la page Federation et écrire de mémoire la chaîne connexion → foreign catalog → grants.
 
 **8. Lakeflow Connect PostgreSQL** (Premium, **Public Preview** à demander à l'account team ; gateway = compute classique facturé en continu)
-```sql
--- Côté PostgreSQL (admin). Azure : paramètre serveur wal_level = logical, puis redémarrage
-SHOW wal_level;
-CREATE USER databricks_replication WITH PASSWORD '<pwd>';
-ALTER USER databricks_replication WITH REPLICATION;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO databricks_replication;
-CREATE PUBLICATION databricks_pub FOR TABLE public.orders, public.events;
-ALTER TABLE public.events REPLICA IDENTITY FULL;     -- table sans PK
--- en tant que databricks_replication :
-SELECT pg_create_logical_replication_slot('databricks_slot', 'pgoutput');
-```
+- Côté PostgreSQL, joue le script de la [fiche Lakeflow Connect](02-ingestion-acquisition/04-lakeflow-connect.md#postgresql--réplication-logique) : `wal_level = logical` (puis redémarrage), utilisateur `WITH REPLICATION`, publication, `REPLICA IDENTITY FULL` sur la table sans PK, slot `pgoutput`.
 - Puis *Data Ingestion → PostgreSQL* : connexion UC, gateway, pipeline, destination, planning. Fais un `UPDATE` et un `DELETE` dans PostgreSQL → 👀 propagés à la streaming table au run suivant.
-- **Arrête la gateway en fin de lab** (et surveille `pg_replication_slots` : un slot orphelin fait grossir le WAL).
+- **En fin de lab**, supprime gateway et pipeline, puis le slot (`pg_drop_replication_slot`) : un slot orphelin fait grossir le WAL (à surveiller dans `pg_replication_slots`).
 
-**9. Clean Rooms** (Premium, **2 metastores différents**, donc 2 régions ou 2 comptes) : *Catalog Explorer → Clean Rooms → Create*. Ajoute une table, invite le 2e metastore via son sharing identifier, dépose un notebook d'intersection, fais-le approuver par l'autre partie, exécute-le, puis lis l'output table depuis l'autre workspace. Souvent hors de portée : fais au minimum le tour de la doc et de l'UI.
+**9. Clean Rooms** (Premium, **2 metastores différents**, donc 2 régions ou 2 comptes ; non disponible en Free Edition) : *Catalog Explorer → Clean Rooms → Create*. Ajoute une table, invite le 2e metastore via son sharing identifier, dépose un notebook d'intersection, fais-le approuver par l'autre partie, exécute-le, puis lis l'output table depuis l'autre workspace. Souvent hors de portée : fais au minimum le tour de la doc et de l'UI.
 
 **Nettoyage** : `DROP SHARE IF EXISTS lab_share; DROP RECIPIENT IF EXISTS lab_open; DROP SCHEMA workspace.lab_ing2 CASCADE;` + suppression du pipeline, de la gateway et du serveur PostgreSQL.
 
@@ -581,7 +526,7 @@ SELECT pg_create_logical_replication_slot('databricks_slot', 'pgoutput');
 
 <details><summary>Réponse</summary>
 
-**C.** Les clean rooms suivent un modèle « no trust » : **tout notebook doit être approuvé** par les autres collaborateurs, le sien compris. Les output tables sont en **lecture seule** et conservées **30 jours**.
+**C.** Les clean rooms suivent un modèle « no trust » : **tout notebook doit être approuvé** par tous les collaborateurs **sauf celui qui l'a déposé**, y compris le notebook du créateur. Les output tables sont en **lecture seule** et conservées **30 jours**.
 - A : l'upload ne vaut pas approbation des autres parties.
 - B : les collaborateurs voient les noms et types de colonnes, jamais les données de l'autre.
 - D : les output tables vivent dans le stockage de la clean room centrale, pas dans le catalogue de production d'un collaborateur.
@@ -634,34 +579,11 @@ SELECT pg_create_logical_replication_slot('databricks_slot', 'pgoutput');
 <details><summary>Réponse</summary>OpenSharing en Databricks-to-Open : recipient avec bearer token (fichier de credentials via le lien d'activation, 1 an max) ou OIDC federation, accès en lecture seule, zero-copy, <code>GRANT SELECT ON SHARE … TO RECIPIENT …</code>.</details>
 
 ## Sources
-- https://docs.databricks.com/aws/en/connect/streaming/kafka — options Kafka, schéma `key`/`value` binaire, écriture
-- https://docs.databricks.com/aws/en/connect/streaming/kafka/authentication — `databricks.serviceCredential` (DBR 16.1+), SASL/SSL, classes `kafkashaded`
-- https://learn.microsoft.com/en-us/azure/databricks/connect/streaming/kafka/authentication — Event Hubs avec service credential UC, port 9093, OAUTHBEARER
-- https://docs.databricks.com/aws/en/spark/api-options — défauts `startingOffsets`, `failOnDataLoss`, Kinesis `initialPosition`/`consumerMode`, Pub/Sub, `serviceCredential`
-- https://docs.databricks.com/aws/en/connect/streaming/kinesis — `streamName`/`streamARN`, EFO, `availableNow`
-- https://docs.databricks.com/aws/en/connect/streaming/pub-sub — options requises, schéma, doublons, création de souscription
-- https://docs.databricks.com/aws/en/query/formats/binary — `binaryFile`, colonnes, `pathGlobFilter`, `recursiveFileLookup`
-- https://docs.databricks.com/aws/en/structured-streaming/delta-lake — source Delta, `skipChangeCommits`, `ignoreChanges` déprécié, limites de débit
-- https://docs.databricks.com/aws/en/ldp/cdc — AUTO CDC, FROM SNAPSHOT (SQL + Python), bitemporal, prérequis
-- https://docs.databricks.com/aws/en/ldp/managed-iceberg — tables Iceberg de pipeline (Beta), MV (Public Preview), pas d'AUTO CDC, pas de partitions, v3 par défaut
-- https://docs.databricks.com/aws/en/external-access/external-for-pipelines — Iceberg reads sur streaming tables/MV (IcebergCompatV3, DBR 17.3+, `EXTERNAL USE SCHEMA`)
-- https://docs.databricks.com/aws/en/delta/uniform — Iceberg reads (UniForm), IcebergCompatV2 impossible sur ST/MV, deletion vectors
-- https://docs.databricks.com/aws/en/iceberg/ — tables Iceberg managées vs étrangères, API Iceberg REST, credential vending
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview — gateway classique continue, staging 30 jours, pipeline serverless
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-overview — gateway vs integrated CDC, 250 tables
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-source-setup — CT vs CDC, versions, script d'objets utilitaires
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql — integrated CDC, gateway-based fermé aux nouveaux clients
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-source-setup — binlog ROW/FULL, versions, RDS Proxy non supporté
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql — Public Preview, limites
-- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-source-setup — `wal_level`, slots, publications, replica identity, `pgoutput`
-- https://docs.databricks.com/aws/en/delta-sharing/ — OpenSharing, D2D vs D2O, objets partageables, egress
-- https://docs.databricks.com/aws/en/delta-sharing/grant-access — privilèges de grant, `SELECT` seul privilège
-- https://docs.databricks.com/aws/en/delta-sharing/create-recipient-token — recipient token, activation, durée, rotation, expiration 25/02/2027
-- https://docs.databricks.com/aws/en/clean-rooms/ — prérequis, 10 collaborateurs, approbation des notebooks, output tables 30 jours, audit
-- https://docs.databricks.com/aws/en/clean-rooms/create-clean-room — Catalog Explorer, `MODIFY CLEAN ROOM`, `EXECUTE CLEAN ROOM TASK`, sharing identifier
-- https://docs.databricks.com/aws/en/query-federation/ — query vs catalog federation, sources, recommandation Lakeflow Connect
-- https://docs.databricks.com/aws/en/query-federation/postgresql — prérequis compute, privilèges, syntaxe, pushdowns
-- https://docs.databricks.com/aws/en/query-federation/catalog-federation — accès direct au stockage, `REFRESH FOREIGN`
-- https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-detection-modes — directory listing (défaut) vs file notification avec file events
-- https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-events-explained — `useManagedFileEvents`, DBR 14.3+, cache 7 jours
-- https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/options — `includeExistingFiles`, `maxFilesPerTrigger`, `cleanSource`, `allowOverwrites`
+- **Bus de messages** : https://docs.databricks.com/aws/en/connect/streaming/kafka (options Kafka, schéma `key`/`value` binaire, écriture) ; https://docs.databricks.com/aws/en/sql/language-manual/functions/read_kafka (`read_kafka` en batch et en streaming, DBR 13.3 LTS+) ; https://docs.databricks.com/aws/en/connect/streaming/kafka/authentication (`databricks.serviceCredential` (DBR 16.1+), SASL/SSL, classes `kafkashaded`) ; https://learn.microsoft.com/en-us/azure/databricks/connect/streaming/kafka/authentication (Event Hubs avec service credential UC, port 9093, OAUTHBEARER) ; https://docs.databricks.com/aws/en/spark/api-options (défauts `startingOffsets`, `failOnDataLoss`, Kinesis `initialPosition`/`consumerMode`, Pub/Sub, `serviceCredential`) ; https://docs.databricks.com/aws/en/connect/streaming/kinesis (`streamName`/`streamARN`, EFO, `availableNow`) ; https://docs.databricks.com/aws/en/connect/streaming/pub-sub (options requises, schéma, doublons, création de souscription)
+- **Formats et Auto Loader** : https://docs.databricks.com/aws/en/query/formats/binary (`binaryFile`, colonnes, `pathGlobFilter`, `recursiveFileLookup`) ; https://docs.databricks.com/aws/en/structured-streaming/delta-lake (source Delta, `skipChangeCommits`, `ignoreChanges` déprécié, limites de débit) ; https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-detection-modes (directory listing (défaut) vs file notification avec file events) ; https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-events-explained (`useManagedFileEvents`, DBR 14.3+, cache 7 jours) ; https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/options (`includeExistingFiles`, `maxFilesPerTrigger`, `cleanSource`, `allowOverwrites`)
+- **CDC et Iceberg** : https://docs.databricks.com/aws/en/ldp/cdc (AUTO CDC, FROM SNAPSHOT (SQL + Python), bitemporal, prérequis) ; https://docs.databricks.com/aws/en/ldp/managed-iceberg (tables Iceberg de pipeline (Beta), MV (Public Preview), pas d'AUTO CDC, pas de partitions, v3 par défaut) ; https://docs.databricks.com/aws/en/external-access/external-for-pipelines (Iceberg reads sur streaming tables/MV (IcebergCompatV3, DBR 17.3+, `EXTERNAL USE SCHEMA`)) ; https://docs.databricks.com/aws/en/delta/uniform (Iceberg reads (UniForm), IcebergCompatV2 impossible sur ST/MV, deletion vectors) ; https://docs.databricks.com/aws/en/iceberg/ (tables Iceberg managées vs étrangères, API Iceberg REST, credential vending)
+- **Lakeflow Connect** : https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview (gateway classique continue, staging 30 jours, pipeline serverless) ; https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-overview (gateway vs integrated CDC, 250 tables) ; https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-source-setup (CT vs CDC, versions, script d'objets utilitaires) ; https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql (integrated CDC, gateway-based fermé aux nouveaux clients) ; https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-source-setup (binlog ROW/FULL, versions, RDS Proxy non supporté) ; https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-privileges (`REPLICATION SLAVE`, `REPLICATION CLIENT`, `SELECT`) ; https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql (Public Preview, limites) ; https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-source-setup (`wal_level`, slots, publications, replica identity, `pgoutput`)
+- **OpenSharing** : https://docs.databricks.com/aws/en/opensharing/ (OpenSharing, D2D vs D2O, objets partageables, egress) ; https://docs.databricks.com/aws/en/opensharing/grant-access (privilèges de grant, `SELECT` seul privilège) ; https://docs.databricks.com/aws/en/opensharing/create-recipient-token (recipient token, activation, durée, rotation, expiration 25/02/2027)
+- **Clean Rooms** : https://docs.databricks.com/aws/en/clean-rooms/ (prérequis, 10 collaborateurs, approbation des notebooks, output tables 30 jours, audit) ; https://docs.databricks.com/aws/en/clean-rooms/create-clean-room (cloud = celui du workspace créateur, région au choix, Catalog Explorer, `MODIFY CLEAN ROOM`, `EXECUTE CLEAN ROOM TASK`, sharing identifier)
+- **Federation** : https://docs.databricks.com/aws/en/query-federation/ (query vs catalog federation, sources, recommandation Lakeflow Connect) ; https://docs.databricks.com/aws/en/query-federation/postgresql (prérequis compute, privilèges, syntaxe, pushdowns) ; https://docs.databricks.com/aws/en/query-federation/catalog-federation (accès direct au stockage, `REFRESH FOREIGN`)
+- **Free Edition** : https://docs.databricks.com/aws/en/getting-started/free-edition-limitations (Clean Rooms et connecteurs CDC non supportés en Free Edition)

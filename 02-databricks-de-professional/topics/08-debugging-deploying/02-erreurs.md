@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Erreurs » de la mind map de [08 — Debugging and Deploying](../08-debugging-deploying.md). Section(s) du guide officiel : **Section 8 — Debugging and Deploying**, objectifs 1 et 2 (*Identify pertinent diagnostic information… to troubleshoot errors* ; *Analyze the errors and remediate the failed job runs*).
 
 ## L'essentiel en 5 lignes
-- **OOM du driver** (`collect()`, `toPandas()`, gros broadcast, boucle Python) : on reste **distribué** ou on grossit le **driver** ; **ajouter des workers ne change rien**.
-- **OOM / perte d'executor** : partitions trop grosses, **skew**, UDF, état streaming → `spark.sql.shuffle.partitions=auto`, AQE / salting, **plus de mémoire par cœur**.
-- **Permission refusée dans un job** : regarder l'identité **Run as** ; le `GRANT` va au **service principal** qui exécute, pas au développeur.
-- **Changement d'opération avec état** (clés de `groupBy`, dédup, type de jointure stream-stream, schéma d'état) = **nouveau checkpoint** + backfill ; ajouter un filtre ou changer le trigger / un rate limit est permis.
-- **Conflits Delta** : rendre les opérations **disjointes** (prédicat de partition explicite) ou bénéficier de la **row-level concurrency** (DBR **14.3 LTS+**, deletion vectors, table **non partitionnée**) ; un checkpoint partagé par deux streams = `ConcurrentTransactionException`.
+- **Principe** : on lit d'abord **où** l'erreur se produit (driver, executors, identité, checkpoint, transaction Delta) ; le correctif découle du lieu.
+- **OOM du driver** (`collect()`, `toPandas()`, gros broadcast) : rester **distribué** ou grossir le driver. **Ajouter des workers ne change rien**.
+- **Permission refusée dans un job** : regarder l'identité **Run as**. Le `GRANT` va au **service principal** qui exécute, pas au développeur.
+- **Clés d'état changées** (`groupBy`, dédup, jointure stream-stream) = **nouveau checkpoint** et backfill. Ajouter un filtre ou changer le trigger reste permis.
+- **Conflits Delta** : opérations **disjointes** (prédicat de partition explicite) ou **row-level concurrency**. Deux streams sur un checkpoint = `ConcurrentTransactionException`.
 
 ## Méthode : lire l'erreur avant d'agir
 1. **Message de la tâche** (*Task run details*) : classe d'erreur (`[ERROR_CLASS] … SQLSTATE: xxxxx`), stack trace, paramètres résolus.
@@ -30,6 +30,7 @@ Outils de diagnostic détaillés : [01-diagnostic.md](01-diagnostic.md).
 - Trop de notebooks / requêtes concurrents sur un même compute all-purpose.
 
 **Correctifs**
+
 | Cause | Correctif |
 |---|---|
 | `toPandas()` d'une grosse table | Agréger ou filtrer **avant**, écrire le résultat dans une table, pandas API on Spark |
@@ -58,6 +59,7 @@ pdf = spark.table("silver.events").toPandas()
 3. Logs de l'executor perdu (onglet Executors). Doc : sans cause claire, « *the likeliest explanation is a memory issue* ».
 
 **Causes et correctifs**
+
 | Cause | Correctif |
 |---|---|
 | Partitions de shuffle trop grosses | `spark.sql.shuffle.partitions=auto` (ou une valeur plus haute) |
@@ -89,7 +91,8 @@ GRANT READ VOLUME ON VOLUME  main.sales.landing  TO `sp-etl-prod`;
 - Dans un bundle, l'identité d'exécution vient de `run_as` ; l'identité qui **déploie** peut être différente (voir [04-bundles.md](04-bundles.md)).
 - Modèle de privilèges UC : [../06-security-compliance/01-moindre-privilege-uc.md](../06-security-compliance/01-moindre-privilege-uc.md).
 
-## Schema mismatch à l'écriture
+## Schéma incompatible à l'écriture (schema mismatch)
+
 | Message / classe | Cause | Correctif |
 |---|---|---|
 | `DELTA_METADATA_MISMATCH` (SQLSTATE 42KDG) : *A schema mismatch detected when writing to the Delta table* | Nouvelle colonne dans la source | `.option("mergeSchema", "true")` (append) ; pour les autres opérations `spark.databricks.delta.schema.autoMerge.enabled = true` |
@@ -147,6 +150,7 @@ Règle : un **checkpoint** mémorise offsets **et état**. Certains changements 
 - ⚠️ **Un checkpoint par requête**, jamais partagé (sinon `ConcurrentTransactionException`).
 
 ## Conflits d'écriture concurrente Delta
+
 | Exception | Cause | Correctif |
 |---|---|---|
 | `ConcurrentAppendException` (`DELTA_CONCURRENT_APPEND`) | Une autre transaction a **ajouté des fichiers** dans une partition (ou n'importe où dans une table non partitionnée) que **votre opération lit** | Rendre les lectures **disjointes** : prédicat de partition explicite dans le `MERGE`/`UPDATE`/`DELETE` ; retry |
@@ -195,6 +199,7 @@ def upsert(batch_df, batch_id):
 - Codes de terminaison détaillés : fiche Associate [06 — Troubleshooting](../../../01-databricks-de-associate/topics/06-troubleshooting-optimization.md).
 
 ## Tableaux de comparaison / de décision
+
 | Symptôme | Où regarder | Correctif type | Mauvaise réponse classique |
 |---|---|---|---|
 | OOM driver après `toPandas()` | log4j du driver | Rester distribué, driver plus gros | Plus de workers |

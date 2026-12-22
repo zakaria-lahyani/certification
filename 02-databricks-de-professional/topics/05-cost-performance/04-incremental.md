@@ -2,15 +2,15 @@
 > Fiche détaillée du sujet « Incremental » de la mind map de [05 — Cost & Performance Optimization](../05-cost-performance.md). Section(s) du guide officiel : **Section 5 — Cost & Performance Optimization** (objectif 4 : appliquer le Change Data Feed pour exposer les changements de lignes — updates/deletes — à un traitement aval incrémental et efficace).
 
 ## L'essentiel en 5 lignes
-- **Change Data Feed (CDF)** = journal des changements **ligne par ligne** d'une table Delta, activé par `delta.enableChangeDataFeed = true`, lisible **seulement à partir de l'activation** et dans la limite de la **rétention**.
-- Lecture batch : `table_changes('t', start [, end])` (versions ou timestamps, **bornes incluses**) ou `.option("readChangeFeed", "true")` ; en batch la **version de départ est obligatoire**.
-- Colonnes ajoutées : `_change_type` (`insert`, `update_preimage`, `update_postimage`, `delete`), `_commit_version`, `_commit_timestamp` ; un `UPDATE` produit **2 lignes**.
-- Un stream direct sur une table Delta n'accepte que les **ajouts** : à la première `UPDATE`/`DELETE`/`MERGE` amont il échoue ; `skipChangeCommits = true` le fait repartir en **ignorant** ces commits (`ignoreChanges` est déprécié).
-- Pour **propager** updates et deletes : streamer le CDF (`readChangeFeed`) et appliquer avec `MERGE` dans `foreachBatch` ou **AUTO CDC** ; le CDF **automatique** (DBR 19+, row tracking) existe mais l'examen attend `delta.enableChangeDataFeed`.
+- Principe : pour que l'aval traite **seulement ce qui a changé**, la table source publie ses changements ligne par ligne : le **Change Data Feed**.
+- Activation : `delta.enableChangeDataFeed = true` ; lisible **seulement après l'activation** et dans la **rétention** (`VACUUM` purge les fichiers de changements).
+- Lecture : `table_changes('t', début [, fin])`, bornes incluses, ou `readChangeFeed` ; en batch, la version de départ est **obligatoire**.
+- `_change_type` : `insert`, `update_preimage`, `update_postimage`, `delete` ; un `UPDATE` donne **2 lignes**, ne garder que `postimage` pour l'état.
+- Stream direct + `MERGE` amont = échec : `skipChangeCommits` **ignore** les changements, le CDF les **propage** ; `ignoreChanges` est déprécié.
 
-## Change Data Feed
+## Change Data Feed : publier les changements
 
-### Activer
+### Activer le CDF
 ```sql
 CREATE TABLE main.silver.customers (customer_id BIGINT, email STRING, credit_limit DOUBLE)
 TBLPROPERTIES (delta.enableChangeDataFeed = true);
@@ -23,7 +23,8 @@ DESCRIBE HISTORY main.silver.customers LIMIT 1;   -- noter la version de l'activ
 - Les fichiers de changements suivent la **rétention de la table** : `VACUUM` les supprime ; les entrées du log suivent la rétention des checkpoints. Le CDF **n'est pas** un historique permanent : pour archiver, écrire le flux dans une table.
 - Ne pas lire les fichiers de changements directement : passer par les API Delta.
 
-### Cas d'usage
+### Cas d'usage du CDF
+
 | Cas | Pourquoi le CDF |
 |---|---|
 | Silver → gold incrémental avec updates/deletes | Ne traiter que les lignes changées depuis le dernier run |
@@ -31,9 +32,9 @@ DESCRIBE HISTORY main.silver.customers LIMIT 1;   -- noter la version de l'activ
 | Piste d'audit | Version et timestamp de chaque changement |
 | Alimenter un pipeline AUTO CDC (SCD 1/2) | Le CDF fournit la séquence (`_commit_version`) |
 
-## table_changes
+## Lire le CDF : table_changes et readChangeFeed
 
-### Syntaxe SQL
+### Syntaxe SQL de table_changes
 ```sql
 SELECT * FROM table_changes('main.silver.customers', 12);                    -- version 12 → dernière
 SELECT * FROM table_changes('main.silver.customers', 12, 15);                -- 12 à 15 incluses
@@ -65,9 +66,10 @@ stream = (spark.readStream
 - En streaming, les limites de débit s'appliquent par **commit entier** (un `INSERT OVERWRITE` peut être découpé).
 - Schéma : une plage qui contient un changement **non additif** (rename, drop, changement de type ou de nullabilité) n'est pas lisible → découper la plage. En batch, le schéma utilisé est celui de la **version de fin**.
 
-## preimage / postimage
+## Images avant et après : update_preimage et update_postimage
 
 ### Sémantique de `_change_type`
+
 | Opération source | Lignes émises dans le CDF |
 |---|---|
 | `INSERT` | 1 ligne `insert` |
@@ -83,7 +85,7 @@ stream = (spark.readStream
 
 - Une table qui a déjà des colonnes portant ces noms ne peut pas utiliser le CDF avant de les renommer.
 
-### Consommer correctement
+### Consommer correctement le flux
 ```python
 from pyspark.sql import functions as F, Window
 
@@ -110,7 +112,9 @@ def upsert_gold(batch_df, batch_id):
 - **Agréger** pre et post ensemble = double comptage. Pour l'état courant : garder `update_postimage` ; pour un **delta** : postimage − preimage.
 - Plusieurs changements d'une même clé dans un micro-batch : dédoublonner par `_commit_version` avant le `MERGE`, sinon erreur de `MERGE` (plusieurs lignes source pour une cible).
 - `trigger(availableNow=True)` = incrémental **planifié** sans compute permanent (voir [07 — Coûts](07-couts.md)).
+
 ### Patterns de production
+
 | Pattern | Mise en œuvre | Point d'attention |
 |---|---|---|
 | Gold incrémental planifié | Stream CDF + `foreachBatch` + `availableNow`, job quotidien ou horaire | Le job doit tourner **dans la rétention** (sinon fichiers de changements purgés) |
@@ -124,14 +128,15 @@ def upsert_gold(batch_df, batch_id):
 
 - En pipeline Lakeflow, la même logique s'écrit avec **AUTO CDC** (`stored_as_scd_type` 1 ou 2) : [../01-code-python-sql/04-pipelines.md](../01-code-python-sql/04-pipelines.md) et [../02-ingestion-acquisition/03-cdc-pipelines.md](../02-ingestion-acquisition/03-cdc-pipelines.md).
 
-## skipChangeCommits
+## Streamer une table modifiée : skipChangeCommits ou CDF
 
 ### Stream direct sur une table Delta
 - Structured Streaming n'accepte que des **ajouts** : un `UPDATE`, `DELETE`, `MERGE INTO` ou `OVERWRITE` sur la source fait **échouer** le stream.
 - Le stream doit tourner au moins une fois dans la rétention de la source (fichiers : 7 jours via `VACUUM` ; log : 30 jours), sinon `DELTA_FILE_NOT_FOUND_DETAILED`. Ne pas contourner avec `spark.sql.files.ignoreMissingFiles` (résultats faux en silence).
 - Point de départ : dernière version par défaut ; `startingVersion` ou `startingTimestamp` (pas les deux), ignorés une fois le checkpoint écrit.
 
-### Les options
+### Les options de la source Delta
+
 | Option | Effet | Statut |
 |---|---|---|
 | `skipChangeCommits = true` | Ignore **entièrement** les commits qui modifient/suppriment des lignes ; ne traite que les ajouts | **Recommandée** si l'aval n'a pas besoin des changements |
@@ -149,13 +154,14 @@ def upsert_gold(batch_df, batch_id):
 - Avec `skipChangeCommits`, les modifications doivent être propagées **par une autre logique** si elles comptent.
 - La doc recommande de streamer depuis le CDF « plutôt que directement depuis la table » dès que la source reçoit des updates/deletes.
 
-### CDF automatique (nouveauté)
+### CDF automatique, DBR 19+ (approfondissement)
 - **DBR 19+**, table UC : Delta managée avec **row tracking**, Iceberg v3 managée, ou Delta externe avec row tracking. Aucune propriété par table : les changements sont **calculés à la lecture** (écritures `MERGE`/`UPDATE` plus rapides, moins de stockage).
 - Migration : `ALTER TABLE t UNSET TBLPROPERTIES ('delta.enableChangeDataFeed')` ; les deux modes ne coexistent pas.
 - Limites : lisible seulement par Databricks (pas dans la spec Iceberg) ; non supporté pour les transactions multi-instructions si la source change pendant la transaction ; échoue sur les tables avec **row filters / column masks** (ABAC compris) avec `DELTA_READ_TIME_CDC_NOT_SUPPORTED_FOR_TABLES_WITH_ACCESS_POLICIES`, sauf pour un principal exempté de toutes les politiques via `EXCEPT`.
 - Pour l'examen (guide d'oct. 2026) : la réponse attendue reste `delta.enableChangeDataFeed = true`.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin aval | Outil |
 |---|---|
 | Lire en streaming les **inserts** d'une table append-only | `readStream.table()` |

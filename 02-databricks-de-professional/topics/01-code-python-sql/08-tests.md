@@ -2,14 +2,17 @@
 > Fiche détaillée du sujet « Tests » de la mind map de [01 — Code Python & SQL](../01-code-python-sql.md). Section(s) du guide officiel : **Section 1 — Developing Code for Data Processing using Python and SQL**, objectif « Develop unit and integration tests using assertDataFrameEqual, assertSchemaEqual, DataFrame.transform, and testing frameworks to ensure code correctness ».
 
 ## L'essentiel en 5 lignes
-- `from pyspark.testing import assertDataFrameEqual, assertSchemaEqual` (Spark ≥ 3.5) : utilitaires officiels de comparaison, messages de diff lisibles.
-- `assertDataFrameEqual` : **ordre des lignes ignoré par défaut** (`checkRowOrder=False`), tolérances `rtol=1e-5`, `atol=1e-8`, accepte DataFrame Spark / Spark Connect, pandas, pandas-on-Spark ou **liste de `Row`**.
-- `assertSchemaEqual` prend des **`StructType`** (`df.schema`), pas des DataFrames ; `ignoreNullable=True` par défaut.
-- `DataFrame.transform(f, *args, **kwargs)` chaîne des **fonctions pures `DataFrame -> DataFrame`** : la logique devient testable sans I/O ni notebook.
-- Pyramide : tests unitaires **pytest** en CI (Spark local ou Databricks Connect) → `bundle validate` → déploiement sur **staging** → tests d'intégration sur données de test → promotion en prod.
+- Principe : isoler la logique dans des fonctions pures `DataFrame -> DataFrame`, testées sur quelques lignes avant tout déploiement.
+- `assertDataFrameEqual` : **ordre des lignes ignoré** par défaut, tolérances `rtol=1e-5`, `atol=1e-8` ; accepte aussi pandas et listes de `Row`.
+- `assertSchemaEqual` compare deux **`StructType`** (`df.schema`), pas des DataFrames ; `ignoreNullable=True` par défaut.
+- `df.transform(f, *args)` chaîne les fonctions pures : chaque étape se teste sans I/O ni notebook.
+- Chaîne CI : pytest → `bundle validate` → déploiement **staging** → tests d'intégration → promotion en production.
 
-## assertDataFrameEqual
+## Comparer des DataFrames avec assertDataFrameEqual
+- Import : `from pyspark.testing import assertDataFrameEqual, assertSchemaEqual` (Spark ≥ 3.5) ; messages de diff lisibles.
+
 ### Signature (Spark 4.x)
+
 | Paramètre | Défaut | Effet |
 |---|---|---|
 | `actual`, `expected` | — | DataFrame Spark ou Spark Connect, pandas, pandas-on-Spark, liste de `Row` |
@@ -22,7 +25,7 @@
 | `maxErrors` | — | Nombre max de lignes différentes affichées |
 | `showOnlyDiff` | `False` | N'afficher que les lignes en écart |
 | `includeDiffRows` | `False` | Attache les lignes en écart à l'exception |
-- `ignore*`, `maxErrors`, `showOnlyDiff`, `includeDiffRows` : ajoutés en **Spark 4.0** (Databricks Runtime 17.x / environment versions récentes, à vérifier selon le runtime).
+- `ignore*`, `maxErrors`, `showOnlyDiff`, `includeDiffRows` : ajoutés en **Spark 4.0**, donc disponibles à partir de **Databricks Runtime 17.0** (DBR 17.0 = Apache Spark 4.0.0).
 - Le **schéma** n'est vérifié que si `expected` est un DataFrame (pas avec une liste de `Row`).
 - Échec : `PySparkAssertionError` (`DIFFERENT_ROWS`, ou `DIFFERENT_SCHEMA`) avec un diff lignes attendues / obtenues.
 - DataFrame **streaming** en entrée : `PySparkAssertionError` `UNSUPPORTED_OPERATION` → tester la logique sur un DataFrame batch (d'où l'intérêt des fonctions pures).
@@ -45,7 +48,8 @@ assertDataFrameEqual(actual.orderBy("id"), expected, checkRowOrder=True)  # pass
 - Tester les **cas limites** : NULL, chaînes vides, doublons, dates en bordure de fuseau (session serverless en `Etc/UTC`).
 - Ne comparer avec `checkRowOrder=True` que si le contrat de la fonction garantit l'ordre.
 
-## assertSchemaEqual
+## Comparer des schémas avec assertSchemaEqual
+
 | Paramètre | Défaut |
 |---|---|
 | `actual`, `expected` | **`StructType`** |
@@ -66,7 +70,7 @@ assertSchemaEqual(out.schema, expected_schema)      # OK
 ```
 - Usage typique : **contrat de schéma** d'une table silver / gold (colonnes, types) indépendamment des données ; détecter qu'une modification a changé un type (`int` → `long`) qui casserait un consommateur ou une contrainte.
 
-## DataFrame transform
+## Rendre le code testable avec DataFrame.transform
 ### Écrire du code testable
 ```python
 # src/sales_etl/transforms.py
@@ -122,20 +126,20 @@ import pytest
 def spark():
     try:
         from databricks.connect import DatabricksSession       # Databricks Connect
-        return DatabricksSession.builder.serverless().getOrCreate()
+        return DatabricksSession.builder.getOrCreate()         # compute pris dans le profil
     except ImportError:
         from pyspark.sql import SparkSession                    # Spark local
         return (SparkSession.builder.master("local[1]")
                 .config("spark.sql.shuffle.partitions", "1")
                 .getOrCreate())
 ```
+
 | Option | Avantages | Limites |
 |---|---|---|
 | Spark local (`pyspark`) | Rapide, hors ligne, gratuit en CI | Pas de fonctionnalités Databricks (UC, Delta managé, fonctions propriétaires) |
 | **Databricks Connect** (`DatabricksSession`) | Exécute sur un cluster ou du serverless réel, UC disponible | Réseau + authentification ; DBR 13.3 LTS+ ; **mutuellement exclusif avec `pyspark`** dans le même environnement |
 | pytest dans un notebook | Aucun outillage local | Moins adapté à la CI |
 - `pytest` en ligne de commande avec Databricks Connect utilise le profil **`DEFAULT`** (`~/.databrickscfg`) qui doit préciser le compute (cluster ou serverless).
-- `.serverless()` du builder : à vérifier selon la version de Databricks Connect (sinon `DATABRICKS_SERVERLESS_COMPUTE_ID=auto`).
 
 ### pytest depuis un notebook Databricks
 ```python
@@ -149,6 +153,7 @@ assert retcode == 0, "The pytest invocation failed. See the log for details."
 - Doc : stocker fonctions et tests **hors des notebooks** pour Python ; ne **pas** tester contre des données de production (données factices ou vues).
 
 ## Tests d'intégration
+
 | Niveau | Ce qu'on vérifie | Où |
 |---|---|---|
 | Unitaire | Une transformation sur quelques lignes | CI, Spark local / Connect |
@@ -170,6 +175,7 @@ databricks bundle deploy -t prod
 - Isolation : catalogue / schéma de test par target (`${var.catalog}`) et données de fixtures versionnées.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil |
 |---|---|
 | Comparer deux DataFrames quel que soit l'ordre | `assertDataFrameEqual` (défaut) |
@@ -254,7 +260,11 @@ Sur une cible `staging` : `bundle deploy -t staging`, `bundle run` sur des donn�
 Non, seulement si `expected` est un DataFrame.
 </details>
 
+## Points non confirmés
+- Choisir le serverless dans le code (`DatabricksSession.builder.serverless()` ou variable `DATABRICKS_SERVERLESS_COMPUTE_ID=auto`) : absent de la page de test Databricks Connect, qui passe par le profil.
+
 ## Sources
+- https://docs.databricks.com/aws/en/release-notes/runtime/17.0 — DBR 17.0 = Apache Spark 4.0.0
 - https://raw.githubusercontent.com/apache/spark/master/python/pyspark/testing/utils.py — signatures et défauts de `assertDataFrameEqual` / `assertSchemaEqual`
 - https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.sql.DataFrame.transform.html — `DataFrame.transform(func, *args, **kwargs)`
 - https://docs.databricks.com/aws/en/notebooks/testing — tests hors notebooks, pytest dans un notebook, pas de données de production

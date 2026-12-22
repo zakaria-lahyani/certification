@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « CDC pipelines » de la mind map de [02 — Data Ingestion & Acquisition](../02-ingestion-acquisition.md). Section(s) du guide officiel : **Section 2 — Data Ingestion & Acquisition** (« *Configure incremental CDC pipelines using Lakeflow Pipelines with Delta or Iceberg as the target table format* »).
 
 ## L'essentiel en 5 lignes
-- **AUTO CDC** (ex-`APPLY CHANGES`, même syntaxe, encore accepté mais plus recommandé) applique un flux de changements dans une **streaming table** : `KEYS` + `SEQUENCE BY` obligatoires, **SCD type 1 par défaut**, SCD 2 (`__START_AT`, `__END_AT`) ou `BITEMPORAL` ; pipeline **serverless** ou édition **Pro / Advanced**.
-- **AUTO CDC FROM SNAPSHOT** (SQL **et** Python) dérive les changements en comparant des snapshots complets ; `WITH VERSION` pour enchaîner les versions, `ONCE` pour un backfill unique ; pas de `SEQUENCE BY`.
-- **Désordre** : `SEQUENCE BY` (ou `STRUCT(col1, col2)` pour départager) remet les événements dans l'ordre ; valeurs de séquence `NULL` **non supportées**.
-- **Cible Iceberg de pipeline** (`USING ICEBERG` / `format="iceberg"`) : streaming tables en **Beta**, MV en **Public Preview** ; **pas d'AUTO CDC**, pas de `REPLACE WHERE`/`REPLACE USING`, **pas de colonnes de partition** (liquid clustering), v3 par défaut, format figé à la création.
-- **CDC + consommateurs Iceberg** : AUTO CDC vers une streaming table **Delta**, exposée en **Iceberg reads `IcebergCompatV3`** (`pipelines.externalMetadata.enabled = true`, DBR **17.3+**, clients Iceberg **v3**, **lecture seule**).
+- **Principe** : AUTO CDC rejoue des changements, remis dans l'ordre par `SEQUENCE BY`, dans une streaming table **Delta** ; Iceberg sert à exposer, pas au CDC.
+- **AUTO CDC** (ex-`APPLY CHANGES`) : `KEYS` et `SEQUENCE BY` obligatoires, **SCD 1** par défaut, SCD 2 ou `BITEMPORAL` ; pipeline serverless, Pro ou Advanced.
+- **AUTO CDC FROM SNAPSHOT** (SQL et Python) déduit les changements en comparant des snapshots complets ; `WITH VERSION` enchaîne les versions, pas de `SEQUENCE BY`.
+- **Table Iceberg de pipeline** (`USING ICEBERG`, Beta ; MV en Preview) : ni AUTO CDC, ni colonnes de partition ; liquid clustering à la place.
+- **CDC + lecteurs Iceberg** : AUTO CDC vers Delta, exposée par Iceberg reads **`IcebergCompatV3`** (DBR 17.3+, clients v3, lecture seule).
 
-## AUTO CDC Delta
+## AUTO CDC vers une streaming table Delta
 ### Syntaxe SQL complète
 ```sql
 CREATE OR REFRESH STREAMING TABLE customers_scd2;          -- cible Delta (défaut)
@@ -24,6 +24,7 @@ COLUMNS * EXCEPT (op, event_ts, lsn)
 STORED AS SCD TYPE 2
 TRACK HISTORY ON * EXCEPT (last_login);                   -- SCD 2 : ne versionne pas sur ce champ
 ```
+
 | Clause | Obligatoire | Défaut / règle |
 |---|---|---|
 | `KEYS (...)` | Oui | Clé (composite possible) qui identifie la ligne |
@@ -79,9 +80,9 @@ FROM (SELECT parse_json(CAST(value AS STRING)) AS payload
       FROM STREAM read_kafka(bootstrapServers => 'b1:9092', subscribe => 'dbz.public.customers',
                              startingOffsets => 'earliest'));
 ```
-- Avec Debezium, un delete porte la clé dans `before` (pas `after`) : extraire la clé avec `coalesce(payload:after.customer_id, payload:before.customer_id)` (structure Debezium standard, à adapter au connecteur).
+- Avec Debezium, un delete porte la clé dans `before` (pas `after`) : extraire la clé avec `coalesce(payload:after.customer_id, payload:before.customer_id)` (enveloppe Debezium standard : champs `before`, `after`, `op`).
 
-## FROM SNAPSHOT
+## AUTO CDC FROM SNAPSHOT : partir de snapshots complets
 ### Quand l'utiliser
 - La source ne fournit **que des snapshots complets** (export quotidien, table de référence sans CDC, lecture JDBC). AUTO CDC FROM SNAPSHOT « *compares snapshots to determine changes and then processes them* ».
 - Sources possibles : une table Delta, des fichiers en stockage cloud, ou **JDBC directement**.
@@ -125,11 +126,11 @@ dp.create_auto_cdc_from_snapshot_flow(
 - **Sans `WITH VERSION`** : la requête snapshot ne sert qu'au chargement initial ; une update ultérieure non-`ONCE` sur une cible non vide échoue avec `AUTO_CDC_FROM_SNAPSHOT_NON_EMPTY_TARGET_WITHOUT_VERSION`.
 - Pas de `WHERE` ni de `SEQUENCE BY` dans la forme snapshot.
 
-### Combiner snapshot + flux (cible SCD 1)
+### Combiner snapshot et flux, cible SCD 1 (approfondissement)
 - **Un** flow AUTO CDC FROM SNAPSHOT (backfill historique) + **un ou plusieurs** flows AUTO CDC (flux de changements), même cible **SCD type 1**, pipeline en mode **triggered**.
 - Même clés dans le même ordre, version du snapshot et colonne de séquence **du même type exact** ; le flow snapshot ne définit pas d'expectations ; les flows AUTO CDC n'utilisent pas `IGNORE NULL UPDATES`.
 
-## Iceberg sans AUTO CDC
+## Tables Iceberg de pipeline : pas d'AUTO CDC
 ### Créer des objets de pipeline en Iceberg
 ```sql
 CREATE OR REFRESH STREAMING TABLE events_ice
@@ -152,7 +153,7 @@ def events_ice():
 | **Streaming table Iceberg managée** | **Beta** | Lecture **et écriture** via Iceberg REST (« *External Iceberg clients can also read and write it* » ; mêmes règles que les autres tables managées de pipeline) |
 | **MV Iceberg managée** | **Public Preview** | **Lecture seule** ; clients Iceberg **v3** via l'API REST ; `REPAIR TABLE <mv> SYNC METADATA` |
 
-### Limites (citées par la doc)
+### Limites des tables Iceberg de pipeline
 - « *Managed Iceberg tables in pipelines don't support AUTO CDC, REPLACE WHERE, or REPLACE USING flows* ».
 - « *Managed Iceberg tables in pipelines don't support partition columns. Use liquid clustering instead.* » Un client externe ne doit pas ajouter de partition spec : sinon les **full refresh échouent**.
 - **v3 par défaut** ; v2 en mettant `'delta.enableRowTracking' = 'false'`. `'format-version' = '2'` sans désactiver le row tracking échoue ; row tracking désactivé + fonctionnalités v3 (deletion vectors, VARIANT) échoue ; **pas de downgrade** v3 → v2.
@@ -165,7 +166,7 @@ def events_ice():
 2. Exposer cette table aux moteurs Iceberg via **Iceberg reads V3** (section suivante).
 3. Si un besoin Iceberg natif est imposé (écritures externes), garder les objets Iceberg en **append** (streaming table) ou en **MV**, et faire le CDC ailleurs.
 
-## Iceberg reads V3
+## Exposer une table de pipeline en Iceberg : Iceberg reads V3
 ### Activer la lecture externe d'un objet de pipeline
 ```sql
 CREATE OR REFRESH STREAMING TABLE customers_scd2
@@ -184,9 +185,10 @@ TBLPROPERTIES (
 - « *External writes to pipeline datasets are not supported* » : **lecture seule**.
 - Limites : pas d'accès par chemin, pas de row filters / column masks, pas de time travel, pas de lectures Microsoft Fabric ; *catalog commits* à désactiver d'abord.
 - Métadonnées périmées : `REPAIR TABLE <cat>.<sch>.<t> SYNC METADATA` (privilège `MODIFY`, DBR 17.3+) ; reset « soft » en DBR 18 LTS+ (`spark.databricks.dlt.externalMetadata.retryWithResnapshot.enabled`), reset « hard » via `pipelines.externalMetadata.postFlow.truncate.tableNames`.
-- La doc ne mentionne pas explicitement la combinaison AUTO CDC + Iceberg reads V3 sur la même streaming table (à vérifier) ; c'est néanmoins le schéma de réponse attendu puisque la cible AUTO CDC est une streaming table Delta.
+- La page d'accès externe vise **toutes** les streaming tables et MV d'un pipeline et n'exclut pas les cibles AUTO CDC : c'est la voie documentée pour exposer en Iceberg une table alimentée par AUTO CDC.
 
 ### V2 ou V3 ?
+
 | | `IcebergCompatV2` (Iceberg reads classiques) | `IcebergCompatV3` |
 |---|---|---|
 | Tables Delta « normales » | Oui (DBR 14.3 LTS+ en écriture) | Oui |
@@ -195,6 +197,7 @@ TBLPROPERTIES (
 | Clients | Iceberg v2 | Iceberg **v3** |
 
 ## Tableaux de comparaison / de décision
+
 | Énoncé | Réponse |
 |---|---|
 | Flux Debezium, historique complet | AUTO CDC `STORED AS SCD TYPE 2` vers streaming table Delta |
@@ -286,6 +289,9 @@ Streaming tables : **Beta**. MV : **Public Preview**.
 
 Pipeline **serverless**, ou édition **Pro** / **Advanced**.
 </details>
+
+## Points non confirmés
+- Aucun exemple officiel ne montre AUTO CDC et `IcebergCompatV3` sur la **même** streaming table ; la règle ci-dessus se déduit des deux pages (cible AUTO CDC = streaming table Delta, accès externe ouvert à toute streaming table).
 
 ## Sources
 - https://docs.databricks.com/aws/en/ldp/cdc — AUTO CDC, remplacement d'APPLY CHANGES, FROM SNAPSHOT (SQL + Python), bitemporal, flows combinés, séquence STRUCT, NULL non supporté, prérequis

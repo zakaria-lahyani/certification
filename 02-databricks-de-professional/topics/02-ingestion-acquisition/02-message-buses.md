@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Message buses » de la mind map de [02 — Data Ingestion & Acquisition](../02-ingestion-acquisition.md). Section(s) du guide officiel : **Section 2 — Data Ingestion & Acquisition** (« *ingest a variety of data formats [...] from diverse sources such as message buses (Kafka, Kinesis, Pub/Sub) and cloud storage* »).
 
 ## L'essentiel en 5 lignes
-- **Kafka** (`format("kafka")`) : `kafka.bootstrap.servers` obligatoire + **un seul** parmi `subscribe` / `subscribePattern` / `assign` ; `key` et `value` arrivent en **binary** ; `startingOffsets` = **latest** en streaming, **earliest** en batch ; `failOnDataLoss` = `true`.
-- **Préfixe `kafka.`** pour toute config du client Kafka (`kafka.security.protocol`, `kafka.sasl.*`, `kafka.group.id`), **aucun préfixe** pour les options du connecteur Spark (`subscribe`, `startingOffsets`, `maxOffsetsPerTrigger`).
-- **Service credential UC** : `databricks.serviceCredential` (Kafka : MSK IAM, Event Hubs) / `serviceCredential` (Kinesis, Pub/Sub), **DBR 16.1+**, recommandé en standard et serverless ; alors **aucune** option `kafka.sasl.*` ni `kafka.security.protocol`.
-- **Kinesis** : `streamName` **ou** `streamARN` (16.1+), `initialPosition` = **latest** par défaut, `consumerMode` = `polling` (défaut) ou `efo` (2 MB/s par shard et par consumer, 20 consumers max).
-- **Pub/Sub** : `subscriptionId`, `topicId`, `projectId` requis ; exactly-once côté abonné mais **doublons et désordre possibles** côté Pub/Sub → dédupliquer ; serverless = `trigger(availableNow=True)`.
+- **Principe** : un bus livre des **octets** à partir d'une **position** ; on décode le payload, on choisit le départ, le checkpoint garde les offsets.
+- **Kafka** : `kafka.bootstrap.servers` + un seul parmi `subscribe` / `subscribePattern` / `assign` ; `startingOffsets` = `latest` en streaming, `earliest` en batch.
+- **Préfixe `kafka.`** pour les configs du client Kafka (`kafka.security.protocol`, `kafka.sasl.*`) ; aucun préfixe pour les options Spark (`subscribe`, `startingOffsets`).
+- **Service credential UC** (DBR 16.1+, recommandé en standard et serverless) : `databricks.serviceCredential` pour Kafka, alors **aucune** option `kafka.sasl.*`.
+- **Kinesis** démarre à `latest` (`trim_horizon` pour l'historique) ; **Pub/Sub** peut livrer doublons et désordre : toujours dédupliquer.
 
-## Kafka value binaire
+## Kafka : lire et décoder la valeur binaire
 ### Lecture
 ```python
 from pyspark.sql.functions import col, parse_json
@@ -42,6 +42,7 @@ orders = raw.select(
 - Pour du JSON à forme variable, `parse_json` vers **VARIANT** évite les échecs de schéma (voir [03 — VARIANT](../03-data-manipulation/04-variant.md)).
 
 ### Options du connecteur
+
 | Option | Défaut | Rôle |
 |---|---|---|
 | `subscribe` / `subscribePattern` / `assign` | — | **Exactement un** : liste de topics, regex Java, JSON de partitions (`{"topicA":[0,1]}`) |
@@ -69,10 +70,11 @@ FROM STREAM read_kafka(
   subscribe => 'orders',
   startingOffsets => 'earliest');
 ```
-- `read_kafka` : table-valued function, DBR **13.3 LTS+**. En **streaming**, uniquement dans une **streaming table** (Databricks SQL) ou un **pipeline** (`STREAM read_kafka(...)`). Options client avec backticks : `` `kafka.security.protocol` => 'SASL_SSL' ``.
+- `read_kafka` : table-valued function, DBR **13.3 LTS+**, pour le **batch et le streaming**. En **batch**, un simple `SELECT ... FROM read_kafka(...)` marche aussi en Databricks SQL. En **streaming** (`STREAM read_kafka(...)`), uniquement dans une **streaming table** ou un **pipeline Lakeflow**.
+- Options client avec backticks : `` `kafka.security.protocol` => 'SASL_SSL' ``.
 - Équivalents : `read_kinesis`, `read_pubsub`.
 
-### Écrire vers Kafka
+### Écrire vers Kafka (approfondissement)
 ```python
 (df.selectExpr("CAST(order_id AS STRING) AS key", "to_json(struct(*)) AS value")
    .writeStream.format("kafka")
@@ -85,8 +87,9 @@ FROM STREAM read_kafka(
 - **Écritures idempotentes par défaut en DBR 13.3 LTS+** : sur un broker < 2.8.0 avec ACL sans `IDEMPOTENT_WRITE`, erreur `Cannot execute transactional method...` → mettre le broker à jour ou `kafka.enable.idempotence = false`.
 - Dans un pipeline : `dp.create_sink(...)` (format `kafka`) + `@dp.append_flow` ; voir [01 — Pipelines](../01-code-python-sql/04-pipelines.md).
 
-## databricks serviceCredential
+## Authentification Kafka et service credential UC
 ### Les méthodes d'authentification Kafka
+
 | Méthode | Options | Quand |
 |---|---|---|
 | **Service credential UC** | `databricks.serviceCredential = '<nom>'` (+ `databricks.serviceCredential.scope` si non inférable) | **DBR 16.1+**, recommandé sur compute standard (shared) et serverless ; MSK IAM, Event Hubs |
@@ -113,14 +116,14 @@ SELECT * FROM read_kafka(
 
 ### Règles à connaître
 - Avec un service credential, **ne pas définir** : `kafka.sasl.mechanism`, `kafka.sasl.jaas.config`, `kafka.security.protocol`, `kafka.sasl.client.callback.handler.class`, `kafka.sasl.oauthbearer.token.endpoint.url`.
-- Le service credential pointe sur un **access connector** (Azure) ou un rôle IAM (AWS) qui porte les droits (ex. rôle *Azure Event Hubs Data Receiver* pour lire, nom du rôle à vérifier) ; on gouverne qui peut l'utiliser par des grants UC (`ACCESS` sur le service credential, à vérifier ; détails : [06 — Moindre privilège UC](../06-security-compliance/01-moindre-privilege-uc.md)).
-- **Event Hubs** expose un endpoint Kafka sur le port **9093** (exemples SASL de la doc). La page service credential Azure montre `:9092` dans son exemple générique : retenir **9093** pour Event Hubs.
+- Le service credential pointe sur un **access connector** (Azure) ou un rôle IAM (AWS) qui porte les droits côté cloud (Azure : rôle intégré *Azure Event Hubs Data Receiver* pour lire). On gouverne qui peut l'utiliser par le privilège UC **`ACCESS`** sur le service credential (ou sa propriété) ; détails : [06 — Moindre privilège UC](../06-security-compliance/01-moindre-privilege-uc.md).
+- **Event Hubs** expose son endpoint Kafka sur le port **9093** (« *Port 9093 is the EventHubs Kafka port* »). Le `:9092` des exemples génériques est le port Kafka habituel, pas celui d'Event Hubs.
 - **Classes shaded** : toute classe citée dans `kafka.sasl.jaas.config`, `kafka.sasl.login.callback.handler.class`, `kafka.sasl.client.callback.handler.class` doit commencer par **`kafkashaded.`** (ex. `kafkashaded.org.apache.kafka.common.security.plain.PlainLoginModule`), sinon erreur **`RESTRICTED_STREAMING_OPTION_PERMISSION_ENFORCED`**.
 - Entra ID par **certificat** : non supporté ; pas d'Entra ID client secret dans les pipelines **avec** Unity Catalog (utiliser le service credential).
 - Mots de passe : `dbutils.secrets.get(...)` en Python, `secret('scope', 'key')` en SQL ; jamais en clair.
 - Diagnostic Event Hubs : `Failed to create a new KafkaAdminClient` = tenant, client ID ou serveur erroné ; « *No records* » = mauvais topic ou `startingOffsets = latest` sur un topic sans nouveaux messages.
 
-## Kinesis initialPosition latest
+## Kinesis : position initiale et modes de consommation
 ```python
 kin = (spark.readStream.format("kinesis")
   .option("streamName", "clickstream")           # ou streamARN (DBR 16.1+), pas les deux
@@ -130,6 +133,7 @@ kin = (spark.readStream.format("kinesis")
   .load())
 events = kin.selectExpr("CAST(data AS STRING) AS json", "approximateArrivalTimestamp")
 ```
+
 | Option | Défaut | À retenir |
 |---|---|---|
 | `streamName` / `streamARN` | — | **L'un ou l'autre** ; `streamARN` en DBR 16.1+ ; DBR 19+ : liste séparée par des virgules (nouveaux streams lus depuis le plus ancien offset) |
@@ -148,7 +152,7 @@ events = kin.selectExpr("CAST(data AS STRING) AS json", "approximateArrivalTimes
 - `Trigger.AvailableNow` supporté en DBR **13.1+** (indispensable en serverless).
 - Écrire vers Kinesis : `foreach` sink, **at-least-once** seulement.
 
-## PubSub doublons possibles
+## Pub/Sub : doublons et désordre possibles
 ```python
 ps = (spark.readStream.format("pubsub")
   .option("subscriptionId", "orders-sub")         # créée si absente (rôle editor)
@@ -162,6 +166,7 @@ dedup = (ps.selectExpr("messageId", "CAST(payload AS STRING) AS body",
            .withWatermark("published_at", "10 minutes")
            .dropDuplicatesWithinWatermark(["messageId"]))
 ```
+
 | Colonne | Type |
 |---|---|
 | `messageId` | string |
@@ -189,6 +194,7 @@ dedup = (ps.selectExpr("messageId", "CAST(payload AS STRING) AS body",
 - Kafka Connect / Debezium vs Lakeflow Connect : si la source est une **base** SQL Server/MySQL/PostgreSQL et que l'énoncé dit « *minimal custom code* », la réponse est **Lakeflow Connect** ([04](04-lakeflow-connect.md)), pas un Kafka maison.
 
 ## Tableaux de comparaison / de décision
+
 | | Kafka / Event Hubs / MSK | Kinesis | Pub/Sub |
 |---|---|---|---|
 | Format | `kafka` | `kinesis` | `pubsub` |
@@ -290,3 +296,5 @@ Gérer les **doublons** et le **désordre** : `dropDuplicatesWithinWatermark` su
 - https://docs.databricks.com/aws/en/spark/api-options — défauts Kafka (`startingOffsets`, `failOnDataLoss`, `maxTriggerDelay`, `groupIdPrefix`), Kinesis (`initialPosition`, `consumerMode`, `maxFetchRate`), Pub/Sub (`deleteSubscriptionOnStreamStop`, `maxRecordsPerFetch`, `maxFetchPeriod`)
 - https://docs.databricks.com/aws/en/connect/streaming/kinesis — `streamName`/`streamARN`, EFO, polling, `AvailableNow` DBR 13.1+, resharding, écriture at-least-once
 - https://docs.databricks.com/aws/en/connect/streaming/pub-sub — options requises, rôles, schéma, doublons et désordre, `availableNow`, `read_pubsub`
+- https://docs.databricks.com/aws/en/sql/language-manual/functions/read_kafka — `read_kafka` en batch et en streaming, DBR 13.3 LTS+
+- https://learn.microsoft.com/en-us/azure/databricks/connect/unity-catalog/cloud-services/use-service-credentials — privilège `ACCESS` (ou propriété) pour utiliser un service credential

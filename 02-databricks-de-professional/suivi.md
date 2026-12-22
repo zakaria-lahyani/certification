@@ -23,3 +23,9 @@ Mes 2 sections les plus faibles : 1. ________ 2. ________
 | Section | Sujet | Ce que je croyais | La bonne réponse / la règle | Testé en lab ? |
 |---|---|---|---|---|
 | | | | | |
+
+## Questions flash — répétition espacée (J+1, J+3, J+7)
+
+| Fiche détaillée | Date (J) | Ratées | J+1 | J+3 | J+7 |
+|---|---|---|---|---|---|
+| | | | | | |

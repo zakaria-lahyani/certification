@@ -2,16 +2,17 @@
 > Fiche détaillée du sujet « Bundles » de la mind map de [08 — Debugging and Deploying](../08-debugging-deploying.md). Section(s) du guide officiel : **Section 8 — Debugging and Deploying**, objectif 3 (*Deploy Databricks resources using Declarative Automation Bundles (formerly Databricks Asset Bundles)*).
 
 ## L'essentiel en 5 lignes
-- Nom actuel : **Declarative Automation Bundles** (*formerly Databricks Asset Bundles*). Cycle : `validate` → `plan` → `deploy` → `run` → (`destroy`), toujours avec `-t <target>`.
-- `deploy` **construit** les artefacts (wheel), **uploade** fichiers et artefacts, puis crée / met à jour / supprime les ressources en les reconnaissant par leurs **IDs suivis dans l'état de déploiement**, jamais par leur nom → un job créé à la main se reprend par **`generate` → `bind` → `plan` → `deploy`**.
-- `mode: development` : préfixe `[dev <short_name>]`, **schedules et triggers en pause**, runs concurrents, **lock désactivé**, `--cluster-id` permis. `mode: production` : contrôle de la **branche Git**, pipelines `development: false`, **aucun override de cluster**, `run_as` SP recommandé.
-- Moteur : **`direct`** seul depuis le **CLI 1.20.0** (Terraform retiré) ; auto-migration au deploy depuis 1.14 ; migration explicite `databricks bundle deployment migrate` puis `deploy`.
-- CI : identité de **déploiement** = SP authentifié par **fédération OIDC** (recommandé, aucun secret) ou **OAuth M2M** ; identité d'**exécution** = `run_as` ; `--auto-approve` pour les changements destructifs sans prompt.
+- **Principe** : le bundle décrit en YAML ce qui doit exister ; `deploy` aligne le workspace dessus, cible par cible (`-t dev`, `-t prod`).
+- Cycle : `validate` → `plan` → `deploy` → `run` → `destroy`. Seul `deploy` construit le wheel ; `run` lance la version **déjà déployée**.
+- Le deploy reconnaît les ressources par l'**ID mémorisé dans l'état**, pas par le nom. Job créé à la main : `generate` → `bind` → `deploy`.
+- `mode: development` : préfixe `[dev …]`, **schedules en pause**, lock désactivé. `mode: production` : **branche Git** contrôlée, **aucun override de cluster**.
+- **Deux identités** : le SP de la CI **déploie** (fédération OIDC ou OAuth M2M) ; `run_as` **exécute** les jobs.
 
 ## Rappel : structure et configuration (autre angle)
-Le fichier unique `databricks.yml`, `include`, `variables`, `resources`, `targets`, `permissions` et la structure d'un projet Python modulaire sont traités dans [../01-code-python-sql/01-bundles.md](../01-code-python-sql/01-bundles.md). Ici : **déployer, exécuter, détruire, diagnostiquer un déploiement** et l'automatiser en CI/CD.
+Nom actuel : **Declarative Automation Bundles** (*formerly Databricks Asset Bundles*, « DAB »). Le fichier unique `databricks.yml`, `include`, `variables`, `resources`, `targets`, `permissions` et la structure d'un projet Python modulaire sont traités dans [../01-code-python-sql/01-bundles.md](../01-code-python-sql/01-bundles.md). Ici : **déployer, exécuter, détruire, diagnostiquer un déploiement** et l'automatiser en CI/CD.
 
 ## Cycle de vie : validate, plan, deploy, run, destroy
+
 | Commande | Effet | Flags utiles |
 |---|---|---|
 | `databricks bundle validate -t prod` | Vérifie la **syntaxe** de la config, **avertit** sur les propriétés hors schéma, affiche l'identité du bundle (*Validation OK!*). Ne construit rien, ne déploie rien | `-o json` (config résolue) |
@@ -36,10 +37,11 @@ Points d'examen :
 - `bundle run` ne **déploie pas** : il lance la version **déjà déployée**. Changer le YAML puis `run` sans `deploy` = ancienne version.
 - `--params` est la manière recommandée de passer des **job parameters** ; `--notebook-params`, `--python-params`… sont des paramètres de tâche hérités.
 - `--restart` **annule** un run actif puis relance.
-- `destroy` **échoue** si le nom du bundle, le target ou le workspace ont changé depuis le deploy. Il supprime aussi les **schémas et volumes** déclarés : une ressource avec un réglage `lifecycle` peut être protégée de la suppression (clé `prevent_destroy` d'après la communauté — à vérifier).
+- `destroy` **échoue** si le nom du bundle, le target ou le workspace ont changé depuis le deploy. Il supprime aussi les **schémas et volumes** déclarés. Pour protéger une ressource : `lifecycle: { prevent_destroy: true }` sur la ressource (CLI 0.268.0+).
 - `bundle deploy --select` (moteur direct) déploie seulement certaines ressources et leurs dépendances amont ; **déconseillé en production**.
 
 ## Modes development et production
+
 | | `mode: development` | `mode: production` |
 |---|---|---|
 | Noms | Préfixe `[dev ${workspace.current_user.short_name}]` (sauf fichiers et notebooks) ; tag `dev` sur jobs et pipelines | Inchangés |
@@ -52,6 +54,7 @@ Points d'examen :
 | Identité | — | **SP recommandé** en `run_as`. Sans SP : `run_as` **et** `permissions` obligatoires, et `root_path` / `file_path` / `artifact_path` / `state_path` ne pointent **pas** vers un dossier utilisateur |
 
 **Presets** (surchargent le comportement du mode ; une valeur posée **sur la ressource** gagne sur le preset) :
+
 | Preset | Effet |
 |---|---|
 | `name_prefix` | Préfixe des noms |
@@ -86,24 +89,20 @@ targets:
 - `bundle.deployment.fail_on_active_runs` (ou `deploy --fail-on-active-runs`) : refuse le deploy si un job ou pipeline du bundle tourne.
 - `bundle summary --force-pull` relit l'état depuis le workspace au lieu du cache local (utile sur un poste ou un runner CI différent).
 
-## Moteur de déploiement : migration vers `direct`
-| Version du CLI | Comportement |
-|---|---|
-| 0.279.0+ | Les deux moteurs (Terraform historique, `direct`) |
-| 1.3.0+ | Nouveaux bundles en `direct` par défaut |
-| 1.8+ | `bundle.engine: direct` pour migrer explicitement |
-| 1.14+ | **Auto-migration** des bundles Terraform au `deploy` |
-| **1.20.0** (oct. 2026) | **Terraform retiré** : seul `direct` ; si l'auto-migration échoue, le deploy est **abandonné** ; `engine: terraform` → **erreur** |
-
+## Moteur de déploiement : migration vers `direct` (approfondissement)
+À retenir :
+- Les bundles reposaient sur **Terraform** ; le moteur actuel est **`direct`** (SDK Go, sans Terraform).
+- Les CLI récents **migrent automatiquement** un bundle Terraform au `deploy`. Depuis le **CLI 1.20.0**, Terraform est **retiré** : `engine: terraform` → **erreur**, et un deploy dont l'auto-migration échoue est abandonné.
 - Pour rester temporairement sur Terraform : épingler le CLI **1.19** via `bundle.databricks_cli_version`.
-- `bundle.engine` (`direct` / `terraform` avant 1.20.0) ou variable `DATABRICKS_BUNDLE_ENGINE` ; la config gagne sur la variable.
+- Historique des versions, pour mémoire : deux moteurs depuis 0.279.0, `direct` par défaut pour les nouveaux bundles depuis 1.3.0, `engine: direct` explicite depuis 1.8, auto-migration au deploy depuis 1.14.
+- `bundle.engine` ou variable `DATABRICKS_BUNDLE_ENGINE` ; la config gagne sur la variable.
 - Migration manuelle :
 ```bash
 databricks bundle deployment migrate -t prod    # écrit l'état direct localement
 databricks bundle plan -t prod                  # doit montrer des updates, pas des create
 databricks bundle deploy -t prod                # termine la migration
 ```
-- Apports du direct : deploys **jusqu'à 40 % plus rapides**, `plan -o json` avec diffs par champ, `deploy --plan`, plus de soucis de proxy / registry Terraform, SDK Go au lieu de Terraform. Direct est **GA** (juin 2026 d'après les release notes).
+- Apports du direct : deploys **jusqu'à 40 % plus rapides**, `plan -o json` avec diffs par champ, `deploy --plan`, plus de soucis de proxy / registry Terraform. Le moteur direct est **GA** (release notes des bundles, juin 2026).
 - Différence de comportement à connaître : **retirer un champ** du YAML le **remet à sa valeur par défaut** au deploy suivant avec `direct` (Terraform laissait la valeur en place). Un champ à conserver doit être écrit explicitement.
 
 ## Wheel : artifacts et build
@@ -116,7 +115,19 @@ artifacts:
     dynamic_version: true        # CLI 0.245.0+ : patche la version (timestamp)
 ```
 - Le **build est lancé par `deploy`** (en local ou sur le runner CI), **pas** par `validate`. Le runner CI doit donc avoir l'outil de build (`uv`, `pip`, `setuptools`).
-- Upload sous `workspace.artifact_path` (défaut `${workspace.root_path}/artifacts`, **pas de DBFS**).
+- Upload sous `workspace.artifact_path` (défaut `${workspace.root_path}/artifacts`, **pas de DBFS**) ; le wheel se retrouve dans `artifacts/.internal/`.
+- Projet type : `databricks.yml`, `pyproject.toml` (les **entry points** du wheel sont les clés de `[project.scripts]`), `src/<package>/`, `resources/*.yml`, `tests/`.
+
+**Fichiers synchronisés (`sync`)**
+
+```yaml
+sync:
+  include: ["src/generated/**"]                  # réintègre ce que .gitignore exclut
+  exclude: ["tests/**", "*.ipynb_checkpoints"]   # syntaxe .gitignore, en plus du .gitignore
+```
+- Par défaut, `deploy` synchronise les fichiers du bundle **sauf** ceux du `.gitignore`.
+- `sync.include` réintègre des fichiers exclus par `.gitignore` (ex. un fichier généré) ; `sync.exclude` s'applique par-dessus.
+- `sync.paths` peut pointer **hors** de la racine du bundle.
 - **Wheel pas mis à jour** alors que le code a changé : la version du wheel n'a pas bougé et le compute garde l'ancien en cache → `dynamic_version: true` ou preset `artifacts_dynamic_version`.
 - Référence dans la tâche, chemin **relatif au fichier YAML** de la ressource : `../dist/*.whl`. Compute classique : `libraries: - whl: ../dist/*.whl`.
 
@@ -143,8 +154,46 @@ resources:
 - Sans `environment_key` sur la tâche, le wheel n'est pas installé : le deploy réussit mais le **run échoue**.
 - Diagnostic des échecs d'installation (`LIBRARY_INSTALLATION_ERROR`, conflits) : [../01-code-python-sql/02-dependances.md](../01-code-python-sql/02-dependances.md).
 
-## Generate puis bind (reprendre l'existant)
-**Ordre G-B-P-D**
+## Ressources au-delà des jobs : schémas, volumes, pipelines, permissions
+```yaml
+resources:
+  schemas:
+    sales:
+      catalog_name: main
+      name: sales_${bundle.target}
+      grants:
+        - principal: data-analysts
+          privileges: [USE_SCHEMA, SELECT]
+  volumes:
+    landing:
+      catalog_name: main
+      schema_name: ${resources.schemas.sales.name}   # référence à une autre ressource du bundle
+      name: landing
+      volume_type: MANAGED
+  pipelines:
+    sales_pipeline:
+      catalog: main
+      schema: ${resources.schemas.sales.name}
+      serverless: true
+      libraries:
+        - file: { path: ../src/pipeline.py }
+permissions:                                          # top-level ou par target
+  - level: CAN_RUN
+    group_name: data-engineers
+```
+- Autres types : `dashboards`, `apps`, `secret_scopes`, `sql_warehouses`, `quality_monitors`, `registered_models`…
+- `permissions` (top-level ou target) : `CAN_VIEW`, `CAN_RUN`, `CAN_MANAGE`, appliqués à toutes les ressources du bundle qui les supportent.
+- `grants` sur un schéma ou un volume : privilèges UC (`USE_SCHEMA`, `SELECT`…).
+- ⚠️ `bundle destroy` supprime aussi ces **schémas et volumes** (voir `lifecycle.prevent_destroy` plus haut). `presets.tags` ne s'applique pas aux schémas.
+
+## Reprendre une ressource existante : generate puis deployment bind
+**Pourquoi `bind` ?** Le deploy ne reconnaît une ressource que par l'**ID mémorisé dans l'état** du bundle. Un job créé dans l'UI n'y figure pas : sans lien, `deploy` en **crée un second**. `databricks bundle deployment bind <clé> <id>` inscrit dans l'état « la clé `<clé>` du YAML = la ressource `<id>` du workspace ».
+- Effet : au **deploy suivant**, la ressource existante est **mise à jour** selon le YAML (même ID, historique des runs conservé).
+- Le bind **ne recrée pas les données** : une table d'un pipeline lié n'est ni supprimée ni recalculée.
+- Supporté pour **tous les types de ressources** des bundles ; s'utilise avec `--target` (l'état est propre à chaque target).
+- Bonne pratique de la doc : vérifier la ressource dans le workspace avant de lancer `bind`.
+
+**Ordre : generate → bind → plan → deploy**
 ```bash
 # 1. Generate : YAML dans resources/, code téléchargé dans src/
 databricks bundle generate job --existing-job-id 7788 --key nightly -t prod
@@ -164,10 +213,11 @@ databricks bundle deploy -t prod
 - Même job dans deux workspaces : `bind my_job <dev_id> -t dev` puis `bind my_job <prod_id> -t prod`.
 - `deployment unbind <clé>` retire le lien ; le plan suivant afficherait `create`.
 - Alternative UI : *Edit as YAML* (job) ou *View settings YAML* (pipeline), puis copier dans `resources/`.
-- La référence CLI indique que `generate job` ne supporte que les jobs à **tâches notebook** (à vérifier, la page de migration ne le précise pas).
+- `generate job` ne supporte que les jobs à **tâches notebook** (« *Currently, only jobs with notebook tasks are supported by this command* »). Pour un autre type de tâche : *Edit as YAML* dans l'UI, puis `bind`.
 - ⚠️ **Deploy avant bind = doublon** (« *duplicate jobs are created* »). Avec un état désynchronisé (deploy partiel puis `--force-lock`), le remède est aussi de **re-binder** les ressources.
 
-## run_as vs identité de déploiement
+## Identité d'exécution (`run_as`) et identité de déploiement
+
 | | Identité de **déploiement** | Identité d'**exécution** |
 |---|---|---|
 | Qui | Celui qui lance le CLI (en CI : un **SP**) | `run_as` : `user_name`, `service_principal_name` (application ID), `group_name` (seulement sur une ressource **job ou pipeline**) |
@@ -175,12 +225,15 @@ databricks bundle deploy -t prod
 
 - Identités différentes : **seuls jobs et pipelines** sont supportés ; `run_as` **non supporté** pour les model serving endpoints (erreur s'il y en a dans le bundle).
 - Un **non-admin** ne peut mettre que **son propre email** en `user_name`.
-- `service_principal_name` : le bundle doit être déployé par **ce même SP** ou par quelqu'un qui a **CAN_USE** sur le SP.
+- `service_principal_name` : le bundle doit être déployé par **ce même SP**, ou par quelqu'un qui a le rôle **« Service principal: User »** sur ce SP.
+- **Règle ferme** : exécuter un job **en tant que** SP exige le rôle **Service principal: User** sur le SP (API : `roles/servicePrincipal.user`). Le rôle **Service principal: Manager** ne l'inclut pas, même pour le créateur du SP.
+- La page `run-as` des bundles écrit « *CAN_USE permissions on the service principal* » : c'est ce même rôle. À l'examen, **CAN_USE** désigne un niveau de permission sur une **cluster policy**, un **SQL warehouse** ou les **tokens**, pas sur un SP.
 - Bonne pratique : un `run_as` **SP par target** staging/prod ; le SP d'exécution peut avoir **moins** de droits que l'identité qui déploie.
 - `PERMISSION_DENIED` à l'exécution d'un job déployé → GRANT à l'identité `run_as` (voir [02-erreurs.md](02-erreurs.md)).
 
 ## CI/CD : OAuth M2M et fédération OIDC
 **Authentification du SP de déploiement**
+
 | Méthode | Variables | Remarque |
 |---|---|---|
 | **Workload identity federation** (recommandée) | `DATABRICKS_AUTH_TYPE: github-oidc`, `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID` + `permissions: id-token: write` | **Aucun secret stocké**. Le SP a une **federation policy** dont le *subject* correspond **exactement** au token |
@@ -218,6 +271,7 @@ jobs:
 - Épingler la version du CLI (`setup-cli@<version>`, `bundle.databricks_cli_version`) pour éviter un changement de moteur ou de comportement surprise en CI.
 
 ## Erreurs de déploiement : symptôme → correctif
+
 | Symptôme | Cause | Correctif |
 |---|---|---|
 | *deploy lock* déjà acquis | Deploy concurrent, ou deploy précédent planté | Attendre ; `--force-lock` **seulement** après un crash |
@@ -226,7 +280,7 @@ jobs:
 | Prompt bloquant en CI (suppression / recréation) | Changement destructif | Vérifier avec `plan`, puis `--auto-approve` |
 | Deploy refusé, run actif | `--fail-on-active-runs` / `fail_on_active_runs` | Attendre ou annuler le run |
 | Job **en double** après deploy | Ressource existante non liée | `unbind` / supprimer le doublon, puis `bind` + `plan` |
-| `run_as` refusé | Email d'un autre utilisateur par un non-admin, ou pas de CAN_USE sur le SP | Déployer avec le SP, donner CAN_USE |
+| `run_as` refusé | Email d'un autre utilisateur par un non-admin, ou pas de rôle Service principal: User sur le SP | Déployer avec le SP, ou recevoir le rôle **Service principal: User** sur le SP |
 | `engine: terraform` en erreur | CLI ≥ 1.20.0 | `bundle deployment migrate` puis `deploy`, ou CLI 1.19 épinglé |
 | Ancien code du wheel exécuté | Version du wheel inchangée, cache | `dynamic_version` / `artifacts_dynamic_version` |
 | Run serverless qui échoue avant la tâche wheel | `environment_key` manquant | Ajouter `environment_key` |
@@ -235,6 +289,7 @@ jobs:
 | Champ « disparu » après passage au moteur direct | Champ retiré du YAML remis au défaut | Écrire le champ explicitement |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Commande |
 |---|---|
 | Vérifier la syntaxe dans une PR | `bundle validate` |
@@ -259,6 +314,8 @@ jobs:
 - Mettre `engine: terraform` avec un CLI ≥ 1.20.0 : erreur.
 - Stocker un secret client dans `databricks.yml` : variables de la CI, ou mieux la **fédération OIDC**.
 - Confondre identité de déploiement (SP de la CI) et identité d'exécution (`run_as`).
+- Répondre « CAN_USE » ou « Service principal: Manager » pour exécuter un job en tant que SP : il faut le rôle **Service principal: User**.
+- Croire que `bind` recrée ou recalcule les données : il ne fait que lier la clé du YAML à l'ID existant.
 
 ## Questions flash
 1. Quelle commande construit le wheel déclaré dans `artifacts` ?
@@ -312,7 +369,7 @@ Uniquement quand un deploy précédent a **planté ou été interrompu** et a la
 9. Qui peut mettre un SP en `run_as` ?
 <details><summary>Réponse</summary>
 
-Le bundle doit être déployé par ce SP ou par quelqu'un qui a **CAN_USE** sur ce SP. Un non-admin ne peut mettre que son propre email en `user_name`.
+Le bundle doit être déployé par ce SP ou par quelqu'un qui a le rôle **Service principal: User** sur ce SP. Un non-admin ne peut mettre que son propre email en `user_name`.
 </details>
 
 10. Le code du wheel a changé mais le job exécute l'ancienne version. Pourquoi ?
@@ -323,13 +380,16 @@ La **version** du wheel n'a pas changé et le compute garde l'ancien en cache : 
 
 ## Sources
 - https://docs.databricks.com/aws/en/dev-tools/bundles/ — nom actuel « Declarative Automation Bundles (formerly Databricks Asset Bundles) », cycle de vie
-- https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands — `validate`, `plan`, `deploy` (flags, IDs suivis), `run`, `destroy`, `summary`, `generate`, `deployment bind/unbind/migrate`
+- https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands — `validate`, `plan`, `deploy` (flags, IDs suivis), `run`, `destroy`, `summary`, `generate` (job : tâches notebook seulement), `deployment bind/unbind/migrate` (bind : tous types, ne recrée pas les données)
 - https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes — modes development / production, presets et priorité
 - https://docs.databricks.com/aws/en/dev-tools/bundles/reference — `bundle.deployment`, presets, `workspace` (`state_path`, `sync_mode`), `artifacts`, `bundle.engine`
 - https://docs.databricks.com/aws/en/dev-tools/bundles/direct — moteur direct, versions du CLI (1.3, 1.8, 1.14, 1.20.0), migration, différences de comportement
 - https://docs.databricks.com/aws/en/release-notes/dev-tools/bundles — moteur direct GA, renommage
 - https://docs.databricks.com/aws/en/dev-tools/bundles/migrate-resources — `generate`, `bind`, doublons sans bind, plusieurs workspaces
-- https://docs.databricks.com/aws/en/dev-tools/bundles/run-as — `run_as`, identités différentes (jobs et pipelines), CAN_USE sur le SP, non-admins
+- https://docs.databricks.com/aws/en/dev-tools/bundles/run-as — `run_as`, identités différentes (jobs et pipelines), « CAN_USE permissions on the service principal », non-admins
+- https://docs.databricks.com/aws/en/security/auth/access-control/service-principal-acl — rôles Service principal: Manager / User ; User = exécuter des jobs en tant que SP, non hérité du rôle Manager
+- https://docs.databricks.com/aws/en/jobs/privileges — *Run as* d'un job : soi-même ou un SP sur lequel on a le rôle Service Principal User
+- https://docs.databricks.com/aws/en/dev-tools/bundles/resources — `lifecycle.prevent_destroy` (CLI 0.268.0+), `permissions`, types de ressources
 - https://docs.databricks.com/aws/en/dev-tools/bundles/library-dependencies — `artifacts` whl, `libraries`
 - https://docs.databricks.com/aws/en/dev-tools/bundles/examples — environnement serverless, `environment_key` pour les wheels
 - https://docs.databricks.com/aws/en/dev-tools/ci-cd/github — `databricks/setup-cli`, `github-oidc`, `id-token: write`, subject de la federation policy (15 juillet 2026)

@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Fonctions IA » de la mind map de [03 — Data Manipulation](../03-data-manipulation.md). Section(s) du guide officiel : **Section 3 — Data Manipulation** (« Apply AI functions, including ai_query, to perform model inference within data pipelines for enrichment and classification tasks »).
 
 ## L'essentiel en 5 lignes
-- Deux familles : **fonctions spécialisées** (`ai_classify`, `ai_extract`, `ai_mask`, `ai_analyze_sentiment`, `ai_summarize`, `ai_parse_document`…) **à essayer en premier** ; **`ai_query`** quand il faut un prompt libre, un modèle précis ou un modèle custom.
-- `ai_query(endpoint, request [, returnType, failOnError, modelParameters, responseFormat, files])` : endpoint Model Serving (`CAN QUERY`) ; `failOnError` défaut **`true`** ; à `false` → `STRUCT<response, errorMessage>`.
-- Prérequis : **pas sur SQL warehouse Classic** (Pro, Serverless ou serverless compute), DBR **15.4 LTS+** (passage annoncé à **17.3 LTS**, **18.2+** recommandé), région supportant Model Serving / l'inférence batch.
-- `ai_classify` / `ai_extract` : v1.0 legacy (`ARRAY` de labels → `STRING` / `STRUCT`) vs **v2.x** (labels / schéma JSON → `VARIANT` `response` / `metadata` / `error_message`, v2.1 recommandée) ; `ai_mask` : v1.0 par défaut (`[MASKED]`), v2.0 Beta.
-- Batch : **tout le dataset en une requête** (parallélisation, retries, scaling gérés) ; enrichir dans une **streaming table** (chaque ligne inférée **une fois**) ; coûts dans `system.billing.usage` (`MODEL_SERVING` / `BATCH_INFERENCE`, ou `AI_FUNCTIONS`).
+- **Principe** : une fonction IA appelle un modèle ligne par ligne depuis SQL ; chaque ligne coûte une inférence, à ne payer qu'une fois.
+- Fonction spécialisée d'abord (`ai_classify`, `ai_extract`, `ai_mask`, `ai_analyze_sentiment`…) ; `ai_query` pour un prompt libre, un modèle précis ou custom.
+- `ai_query(endpoint, request, …)` : `failOnError` vaut `true` par défaut ; à `false`, retour `STRUCT<response, errorMessage>` et la requête continue.
+- Prérequis : pas de SQL warehouse Classic ; DBR 15.4 LTS+ (17.3 LTS annoncé, 18.2+ recommandé) ; `ai_classify` / `ai_extract` GA, `ai_mask` en Public Preview.
+- Enrichir dans une **streaming table**, tout le dataset en une requête ; coûts dans `system.billing.usage` (`MODEL_SERVING` ou `AI_FUNCTIONS`).
 
-## ai_query endpoint
+## ai_query : la fonction généraliste
 ### Syntaxe et paramètres
 ```sql
 ai_query(endpoint, request)
@@ -16,6 +16,7 @@ ai_query(endpoint, request, returnType, failOnError)
 ai_query(endpoint => ..., request => ..., returnType => ..., failOnError => ...,
          modelParameters => ..., responseFormat => ..., files => ...)
 ```
+
 | Paramètre | Défaut | DBR mini | À retenir |
 |---|---|---|---|
 | `endpoint` | — | — | **Littéral `STRING`** : endpoint de foundation model hébergé, **externe** ou **custom** du même workspace |
@@ -60,7 +61,8 @@ FROM READ_FILES('/Volumes/main/raw/images/', format => 'binaryFile');
 - Encapsuler dans une **fonction UC** pour gouverner l'usage : `CREATE FUNCTION correct_grammar(text STRING) RETURNS STRING RETURN ai_query(...)` puis `GRANT EXECUTE ON FUNCTION ... TO ...`.
 - Le prompt est une chaîne : la concaténation avec `||` / `concat` porte la donnée de la ligne ; ce sont les `modelParameters` qui doivent rester constants.
 
-## failOnError response errorMessage
+## Gérer les erreurs : failOnError, response et errorMessage
+
 | `failOnError` | Type de retour | Ligne en erreur côté endpoint |
 |---|---|---|
 | `true` (défaut) | Réponse parsée (type du modèle / `returnType`) | **Toute la requête échoue** |
@@ -84,21 +86,23 @@ FROM silver_tickets_enriched WHERE category_raw.errorMessage IS NOT NULL;
 - Les AI Functions gèrent des **retries** internes, mais pas à l'infini : les erreurs persistantes (limites de débit, timeouts, contenu refusé) remontent par ligne.
 - Suivi d'exécution : le **query profile** (ouvert depuis le SQL editor) affiche une section *AI Query* : inférences réussies / échouées, temps total de requêtes (la doc cite DBR 16.1 ML+).
 
-## ai_classify ai_extract ai_mask
+## Les fonctions spécialisées : ai_classify, ai_extract, ai_mask
 ### Panorama des fonctions spécialisées
+
 | Fonction | Signature | Retour |
 |---|---|---|
-| `ai_analyze_sentiment` | `(content)` | `positive` / `negative` / `neutral` / `mixed` ; `NULL` si non détectable (Public Preview) |
+| `ai_analyze_sentiment` | `(content)` | `positive` / `negative` / `neutral` / `mixed` ; `NULL` si non détectable |
 | `ai_classify` | `(content, labels [, options])` | v1.0 `STRING` ; v2.x `VARIANT` |
 | `ai_extract` | `(content, labels ou schema [, options])` | v1.0 `STRUCT` ; v2.x `VARIANT` |
 | `ai_mask` | `(content, labels [, options])` | v1.0 `STRING` ; v2.0 `VARIANT` |
-| `ai_summarize` | `(content [, max_words])` | `STRING` ; **50 mots** par défaut, `0` = sans limite (Public Preview) |
+| `ai_summarize` | `(content [, max_words])` | `STRING` ; **50 mots** par défaut, `0` = sans limite |
 | `ai_translate` | `(content, to_lang)` | `STRING` |
 | `ai_fix_grammar`, `ai_gen(prompt)`, `ai_similarity(a, b)` | — | `STRING` / score |
 | `ai_parse_document` | `(content [, options])` | `VARIANT` (`document.pages`, `document.elements`, `error_status`, `metadata`) |
 | Autres | `ai_forecast`, `ai_top_drivers`, `ai_embed` (Beta), `ai_detect_anomalies` (Beta), `ai_transcribe` (Beta), `vector_search` | — |
 
 ### ai_classify
+
 | | v1.0 (legacy) | v2.0 / **v2.1 (recommandée)** |
 |---|---|---|
 | `content` | `STRING` | `STRING` ou `VARIANT` (sortie d'`ai_parse_document` / `ai_extract`) |
@@ -117,7 +121,7 @@ SELECT ai_classify(body, ARRAY('bug', 'billing', 'feedback')) AS label FROM silv
 ```
 - v2.0 → v2.1 **non compatible en sortie** (`response` = liste d'objets avec `value`).
 - `content NULL` en v2.x → `VARIANT` non nul avec `response` et `error_message` `null` : tester `is_variant_null(c:response)`.
-- Version par défaut : **déduite des types d'entrée, repli sur 1.0** ; **fixe `version` explicitement** en production (une montée de version change le type de retour).
+- Version par défaut : **déduite des types d'entrée, repli sur 1.0** ; **fixe `version` explicitement** en production (`'2.1'`, recommandée) : une montée de version change le type de retour.
 
 ### ai_extract
 - v1.0 : `ai_extract(text, array('person', 'location'))` → `STRUCT` (une valeur par label).
@@ -126,6 +130,7 @@ SELECT ai_classify(body, ARRAY('bug', 'billing', 'feedback')) AS label FROM silv
 - Ni `ai_classify` ni `ai_extract` ne s'utilisent dans une **vue** (doc).
 
 ### ai_mask
+
 | | v1.0 (défaut, Public Preview) | v2.0 (Beta, recommandée pour du neuf) |
 |---|---|---|
 | Activation | — | `options => map('version', '2.0')` + preview *Ai Mask V2* activée par un admin |
@@ -133,6 +138,7 @@ SELECT ai_classify(body, ARRAY('bug', 'billing', 'feedback')) AS label FROM silv
 | Jeton | `[MASKED]` | `[NAME]`, `[NAME_1]`, `[NAME_2]`… |
 | Retour | `STRING` | `VARIANT` (`:response::string`) |
 | Erreur ligne | `NULL` | `response = NULL` + `error_message` |
+
 - Sans l'option `version`, des noms de classifiers passés en argument sont traités comme des **labels v1.0** (`[MASKED]`).
 - Un `response` nul **ne signifie pas** « pas de donnée sensible » : filtrer sur `error_message`. Angle conformité (détection / masquage PII dans un pipeline, masques de colonnes) : [05 — Pipeline PII](../06-security-compliance/05-pipeline-pii.md).
 
@@ -148,24 +154,42 @@ FROM parsed;
 ```
 - `ai_parse_document` : entrée **BINARY** ; PDF, JPG/PNG, TIFF, DOC/DOCX, PPT/PPTX ; **≤ 500 pages** (sinon `pageRange`), **≤ 100 Mo** ; DBR **17.3+** ; options `imageOutputPath`, `descriptionElementTypes`, `pageRange` ; coûts sous `AI_FUNCTIONS`.
 
-## pas de warehouse Classic
+## Prérequis et statut des fonctions
+
 | Contexte | AI Functions |
 |---|---|
 | SQL warehouse **Classic** | **Non disponible** |
 | SQL warehouse **Pro** / **Serverless** | Oui |
 | Serverless compute (notebooks, jobs, pipelines) | Oui |
-| Cluster classique | DBR **15.4 LTS+** (bientôt 17.3 LTS+, 18.2+ recommandé) |
+| Cluster classique | DBR **15.4 LTS+** (17.3 LTS annoncé, 18.2+ recommandé) |
 | Workspace | Région supportant Model Serving / l'inférence batch des AI Functions ; ESC : vérifier la conformité régionale |
 | Endpoint | `CAN QUERY` pour celui qui définit la requête |
+
 - Utilisables en SQL, notebooks, **Lakeflow pipelines**, jobs et **Structured Streaming**. Tâche de job *AI Function* (Beta) et API asynchrone (Beta) pour `ai_parse_document`, `ai_extract`, `ai_classify`.
 - **UDF Python + `requests`** vers un endpoint : pas de gouvernance UC, pas de parallélisation / retries gérés, sérialisation Python → mauvaise réponse face à `ai_query`.
 
-## streaming table une fois
-### Où placer l'inférence
+### Statut, versions et DBR minimum (état de la doc au 21/12/2026)
+
+| Fonction | Statut | Version sans option `version` | DBR minimum |
+|---|---|---|---|
+| `ai_query` | Aucune mention de preview sur la page de référence | — | 15.4 LTS+ |
+| `ai_classify`, `ai_extract` | **GA** depuis le 11 juin 2026 ; v1.0 = interface legacy | Déduite des types d'entrée, **repli sur 1.0** | 15.4 LTS+ |
+| `ai_mask` | **Public Preview** (v1.0) ; v2.0 en **Beta** | **1.0** | 15.4 LTS+ |
+| `ai_analyze_sentiment`, `ai_summarize` | **Public Preview** | — | 15.4 LTS+ |
+| `ai_parse_document` | Pas de statut sur la page de référence | Schéma de sortie `'2.0'` | **17.3+** (serverless : environnement 3+) |
+
+- Historique `ai_classify` / `ai_extract` : signatures v2 en Public Preview le 27 mars 2026, GA le 11 juin 2026 (description des labels, multilabel, schéma imbriqué, citations, scores de confiance).
+- Version par défaut : ne dis pas « v1.0 par défaut » pour `ai_classify` / `ai_extract`. Les exemples v1.0 de la doc passent un `ARRAY` de labels sans option ; les exemples à labels JSON sans option renvoient `metadata.version = 2.0`. Seul `ai_mask` tourne toujours en v1.0 sans option.
+- Pour toutes les AI Functions, la doc annonce que **17.3 LTS** deviendra le minimum (sans date) et recommande **18.2+**.
+- Paramètres d'`ai_query` : `returnType` facultatif dès 15.2, `failOnError` et `modelParameters` dès 15.3, `responseFormat` dès 15.4 LTS.
+
+## Où placer l'inférence : une streaming table, une inférence par ligne
+### Comparaison des objets Lakeflow
+
 | Objet Lakeflow | Comportement avec une fonction IA | Verdict |
 |---|---|---|
 | **Streaming table** (`FROM STREAM(...)`) | Chaque nouvelle ligne source traitée **une fois** | Recommandé pour l'enrichissement |
-| Materialized view | Le refresh incrémental n'accepte pas les fonctions non déterministes (hors fonctions de temps dans un `WHERE`) → risque de **recalcul complet** et de ré-inférence de tout l'historique (cas précis d'`ai_query` non documenté) | À éviter |
+| Materialized view | Le refresh incrémental refuse les fonctions non déterministes (sauf fonctions de temps dans un `WHERE`) ; une fonction IA y est traitée comme telle → risque de **recalcul complet** et de ré-inférence de l'historique | À éviter |
 | Vue temporaire | Recalculée à chaque lecture | À éviter |
 
 ```python
@@ -186,14 +210,55 @@ def silver_tickets_enriched():
 - Les performances ne passent pas linéairement de très petits à très gros volumes (doc).
 
 ### Coûts
+
 | `system.billing.usage` | Fonctions |
 |---|---|
 | `billing_origin_product = 'MODEL_SERVING'`, `product_features.model_serving.offering_type = 'BATCH_INFERENCE'` | `ai_query`, `ai_embed`, `ai_similarity`, `ai_analyze_sentiment`, `ai_summarize`, `ai_translate`, `ai_fix_grammar`, `ai_mask` |
 | `billing_origin_product = 'AI_FUNCTIONS'` (filtre `product_features.ai_functions.ai_function`) | `ai_classify`, `ai_extract`, `ai_parse_document`, `ai_search`… |
 | Pas d'inférence séparée | `ai_forecast`, `ai_detect_anomalies`, `ai_predict_class`, `ai_predict_value`, `ai_top_drivers` (compute de la requête) |
+
 - Le compute qui exécute la requête est **toujours** facturé en plus. Attribution : jointure avec `system.workflow.jobs`, `system.lakeflow.pipelines`, `system.compute.warehouses` (voir [01 — Tables système](../04-monitoring-alerting/01-tables-systeme.md)).
 
+## Évaluer la qualité d'un agent IA (objectif léger de la section 4)
+L'objectif officiel est en section 4 : « Use Databricks Lakehouse alerts to monitor […] AI agent quality […] ». L'examen teste donc surtout l'**alerte** ; il faut savoir d'où vient le score de qualité. La chaîne : **traces MLflow → scorers (juges LLM ou code) → feedback attaché à chaque trace → alerte SQL sur un taux** (alerte : [04 — Alertes SQL](../04-monitoring-alerting/04-alertes-sql.md)).
+
+### En développement : mlflow.genai.evaluate
+```python
+import mlflow
+from mlflow.genai.scorers import RelevanceToQuery, Safety, Correctness
+
+results = mlflow.genai.evaluate(
+    data=eval_dataset,        # lignes {inputs, expectations} ; EvaluationDataset, liste de dicts ou DataFrame
+    predict_fn=my_agent,      # point d'entrée de l'agent, appelé avec **inputs
+    scorers=[RelevanceToQuery(), Safety(), Correctness()])   # Correctness lit les expectations
+```
+- Dataset : `inputs` (obligatoire), `expectations` (vérité terrain, facultative), `outputs` / `trace` seulement si l'on évalue des réponses déjà produites (« answer sheet », sans `predict_fn`).
+- Résultat : un **evaluation run** dans l'expérience MLflow, avec une trace par ligne annotée par chaque juge ; on compare deux versions de l'agent run contre run. Prérequis : `mlflow[databricks]>=3.1.0`.
+- MLflow 3 remplace l'ancienne Mosaic AI Agent Evaluation (MLflow 2) : `mlflow.evaluate()` devient `mlflow.genai.evaluate()`, et les juges ne sont plus choisis automatiquement.
+
+### Les juges LLM et leurs critères
+
+| Juge (scorer prédéfini) | Ce qu'il vérifie | Vérité terrain requise |
+|---|---|---|
+| `RelevanceToQuery` | La réponse traite la question posée | Non |
+| `Safety` | Pas de contenu nuisible ou toxique | Non |
+| `RetrievalGroundedness` | La réponse s'appuie sur le contexte récupéré (hallucination) | Non |
+| `RetrievalRelevance` | Le contexte récupéré concerne la question | Non |
+| `Correctness` | La réponse concorde avec la réponse de référence | **Oui** (`expectations`) |
+| `RetrievalSufficiency` | Le contexte contient les faits de la réponse de référence | **Oui** |
+| `Guidelines` | Respect de critères écrits en langage naturel (ton, format, périmètre) | Non |
+| `ToolCallCorrectness` / `ToolCallEfficiency` | Appels d'outils pertinents / sans redondance | Oui / Non |
+
+- Variantes : `ExpectationsGuidelines` (critères propres à chaque exemple), juges **multi-tours** sur une conversation (`ConversationCompleteness`, `UserFrustration`…), **juges LLM personnalisés** ou **scorers en code Python** quand les juges prédéfinis ne suffisent pas.
+
+### En production : monitoring puis alerte
+- Les mêmes scorers tournent sur un **échantillon du trafic** (Beta) : `Safety().register(name="safety")` puis `.start(sampling_config=ScorerSamplingConfig(sample_rate=0.7))`.
+- Un job évalue les scorers actifs toutes les **15 min** par défaut (réglable de 1 à 60 min) ; **20 scorers** au plus par expérience ; les évaluations s'attachent aux traces (onglet *Traces*, dashboards de monitoring).
+- L'alerte Lakehouse interroge ces résultats (taux de réponses jugées correctes ou sûres) et notifie sous un seuil : voir [04 — Alertes SQL](../04-monitoring-alerting/04-alertes-sql.md).
+- À ne pas confondre : `ai_query` **produit** des inférences dans un pipeline ; MLflow **juge** la qualité des réponses d'un agent.
+
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réponse |
 |---|---|
 | Sentiment, résumé, traduction, masquage | Fonction spécialisée |
@@ -204,6 +269,7 @@ def silver_tickets_enriched():
 | Ne pas casser le batch sur quelques erreurs | `failOnError => false` + table de rejeu |
 | Historique + flux quotidien, coût minimal | Streaming table |
 | Requête sur warehouse Classic | Passer en Pro / Serverless |
+| Mesurer la qualité des réponses d'un agent | `mlflow.genai.evaluate` + juges LLM ; en production, scorers sur échantillon + alerte SQL |
 
 ## Pièges d'examen
 - UDF Python appelant l'endpoint avec `requests` au lieu d'`ai_query` / d'une fonction spécialisée.
@@ -216,6 +282,9 @@ def silver_tickets_enriched():
 - Croire que `failOnError => false` absorbe toute erreur : seules les erreurs d'endpoint par ligne.
 - Laisser `ai_classify` / `ai_extract` sans `version` : le type de retour dépend de la version déduite.
 - `ai_mask` v2.0 sans `map('version','2.0')` : traité en v1.0 (`[MASKED]`).
+- Dire que `ai_classify` / `ai_extract` sont « v1.0 par défaut » : la version est déduite des types d'entrée (repli 1.0).
+- Évaluer un agent avec `ai_query` ou une UDF maison : la réponse attendue est `mlflow.genai.evaluate` + juges LLM, puis une alerte SQL.
+- `Correctness` sans réponses de référence (`expectations`) : ce juge en a besoin ; `RelevanceToQuery`, `Safety`, `Guidelines` non.
 
 ## Questions flash
 1. Quelle famille de fonctions IA la doc recommande-t-elle d'essayer en premier ?
@@ -278,6 +347,18 @@ Chaque ligne source n'est inférée qu'une fois ; une MV avec fonction non déte
 `system.billing.usage` avec `billing_origin_product = 'AI_FUNCTIONS'`.
 </details>
 
+11. Quel juge MLflow vérifie qu'une réponse s'appuie sur le contexte récupéré, et lequel exige une réponse de référence ?
+<details><summary>Réponse</summary>
+
+`RetrievalGroundedness` (hallucination) ; `Correctness` exige des `expectations` (vérité terrain).
+</details>
+
+12. Version de `ai_mask` sans option `version`, et statut de `ai_classify` en décembre 2026 ?
+<details><summary>Réponse</summary>
+
+`ai_mask` tourne en v1.0 (Public Preview) ; `ai_classify` est GA depuis le 11 juin 2026.
+</details>
+
 ## Sources
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query — syntaxe, paramètres, défauts, versions DBR, `failOnError`, `system.ai.*`, `CAN QUERY`, Classic exclu
 - https://docs.databricks.com/aws/en/large-language-models/ai-functions — familles, recommandation, prérequis, facturation (`MODEL_SERVING` / `AI_FUNCTIONS`), pipelines, batch, préfixe `databricks-`
@@ -289,3 +370,9 @@ Chaque ligne source n'est inférée qu'une fois ; une MV avec fonction non déte
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_summarize — 50 mots, 0 = sans limite
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_analyze_sentiment — quatre valeurs
 - https://docs.databricks.com/aws/en/ldp/incremental-refresh — fonctions non déterministes et refresh incrémental
+- https://docs.databricks.com/aws/en/release-notes/product/2026/june — `ai_classify` et `ai_extract` GA (11 juin 2026) ; https://docs.databricks.com/aws/en/release-notes/product/2026/march — signatures v2 en Public Preview (27 mars 2026)
+- https://www.databricks.com/sites/default/files/2026-10/Databricks-Certified-Data-Engineer-Professional-Exam-Guide-9-Oct-2026.pdf — libellé de l'objectif « AI agent quality » (section 4)
+- https://docs.databricks.com/aws/en/mlflow3/genai/eval-monitor/concepts/eval-harness — `mlflow.genai.evaluate`, champs du dataset, evaluation run
+- https://docs.databricks.com/aws/en/mlflow3/genai/eval-monitor/concepts/judges/ — juges prédéfinis et vérité terrain
+- https://docs.databricks.com/aws/en/mlflow3/genai/eval-monitor/production-monitoring — monitoring de production (Beta), 15 min, 20 scorers
+- https://docs.databricks.com/aws/en/mlflow3/genai/agent-eval-migration — passage d'Agent Evaluation (MLflow 2) à MLflow 3

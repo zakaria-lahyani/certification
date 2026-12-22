@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « UDF » de la mind map de [01 — Code Python & SQL](../01-code-python-sql.md). Section(s) du guide officiel : **Section 1 — Developing Code for Data Processing using Python and SQL**, objectif « Develop User-Defined Functions (UDFs) using Pandas, Python, and SQL, including Unity Catalog functions for the given constraints ».
 
 ## L'essentiel en 5 lignes
-- Ordre de préférence : **fonction native Spark > SQL UDF > Pandas UDF > Python UDF ligne à ligne**. La doc : fonctions natives et SQL UDF = options les plus efficaces ; Pandas UDF **jusqu'à 100x** plus rapides qu'une Python UDF.
-- **Session UDF** (`@udf`, `@pandas_udf`, `spark.udf.register`) : vit dans la SparkSession, non gouvernée, invisible depuis un SQL warehouse. **Fonction UC** (`CREATE FUNCTION catalog.schema.f`) : gouvernée (`EXECUTE`), découvrable, appelable depuis un SQL warehouse **pro / serverless**.
-- UC Python UDF : `LANGUAGE PYTHON`, sandbox isolée, dépendances via **`ENVIRONMENT (dependencies = '[...]', environment_version = '...')`** ; batch (`PARAMETER STYLE PANDAS` + `HANDLER`) GA, DBR ≥ 16.3 sur classic.
-- Serverless : les PySpark UDF tournent dans des sandboxes de **1 GiB** de mémoire, **non configurable** ; pas de broadcast variables dans les UDF (serverless et standard access mode).
-- Les UDF doivent gérer **NULL elles-mêmes** : Spark ne garantit pas l'ordre d'évaluation, un `WHERE x IS NOT NULL` ou un `CASE WHEN` ne protège pas l'UDF.
+- Principe : plus le calcul reste dans la JVM, plus il est rapide. **Natif > SQL UDF > Pandas UDF > Python UDF**.
+- UDF de session (`@udf`, `@pandas_udf`) : non gouvernée, invisible depuis un SQL warehouse. Fonction UC : `EXECUTE`, découvrable, appelable en SQL.
+- UC Python UDF : sandbox isolée, dépendances via `ENVIRONMENT (dependencies, environment_version)` ; version batch avec `PARAMETER STYLE PANDAS` + `HANDLER`.
+- Serverless : sandbox UDF limitée à **1 GiB**, non configurable ; pas de broadcast variables (serverless et standard access mode).
+- Une UDF gère **NULL elle-même** : Spark ne garantit pas l'ordre d'évaluation, un `WHERE x IS NOT NULL` ne la protège pas.
 
-## natif puis SQL UDF
+## D'abord le natif, puis la SQL UDF
 ### Toujours chercher le natif d'abord
 - Les fonctions natives s'exécutent dans la JVM / Photon, sans sérialisation vers Python, et sont optimisées par Catalyst (pushdown, codegen).
 - Exemples de « fausses UDF » : `log1p`, `regexp_extract`, `split`, `transform` / `filter` / `aggregate` (fonctions d'ordre supérieur sur tableaux), `from_json`, `try_cast`, `date_trunc`, `sha2`, `ai_query`.
@@ -34,13 +34,14 @@ SELECT * FROM main.utils.orders_of(42);
 - Usage typique : logique SQL réutilisable, **fonctions de row filter / column mask** (voir [06 — ABAC](../06-security-compliance/03-abac.md)), standardisation d'une règle métier.
 - Fonctionne **partout**, y compris SQL warehouses classiques.
 
-## Pandas UDF vectorisee
+## Pandas UDF : le calcul Python vectorisé
 ### Principe
-- Données transférées par **Apache Arrow** en lots, traitées avec pandas / numpy : coût de sérialisation amorti.
+- Données transférées par **Apache Arrow** en lots, traitées avec pandas / numpy : coût de sérialisation amorti. La doc annonce **jusqu'à 100x** plus rapide qu'une Python UDF ligne à ligne ; fonctions natives et SQL UDF restent les options les plus efficaces.
 - Taille de lot : `spark.sql.execution.arrow.maxRecordsPerBatch`, défaut **10 000** lignes ; **sans effet en serverless** (géré par la plateforme) et sur standard access mode DBR 13.3 LTS à 14.2.
 - Scalar Python UDF et Pandas UDF : supportées **DBR 13.3 LTS+ pour tous les access modes**.
 
 ### Les quatre formes (type hints)
+
 | Forme | Signature | Usage |
 |---|---|---|
 | Series → Series | `pd.Series, ... -> pd.Series` | Transformation vectorisée dans `select` / `withColumn` |
@@ -73,6 +74,7 @@ df.groupBy("store").agg(median_amount("amount").alias("med"))
 ```
 
 ### API pandas sur DataFrame (sans `@pandas_udf`)
+
 | API | Rôle |
 |---|---|
 | `df.groupBy(k).applyInPandas(f, schema)` | Un DataFrame pandas **par groupe** → DataFrame pandas (tout le groupe en mémoire) |
@@ -97,7 +99,7 @@ spark.sql("SELECT squared_sql(id) FROM range(10)")
 - **Arrow-optimized Python UDF** : `@udf("long", useArrow=True)` (Spark ≥ 3.5) ou conf `spark.sql.execution.pythonUDF.arrow.enabled` : réduit la sérialisation, reste ligne à ligne côté Python.
 - Limites standard access mode / serverless : **pas de broadcast variables**, pas d'instance profiles dans les UDF ; sur shared ≤ 14.2 pas d'accès Git folders / workspace files / volumes.
 
-## UC Python ENVIRONMENT
+## Fonctions Python Unity Catalog et clause ENVIRONMENT
 ### Fonction Python gouvernée
 ```sql
 CREATE OR REPLACE FUNCTION main.utils.norm_phone(p STRING)
@@ -127,6 +129,7 @@ df.withColumn("phone_e164", expr("main.utils.norm_phone(phone)"))
 ```
 
 ### Clause `ENVIRONMENT`
+
 | Élément | Règle |
 |---|---|
 | `dependencies` | Chaîne contenant une **liste** au format pip : PyPI, fichiers de **volumes UC** (`/Volumes/...`), URL publiques (autorisées par les règles réseau) |
@@ -137,12 +140,13 @@ df.withColumn("phone_e164", expr("main.utils.norm_phone(phone)"))
 | Internet depuis serverless SQL warehouse | Requiert la fonctionnalité *isolated-workload networking* (Public Preview) |
 
 ### Exigences et sécurité
+
 | Point | Règle |
 |---|---|
 | Compute | SQL warehouse **serverless ou pro** (les classic SQL warehouses échouent), cluster **DBR 13.3 LTS+**, serverless |
 | Créer | `USE CATALOG` + `USE SCHEMA` + `CREATE FUNCTION` sur le schéma ; `READ VOLUME` sur les volumes de dépendances |
 | Appeler | `EXECUTE` sur la fonction + `USE CATALOG` / `USE SCHEMA` ; avec `environment_version` ≥ 6, pas besoin de `READ VOLUME` |
-| Isolation | Sandbox **sans accès au système de fichiers ni aux services internes** ; UDF d'un même propriétaire et d'une même session partagent un environnement par défaut (DBR 18.1+ selon la page UC, 17.1+ selon la page batch : à vérifier), `STRICT ISOLATION` pour `eval`/`exec`, fichiers locaux, état global |
+| Isolation | Sandbox **sans accès au système de fichiers ni aux services internes** ; `STRICT ISOLATION` pour une UDF qui utilise `eval`/`exec`, des fichiers locaux ou un état global |
 | Réseau | TCP/UDP ports **80, 443, 53** en serverless ou standard access mode |
 | Secrets / credentials | Clause `SECRETS` (env. version ≥ 6), clause `CREDENTIALS` (service credentials, `databricks.service_credentials.getServiceCredentialsProvider()`) |
 | `DETERMINISTIC` | À déclarer si même entrée = même sortie, sans effet de bord ; permet le cache de résultats sur SQL warehouse. UDF non déterministe dans un agrégat → `AGGREGATE_FUNCTION_WITH_NONDETERMINISTIC_EXPRESSION` |
@@ -172,6 +176,7 @@ $$;
 - Initialisation coûteuse au niveau du module (une fois par environnement).
 
 ### Autres fonctions UC
+
 | Type | Note |
 |---|---|
 | UC Python UDTF | Une ligne → plusieurs lignes / colonnes ; DBR **17.1+** |
@@ -179,6 +184,7 @@ $$;
 | UDAF | Scala (dedicated access mode, DBR 14.2 LTS+) ou Series → scalaire pandas ; **session uniquement** |
 
 ## Tableaux de comparaison / de décision
+
 | Type | Exécution | Gouvernance | SQL warehouse | Cas d'usage |
 |---|---|---|---|---|
 | Fonction native | JVM / Photon | — | Oui | Toujours en premier |
@@ -270,6 +276,9 @@ Jusqu'à 100x plus rapide, grâce à Arrow qui réduit le coût de sérialisatio
 
 Erreur `AGGREGATE_FUNCTION_WITH_NONDETERMINISTIC_EXPRESSION`. Déclarer `DETERMINISTIC` si c'est vrai, ou passer par une sous-requête.
 </details>
+
+## Points non confirmés
+- Partage par défaut d'un même environnement entre les UDF d'un même propriétaire dans une même session : la page UC indique DBR 18.1+, la page batch DBR 17.1+. Les deux pages divergent.
 
 ## Sources
 - https://docs.databricks.com/aws/en/udf/ — comparatif des types d'UDF, recommandations, « up to 100x »

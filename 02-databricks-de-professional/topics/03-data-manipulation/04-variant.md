@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « VARIANT » de la mind map de [03 — Data Manipulation](../03-data-manipulation.md). Section(s) du guide officiel : **Section 3 — Data Manipulation** (« Develop a model and query semi-structured data using the VARIANT data type and related functions (e.g., parse_json, variant_get) »).
 
 ## L'essentiel en 5 lignes
-- `VARIANT` = JSON stocké en **binaire encodé**, sans schéma déclaré ; type et fonctions SQL en DBR **15.3+**, tables Delta avec variant en DBR **15.4 LTS+** (table feature `variantType`, upgrade de protocole) ; Iceberg **v3** seulement.
-- Créer : `parse_json` (lève `MALFORMED_RECORD_IN_PARSING`) ou **`try_parse_json`** (renvoie `NULL`) ; Auto Loader `singleVariantColumn` (JSON 15.3+, CSV/XML 16.4+).
-- Lire : `payload:a.b[0]::type`, `variant_get(v, '$.a.b', 'type')` ; chemins **sensibles à la casse** ; chemin absent → `NULL`, mauvais type → **`INVALID_VARIANT_CAST`** (sauf `try_variant_get` / `try_cast`).
-- Interdits sur un `VARIANT` : **`GROUP BY`, `ORDER BY`, `DISTINCT`, `UNION`/`INTERSECT`/`EXCEPT`, partition, clé de clustering / Z-order, colonne générée** ; pas de stats min/max ; `[*]` non supporté. Valeur max **128 Mio** (16 Mio en DBR ≤ 17.1).
-- **Shredding** (DBR **17.3+**) : champs fréquents stockés en colonnes Parquet ; auto sur `CREATE TABLE` (pas `CREATE OR REPLACE` ni `ALTER`) ; existant via `REORG TABLE t APPLY (SHRED VARIANT)` ; stats / data skipping : DBR **18.1+** recommandé.
+- **Principe** : `VARIANT` stocke du JSON en binaire sans schéma déclaré ; lecture rapide de tout champ, mais cast obligatoire avant de grouper ou trier.
+- Créer avec `try_parse_json` (`NULL` si JSON invalide) plutôt que `parse_json` (erreur) ; type en DBR 15.3+, tables en 15.4 LTS+.
+- Lire avec `payload:a.b[0]::type` ou `variant_get` ; chemins sensibles à la casse ; chemin absent → `NULL`, mauvais type → erreur, sauf `try_*`.
+- Interdits sur un `VARIANT` : `GROUP BY`, `ORDER BY`, `DISTINCT`, opérateurs ensemblistes, partition, clustering ; `[*]` non supporté.
+- Le **shredding** (DBR 17.3+) range les champs fréquents en colonnes Parquet ; automatique sur `CREATE TABLE`, `REORG` pour l'existant.
 
-## Pourquoi VARIANT
+## Pourquoi choisir VARIANT
+
 | Option | Stockage | Schéma | Lecture d'un champ | Quand |
 |---|---|---|---|---|
 | `STRING` + `:` / `from_json` / regex | Texte | Re-parsé à chaque requête | Lente | Archivage brut uniquement |
@@ -24,8 +25,9 @@ CREATE TABLE main.bronze.events (id BIGINT, ingest_ts TIMESTAMP, payload VARIANT
 ALTER TABLE main.bronze.legacy SET TBLPROPERTIES ('delta.feature.variantType' = 'supported');  -- table existante
 ```
 - L'activation **upgrade le protocole d'écriture** de la table : des clients Delta externes anciens peuvent ne plus la lire / écrire.
+- Versions : type et fonctions SQL en DBR **15.3+** ; lecture et écriture de tables Delta avec variant en DBR **15.4 LTS+** ; tables Iceberg : format **v3** seulement.
 
-## try_parse_json
+## Créer un VARIANT : parse_json et try_parse_json
 ### parse_json vs try_parse_json
 ```sql
 SELECT parse_json('{"key": 123, "data": [4, 5, "str"]}');   -- {"data":[4,5,"str"],"key":123}
@@ -39,7 +41,7 @@ SELECT id, try_parse_json(raw) AS payload FROM main.bronze.raw_events;
 - En pipeline : `try_parse_json` + expectation `payload IS NOT NULL` (drop ou quarantaine) au lieu d'un `parse_json` qui ferait échouer tout le batch sur une seule ligne sale (voir [06 — Expectations](06-expectations.md)). Pour garder la ligne brute fautive : conserver aussi la colonne `raw`.
 - PySpark (Spark 4 / DBR récents) : `F.parse_json("raw")`, `F.try_parse_json("raw")`.
 
-### Ingestion directe (angle ingestion résumé)
+### Ingestion directe avec Auto Loader
 Le détail des formats et d'Auto Loader est dans [01 — Formats](../02-ingestion-acquisition/01-formats.md). L'essentiel pour la manipulation :
 ```python
 (spark.readStream.format("cloudFiles")
@@ -55,6 +57,7 @@ Le détail des formats et d'Auto Loader est dans [01 — Formats](../02-ingestio
 COPY INTO main.bronze.events_raw FROM '/Volumes/main/raw/events'
 FILEFORMAT = JSON FORMAT_OPTIONS ('singleVariantColumn' = 'payload');
 ```
+
 | Règle `singleVariantColumn` | Valeur |
 |---|---|
 | Formats / versions | JSON DBR 15.3+ ; CSV et XML DBR 16.4+ |
@@ -63,10 +66,12 @@ FILEFORMAT = JSON FORMAT_OPTIONS ('singleVariantColumn' = 'payload');
 | `rescuedDataColumn` | **Non supporté** |
 | Enregistrement malformé ou > 16 Mo | Traité comme corrompu → `corruptRecordColumn` en mode `PERMISSIVE` |
 | Recommandation | Auto Loader plutôt que `COPY INTO` |
+
 - Kafka : `parse_json(CAST(value AS STRING))`. CSV / XML vers une colonne existante : `from_csv`, `from_xml`.
 
-## chemin sensible casse
+## Interroger : des chemins sensibles à la casse
 ### Syntaxe des chemins
+
 | Syntaxe | Rôle |
 |---|---|
 | `payload:user` | Champ de premier niveau (`:`) |
@@ -78,6 +83,7 @@ FILEFORMAT = JSON FORMAT_OPTIONS ('singleVariantColumn' = 'payload');
 | `variant_get(payload, '$.user.id', 'bigint')` | Chemin JSONPath + type (littéraux `STRING`) |
 
 ### Règles de casse et de NULL
+
 | | Colonne JSON `STRING` | Colonne `VARIANT` |
 |---|---|---|
 | `col:Owner` vs `col:owner` | **Insensible** à la casse | **Sensible** à la casse |
@@ -101,8 +107,9 @@ FROM t;
 - `is_variant_null(v)` (DBR 15.3+) est vrai **seulement** pour un `null` JSON encodé ; pour un `NULL` SQL, utiliser `IS NULL`.
 - Remplacer `[*]` : `variant_explode` (section suivante) ou cast du tableau : `CAST(payload:items AS ARRAY<STRUCT<sku STRING, qty INT>>)` puis `transform(...)`.
 
-## try_variant_get
+## Extraire et caster : variant_get et try_variant_get
 ### Extraction et cast
+
 | Fonction | Chemin absent | Valeur présente mais non convertible |
 |---|---|---|
 | `payload:a::int` / `CAST` | `NULL` | Erreur `INVALID_VARIANT_CAST` |
@@ -133,7 +140,7 @@ SELECT schema_of_variant_agg(payload) FROM bronze.events;        -- union sur to
 ```
 - Types conflictuels sans type commun → `VARIANT` (et non `STRING` comme pour l'inférence JSON classique). Utile pour **écrire le `CAST` vers `STRUCT`** d'une table silver.
 
-## variant_explode LATERAL
+## Exploser un tableau : variant_explode avec LATERAL
 ```sql
 SELECT e.id, x.pos, x.key, x.value:sku::string AS sku, x.value:qty::int AS qty
 FROM bronze.events e,
@@ -149,8 +156,9 @@ FROM bronze.events e,
 - Explosions imbriquées : enchaîner deux `LATERAL variant_explode(...)`.
 - PySpark : `spark.tvf.variant_explode(...)`, et jointure latérale avec `.outer()` pour un champ imbriqué.
 
-## pas de GROUP BY
+## Les restrictions : pas de GROUP BY sur un VARIANT
 ### Restrictions
+
 | Interdit sur une colonne `VARIANT` | Contournement |
 |---|---|
 | `GROUP BY`, `ORDER BY`, `DISTINCT` | Caster : `GROUP BY payload:country::string` |
@@ -168,17 +176,19 @@ SELECT payload:device.os::string AS os, count(*) FROM silver.events GROUP BY ALL
 - Collecter un `VARIANT` côté driver en PySpark n'est pas possible directement : `to_json(v)` en SQL puis `json.loads` (cas documenté pour `ai_parse_document`) ; en Python, `VariantVal.toPython()` / `toJson()`.
 
 ### Limites de taille
+
 | Contexte | Limite |
 |---|---|
 | Valeur variant (table) | **128 Mio** ; **16 Mio** en DBR ≤ 17.1 |
 | Ingestion `singleVariantColumn` (doc d'ingestion) | 16 Mo, au-delà → enregistrement corrompu |
 
-## shredding DBR 17.3
+## Le shredding : accélérer la lecture (DBR 17.3+)
 ### Principe
 - Le **variant shredding** stocke les champs fréquents d'un `VARIANT` comme des **colonnes Parquet séparées** : moins d'I/O pour lire un champ, meilleure compression ; le reste reste encodé en binaire.
 - Lecture / écriture de tables shreddées : DBR **17.3+** ; collecte de stats et **data skipping** sur variant : DBR **18.1+** recommandé.
 
 ### Activation
+
 | Cas | Shredding |
 |---|---|
 | `CREATE TABLE` avec ≥ 1 colonne `VARIANT` (DBR 17.3+) | **Automatique** |
@@ -198,6 +208,7 @@ SHOW TBLPROPERTIES main.silver.events;                         -- vérifier delt
 - Bonne pratique documentée : extraire en colonnes typées les champs très **filtrés / joints**, garder le `VARIANT` pour le reste ; le shredding améliore le reste sans le figer.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse |
 |---|---|
 | JSON de forme variable, extraction rapide sans schéma | `VARIANT` (`parse_json` / `try_parse_json`) |

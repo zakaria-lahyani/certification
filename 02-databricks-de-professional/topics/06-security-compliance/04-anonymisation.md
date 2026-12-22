@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Anonymisation » de la mind map de [06 — Security & Compliance](../06-security-compliance.md). Section(s) du guide officiel : **Section 6 — Ensuring Data Security and Compliance**, objectif « Apply anonymization and pseudonymization methods -- such as hashing, tokenization, suppression, and generalization -- to confidential data (e.g., using column masks and related Unity Catalog features) ».
 
 ## L'essentiel en 5 lignes
-- **Pseudonymisation** (RGPD art. 4(5)) : hachage salé / HMAC, tokenisation, chiffrement → la donnée n'est plus attribuable **sans information conservée à part** (sel, clé, vault) ; elle **reste personnelle** (RGPD, droit à l'effacement compris).
-- **Anonymisation** : ré-identification impossible par des moyens raisonnables → **hors RGPD** ; s'obtient par **suppression** + **généralisation** des identifiants **et des quasi-identifiants** (code postal + date de naissance + sexe), avec un objectif de **k-anonymity**.
-- Hachage **sans sel** d'une donnée à faible entropie (email, téléphone, NIR) = retrouvable par dictionnaire : **MD5/SHA nu ≠ anonymisation**. Sel/clé dans un **secret scope** : `sha2(concat(secret('pii-keys','hash_salt'), email), 256)` ou `hex(hmac(key, email))` (**DBSQL / DBR 19+**).
-- **Column mask / policy ABAC = contrôle d'accès**, pas une transformation : la donnée stockée reste en clair (propriétaire, exemptés, accès aux fichiers). Pour anonymiser, **transformer dans le pipeline** (bronze → silver).
-- Doc RGPD Databricks : « Complete deletion is the safest option, because obfuscation can leave a risk of reidentification. »
+- **Principe : pseudonymiser garde un moyen de ré-identifier (sel, clé, vault), donc la donnée reste personnelle ; anonymiser supprime ce moyen.**
+- Pseudonymisation : hachage salé ou HMAC, tokenisation, chiffrement. Le RGPD s'applique toujours, droit à l'effacement compris.
+- Anonymisation : supprimer et généraliser identifiants et quasi-identifiants jusqu'à la k-anonymity ; la donnée sort alors du RGPD.
+- Hachage sans sel d'un email ou d'un téléphone : retrouvable par dictionnaire. Le sel ou la clé vit dans un secret scope.
+- Column mask ou policy ABAC = contrôle d'accès, pas anonymisation : la donnée stockée reste en clair. Pour anonymiser, transformer dans le pipeline.
 
 ## Panorama des techniques
+
 | Technique | Exemple SQL | Réversible ? | Joignable ? | Statut RGPD | Implémentation UC typique |
 |---|---|---|---|---|---|
 | **Hachage salé / HMAC** | `sha2(concat(secret('pii-keys','hash_salt'), email), 256)` ; `hex(hmac(key, email))` | Non (sauf force brute si pas de sel) | **Oui** (déterministe) | Pseudonymisation | Colonne calculée par le pipeline bronze → silver ; sel dans un secret scope |
@@ -18,8 +19,9 @@
 | **Généralisation** | `date_trunc('MONTH', dob)`, `floor(age/10)*10`, `left(zip, 2)` | Non | Par tranche | Anonymisation (si k-anonymity atteinte) | Colonne transformée en gold, ou masque qui renvoie la tranche |
 | **Masquage dynamique** | Column mask / policy ABAC | Selon l'utilisateur | Selon l'utilisateur | **Contrôle d'accès** | La donnée stockée reste en clair |
 
-## Hachage salé ou HMAC
+## Hachage salé ou HMAC : une clé stable mais non réversible
 ### Fonctions disponibles
+
 | Fonction | Sortie | Disponibilité | Usage |
 |---|---|---|---|
 | `sha2(expr, bitLength)` | Hex `STRING` ; `bitLength` ∈ 224, 256, 384, 512 (0 = 256) | Toutes versions courantes | Hachage avec sel concaténé |
@@ -52,7 +54,7 @@ SELECT d.candidate
 FROM dict d JOIN prod.silver.events e ON sha2(d.candidate, 256) = e.email_sha_unsalted;
 ```
 
-## Tokenisation vault
+## Tokenisation : un jeton et une table de correspondance (vault)
 ### Principe
 - Remplacer la valeur par un **token aléatoire** (`uuid()`), sans lien mathématique avec elle ; la correspondance vit dans un **vault** (table Delta) dans un **schéma isolé**, lisible seulement par le SP de tokenisation et l'équipe privacy.
 - **Réversible** (détokenisation via le vault) → pseudonymisation.
@@ -88,7 +90,7 @@ GRANT EXECUTE ON FUNCTION prod.pii_vault.detokenize TO `privacy_team`;
 - Variante : column mask qui renvoie le token pour tous, sauf `is_account_group_member('privacy_team')`.
 - Le vault est la donnée la plus sensible du lakehouse : catalogue/schéma isolé, workspace binding, audit (`system.access.audit`).
 
-## Suppression
+## Suppression : ne pas propager l'attribut
 - **Supprimer** = ne pas propager l'attribut : colonne absente du `SELECT` silver/gold, `NULL`, constante (`'***'`), ou redaction partielle.
 - Pour du **texte libre** (notes, tickets) : regex pour les formats connus, ou `ai_mask` (IA, Public Preview), voir [05 — Pipeline PII](05-pipeline-pii.md).
 - **Suppression de lignes** : retirer les individus dont la combinaison de quasi-identifiants est trop rare (outliers) pour atteindre la k-anonymity.
@@ -104,7 +106,8 @@ FROM prod.bronze_pii.customers;
 - `mask()` n'est **pas unique** : beaucoup d'emails donnent le même résultat → inutilisable comme clé de jointure.
 - Redaction partielle (domaine de l'email, 4 derniers chiffres) laisse de l'information : ce n'est pas forcément de l'anonymisation.
 
-## Généralisation
+## Généralisation : réduire la précision
+
 | Attribut | Généralisation | SQL |
 |---|---|---|
 | Date de naissance | Mois, année, tranche d'âge | `date_trunc('MONTH', dob)`, `year(dob)`, `floor(datediff(current_date(), dob) / 3650) * 10` |
@@ -139,10 +142,12 @@ SELECT CAST(aes_decrypt(unbase64(email_enc), unbase64(secret('pii-keys', 'aes_ke
 FROM prod.silver.customers;
 ```
 - `aes_encrypt(expr, key [, mode [, padding [, iv [, aad]]]])` : DBSQL / **DBR 10.4 LTS+** (CBC, `iv`, `aad` : 13.3 LTS+) ; clé de **16, 24 ou 32 octets** (AES-128/192/256) ; mode par défaut **GCM** ; retour `BINARY`.
-- ECB/CBC exigent le padding PKCS ; GCM exige `NONE`. GCM sans IV fourni : IV aléatoire, donc chiffré **non déterministe** (à vérifier) → non joignable.
+- Padding par défaut : `NONE` pour GCM, `PKCS` pour ECB et CBC. `iv`, s'il est fourni, fait 12 octets en GCM et 16 en CBC.
+- Pour une clé de jointure, préférer le hachage salé ou le token : ce sont eux qui sont conçus comme identifiants stables.
 - **Crypto-shredding** : chiffrer avec une clé par personne (ou par lot) et détruire la clé rend la donnée illisible partout, y compris dans les anciennes versions Delta (complément, pas substitut, à la purge : [06 — Purge RGPD](06-purge-rgpd.md)).
 
-## Pseudonyme reste personnel
+## Une donnée pseudonymisée reste personnelle
+
 | Question | Pseudonymisation | Anonymisation |
 |---|---|---|
 | Ré-identification possible ? | Oui, avec l'information conservée à part | Non, par des moyens raisonnables |
@@ -153,8 +158,10 @@ FROM prod.silver.customers;
 
 - Une table pseudonymisée **partagée** avec un tiers reste une donnée personnelle ; le partenaire doit respecter le RGPD.
 - La pseudonymisation **réduit le risque** et sert de mesure de sécurité, elle ne sort pas du périmètre.
+- Doc RGPD Databricks : « Complete deletion is the safest option, because obfuscation can leave a risk of reidentification. » La suppression complète reste la voie la plus sûre.
 
 ### Masquer n'est pas anonymiser
+
 | | Column mask / ABAC | Transformation dans le pipeline |
 |---|---|---|
 | Donnée stockée | **En clair** | Transformée |
@@ -172,6 +179,7 @@ ALTER TABLE prod.silver.contacts ALTER COLUMN email SET MASK prod.sec.email_pseu
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Technique |
 |---|---|
 | Jointures stables entre tables, sans retrouver l'email | **Hachage salé / HMAC** (sel secret) |
@@ -253,6 +261,9 @@ Supprimer l'entrée du **vault** (puis purger physiquement, `VACUUM`), en plus d
 
 16, 24 ou 32 octets ; mode **GCM** par défaut.
 </details>
+
+## Points non confirmés
+- `aes_encrypt` en mode GCM sans `iv` fourni tirerait un IV aléatoire, ce qui rendrait le chiffré non déterministe, donc non joignable. La page de référence ne décrit pas ce comportement.
 
 ## Sources
 - https://docs.databricks.com/aws/en/security/privacy/gdpr-delta — suppression complète plus sûre que l'obfuscation (pseudonymisation, masquage)

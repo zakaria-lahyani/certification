@@ -2,19 +2,20 @@
 > Fiche détaillée du sujet « Liquid Clustering » de la mind map de [09 — Data Modeling](../09-data-modeling.md). Section(s) du guide officiel : **Section 9 — Data Modeling** (objectif 1 : « …aligning clustering to relationship access patterns… »).
 
 ## L'essentiel en 5 lignes
-- Liquid Clustering (GA sur Delta en **DBR 15.4 LTS+**, Iceberg managé en **DBR 16.4 LTS+**) remplace partitionnement et `ZORDER` : clés modifiables sans réécrire, clustering **incrémental**, recommandé pour **toutes les nouvelles tables**.
-- Clés = colonnes de **filtre** les plus fréquentes puis **clés étrangères** de jointure ; **4 clés maximum** ; deux colonnes très corrélées → une seule ; les clés doivent avoir des **statistiques** (32 premières colonnes par défaut).
-- `CLUSTER BY AUTO` : sur table **managée UC** avec **Predictive Optimization**, Databricks choisit et fait évoluer les clés d'après l'historique des requêtes (DBR 15.4 LTS+ recommandé).
-- `ALTER TABLE t CLUSTER BY (...)` **ne réécrit rien** ; `OPTIMIZE t FULL` (**DBR 16.0+**) reclusterise l'existant ; `OPTIMIZE t` simple est **incrémental** ; `CLUSTER BY NONE` désactive.
-- Le clustering à l'écriture ne se déclenche qu'au-delà de **16 × la taille cible de fichier** (ex. 4 Go pour une cible de 256 Mo) : il faut un `OPTIMIZE` régulier (ou Predictive Optimization).
+- Principe : Liquid Clustering regroupe les données selon des **clés modifiables sans réécriture** ; c'est le layout recommandé pour toutes les nouvelles tables.
+- Clés : d'abord les colonnes de **filtre**, puis les **clés étrangères** de jointure ; **4 au maximum**, chacune avec statistiques (32 premières colonnes).
+- `CLUSTER BY AUTO` : sur table **managée UC** avec **Predictive Optimization**, Databricks choisit les clés d'après l'historique des requêtes.
+- `ALTER TABLE ... CLUSTER BY` **ne réécrit rien** ; `OPTIMIZE FULL` (**DBR 16.0+**) reclusterise l'historique ; `OPTIMIZE` simple est **incrémental**.
+- Clustering à l'écriture seulement au-delà de **16 × la taille cible** de fichier : prévoir un `OPTIMIZE` régulier ou Predictive Optimization.
 
-## Principe et versions
+## Principe et versions de Liquid Clustering
 ### Ce que change Liquid Clustering
 - Les données sont regroupées physiquement selon les clés (courbe de remplissage d'espace multi-dimensionnelle) : les fichiers ont des plages min/max étroites sur les clés, d'où un **data skipping** efficace.
 - Contrairement aux partitions : pas de répertoires, pas de seuil de cardinalité, pas de petits fichiers par valeur, et les clés se **changent** sans réécriture immédiate.
 - Contrairement au Z-order : **incrémental** (seules les données non clusterisées sont réécrites), et maintenu automatiquement par Predictive Optimization.
 
 ### Versions à retenir
+
 | Capacité | Version |
 |---|---|
 | Liquid Clustering GA (Delta) | DBR **15.4 LTS+** |
@@ -29,13 +30,13 @@
 | `clusterBy` DataFrame / DeltaTable API | DBR 14.3 LTS+ (`DataFrameWriterV2` : 14.2+) |
 | `OPTIMIZE ... EXTENDED` | **Beta** (DBR 19+, à activer par un admin dans *Previews*) |
 
-### Protocole
+## Protocole et compatibilité des clients (approfondissement)
 - Une table Delta clusterisée utilise **writer version 7** et **reader version 3** ; pas de downgrade possible.
 - Lecture possible par tout client Delta qui supporte les **deletion vectors** ; les tables Iceberg se lisent par l'**Iceberg REST Catalog**.
 - Tables créées en DBR 14.1+ : **checkpoint V2** par défaut (lecture/écriture DBR 13.3 LTS+).
 - Deletion vectors et row tracking activés par défaut : ils donnent la **row-level concurrency** (moins de conflits entre écritures et clustering). Les désactiver est possible mais augmente les conflits.
 
-## Filtres et clés étrangères
+## Choisir les clés : filtres puis clés étrangères
 ### Choisir les clés : l'ordre de priorité
 1. Les colonnes les plus utilisées dans les **filtres** (`WHERE sale_date BETWEEN ...`, `WHERE region = ...`).
 2. Les **clés étrangères** de la table de faits utilisées en **jointure** avec les dimensions (`customer_sk`, `product_sk`).
@@ -66,17 +67,18 @@ GROUP BY c.region;
 - Les dimensions, petites, sont souvent **broadcastées** : les clusteriser compte moins (sauf grosse dimension filtrée par attribut).
 
 ### Types supportés comme clés
+
 | Supporté | Non supporté |
 |---|---|
 | `DATE`, `TIMESTAMP`, `TIMESTAMP_NTZ` (DBR 14.3 LTS+), `STRING`, entiers, `FLOAT`/`DOUBLE`/`DECIMAL` | Types complexes (`STRUCT`, `MAP`, `ARRAY`) en tant que tels |
 | **Champs de struct** par notation pointée, à toute profondeur : `CLUSTER BY (struct_col.nested.field)` | Éléments de map ou d'array |
 
-## Max 4 clés
+## Quatre clés au maximum
 - **4 clés au maximum** par table.
 - Sous **10 To**, plus de clés **ralentit les filtres sur une seule colonne** : la doc cite 4 clés moins performantes que 2. L'écart devient négligeable quand la table grossit.
 - Deux colonnes **très corrélées** (`order_date` et `ship_date`, `city` et `zip_code`) : n'en garder **qu'une**.
-- Chaque clé doit avoir des **statistiques** collectées : par défaut les **32 premières colonnes**. Une clé placée en 40e position exige d'ajuster `delta.dataSkippingNumIndexedCols` ou `delta.dataSkippingStatsColumns` (nom des propriétés à vérifier dans ton runtime).
-- L'ordre des clés dans `CLUSTER BY` n'est pas une priorité (contrairement au clustering hiérarchique ci-dessous) (à vérifier).
+- Chaque clé doit avoir des **statistiques** collectées : par défaut les **32 premières colonnes**. Une clé placée en 40e position exige d'ajuster `delta.dataSkippingStatsColumns` (liste de colonnes, prioritaire) ou `delta.dataSkippingNumIndexedCols` (nombre de colonnes).
+- L'ordre des clés dans `CLUSTER BY` est **libre** et ne fixe aucune priorité ; seul le clustering hiérarchique ci-dessous ordonne des clés.
 
 ### Clustering hiérarchique (DBR 17.1+)
 - Propriété `delta.liquid.hierarchicalClusteringColumns` : liste ordonnée de clés **de faible cardinalité** qui priment (comportement proche d'une partition, sans répertoires).
@@ -87,7 +89,7 @@ ALTER TABLE events SET TBLPROPERTIES ('delta.liquid.hierarchicalClusteringColumn
 ALTER TABLE events UNSET TBLPROPERTIES ('delta.liquid.hierarchicalClusteringColumns');
 ```
 
-## CLUSTER BY AUTO
+## Clés automatiques : CLUSTER BY AUTO
 ### Syntaxe
 ```sql
 CREATE OR REPLACE TABLE prod.gold.fact_sales (...) CLUSTER BY AUTO;
@@ -107,6 +109,7 @@ ALTER TABLE prod.gold.fact_sales CLUSTER BY NONE;
 ```
 
 ### Conditions et comportement
+
 | Point | Règle |
 |---|---|
 | Tables | **Managées UC** Delta (DBR 15.4 LTS+) ; Iceberg managé **v3** (DBR 18 LTS+) ; **pas** Iceberg v2 ; pas les tables externes |
@@ -117,10 +120,9 @@ ALTER TABLE prod.gold.fact_sales CLUSTER BY NONE;
 | Vérifier | `DESCRIBE TABLE` / `SHOW TBLPROPERTIES` : `clusterByAuto = true`, `clusteringColumns` = clés courantes ; onglet *History* de Catalog Explorer, ligne `AUTO LIQUID` « Not applied » pour la raison d'un saut |
 | Piège | `CREATE OR REPLACE TABLE` **sans** `CLUSTER BY AUTO` désactive le mode automatique et **perd** les clés : le répéter dans le `REPLACE` |
 
-- La doc table managée indique que les nouvelles tables avec Predictive Optimization reçoivent le clustering automatique par **mises à niveau automatiques** (périmètre exact à vérifier).
 - Conversion d'une table partitionnée managée : `ALTER TABLE t REPLACE PARTITIONED BY WITH CLUSTER BY AUTO` (DBR 18.1+).
 
-## OPTIMIZE FULL après changement
+## Changer les clés : OPTIMIZE FULL
 ### Changer ou retirer les clés
 ```sql
 ALTER TABLE prod.gold.fact_sales CLUSTER BY (customer_sk, product_sk);  -- métadonnées seulement
@@ -140,6 +142,7 @@ ALTER TABLE prod.gold.fact_sales CLUSTER BY NONE;                        -- futu
 
 ### Clustering à l'écriture et OPTIMIZE régulier
 Opérations qui clusterisent à l'écriture : `INSERT INTO`, `CTAS` / `RTAS`, `COPY INTO` depuis Parquet, `write.mode("append")`. Seulement si le volume de la transaction dépasse **16 × la taille cible de fichier** :
+
 | Table | Taille cible | Seuil de clustering à l'écriture |
 |---|---|---|
 | Managée UC < 640 Go | 64 Mo | 1 Go |
@@ -149,7 +152,7 @@ Opérations qui clusterisent à l'écriture : `INSERT INTO`, `CTAS` / `RTAS`, `C
 - Streaming : clustering à l'écriture seulement si `spark.databricks.delta.liquid.eagerClustering.streaming.enabled = true`, et si une des 5 dernières mises à jour dépasse le seuil.
 - `MERGE` n'est pas dans la liste : les données mergées attendent le prochain `OPTIMIZE`.
 - Sans Predictive Optimization, la doc suggère un `OPTIMIZE` toutes les **1 à 2 heures** sur les tables très mises à jour ; avec PO, **désactiver** les jobs `OPTIMIZE` planifiés.
-- Le tableau de clustering à l'écriture donne 64 Mo pour une table managée UC < 640 Go alors que la page de taille de fichier donne 256 Mo sous 2,56 To : la cible des tables managées est gérée par Databricks (voir [03 — Compaction](03-compaction.md)).
+- Les tables managées UC ont une cible de fichier gérée par Databricks, plus petite pour les petites tables (64 Mo sous 640 Go) que l'autotuning général (256 Mo sous 2,56 To) : voir [03 — Compaction](03-compaction.md).
 
 ### Autres créations
 ```sql
@@ -164,6 +167,7 @@ ALTER TABLE existing_unpartitioned CLUSTER BY (col1);    -- activer sur une tabl
 Le topic 05 couvre le data skipping, les deletion vectors, Predictive Optimization et la lecture du query profile (fichiers élagués) : voir [05 — Layout](../05-cost-performance/02-layout.md).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Action |
 |---|---|
 | Nouvelle table managée UC, accès mal connus | `CLUSTER BY AUTO` |
@@ -253,10 +257,14 @@ N'en garder **qu'une** comme clé.
 Sans répéter `CLUSTER BY AUTO`, le mode automatique est désactivé et les clés choisies sont perdues.
 </details>
 
+## Points non confirmés
+- Clustering automatique des **nouvelles tables managées** par « mises à niveau automatiques » avec Predictive Optimization : mentionné sur la page des tables managées, périmètre exact non précisé.
+
 ## Sources
 - https://docs.databricks.com/aws/en/delta/clustering — versions, 4 clés, 10 To, stats, `OPTIMIZE FULL`, seuils de clustering à l'écriture, clustering hiérarchique, conversion, protocole
 - https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering — `CLUSTER BY AUTO`, prérequis, sélection des clés, piège `CREATE OR REPLACE`
 - https://docs.databricks.com/aws/en/sql/language-manual/delta-optimize — syntaxe `OPTIMIZE`, `FULL`, `FULL WHERE`, `EXTENDED` (Beta), ZORDER incompatible
 - https://docs.databricks.com/aws/en/optimizations/predictive-optimization — OPTIMIZE automatique, choix des clés auto, conflits
 - https://docs.databricks.com/aws/en/tables/managed — clustering automatique des tables managées
+- https://docs.databricks.com/aws/en/delta/data-skipping — `delta.dataSkippingStatsColumns`, `delta.dataSkippingNumIndexedCols`
 - https://docs.databricks.com/aws/en/ldp/best-practices/dimensional-modeling — clés hash déconseillées pour le clustering

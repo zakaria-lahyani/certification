@@ -1,26 +1,29 @@
 # Surveiller les jobs dans l'UI Lakeflow Jobs — Databricks DE Professional
-> Fiche détaillée du sujet « Jobs UI » de la mind map de [04 — Monitoring and Alerting](../04-monitoring-alerting.md). Section(s) du guide officiel : **Section 4 — Monitoring and Alerting** (use Lakeflow Jobs UI and Jobs API to monitor job status and performance metrics).
+> Fiche détaillée du sujet « Jobs UI » de la mind map de [04 — Monitoring and Alerting](../04-monitoring-alerting.md). Libellés exacts du guide officiel (oct. 2026) : **Section 4 — Monitoring and Alerting**, « Use Lakeflow Jobs UI and Jobs API to monitor job status and performance metrics » ; en lien avec la **Section 1**, « Create and automate ETL workloads using Lakeflow Jobs via the UI, API, and CLI ».
 
 ## L'essentiel en 5 lignes
-- **Jobs & Pipelines** : liste avec le résultat des **5 derniers runs** ; onglet **Runs** global : graphe des runs terminés sur **48 h**, **Top 5 error types**, liste filtrable sur **60 jours** ; par job : **matrix view** (barre = durée, cellule = tâche, couleur = statut) et list view.
-- Détail d'un run : vues **Graph**, **Timeline** (tâches longues, chevauchements) et **List** ; survoler *Duration* décompose en **Queued / Waiting for resources / Library installation / Running**.
-- Onglet **Metrics** d'une tâche streaming (**Public Preview**) : backlog seconds / bytes / records / files selon la source, max par minute sur **48 h** ; jobs **serverless** : lignes lues/écrites, nombre de requêtes et **performance insights**.
-- **Health rules** (`health.rules`, `op` = `GREATER_THAN` seulement) : `RUN_DURATION_SECONDS` = *Warning* de durée, **prévient** sans arrêter ; `STREAMING_BACKLOG_BYTES|RECORDS|SECONDS|FILES` (Public Preview) : moyenne sur **10 min**, renvoi toutes les **30 min**.
-- **Timeout tue** : `timeout_seconds` (0 = aucun, défaut) passe le run en **Timed Out** et s'applique **à chaque retry** ; une health rule seule ne stoppe jamais rien.
+- L'UI des jobs sert à voir puis agir : tendance (matrix view), goulot (Timeline), cause (détail du run), réparation (Repair run), prévention (notifications).
+- Historique de **60 jours**. Onglet Runs : graphe sur **48 h**, **Top 5 error types**. Matrix view : hauteur = durée, couleur = statut.
+- Survoler *Duration* décompose le run : **Queued**, **Waiting for resources**, **Library installation**, **Running**. La Timeline montre tâches longues et chevauchements.
+- **Repair run** relance les tâches en échec et leurs dépendantes, avec des paramètres modifiables ; seulement pour un job d'au moins deux tâches.
+- Une **health rule** prévient sans arrêter (`GREATER_THAN` seul) ; un **timeout** arrête le run, et s'applique à chaque retry.
 
-## Matrix view 60 jours
+## Où regarder : liste des jobs, onglet Runs, matrix view
 ### Où regarder quoi
+
 | Écran | Contenu | Usage |
 |---|---|---|
 | Liste **Jobs & Pipelines** | Créateur, trigger, **5 derniers runs** ; filtres nom/ID/tags (≤ 5 tags), type, owner, favoris, run-as (≤ 2 valeurs) | Vue d'ensemble, repérer un job rouge |
 | Onglet **Runs** (tous jobs et pipelines) | Runs en cours et récents, y compris lancés par Airflow ou ADF ; graphe *Finished runs count* (48 h) ; **Top 5 error types** ; filtres statut, error code, run-as, run ID, dates | Incident transverse : « tout casse depuis 2 h ? » |
-| Runs d'un job : **matrix view** | Une colonne par run : barre = durée totale (plus haute = plus long), cellules = statut de chaque tâche | Tendance de durée, tâche instable |
+| Runs d'un job : **matrix view** | Ligne *Run total duration* : une barre par run, plus haute = plus long. Ligne *Tasks* : une cellule par tâche, colorée selon le statut. Survol : début, durée, cluster, statut | Tendance de durée, tâche instable |
 | Runs d'un job : **list view** | Début, run ID, trigger, durée, statut, error code, paramètres ; annulation des runs actifs ou en file | Retrouver un run précis, *Go to the latest successful run* |
 
+- Dans l'onglet Runs, un avertissement s'affiche quand un run dépasse sa durée attendue (health rule `RUN_DURATION_SECONDS`).
 - Le graphe des 48 h n'apparaît qu'en filtrant sur **Jobs** ou **Pipelines** ; un non-admin doit choisir Run as = **me**. On peut sélectionner une plage en glissant sur le graphe.
 - Les runs `runs/submit` n'ont pas de job : les chercher par **Run ID**, run-as ou date.
 
 ### Couleurs de la matrix view
+
 | Couleur | Statut |
 |---|---|
 | Vert | Succès |
@@ -36,10 +39,11 @@
 - **Lineage** : avec UC, le panneau du job affiche le nombre de tables amont et aval (lien vers Catalog Explorer).
 - Jobs déployés par un **bundle** : en lecture seule dans l'UI par défaut ; *Disconnect from source* permet d'éditer, mais le bundle n'est pas mis à jour.
 
-L'analyse d'un run en échec (lire l'erreur, la stack trace, les logs, la Spark UI) est dans [08 — Diagnostic](../08-debugging-deploying/01-diagnostic.md), et la relance des seules tâches en échec dans [08 — Repair run](../08-debugging-deploying/03-repair-run.md). Ici on **surveille** et on **prévient**.
+L'analyse d'un run en échec (lire l'erreur, la stack trace, les logs, la Spark UI) est dans [08 — Diagnostic](../08-debugging-deploying/01-diagnostic.md), et la version API du repair dans [08 — Repair run](../08-debugging-deploying/03-repair-run.md). Ici on **surveille**, on **répare depuis l'UI** et on **prévient**.
 
-## Timeline et Metrics
+## Détail d'un run : Graph, Timeline, durée et métriques
 ### Page de détail d'un run
+
 | Vue | Usage |
 |---|---|
 | **Graph** | DAG ; clic sur une tâche : run-as, trigger, timing, statut, code source, compute (liens vers query history et logs), métriques |
@@ -61,6 +65,7 @@ Survoler **Duration** (run ou tâche) :
 - Dans l'API, les mêmes informations sont dans `queue_duration`, `setup_duration`, `execution_duration`, `run_duration` de `runs/get` ([02 — API CLI SDK](02-api-cli-sdk.md)).
 
 ### Onglet Metrics des tâches streaming (Public Preview)
+
 | Source | Métriques de backlog publiées |
 |---|---|
 | Kafka | bytes, records |
@@ -78,7 +83,27 @@ Survoler **Duration** (run ou tâche) :
 - Démarche : Timeline → tâche la plus longue → comparer lignes lues et nombre de requêtes avec les runs précédents → ouvrir la requête marquée → panneau d'insights / query profile ; bouton *Optimize* (Genie Code) à relire avant d'accepter.
 - Limites : serverless seulement ; **100 premières requêtes** par run de tâche ; métriques de job agrégées sur **50 runs de tâche** au plus.
 
-## Health rules
+## Agir depuis l'UI : relancer et réparer un run
+### Relancer avec d'autres paramètres
+- **Run now with different settings** (flèche à côté de *Run now*, ou bouton dans le tableau des runs actifs) : on remplace les valeurs des paramètres existants, et on peut désélectionner des tâches **pour ce run seulement**. Pour sauter une tâche à chaque run, il faut la désactiver dans les réglages du job.
+
+### Réparer un run en échec (*Repair run*)
+1. **Jobs & Pipelines** → le job → onglet **Runs** → ouvrir le run (colonne *Start time* ou cellule de la matrix view) : page *Job run details*.
+2. Cliquer **Repair run**. La boîte *Repair job run* liste les tâches à relancer : les tâches **non réussies** (en échec, annulées, skipped) ; on peut y ajouter des tâches réussies. Une tâche non terminée ne peut pas être choisie.
+3. Saisir au besoin des **paramètres** : ils **remplacent** les valeurs existantes. Pour revenir à la valeur d'origine lors d'un repair suivant, vider la clé et la valeur.
+4. Valider avec **Repair run**, puis vérifier le résultat dans la matrix view.
+
+Règles à retenir :
+- Le repair relance les tâches non réussies **et leurs tâches dépendantes**, avec les réglages **actuels** du job et des tâches : un chemin de notebook ou un cluster modifié s'applique.
+- Chaque tâche repart **du début** : une tâche non idempotente peut dupliquer des données (préférer overwrite ou `MERGE`).
+- Repair seulement pour un job d'**au moins deux tâches** ; pour un job mono-tâche, *Run now*. Pas de repair d'une **itération** isolée de *For each*.
+- Le graphe de tâches doit être celui du run d'origine : ne pas ajouter, supprimer de tâches ni changer les dépendances avant le repair.
+- On peut réparer un run **encore en cours**, pour ses tâches déjà terminées.
+- Après coup : la matrix view montre réussites et échecs de chaque tâche ; *Duration* va du début du premier run à la fin du dernier repair ; *Task run details* montre l'historique de toutes les exécutions de la tâche. Côté API : `runs/get` avec `include_history` renvoie `repair_history`.
+
+La version API et CLI du repair (`rerun_all_failed_tasks`, `rerun_tasks`, `latest_repair_id`) et les cas avancés sont dans [08 — Repair run](../08-debugging-deploying/03-repair-run.md).
+
+## Prévenir : health rules et notifications
 ### Configuration
 - UI : **Job details → Duration and streaming backlog thresholds** (niveau job) ou **Metric thresholds** dans le panneau de la tâche. *Metric* = *Run duration* → champ **Warning** (durée attendue) et champ **Timeout** (durée maximale) ; ou une métrique de backlog + seuil.
 - API / bundle : `health.rules[]` avec `metric`, `op` (**seulement `GREATER_THAN`**), `value`.
@@ -116,6 +141,7 @@ resources:
 - Attention : backlog streaming **non supporté pour les tâches de pipeline** : alerter sur `flow_progress.metrics.backlog_*` de l'event log ([03 — Event log](03-event-log.md)).
 
 ### Notifications : ce qui part, quand
+
 | Événement | Clé | Remarque |
 |---|---|---|
 | Start | `on_start` | |
@@ -131,7 +157,8 @@ resources:
 - Modifier les notifications : **CAN MANAGE** ou **IS OWNER** sur le job.
 - Payload webhook : `jobs.on_start`, `jobs.on_success`, `jobs.on_failure`, `jobs.on_duration_warning_threshold_exceeded`, avec des liens vers le run et le job. Le contenu Slack/Teams peut changer : pour un schéma stable, webhook utilisateur.
 
-## Timeout tue
+## Arrêter : timeout ou health rule
+
 | Réglage | Effet sur le run | Prévient ? |
 |---|---|---|
 | `timeout_seconds` (job ou tâche) | **Arrête** le run, statut **Timed Out** ; `0` = pas de timeout (défaut) | Via `on_failure` |
@@ -163,6 +190,7 @@ databricks jobs list-runs --job-id 123 --completed-only -o json \
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Solution |
 |---|---|
 | Voir la tendance de durée d'un job | Matrix view |
@@ -175,6 +203,8 @@ databricks jobs list-runs --job-id 123 --completed-only -o json \
 | Retard d'un pipeline streaming | Alerte SQL sur l'event log (`backlog_*`) |
 | Être prévenu à chaque retry | Notifications **de tâche** |
 | Historique > 60 jours | `system.lakeflow.*` |
+| Relancer les seules tâches en échec | **Repair run** (job d'au moins deux tâches) |
+| Lancer une fois avec d'autres paramètres | **Run now with different settings** |
 
 | | UI Jobs | Jobs API | Tables système |
 |---|---|---|---|
@@ -194,6 +224,8 @@ databricks jobs list-runs --job-id 123 --completed-only -o json \
 - Une règle `RUN_DURATION_SECONDS` sur un job continu : se déclenche toujours et ne mesure pas le retard.
 - Lire « Waiting for resources » élevé comme un problème de code : c'est du démarrage de compute (ou mode serverless standard).
 - Penser que le muting des runs skipped au niveau job coupe aussi les notifications de tâche.
+- Chercher *Repair run* sur un job mono-tâche ou pour une seule itération de *For each* : non supporté ; relancer avec *Run now*.
+- Croire que le repair relance seulement la tâche en échec : ses tâches **dépendantes** repartent aussi, avec les réglages actuels du job.
 
 ## Questions flash
 1. Combien de temps l'UI garde-t-elle l'historique des runs ?
@@ -256,10 +288,24 @@ Non : il compte comme un succès ; il faut cocher **Success**.
 Onglet **Runs** de Jobs & Pipelines : tableau **Top 5 error types**.
 </details>
 
+11. Que relance un *Repair run* ?
+<details><summary>Réponse</summary>
+
+Les tâches non réussies (en échec, annulées, skipped) et leurs tâches dépendantes, chacune depuis le début, avec les réglages actuels du job ; les paramètres saisis remplacent les valeurs existantes.
+</details>
+
+12. Comment lancer un job une fois avec d'autres valeurs de paramètres depuis l'UI ?
+<details><summary>Réponse</summary>
+
+**Run now with different settings** (flèche à côté de *Run now*) : les valeurs saisies valent pour ce run.
+</details>
+
 ## Sources
 - https://docs.databricks.com/aws/en/jobs/monitor — liste Jobs & Pipelines, onglet Runs (48 h, Top 5 error types, 60 jours), matrix et list views, Graph / Timeline / List, statuts, For each, lineage
 - https://docs.databricks.com/aws/en/jobs/diagnose-job-performance — phases de durée et remèdes, métriques streaming (Public Preview), insights serverless
 - https://docs.databricks.com/aws/en/jobs/notifications — événements, destinations (3 max), job vs tâche, retries, Succeeded with failures, muting, backlog 10/30 min, pipeline tasks, `awaitTermination`
+- https://docs.databricks.com/aws/en/jobs/repair-job-failures — Repair run depuis l'UI : sélection des tâches, paramètres, dépendantes, limites, historique
+- https://docs.databricks.com/aws/en/jobs/run-now — Run now with different settings
 - https://docs.databricks.com/aws/en/jobs/configure-job — *Duration and streaming backlog thresholds*, Warning vs Timeout, queueing
 - https://docs.databricks.com/aws/en/jobs/configure-task — seuils de tâche, timeout appliqué à chaque retry
 - https://docs.databricks.com/api/workspace/jobs/create — `health.rules` (`GREATER_THAN`), métriques, notifications, `timeout_seconds`, `alert_on_last_attempt`

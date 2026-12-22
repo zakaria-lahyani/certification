@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Materialized views » de la mind map de [09 — Data Modeling](../09-data-modeling.md). Section(s) du guide officiel : **Section 9 — Data Modeling** (objectif 2 : « …leveraging Materialized Views for pre-computed aggregation… ») ; voir aussi la question d'exemple 1 du guide (streaming table vs materialized view).
 
 ## L'essentiel en 5 lignes
-- Une **materialized view** (MV) **stocke** le résultat d'une requête et le **rafraîchit** ; elle reflète les **updates et deletes** de la source (contrairement à une streaming table, qui ne traite que les ajouts) : c'est l'objet des **agrégats gold** lus par les dashboards.
-- Création : SQL warehouse **pro ou serverless**, compute serverless, ou **pipeline** ; une MV autonome crée **son propre pipeline serverless** (facturé en DBU serverless Lakeflow, indépendamment de la taille du warehouse).
-- Refresh **incrémental** : **serverless obligatoire**, sources Delta avec **row tracking** (deletion vectors recommandés), Iceberg managé, MV ou streaming tables ; cassé par `current_timestamp()` hors `WHERE`, CTE récursive, `SUM`/`AVG` sur `FLOAT`/`DOUBLE`, sources volumes / catalogs étrangers.
-- `REFRESH POLICY` (DBR 17.3+) : **`AUTO`** (défaut, modèle de coût), `INCREMENTAL`, **`INCREMENTAL STRICT`** (le refresh **échoue** plutôt que de tout recalculer), `FULL`.
-- Planification : `SCHEDULE EVERY n HOURS` (1-72) / `DAYS` (1-31) / `WEEKS` (1-8), `SCHEDULE CRON ... AT TIME ZONE`, ou `TRIGGER ON UPDATE` (≤ **10 sources**, au plus toutes les **1 min** par défaut) ; limites : pas d'identité, pas de time travel, pas d'`OPTIMIZE`/`VACUUM`.
+- Principe : une materialized view **stocke** le résultat d'une requête et le rafraîchit en reflétant **updates et deletes** : l'objet des agrégats gold.
+- Création sur SQL warehouse **pro ou serverless**, ou en pipeline ; une MV autonome crée **son propre pipeline serverless**, facturé en DBU Lakeflow.
+- **Incrémental** : serverless et sources avec **row tracking** ; cassé par `current_timestamp()` hors `WHERE`, `SUM` sur `DOUBLE`, CTE récursive.
+- `REFRESH POLICY` : `AUTO` par défaut ; **`INCREMENTAL STRICT`** échoue plutôt que de tout recalculer ; `INCREMENTAL` se replie sur un refresh complet.
+- Planification par `SCHEDULE EVERY`, `CRON` ou `TRIGGER ON UPDATE` (**10 sources** max) ; pas d'identité, de time travel, d'`OPTIMIZE` ni de `VACUUM`.
 
-## Pré-calcul stocké
+## Un pré-calcul stocké et rafraîchi
 ### Rôle dans le modèle dimensionnel
 - La requête coûteuse (grosses jointures fait-dimension + agrégations) est exécutée **au refresh**, pas à chaque ouverture de dashboard : les lecteurs lisent un **agrégat prêt**.
 - Une MV est une **table managée UC** : elle se requête comme une table, se gouverne comme une table (grants, lineage, tags), peut être clusterisée.
@@ -34,6 +34,7 @@ FROM prod.gold.fact_sales f
 JOIN prod.gold.dim_customer c ON f.customer_sk = c.customer_sk
 GROUP BY ALL;
 ```
+
 | Clause | Règle |
 |---|---|
 | `OR REPLACE` / `IF NOT EXISTS` | Au plus l'une des deux |
@@ -50,6 +51,7 @@ GROUP BY ALL;
 - Les commentaires de colonnes des tables de base ne se propagent qu'à la **création**.
 
 ### Droits
+
 | Action | Droits |
 |---|---|
 | Créer | `USE CATALOG`, `USE SCHEMA`, **`CREATE MATERIALIZED VIEW`** sur le schema, `SELECT` sur les sources |
@@ -57,13 +59,14 @@ GROUP BY ALL;
 | Lire | `USE CATALOG`, `USE SCHEMA`, `SELECT` sur la MV |
 | Supprimer | Propriétaire ou **`MANAGE`** (`DROP MATERIALIZED VIEW`) |
 
-## Incrémental serverless
+## Refresh incrémental en serverless
 ### Prérequis
 - **Compute serverless** : MV de pipeline configurée en serverless ; MV autonome = pipeline serverless automatique. Sur compute classique, chaque refresh est complet.
 - Sources supportées : tables **Delta**, tables **Iceberg managées UC** (v2 et v3), **materialized views**, **streaming tables**. Tables Iceberg **étrangères** : lisibles mais pas en incrémental.
 - Le **CDF legacy** (`delta.enableChangeDataFeed`) n'est **pas** requis sur les sources.
 
 ### Opérateurs supportés en incrémental
+
 | Supporté | Remarques |
 |---|---|
 | Expressions `SELECT` | Fonctions intégrées **déterministes**, UDF immuables |
@@ -74,6 +77,7 @@ GROUP BY ALL;
 | Expectations | Dans la plupart des cas |
 
 ### Ce qui casse l'incrémental
+
 | Cause | Correction |
 |---|---|
 | `current_date()`, `current_timestamp()`, `now()` dans le `SELECT`, une jointure ou un agrégat | Autorisées **seulement dans un `WHERE` sur une seule table d'entrée** ; retirer `refreshed_at` du `SELECT` |
@@ -95,6 +99,7 @@ FROM event_log(TABLE(prod.gold.sales_daily))
 WHERE event_type = 'planning_information'
 ORDER BY timestamp DESC;
 ```
+
 | Techniques incrémentales | Non incrémentales |
 |---|---|
 | `ROW_BASED`, `PARTITION_OVERWRITE`, `WINDOW_FUNCTION`, `APPEND_ONLY`, `GROUP_AGGREGATE`, `GENERIC_AGGREGATE` | `COMPLETE_RECOMPUTE` (recalcul complet), `NO_OP` (aucun changement source) |
@@ -103,7 +108,7 @@ ORDER BY timestamp DESC;
 - Problèmes typiques : `ROW_TRACKING_NOT_ENABLED`, `PLAN_NOT_INCREMENTALIZABLE`, `INCREMENTAL_PLAN_REJECTED_BY_COST_MODEL` (sous-types : `CHANGESET_SIZE_THRESHOLD_EXCEEDED`, `TABLE_SIZE_THRESHOLD_EXCEEDED`, `SCAN_SELECTIVITY_THRESHOLD_EXCEEDED`, `NUM_JOINS_THRESHOLD_EXCEEDED`, `EXCESSIVE_OPERATOR_NESTING`).
 - Event log, lecture détaillée : voir [04 — Event log](../04-monitoring-alerting/03-event-log.md).
 
-## Row tracking des sources
+## Row tracking sur les sources
 - **Row tracking** donne un identifiant stable et une version de commit à chaque ligne : le moteur sait **quelles lignes** ont changé, y compris en `UPDATE`/`DELETE`/`MERGE`.
 - « Certaines opérations incrémentales exigent le row tracking » : à activer sur **toutes** les sources Delta.
 - **Deletion vectors** : recommandés sur les sources (meilleures performances des changements).
@@ -117,8 +122,9 @@ ALTER TABLE prod.gold.fact_sales SET TBLPROPERTIES (
 - Iceberg managé : v2 et v3 supportés comme sources ; la v3 apporte le row lineage natif.
 - Effacement définitif d'enregistrements dans une MV avec deletion vectors : `REORG TABLE <mv> APPLY (PURGE)` (Public Preview, DBR 15.4+), puis refresh après la rétention (7 jours par défaut, `delta.deletedFileRetentionDuration`) ; la maintenance (`VACUUM`) passe dans les 24 h.
 
-## REFRESH POLICY
+## Politique de refresh et planification
 ### Les 4 politiques (DBR 17.3+ et Databricks SQL)
+
 | Politique | Refresh, incrémental possible | Refresh, incrémental impossible | Création / ré-initialisation |
 |---|---|---|---|
 | **`AUTO`** (défaut) | Modèle de coût : incrémental ou complet | Complet | Complet |
@@ -128,7 +134,7 @@ ALTER TABLE prod.gold.fact_sales SET TBLPROPERTIES (
 
 - `INCREMENTAL STRICT` = garde-fou de coût : une modification de requête ou une source sans row tracking fait **échouer** le refresh au lieu de lancer un recalcul complet coûteux.
 - Causes d'échec citées : `OPERATOR_NOT_SUPPORTED` (jointure complexe), `EXPRESSION_NOT_DETERMINSTIC` (`RAND`).
-- Pour changer la politique d'une MV existante : redéfinir la MV (`CREATE OR REPLACE ... REFRESH POLICY ...`) ; une forme `ALTER ... SET REFRESH POLICY` n'apparaît pas dans la référence `ALTER MATERIALIZED VIEW` actuelle (à vérifier).
+- Pour changer la politique d'une MV existante : la redéfinir (`CREATE OR REPLACE ... REFRESH POLICY ...`) ; `ALTER MATERIALIZED VIEW` n'a pas de clause `REFRESH POLICY` (il gère planning, colonnes, row filter, tags et propriétaire).
 
 ### Refresh à la demande
 ```sql
@@ -148,6 +154,7 @@ ALTER MATERIALIZED VIEW mv_a ALTER SCHEDULE EVERY 1 HOUR;   -- modifier le plann
 ALTER MATERIALIZED VIEW mv_a DROP SCHEDULE;                  -- retirer le planning
 ALTER MATERIALIZED VIEW mv_a ADD TRIGGER ON UPDATE;          -- ajouter un déclenchement (exemple de la doc)
 ```
+
 | Forme | Limites |
 |---|---|
 | `EVERY n HOUR(S)` | 1 ≤ n ≤ 72 |
@@ -156,10 +163,11 @@ ALTER MATERIALIZED VIEW mv_a ADD TRIGGER ON UPDATE;          -- ajouter un décl
 | `CRON` | Quartz à 6 champs (secondes en premier, `?` dans un champ jour) ; sans `AT TIME ZONE`, fuseau de session (erreur s'il n'y en a pas) ; `AT TIME ZONE LOCAL` interdit |
 | `TRIGGER ON UPDATE` | ≤ **10 sources** par MV ; `AT MOST EVERY` ≥ 1 min (défaut 1 min) ; ≤ 1 000 MV/ST en trigger on update ; sources Delta (tables, MV, ST) ou vues managées sur ces tables ; pas les tables OpenSharing |
 
-- La syntaxe exacte de l'intervalle `AT MOST EVERY` (`INTERVAL 15 MINUTES`) est à vérifier dans ta version.
+- `AT MOST EVERY` prend un `INTERVAL` d'au moins 1 minute (exemple de la doc : `ALTER TRIGGER ON UPDATE AT MOST EVERY INTERVAL 1 hour`).
 - Suivi : `DESCRIBE EXTENDED` (Refresh Information), Catalog Explorer, *Jobs & Pipelines* filtré sur le type « MV/ST ».
 
 ## Limites et coûts
+
 | Limite | Détail |
 |---|---|
 | Colonnes d'identité, clés de substitution | **Non supportées** |
@@ -173,6 +181,7 @@ ALTER MATERIALIZED VIEW mv_a ADD TRIGGER ON UPDATE;          -- ajouter un décl
 - Angle coût et incrémental (topic 05) : voir [05 — Incrémental](../05-cost-performance/04-incremental.md) ; MV dans les pipelines (topic 01) : voir [01 — Pipelines](../01-code-python-sql/04-pipelines.md).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Objet |
 |---|---|
 | Agrégat gold lu souvent, doit refléter corrections et suppressions | **Materialized view** |

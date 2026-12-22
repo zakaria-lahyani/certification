@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Governed tags » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (tags as mechanisms for adding metadata to securable objects ; lien avec **Section 6 — Data Security and Compliance** pour ABAC).
 
 ## L'essentiel en 5 lignes
-- Un **governed tag** est une clé de tag définie au **niveau du compte** avec une **tag policy** : liste de **valeurs autorisées** (≤ **500**, ou clé seule), qui peut le **créer** (`CREATE`), le **gérer** (`MANAGE`) et l'**assigner** (`ASSIGN`). **≤ 1 000** governed tags par compte. **GA** depuis avril 2026.
-- Créer : *Catalog → Govern → Governed Tags → Create governed tag*, ou `CREATE GOVERNED TAG k [DESCRIPTION '...'] [VALUES ('a','b')]` (**DBR 18.1+**). Account admins et workspace admins ont `CREATE` par défaut.
-- Assigner un governed tag = **`APPLY TAG`** sur l'objet (+ 2 `USE`) **et `ASSIGN`** sur le tag ; la valeur doit appartenir à la policy. Cadenas dans l'UI.
-- Seuls les governed tags (et system tags) pilotent **ABAC** ; les tags simples sont ignorés.
-- **System tags** = governed tags prédéfinis par Databricks (icône de clé à molette), non modifiables : `system.certification_status` (`certified` / `deprecated`), `class.*` (Data Classification), `system.general_domain`, `ai.*`, `sap.*`.
+- **Principe** : un governed tag est un tag dont la **définition est contrôlée** au niveau du compte : valeurs autorisées et qui peut l'assigner.
+- Trois permissions sur le tag : **`CREATE`** (compte), **`MANAGE`** (modifier, supprimer), **`ASSIGN`** (poser) ; account et workspace admins créent par défaut.
+- Poser un governed tag = `APPLY TAG` sur l'objet (+ 2 `USE`) **et** `ASSIGN` sur le tag ; la valeur doit appartenir à la policy.
+- Seuls les governed tags (et system tags) pilotent **ABAC**. Limites : **1 000** par compte, **500** valeurs par tag. **GA** depuis avril 2026.
+- **System tags**, non modifiables : `system.certification_status` (`certified` / `deprecated`), `class.*` (Data Classification), `system.general_domain`.
 
-## Niveau compte
+## Un tag défini au niveau du compte
 ### Ce que « gouverné » change
+
 | | Tag simple | Governed tag | System tag |
 |---|---|---|---|
 | Défini par | Personne (clé libre) | Principal avec **`CREATE`** au niveau compte | **Databricks** |
@@ -21,6 +22,8 @@
 | Propagation par lineage (Beta) | Non | Oui (si activée) | Oui |
 
 - Objets taguables avec un governed tag : securables UC (catalogs, schemas, tables, colonnes, volumes…) et objets workspace (**apps, dashboards, Genie Agents, notebooks**). **Pas** les SQL warehouses, clusters ni **jobs** (mécanisme de tags séparé).
+- **Statut : GA.** Notes de version du **2 avril 2026** : « Governed tags are generally available ». Le blog Databricks du **13 mai 2026** a annoncé ensemble la GA des governed tags, des politiques ABAC (row filters, column masks) et de Data Classification.
+- Limites : **1 000** governed tags par compte, **500** valeurs autorisées par tag.
 - Visibilité de l'usage : account admins et metastore admins voient l'usage des governed tags sur la page *Data* de **Governance Hub**.
 - Table système **`system.tags.governed_tags`** (Beta) : une ligne par governed tag du compte (créé par un client ou système), colonnes `account_id`, `id`, `tag_key`, `deleted_at`, `change_time` ; filtrer `deleted_at IS NULL` pour les tags actifs.
 
@@ -46,7 +49,7 @@ SHOW GOVERNED TAGS LIKE 'pii*';         -- Tag Key, Id, Description, Values, Cre
 - **Supprimer** un governed tag (`DROP GOVERNED TAG isPii;`, droit `MANAGE`) : les tags **restent** sur les objets mais deviennent **non gouvernés** ; quiconque peut taguer peut alors les modifier.
 - Si le tag est référencé par une **politique ABAC**, les requêtes dans le périmètre de la politique échouent avec **`INVALID_PARAMETER_VALUE.UC_ABAC_UNKNOWN_TAG_POLICY`** : vérifier les politiques **avant** de supprimer.
 
-## Valeurs autorisées
+## Les valeurs autorisées (tag policy)
 - Jusqu'à **500** valeurs par governed tag. « Only these values can be assigned to this tag key. »
 - Pas d'option « valeur libre » documentée : soit une liste, soit clé seule.
 - Modifier (droit **`MANAGE`** sur le tag) :
@@ -55,13 +58,14 @@ ALTER GOVERNED TAG sensitivity_level SET VALUES ('public', 'internal', 'restrict
 ALTER GOVERNED TAG isPii SET VALUES ();                                                 -- devient clé seule
 ALTER GOVERNED TAG pii SET DESCRIPTION 'PII : ssn, ccn, dob, email';
 ```
-- **`SET VALUES` est déclaratif** : la liste fournie **remplace entièrement** l'ancienne ; une valeur oubliée est retirée de la policy. Ce qui arrive aux objets déjà tagués avec une valeur retirée n'est pas précisé par la doc (par analogie avec la création : la valeur resterait mais ne pourrait plus être réassignée, à vérifier).
+- **`SET VALUES` est déclaratif** : la liste fournie **remplace entièrement** l'ancienne ; une valeur oubliée est retirée de la policy.
 - `ALTER GOVERNED TAG` ne documente que `SET DESCRIPTION` et `SET VALUES` (pas d'`ADD VALUES`).
 - En UI : crayon pour la description, **Add value**, ou case à cocher + **Remove value**.
 - Erreur classique : assigner `sensitivity = HIGH` alors que la policy contient `high` (valeurs sensibles à la casse) → refus.
 
-## ASSIGN requis
+## Permissions : CREATE, MANAGE, ASSIGN
 ### Les 3 permissions de governed tag
+
 | Permission | Permet | Portée |
 |---|---|---|
 | **`CREATE`** | Créer de nouveaux governed tags | **Compte** seulement |
@@ -79,7 +83,7 @@ ALTER GOVERNED TAG pii SET DESCRIPTION 'PII : ssn, ccn, dob, email';
 ### Accorder
 - Niveau compte : *Catalog → Govern → Governed Tags → onglet **Account Permissions** → Grant permissions* (il faut `MANAGE` au niveau compte).
 - Sur un tag : *Governed Tags → le tag → onglet **Permissions** → Grant permissions* (il faut `MANAGE` sur le tag).
-- Ces permissions se gèrent **sur le governed tag** (objet de compte), pas sur le securable tagué : la page des permissions ne documente que l'UI ; pas de syntaxe `GRANT ... ON GOVERNED TAG` documentée (à vérifier).
+- Ces permissions se gèrent **sur le governed tag** (objet de compte), pas sur le securable tagué. La doc ne décrit que l'**UI** : aucune syntaxe SQL `GRANT ... ON GOVERNED TAG` n'est documentée.
 
 ### Assigner
 ```sql
@@ -88,6 +92,7 @@ ALTER TABLE prod.crm.contacts ALTER COLUMN email SET TAGS ('pii' = 'email');
 SET TAG ON COLUMN prod.crm.contacts.ssn pii = ssn;
 SET TAG ON TABLE prod.gold.orders `system.certification_status` = `certified`;
 ```
+
 | Situation | Résultat |
 |---|---|
 | `APPLY TAG` + 2 `USE`, tag simple `team = crm` | OK |
@@ -97,7 +102,7 @@ SET TAG ON TABLE prod.gold.orders `system.certification_status` = `certified`;
 | Valeur hors liste (`pii = phone`) | **Refusé** |
 | `MANAGE` sur le catalog sans `ASSIGN` | **Refusé** : `MANAGE` UC ne remplace pas `ASSIGN` |
 
-## Base ABAC
+## Le governed tag, attribut lu par ABAC
 - **Angle de cette fiche** : le governed tag est l'**attribut** que lisent les politiques ABAC ; le tag doit exister, porter la bonne valeur et être assigné aux bons objets.
 - **Résumé de l'autre angle** : une politique ABAC (`CREATE POLICY ... ROW FILTER` / `COLUMN MASK` ... `MATCH COLUMNS has_tag_value('pii', 'email')`) attachée à un catalog ou schema s'applique automatiquement à toute colonne ou table portant le governed tag ; l'héritage des tags de catalog/schema joue pendant l'évaluation. Détails, syntaxe et UDF : [06/03 — ABAC](../06-security-compliance/03-abac.md).
 - DENY policies (Beta, DBR 18 LTS+) : la clause `WHEN` teste des **governed tags** (`has_tag`, `has_tag_value`) pour refuser `MANAGE ACCESS CONTROL` ([05 — Héritage](05-heritage.md)).
@@ -106,8 +111,9 @@ SET TAG ON TABLE prod.gold.orders `system.certification_status` = `certified`;
   - **Propagation** asynchrone (Beta) : une politique ABAC sur un tag propagé ne s'applique qu'une fois le tag apparu.
   - Retirer `ASSIGN` à une équipe n'enlève pas les tags déjà posés.
 
-## Certified deprecated
+## Certification et autres system tags
 ### Le system tag `system.certification_status`
+
 | Valeur | Sens | Icône |
 |---|---|---|
 | `certified` | L'actif « has met internal standards for accuracy, completeness, and trust » | **Coche** (bleue) |
@@ -127,6 +133,7 @@ UNSET TAG ON TABLE main.sales.old_summary `system.certification_status`;
 - Pas de tag « raison de la dépréciation » : l'expliquer dans le **commentaire** ([01](01-commentaires.md)).
 
 ### Autres system tags
+
 | Clé / préfixe | Posé par | Usage |
 |---|---|---|
 | `class.*` (ex. `class.email_address`, `class.us_ssn`, `class.credit_card`) | **Data Classification** (agent, serverless) | Colonnes sensibles détectées ; base de masques ABAC |
@@ -142,14 +149,28 @@ UNSET TAG ON TABLE main.sales.old_summary `system.certification_status`;
 - Un tag de domaine sur un catalog ou un schema est hérité par ses tables.
 - Gestion : `MANAGE DISCOVER` (compte) ou `MANAGE DOMAIN` (un domaine). Voir [04 — Découverte](04-decouverte.md).
 
-## Automatiser
-| Fonction | Statut | Points clés |
+## Automatiser l'assignation et la propagation (approfondissement)
+
+| Fonction | Statut | En bref |
 |---|---|---|
-| **Automate governed tag assignment** | **Beta** | Règles sur tables, colonnes ou volumes (usage, âge, owner, description, tags, lineage, santé d'anomalies) ; certifier, déprécier, rollup de sensibilité ; `USE CATALOG` + `USE SCHEMA` + `APPLY TAG` + `MANAGE` sur le catalog + `ASSIGN` ; **500** cibles max par run, **5** governed tags max par automation, **un** catalog et **un** type d'actif ; mode *Pending review* (dry run) ou *Enabled* ; résultats récurrents sous 24 h |
-| **Tag propagation** | **Beta** (activée dans *Previews*) | Copie les governed tags (system tags inclus) vers les tables **dérivées** via le lineage ; off par défaut, réglée par tag avec `MANAGE` ; `ASSIGN` non requis (opération système) ; tables seulement (pas volumes, ni ST/MV de pipelines) ; serverless ou DBR 19+ ; asynchrone ; compte dans la limite de 50 tags |
+| **Automate governed tag assignment** | **Beta** | Règles qui posent des governed tags : certifier, déprécier, rollup de sensibilité |
+| **Tag propagation** | **Beta** (activée dans *Previews*) | Copie les governed tags vers les tables **dérivées** via le lineage |
 | **Custom classifiers** | **Beta** | Classifieurs personnalisés pour Data Classification |
 
-## Tableaux de comparaison / de décision
+**Automate governed tag assignment**
+- Règles sur tables, colonnes ou volumes : usage, âge, owner, description, tags, lineage, santé d'anomalies.
+- Droits : `USE CATALOG` + `USE SCHEMA` + `APPLY TAG` + `MANAGE` sur le catalog + `ASSIGN`.
+- Limites : **500** cibles max par run, **5** governed tags max par automation, **un** catalog et **un** type d'actif.
+- Modes : *Pending review* (dry run) ou *Enabled* ; résultats récurrents sous 24 h.
+
+**Tag propagation**
+- Copie les governed tags (system tags inclus) le long du lineage ; désactivée par défaut, réglée tag par tag avec `MANAGE`.
+- `ASSIGN` non requis : c'est une opération système.
+- Tables seulement (ni volumes, ni ST/MV de pipelines) ; serverless ou DBR 19+.
+- Asynchrone ; les tags propagés comptent dans la limite de 50 tags par objet.
+
+## Tableaux de décision
+
 | Besoin | Réponse |
 |---|---|
 | Imposer `sensitivity` ∈ {public, internal, restricted} | Governed tag avec 3 valeurs autorisées |
@@ -242,6 +263,9 @@ Les tags restent sur les objets, **non gouvernés** ; une politique ABAC qui le 
 Non : c'est une opération système ; il faut `MANAGE` sur le tag pour l'activer. Fonction en Beta, governed tags seulement.
 </details>
 
+## Points non confirmés
+- Objets déjà tagués avec une valeur retirée par `SET VALUES` : la doc ne dit pas ce qu'ils deviennent. Par analogie avec la création sur une clé existante, la valeur resterait sans pouvoir être réassignée.
+
 ## Sources
 - https://docs.databricks.com/aws/en/admin/governed-tags/ — définition, limites 1 000 / 500 / 256, caractères interdits, system tags et préfixes réservés, objets non supportés (jobs, compute), Governance Hub
 - https://docs.databricks.com/aws/en/admin/governed-tags/manage-governed-tags — création UI et SQL, clé existante, valeurs hors policy, `SET VALUES` déclaratif, suppression et erreur ABAC
@@ -257,3 +281,4 @@ Non : c'est une opération système ; il faut `MANAGE` sur le tag pour l'activer
 - https://docs.databricks.com/aws/en/uc-semantics/domains — domaines groupés par governed tags
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/deny-policies — clause `WHEN` sur governed tags
 - https://docs.databricks.com/aws/en/release-notes/product/2026/april — governed tags GA (2 avril 2026), SQL governed tags (13 avril 2026)
+- https://www.databricks.com/blog/abac-row-filtering-and-column-masking-policies-governed-tags-and-data-classification-are-now — annonce GA commune ABAC, governed tags, Data Classification (13 mai 2026)

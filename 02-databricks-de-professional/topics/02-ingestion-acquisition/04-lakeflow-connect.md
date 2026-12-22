@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Lakeflow Connect » de la mind map de [02 — Data Ingestion & Acquisition](../02-ingestion-acquisition.md). Section(s) du guide officiel : **Section 2 — Data Ingestion & Acquisition** (« *Configure CDC ingestion pipelines from relational database sources, including SQL Server, MySQL, and PostgreSQL, using Lakeflow Connect* »).
 
 ## L'essentiel en 5 lignes
-- **Base OLTP + inserts/updates/deletes + continu + peu de code = Lakeflow Connect** (connecteurs managés CDC) : destination = **streaming tables** Delta gouvernées par UC, **250 tables max** par pipeline, SCD 1 par défaut, SCD 2 en option.
-- **Gateway-based** : connexion UC + **ingestion gateway** sur **compute classique** qui tourne **en continu** (payée même pipeline inactif) + **staging volume** UC (purgé après **30 jours**) + **ingestion pipeline serverless** planifié.
-- **Integrated CDC** : **un seul pipeline** qui extrait à chaque update (pas de gateway continue), référence une connexion UC (`connection_name`) ; SQL Server et MySQL (chemin documenté pour les nouveaux clients MySQL).
-- **Prérequis source** : SQL Server = **Change Tracking** (exige une **PK**, recommandé) ou **CDC** (sans PK) ; MySQL = **binlog `ROW` + `FULL`**, 5.7.44+ ; PostgreSQL (Public Preview) = **`wal_level = logical`**, `pgoutput`, **1 publication + 1 slot par base**, PostgreSQL 13+.
-- **Schéma** : ajout/suppression de colonnes OK, **changement de type non supporté**, renommage = full refresh (SQL Server, PostgreSQL) ou « nouvelle colonne + colonne supprimée » (MySQL) ; un full refresh **efface l'historique SCD 2**.
+- **Principe** : base OLTP + deletes compris + continu + peu de code = **Lakeflow Connect**, qui lit le journal de changements de la base.
+- **Gateway-based** : gateway sur compute classique **continue** (payée même pipeline inactif), staging volume purgé après 30 jours, pipeline serverless planifié.
+- **Integrated CDC** : un seul pipeline qui extrait à chaque update, sans gateway continue ; SQL Server et MySQL (chemin des nouveaux clients MySQL).
+- **Prérequis source** : SQL Server, Change Tracking (PK) ou CDC (sans PK) ; MySQL, binlog `ROW` + `FULL` ; PostgreSQL, `wal_level = logical`.
+- **Destination** : streaming tables Delta, 250 tables par pipeline, SCD 1 par défaut ; changement de type non supporté ; full refresh efface l'historique SCD 2.
 
 ## Où se place Lakeflow Connect
+
 | Besoin | Outil |
 |---|---|
 | Répliquer une base en continu (CDC, deletes inclus) | **Lakeflow Connect** connecteur CDC |
@@ -21,8 +22,9 @@
 - Doc Federation : « *Databricks recommends Lakeflow Connect if performance on higher data volumes and lower latency are priorities* ».
 - Vocabulaire de base (connexion, pipeline d'ingestion, connecteurs SaaS) : [fiche Associate Lakeflow Connect](../../../01-databricks-de-associate/topics/02-ingestion-loading/05-lakeflow-connect.md).
 
-## Gateway classique continue
+## Architecture avec gateway : une capture continue
 ### Composants
+
 | Composant | Rôle | Compute |
 |---|---|---|
 | **Connexion UC** | Securable qui porte les identifiants de la base | — |
@@ -36,7 +38,7 @@
 - **Ne jamais arrêter la gateway manuellement**. Le pipeline d'ingestion, lui, ne supporte **pas** le mode continu : on le **planifie** (job).
 - Réseau : « *Any network path that allows the gateway to reach the database is supported* » (VPN, ExpressRoute, Direct Connect, peering, endpoint public), y compris **cross-cloud**. Pas en Free Edition (compute classique requis).
 
-### Déclaration en bundle (extrait condensé de la doc)
+### Déclaration en bundle (approfondissement)
 ```yaml
 resources:
   pipelines:
@@ -81,11 +83,12 @@ resources:
 - Interfaces : **UI** (*Data Ingestion → SQL Server*), **API**, **Declarative Automation Bundles** (ex-Databricks Asset Bundles), notebook, Terraform. En API, créer d'abord la connexion dans Catalog Explorer. Structure des bundles : [01 — Bundles](../01-code-python-sql/01-bundles.md).
 - Multi-utilisateurs : un admin crée la **connexion** ; des non-admins créent ensuite les paires gateway/pipeline.
 
-### Full refresh et reprise
+### Full refresh et reprise (approfondissement)
 - *Auto full refresh* (défaut **off**) : tente de corriger seul les incidents (ex. logs nettoyés côté source) en rechargeant la table ; `auto_full_refresh_policy` (`enabled`, `min_interval_hours`), surchargeable par table ; fenêtre planifiée `full_refresh_window` (`start_hour`, `days_of_week`, `time_zone_id`).
 - Un full refresh d'une table SCD 2 **efface son historique**.
 
-## Integrated CDC
+## Integrated CDC : un seul pipeline
+
 | | Gateway-based (« standard CDC ») | **Integrated CDC** |
 |---|---|---|
 | Pipelines | 2 (gateway + ingestion) | **1** |
@@ -100,9 +103,10 @@ resources:
 
 - Intérêt de la gateway : capter les changements **avant troncature des logs source** et découpler le planning. Intérêt de l'integrated : **plus simple et moins cher** sans capture continue (attention alors à la rétention des logs côté source entre deux runs).
 - `connection_name` et `connector_type` **ne se modifient plus** après création.
-- La doc PostgreSQL mentionne un « *partial row update mode* » sur un pipeline integrated CDC (disponibilité PostgreSQL en integrated : à vérifier).
+- La page de préparation PostgreSQL cite « *the ingestion gateway or the integrated CDC pipeline* » et un « *partial row update mode* » propre à l'integrated CDC (voir replica identity plus bas).
 
-## SQL Server CT ou CDC
+## SQL Server : Change Tracking ou Change Data Capture
+
 | | **Change Tracking (CT)** | **Change Data Capture (CDC)** |
 |---|---|---|
 | Clé primaire | **Obligatoire** | Non requise |
@@ -116,14 +120,15 @@ resources:
 - Authentification SQL Server : **basic** (user/password) **et OAuth U2M / M2M** (seul des trois connecteurs à accepter OAuth).
 - SCD 2 + CT : les changements intermédiaires entre deux lectures ne sont pas conservés ; utiliser **CDC** pour garder chaque changement.
 
-## MySQL binlog ROW FULL
+## MySQL : binlog en ROW et FULL
+
 | Paramètre | Valeur requise |
 |---|---|
 | Binary logging | Activé |
 | `binlog_format` | **`ROW`** (pas `STATEMENT`, pas `MIXED`) |
 | `binlog_row_image` | **`FULL`** |
 | `binlog_row_value_options` | **Vide** (`PARTIAL_JSON` non supporté) |
-| Utilisateur | Privilèges de **réplication** (liste exacte des GRANT : page dédiée, à vérifier) |
+| Utilisateur | `REPLICATION SLAVE`, `REPLICATION CLIENT` sur `*.*` ; `SELECT` sur `*.*` (snapshots, métadonnées) ; `SELECT(plugin, user)` sur `mysql.user` |
 
 | Plateforme | Version minimale |
 |---|---|
@@ -139,7 +144,7 @@ resources:
 - SCD 2 : sur une table avec PK, le champ `sequence_by` de `__END_AT` est `NULL` lors d'un delete, sauf si la colonne fait partie de la PK.
 - Penser à la **rétention du binlog** côté source (si la gateway ou le pipeline prend trop de retard, les changements peuvent être perdus → full refresh).
 
-## PostgreSQL wal logical
+## PostgreSQL : réplication logique
 Connecteur en **Public Preview** (accès via l'account team), **PostgreSQL 13+**.
 
 ```sql
@@ -168,6 +173,7 @@ SET ROLE databricks_replication;
 SELECT pg_create_logical_replication_slot('databricks_slot', 'pgoutput');
 RESET ROLE;
 ```
+
 | Point | Règle |
 |---|---|
 | Plugin | **`pgoutput` uniquement** |
@@ -180,7 +186,7 @@ RESET ROLE;
 
 - Auth : **basic** uniquement. SCD 2 supporté. Renommage = full refresh. Sélection de colonnes (API) supportée.
 
-## SCD et évolution de schéma
+## Historique SCD et évolution de schéma
 ```yaml
 table_configuration:
   scd_type: SCD_TYPE_2          # SCD_TYPE_1 (défaut), SCD_TYPE_2, APPEND_ONLY (query-based)
@@ -204,6 +210,7 @@ table_configuration:
 - Limites : ne capte pas les états intermédiaires ; deletes physiques en **Beta** (soft deletes via `deletion_condition`) ; plus de charge sur la source ; curseur `NULL` ignoré ; un curseur « date de création » rate les updates ; changer de curseur = full refresh ; indexer le curseur (B-tree).
 
 ## Tableaux de comparaison / de décision
+
 | Énoncé | Réponse |
 |---|---|
 | SQL Server, tables avec PK, impact minimal sur la source | **Change Tracking** |
@@ -306,6 +313,7 @@ Integrated CDC = un seul pipeline qui extrait à chaque update, sans gateway con
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-source-setup — CT vs CDC, versions, script d'objets utilitaires
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql — integrated CDC, gateway fermée aux nouveaux clients, schéma, basic auth
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-source-setup — binlog ROW/FULL, versions, RDS Proxy, read replicas
+- https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-privileges — GRANT de l'utilisateur MySQL (`REPLICATION SLAVE`, `REPLICATION CLIENT`, `SELECT`)
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql — Public Preview, 250 tables, schéma, basic auth
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-source-setup — `wal_level`, user, replica identity, publication/slot `pgoutput`, paramètres WAL
 - https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/scd — SCD 1 par défaut, SCD 2, `__START_AT`/`__END_AT`, full refresh

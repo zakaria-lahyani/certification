@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Diagnostic » de la mind map de [08 — Debugging and Deploying](../08-debugging-deploying.md). Section(s) du guide officiel : **Section 8 — Debugging and Deploying**, objectif 1 (*Identify pertinent diagnostic information using Spark UI, cluster logs, system tables, and query profiles to troubleshoot errors*).
 
 ## L'essentiel en 5 lignes
-- **Classique → Spark UI + driver logs + event log + log delivery** ; **serverless → query profile** : « *The Spark UI is not available* » et « *Spark logs are not available* » en serverless, et pas d'event log de compute.
-- **Skew** dans la Spark UI : *Summary Metrics* d'un stage, **Max ≥ 1,5 × 75e percentile** de la durée des tâches. **Spill** : statistiques de spill en tête de la page du stage (absentes = pas de spill).
-- **Event log du compute : 60 jours**, export CSV/Excel limité à **10 000 lignes**. Compute terminé supprimé **30 jours** après sa terminaison (sauf s'il est épinglé, 100 max).
-- **Cluster log delivery** : toutes les **5 minutes**, archivage horaire, dans `<chemin>/<cluster-id>/…` ; destination recommandée **Volume UC** (S3 possible, DBFS = legacy). Init scripts : `<cluster-id>/init_scripts/`.
-- **Tables système** pour l'historique : `system.lakeflow.*` = **395 jours** (UI des runs : 60 jours), `system.query.history` pour warehouses et serverless ; latence typique **< 1 h**, données **de la même région** cloud.
+- **Principe** : on choisit l'outil selon deux questions, **un run ou des mois ?** et **compute classique ou serverless / SQL ?**
+- **Classique** : Spark UI, driver logs, event log, log delivery. **Serverless** : ni Spark UI ni logs Spark, on ouvre le **query profile**.
+- **Skew** : dans *Summary Metrics* du stage, **Max ≥ 1,5 × 75e percentile**. **Spill** : statistiques en tête de la page du stage.
+- **Event log du compute : 60 jours** (export 10 000 lignes). **Log delivery** : toutes les **5 minutes**, vers un **Volume UC** de préférence.
+- **Tables système** pour les tendances : `system.lakeflow.*` garde **395 jours** (UI des runs : 60) ; `system.query.history` couvre warehouses et serverless.
 
 ## Démarche : quel outil pour quelle question ?
 Le réflexe d'examen : identifier **l'échelle** (un run ou des mois) et **le type de compute** (classique ou serverless / SQL) avant de choisir l'outil.
@@ -44,6 +44,7 @@ Ordre de travail recommandé :
 5. Autres causes de lenteur du stage.
 
 Motifs de la timeline :
+
 | Motif | Signification | Suite |
 |---|---|---|
 | Barres rouges (jobs échoués, executors retirés) | Échecs | Page *Failing jobs or executors removed* |
@@ -86,6 +87,7 @@ result  = partial.groupBy("customer_id").agg(F.sum("s").alias("amount"))
 - **Thread dumps** (Executors → *Thread Dump*) : tâche bloquée ou driver figé à 100 %.
 
 ### Onglets à connaître
+
 | Onglet | Usage diagnostic |
 |---|---|
 | Jobs | Timeline, jobs échoués, trous |
@@ -111,16 +113,19 @@ result  = partial.groupBy("customer_id").agg(F.sum("s").alias("amount"))
 - Compute **terminé** : supprimé définitivement **30 jours** après la terminaison, sauf s'il est **épinglé** (jusqu'à **100** computes, par les admins) ou redémarré.
 
 ```bash
-# Événements d'un compute par le CLI
-databricks clusters events 0123-456789-abcde123 --json '{"event_types": ["TERMINATING","INIT_SCRIPTS_FINISHED"]}'
+# Événements d'un compute par le CLI, filtrés par type
+databricks clusters events 0123-456789-abcde123
+databricks clusters events --json '{"cluster_id": "0123-456789-abcde123", "event_types": ["TERMINATING", "INIT_SCRIPTS_FINISHED"]}'
 ```
-(Les types d'événements exacts acceptés par le filtre suivent l'API Clusters — à vérifier pour chaque valeur.)
+- Avec `--json`, le `cluster_id` va **dans le JSON** : le CLI refuse alors tout argument positionnel.
+- `TERMINATING`, `INIT_SCRIPTS_STARTED` et `INIT_SCRIPTS_FINISHED` sont des valeurs de l'énumération `EventType` de l'API Clusters.
 
 ## Metrics et `system.compute.node_timeline`
 - Onglet **Metrics** (compute classique all-purpose et job) : CPU, mémoire, réseau, disque par nœud, **collectés chaque minute**, avec sélecteur de dates pour l'historique.
 - Équivalent SQL sur la durée : `system.compute.node_timeline` (voir [../04-monitoring-alerting/01-tables-systeme.md](../04-monitoring-alerting/01-tables-systeme.md)).
 
 ## Cluster log delivery (Volume UC)
+
 | Point | Valeur |
 |---|---|
 | Destinations | **Volume UC** (recommandé, « *most secure* » avec UC), **S3**, **DBFS** (legacy, seulement si DBFS root et mounts non désactivés) |
@@ -186,6 +191,13 @@ WHERE period_start_time >= current_timestamp() - INTERVAL 180 DAYS
   AND result_state IS NOT NULL
 GROUP BY job_id
 ORDER BY failures DESC;
+
+-- Quelles tâches échouent le plus, et pourquoi, sur 90 jours ?
+SELECT job_id, task_key, termination_code, COUNT(DISTINCT run_id) AS failures
+FROM system.lakeflow.job_task_run_timeline
+WHERE period_start_time > current_timestamp() - INTERVAL 90 DAYS
+  AND result_state IN ('FAILED', 'TIMED_OUT', 'ERROR')
+GROUP BY ALL ORDER BY failures DESC;
 ```
 
 ### `system.query.history`
@@ -216,13 +228,14 @@ ORDER BY timestamp DESC;
 Approfondissement : [../04-monitoring-alerting/03-event-log.md](../04-monitoring-alerting/03-event-log.md).
 
 ## Tableaux de comparaison / de décision
+
 | Source | Compute | Rétention | Granularité |
 |---|---|---|---|
 | Spark UI | Classique | Vie du compute (perdue au restart) | Un run, stage, tâche |
 | Driver logs | Classique | Vie du compute (sauf log delivery) | Un compute |
 | Event log du compute | Classique | **60 jours** | Un compute |
 | Log delivery | Classique (+ jobs serverless en Beta) | Celle du stockage cible | Un compute, toutes les 5 min |
-| Query profile | Warehouse, serverless | — (à vérifier) | Une requête |
+| Query profile | Warehouse, serverless | Non précisée par la doc : *Download* en JSON pour garder un profil | Une requête |
 | `system.query.history` | Warehouse, serverless, pipelines | Table système | Toutes les requêtes du compte (région) |
 | `system.lakeflow.*` | Tous | **395 jours** | Tous les jobs/pipelines (région) |
 | Event log du pipeline | Pipelines | Table d'event log | Un pipeline |
@@ -326,3 +339,5 @@ Seulement le **propriétaire** de la streaming table ou de la materialized view.
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/event_log — syntaxe `event_log`, propriétaire seulement
 - https://docs.databricks.com/aws/en/ldp/monitor-event-logs — `event_type` du pipeline event log
 - https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands — `get-run --include-resolved-values`
+- https://github.com/databricks/cli/blob/main/cmd/workspace/clusters/clusters.go — `clusters events` : avec `--json`, aucun argument positionnel, `cluster_id` dans le JSON
+- https://github.com/databricks/databricks-sdk-go/blob/main/service/compute/model.go — énumération `EventType` (`TERMINATING`, `INIT_SCRIPTS_STARTED`, `INIT_SCRIPTS_FINISHED`)

@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Formats » de la mind map de [02 — Data Ingestion & Acquisition](../02-ingestion-acquisition.md). Section(s) du guide officiel : **Section 2 — Data Ingestion & Acquisition** (« *Develop data ingestion pipelines to ingest a variety of data formats, including Delta Lake, Parquet, JSON, Iceberg, CSV, and Binary from diverse sources such as message buses (Kafka, Kinesis, Pub/Sub) and cloud storage* »).
 
 ## L'essentiel en 5 lignes
-- **Delta comme source streaming = append only** : un `UPDATE`, `DELETE`, `MERGE` ou `OVERWRITE` sur la source fait échouer le stream ; `skipChangeCommits` **ignore** ces commits, `ignoreChanges` est **déprécié** ; débit : `maxFilesPerTrigger` = **1 000** par défaut, `maxBytesPerTrigger` non défini.
-- **Change Data Feed** pour propager inserts, updates **et** deletes : `readChangeFeed = true`, colonnes `_change_type` (`insert`, `update_preimage`, `update_postimage`, `delete`), `_commit_version`, `_commit_timestamp` ; *legacy* CDF via `delta.enableChangeDataFeed = true`, **CDF automatique** en DBR **19+** sur tables UC avec row tracking.
-- **`binaryFile` = une ligne par fichier** : `path`, `modificationTime`, `length`, `content` (+ partitions) ; `pathGlobFilter`, `recursiveFileLookup` ; puis écrire en Delta.
-- **Iceberg n'est pas un format de fichiers** pour `cloudFiles` / `COPY INTO` : on lit des **tables** Iceberg (managées UC, étrangères via catalog federation) ; exposition aux moteurs externes par l'**API Iceberg REST Catalog** d'UC (`EXTERNAL USE SCHEMA` + `SELECT`, client 1.9.2+).
-- **Auto Loader** : directory listing **par défaut**, **file events** recommandé (`cloudFiles.useManagedFileEvents`, DBR 14.3 LTS+, automatique *if available* en DBR 18.1+) ; `includeExistingFiles = true`, `cleanSource = OFF` (DBR 16.4+), `allowOverwrites = false`.
+- **Principe** : on lit des **fichiers** (Parquet, JSON, CSV, binaire) avec Auto Loader, et des **tables** (Delta, Iceberg) par leur nom, jamais comme fichiers.
+- **Delta comme source streaming = append only** : `UPDATE`, `DELETE` ou `MERGE` cassent le stream ; `skipChangeCommits` les ignore, `ignoreChanges` est déprécié.
+- **Change Data Feed** (`readChangeFeed`) propage inserts, updates et deletes via `_change_type` ; automatique en DBR 19+ sur tables UC avec row tracking.
+- **`binaryFile`** = une ligne par fichier (`path`, `modificationTime`, `length`, `content`) ; filtrer avec `pathGlobFilter`, puis écrire en Delta.
+- **Auto Loader Pro** : directory listing par défaut, **file events** recommandés ; les moteurs externes lisent l'Iceberg d'UC par l'API **Iceberg REST**.
 
 ## Panorama des formats du guide
+
 | Format | Lecture type | Points clés niveau Pro |
 |---|---|---|
 | **Delta** | `spark.readStream.table("t")` | Source streaming native, append only, CDF pour les changements |
@@ -22,6 +23,7 @@
 Valeurs autorisées de `cloudFiles.format` : `avro`, `binaryFile`, `csv`, `json`, `orc`, `parquet`, `text`, `xml`. **Pas `delta`, pas `iceberg`** : une table Delta se lit avec `readStream.table()`, une table Iceberg avec `read.table()`.
 
 ### JSON et CSV en production
+
 | Option | Défaut | Effet |
 |---|---|---|
 | `cloudFiles.inferColumnTypes` | `false` | Sans elle, colonnes JSON/CSV inférées en `STRING` |
@@ -51,13 +53,14 @@ Valeurs autorisées de `cloudFiles.format` : `avro`, `binaryFile`, `csv`, `json`
 ```
 Requête ensuite : `raw:order_id::int`, `variant_get(raw, '$.amount', 'decimal(10,2)')` (détails : [03 — VARIANT](../03-data-manipulation/04-variant.md)).
 
-## Delta skipChangeCommits
-### Delta comme source streaming
+## Delta comme source streaming
+### Ce que le stream accepte
 - Par défaut le stream démarre sur la **dernière version** de la table, avec un **snapshot initial** de la table à ce moment-là.
 - Structured Streaming « *only accepts append inputs and throws an exception* » si la source subit `UPDATE`, `DELETE`, `MERGE INTO` ou `OVERWRITE`.
 - Le schéma lu est toujours le **dernier** schéma de la table : un changement de schéma après le démarrage fait échouer la requête (un redémarrage suffit le plus souvent).
 
 ### Les options qui gèrent les modifications
+
 | Option | Comportement | Statut |
 |---|---|---|
 | `skipChangeCommits = true` | Ignore entièrement les commits qui **modifient ou suppriment** des lignes existantes ; ne traite que les appends | **Recommandé** quand on n'utilise pas le CDF |
@@ -73,6 +76,7 @@ silver = (spark.readStream
 - Cas typique : purge RGPD dans bronze (`DELETE`) sans vouloir casser le stream silver ; mais silver garde alors les lignes purgées. Si silver doit refléter la purge, il faut le **CDF** (voir [06 — Purge RGPD](../06-security-compliance/06-purge-rgpd.md)).
 
 ### Point de départ et débit
+
 | Option | Défaut | À retenir |
 |---|---|---|
 | `startingVersion` | Dernière version + snapshot | Changements commités **à partir de** cette version ; `latest` = seulement les nouveaux ; échec si la version n'existe plus |
@@ -89,13 +93,14 @@ silver = (spark.readStream
 - En retard au-delà : `DELTA_FILE_NOT_FOUND_DETAILED`, **full refresh** nécessaire. Ne pas contourner avec `spark.sql.files.ignoreMissingFiles = true` (« *silently produces incorrect results* »).
 - DBR **12.2 LTS et moins** : impossible de streamer une table avec column mapping ayant subi un renommage ou un drop de colonne.
 
-### Delta comme cible (rappel)
+### Delta comme cible, rappel (approfondissement)
 - Mode **append** par défaut ; `complete` remplace la table à chaque batch. Exactly-once via le journal de transactions.
 - Écritures idempotentes en `foreachBatch` : options `txnAppId` (chaîne unique) + `txnVersion` (croissant). Nouveau checkpoint → **nouveau `txnAppId`** (les batch IDs repartent à 0).
 - Une écriture streaming **par cible** plutôt que plusieurs cibles dans un `foreachBatch` (sérialisation). Détails état et checkpoints : [01 — Streaming et état](../01-code-python-sql/09-streaming-etat.md).
 
-## CDF readChangeFeed
+## Change Data Feed : propager toutes les modifications
 ### Activer
+
 | Mode | Activation | Prérequis |
 |---|---|---|
 | **Legacy CDF** | `delta.enableChangeDataFeed = true` (`CREATE TABLE ... TBLPROPERTIES` ou `ALTER TABLE ... SET TBLPROPERTIES`) | Ne capture que les changements **après** l'activation |
@@ -118,6 +123,7 @@ changes = (spark.read.option("readChangeFeed", "true")
 cdf = (spark.readStream.option("readChangeFeed", "true")
          .table("main.bronze.customers"))
 ```
+
 | Colonne | Contenu |
 |---|---|
 | `_change_type` | `insert`, `update_preimage` (avant), `update_postimage` (après), `delete` |
@@ -156,7 +162,7 @@ dp.create_auto_cdc_flow(
 ```
 - On filtre `update_preimage` pour ne garder que l'état final. La logique AUTO CDC complète est dans [03 — CDC pipelines](03-cdc-pipelines.md).
 
-## binaryFile une ligne
+## Fichiers binaires : une ligne par fichier
 - Source `binaryFile` : **chaque fichier devient un enregistrement**, sans configuration supplémentaire.
 
 | Colonne | Type | Contenu |
@@ -194,8 +200,9 @@ SELECT path, length FROM read_files('/Volumes/main/raw/contracts',
 - **Pas d'écriture** au format `binaryFile` : on écrit le DataFrame en Delta. Pour largeur/hauteur/canaux d'images : source `image` (autre page).
 - Cas d'usage Pro : PDF à passer ensuite à `ai_parse_document` ou à un pipeline RAG (voir [03 — Fonctions IA](../03-data-manipulation/05-fonctions-ia.md)), images pour du ML.
 
-## Iceberg REST catalog
+## Iceberg dans Unity Catalog et API Iceberg REST
 ### Trois façons d'avoir de l'Iceberg dans UC
+
 | Type | Métadonnées gérées par | Databricks | Clients externes |
 |---|---|---|---|
 | **Iceberg managée** (UC) | Unity Catalog ; maintenance auto (predictive optimization : `OPTIMIZE`, expiration de snapshots) | Lecture + écriture, DBR **16.4 LTS+** | **Lecture + écriture** via l'API **Iceberg REST Catalog**, avec **credential vending** |
@@ -212,7 +219,7 @@ USING ICEBERG CLUSTER BY (dt);                       -- liquid clustering plutô
 - Credential vending : UC fournit des identifiants temporaires vers le stockage ; non supporté sur les workspaces en *default storage*.
 - Client Iceberg recommandé : **1.9.2+**.
 
-### Contraintes Iceberg managé
+### Contraintes des tables Iceberg managées
 - Parquet uniquement. Iceberg **v3** = deletion vectors, `VARIANT`, row lineage ; **pas** de position/equality deletes v2. Clients externes qui font `DELETE`/`UPDATE`/`MERGE` sur une v3 : copy-on-write ou deletion vectors.
 - Évolution de partition seulement depuis un moteur externe, pas de transforms `years()`/`bucket()` via Databricks SQL, pas de sort orders : **liquid clustering** recommandé.
 - MV Iceberg managées : **Public Preview**, lecture seule pour les clients externes ; métadonnées à resynchroniser par `REPAIR TABLE <mv> SYNC METADATA`.
@@ -234,23 +241,27 @@ ALTER TABLE main.gold.sales SET TBLPROPERTIES (
 Bases (schema location, rescue, `availableNow`) : [fiche Associate Auto Loader](../../../01-databricks-de-associate/topics/02-ingestion-loading/03-auto-loader.md).
 
 ### Modes de détection
+
 | Mode | Activation | À retenir |
 |---|---|---|
-| **Directory listing** | **Défaut** | Liste le répertoire à chaque micro-batch ; volumes UC en DBR 13.3 LTS+ |
+| **Directory listing** | **Défaut** | Liste le répertoire à chaque micro-batch ; ne demande que l'accès aux données, démarre vite ; volumes UC en DBR 13.3 LTS+ |
 | **File notification avec file events** (recommandé) | `cloudFiles.useManagedFileEvents = true` (DBR **14.3 LTS+**) ; utilisé automatiquement quand disponible en DBR **18.1+** | External location UC avec **file events activés** ; une seule file partagée par tous les consommateurs (Auto Loader, triggers) ; pas de permission cloud en plus pour le stream |
 | File notification classique | `cloudFiles.useNotifications = true` | Une file **par stream** ; droits élevés dans le cloud ; limites : 100 par bucket S3 / GCS, 500 par compte de stockage Azure |
 
 - **Changer de mode entre deux redémarrages** avec le **même checkpoint** : exactly-once conservé. Migrer d'une external location ou d'un montage DBFS vers un volume UC : idem.
 - L'**ordre** de découverte n'est garanti dans aucun mode.
+- Activer les file events sur l'external location : **owner** de l'external location ou privilège **`MANAGE`** ; ensuite aucune permission cloud supplémentaire pour les streams.
+- Erreur `CF_MANAGED_FILE_EVENTS_INVALID_CONTINUATION_TOKEN` : relancer une fois avec `cloudFiles.listOnStart = true` (listing complet de resynchronisation).
 - File events : cache des fichiers récents ; lancer le stream **au moins tous les 7 jours**, sinon listing complet de resynchronisation. Le **premier run fait toujours un listing complet**, même avec `includeExistingFiles = false`.
 - Avec file events, options **non supportées** : `useNotifications`, `useIncremental`, `cloudFiles.backfillInterval`, `cloudFiles.fetchParallelism`, `cloudFiles.pathRewrites`, `resourceTags` (le backfill est géré par Databricks). File events **non supportés sur Azure Blob Storage**.
 
 ### Options de production
+
 | Option | Défaut | Effet |
 |---|---|---|
 | `cloudFiles.includeExistingFiles` | `true` | Lu **une seule fois** au premier démarrage |
 | `cloudFiles.maxFilesPerTrigger` | **1 000** | Configuré dynamiquement en DBR 18.0+ |
-| `cloudFiles.maxBytesPerTrigger` | Aucun | Plafond souple (`10g`) |
+| `cloudFiles.maxBytesPerTrigger` | Aucun | Plafond souple (`10g`) ; avec `maxFilesPerTrigger`, le premier atteint s'applique |
 | `cloudFiles.cleanSource` | `OFF` | `DELETE` ou `MOVE` (DBR **16.4+**) après `cleanSource.retentionDuration` (**30 days**) ; `cleanSource.moveDestination` = chemin cloud ou volume |
 | `cloudFiles.allowOverwrites` | `false` | Fichier réécrit sous le même nom **non** retraité |
 | `cloudFiles.backfillInterval` | Aucun | Listing périodique (mode classique seulement) |
@@ -273,6 +284,7 @@ Bases (schema location, rescue, `availableNow`) : [fiche Associate Auto Loader](
 - Pattern recommandé : **file arrival trigger** de job + `availableNow` (exactly-once, pas de cluster permanent) ; triggers : [01 — Jobs](../01-code-python-sql/06-jobs.md).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réponse |
 |---|---|
 | Stream sur une table Delta qui reçoit des corrections, silver n'a pas à les refléter | `skipChangeCommits = true` |

@@ -16,7 +16,7 @@
 | Validité | 2 ans (recertification = repasser l'examen en vigueur) |
 
 ⚠️ **Le programme a changé le 9 oct. 2026** : 9 sections au lieu de 10, avec de nouvelles pondérations. La page web officielle affichait encore l'ancien découpage en déc. 2026. Le PDF du guide fait foi.
-⚠️ La plupart des examens blancs du marché datent d'avant ce changement. Vérifie leur date et ignore les questions hors programme (DLT « classique », `APPLY CHANGES`, ZORDER comme réponse par défaut…).
+⚠️ La plupart des examens blancs du marché datent d'avant ce changement. Vérifie leur date et ignore les questions hors programme (DLT « classique », `APPLY CHANGES`, ZORDER comme réponse par défaut…). Anciens noms et retraits : table [Retraits et renommages](fiche-synthese.md#retraits-et-renommages).
 
 ## Programme officiel — ce que je dois préparer
 
@@ -25,7 +25,7 @@
 - [ ] Résoudre des conflits de dépendances (PyPI, wheels locaux, archives) en serverless, en pipeline et en bundle
 - [ ] UDF Pandas, Python, SQL et **fonctions Unity Catalog**
 - [ ] Pipelines streaming de production avec Lakeflow Pipelines et Auto Loader
-- [ ] Automatiser des ETL avec Lakeflow Jobs via l'UI, l'API et la CLI
+- [ ] Créer et automatiser des ETL avec Lakeflow Jobs via l'UI, l'API et la CLI (S1.5 : création ; la surveillance des runs est en S4.5)
 - [ ] **Streaming table vs materialized view** selon la latence, le coût et le rafraîchissement
 - [ ] CDC avec **AUTO CDC** (ex-`APPLY CHANGES`) : SCD Type 1 et 2 via `stored_as_scd_type`
 - [ ] Choisir entre Structured Streaming et Spark Declarative Pipelines selon les contraintes
@@ -51,8 +51,8 @@
 - [ ] Tables système (`billing`, `compute`, `access`, `lakeflow`) pour les coûts, l'audit et le monitoring
 - [ ] REST API, CLI et SDK pour analyser les jobs et pipelines
 - [ ] Event log des pipelines (santé, qualité)
-- [ ] Alertes Lakehouse (métriques, qualité, coûts, santé des SQL warehouses, sécurité…)
-- [ ] UI et API Jobs : statut et métriques
+- [ ] S4.4 — Alertes Lakehouse (= alertes Databricks SQL) : métriques métier gouvernées, qualité des données et anomalies, usage et coûts, santé des SQL warehouses et des requêtes, audit et sécurité, **qualité d'un agent IA** (`mlflow.genai.evaluate`, scorers, puis alerte), branchement d'un job
+- [ ] S4.5 — Surveiller le statut et les métriques des jobs avec l'**UI Lakeflow Jobs** et la Jobs API
 
 ### 5. Cost & Performance Optimization — 15 %
 - [ ] Ce que les tables managées UC, **Predictive Optimization** et **Liquid Clustering** suppriment comme maintenance
@@ -103,6 +103,8 @@
 ## Fiches par topic
 Chaque fiche contient : ce qu'il faut maîtriser, mind map, cheat codes, pièges, **lab guidé**, **questions d'entraînement** (en anglais, explications en français), auto-test et sources officielles.
 
+**Organisation des fiches** : chaque fiche de topic commence par « **Le principe** » (une phrase, une image, la question à se poser et un arbre de décision), puis rassemble ses chiffres dans « **Chiffres à connaître** » (tous regroupés dans la [carte des chiffres](fiche-synthese.md#carte-des-chiffres)). Les sections marquées « **(approfondissement)** » dans les fiches détaillées sont à sauter en révision de dernière minute.
+
 **Fiches détaillées par sujet** : chaque branche de mind map a sa propre fiche, dans le sous-dossier du même nom (ex. `topics/09-data-modeling/02-liquid-clustering.md`). Elle contient l'essentiel en 5 lignes, une section détaillée par sous-nœud (syntaxe, défauts, limites, versions DBR, exemples SQL/PySpark/YAML), des tableaux de décision, les pièges, 9 à 10 questions flash et les sources. 58 fiches au total. Les liens sont en tête de chaque fiche de topic, section « Fiches détaillées par sujet ». Usage conseillé : lire la fiche de topic, puis la fiche détaillée de chaque sujet raté au diagnostic ou à l'examen blanc.
 
 | Topic | Fiches détaillées |
@@ -119,6 +121,6 @@ Chaque fiche contient : ce qu'il faut maîtriser, mind map, cheat codes, pièges
 
 ## Révision et entraînement
 - [Examen blanc](examen-blanc.md) : 60 questions réparties selon les pondérations officielles, avec corrigé et explications sourcées
-- [Fiche de synthèse](fiche-synthese.md) : les réflexes, les chiffres et les pièges, à relire à J-2
+- [Fiche de synthèse](fiche-synthese.md) : les principes en une page, les réflexes, la carte des chiffres, les retraits et renommages et les pièges, à relire à J-2
 - [Glossaire](glossaire.md) : les termes propres au Pro (les bases sont dans le [glossaire Associate](../01-databricks-de-associate/glossaire.md))
 - [Guide officiel (PDF, oct. 2026)](guide-officiel-oct-2026.pdf)

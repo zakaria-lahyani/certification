@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Tags » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (« Demonstrate understanding of Unity Catalog tags and comments as mechanisms for adding metadata to securable objects to improve data discoverability »).
 
 ## L'essentiel en 5 lignes
-- Un tag = **clé** obligatoire + **valeur optionnelle** (tag « clé seule » possible) posé sur un securable UC : catalog, schema, table, vue, MV, **colonne**, volume, function (DBR 18.1+), model, secret…
-- Droits : **propriétaire**, ou **`APPLY TAG`** sur l'objet + **`USE CATALOG`** + **`USE SCHEMA`** ; pour un governed tag, en plus **`ASSIGN`** sur ce tag.
-- Syntaxe : `ALTER <objet> SET TAGS ('k' = 'v')` / `UNSET TAGS ('k')` (**DBR 13.3 LTS+**) ou `SET TAG ON <objet> k = v` / `UNSET TAG ON <objet> k` (**DBR 16.1+**).
-- Limites : **50 tags par objet**, **1 000 tags de colonnes par table**, clé et valeur **≤ 256 caractères**, clés **sensibles à la casse**, **une seule colonne** par `ALTER TABLE ... SET TAGS`.
-- Un tag de catalog ou de schema est **hérité** par les objets enfants (recherche, ABAC) mais **pas par les colonnes** ; même clé à deux niveaux : **le plus spécifique gagne**. Requêter avec `information_schema.*_tags`.
+- **Principe** : un tag **classe** un objet (clé, valeur optionnelle) ; il sert à la recherche et, s'il est gouverné, à ABAC.
+- Droits : propriétaire, ou **`APPLY TAG`** sur l'objet + `USE CATALOG` + `USE SCHEMA` ; pour un governed tag, **`ASSIGN`** en plus.
+- Syntaxe : `ALTER ... SET TAGS ('k' = 'v')` (**DBR 13.3 LTS+**) ou `SET TAG ON <objet> k = v` (**DBR 16.1+**, un seul tag).
+- Limites : **50** tags par objet, **1 000** tags de colonnes par table, **256** caractères par clé ou valeur ; clés sensibles à la casse.
+- Un tag de catalog ou de schema descend aux objets, **pas aux colonnes** ; même clé à deux niveaux : le plus spécifique gagne.
 
-## Clé, valeur optionnelle
-### Forme d'un tag
+## Forme d'un tag et règles de nommage
+### Clé et valeur
+
 | Forme | Exemple | Usage |
 |---|---|---|
 | Clé = valeur | `domain = sales` | Classer selon un axe (domaine, couche, sensibilité) |
@@ -27,6 +28,7 @@
 - La **recherche par tag** exige le terme **exact** (clé ou valeur).
 
 ### Tags UC, tags d'usage, propriétés : ne pas confondre
+
 | Mécanisme | Sur quoi | Sert à |
 |---|---|---|
 | **Tag UC** | Securables UC (et certains objets workspace : dashboards, Genie, apps, notebooks) | Découverte, classement, ABAC (si gouverné) |
@@ -35,8 +37,9 @@
 
 - Les **jobs** et les ressources de calcul **ne portent pas** de tags UC ni de governed tags : ils ont leur propre mécanisme de tags.
 
-## APPLY TAG plus USE
+## Droits et syntaxe pour poser un tag
 ### Privilèges
+
 | Action | Il faut |
 |---|---|
 | Poser / retirer un tag simple sur une table | Propriétaire, **ou** `APPLY TAG` sur la table + `USE SCHEMA` + `USE CATALOG` |
@@ -97,7 +100,8 @@ SET TAG ON FUNCTION prod.gold.mask_email cost_center = hr;
 - `ALTER TABLE ... DROP COLUMN` **échoue** si la colonne porte des **governed tags**.
 - Procédure : `UNSET TAG ON COLUMN cat.sch.tbl.col <tag_key>;` puis `ALTER TABLE ... DROP COLUMN col`. Pour effacer réellement les données, suivre la procédure de suppression (sinon le **time travel** peut les exposer, voir [06/06 — Purge RGPD](../06-security-compliance/06-purge-rgpd.md)).
 
-## 50 par objet
+## Limites et précautions
+
 | Limite | Valeur |
 |---|---|
 | Tags par securable (table **ou** colonne) | **50** (tags propagés inclus) |
@@ -110,7 +114,7 @@ SET TAG ON FUNCTION prod.gold.mask_email cost_center = hr;
 - Conséquence de design : ne pas créer un tag par attribut technique ; garder quelques **axes stables** (`domain`, `layer`, `sensitivity`, `owner_team`, `system.certification_status`).
 - **Prudence** : les tags sont stockés **en clair** et peuvent être **répliqués globalement**. Jamais de donnée personnelle ou sensible dans une clé ou une valeur (pas `contact = jean@x.com`).
 
-## Hérités sauf colonnes
+## Héritage des tags : jusqu'aux objets, pas aux colonnes
 ### Règles
 - Un tag posé sur un **catalog** s'applique aux schemas et tables qu'il contient ; un tag de **schema** aux tables, vues, volumes… du schema.
 - « Tags **don't inherit to the column level** » : un tag `pii` sur la table ne tague pas ses colonnes, et un tag de schema non plus.
@@ -124,20 +128,21 @@ SET TAG ON FUNCTION prod.gold.mask_email cost_center = hr;
 ALTER SCHEMA prod.gold SET TAGS ('layer' = 'gold', 'domain' = 'shared');
 ALTER TABLE prod.gold.orders SET TAGS ('domain' = 'sales');
 ```
+
 | Objet | `layer` | `domain` |
 |---|---|---|
 | `prod.gold.orders` | `gold` (hérité) | `sales` (direct, plus spécifique) |
 | `prod.gold.customers` | `gold` (hérité) | `shared` (hérité) |
 | Colonne `orders.amount` | aucun | aucun |
 
-- `information_schema.table_tags` contient les assignations **directes** ; la doc ne précise pas si les tags hérités y figurent (à vérifier, voir le lab de la fiche parente).
 
 ### Tag propagation (Beta) : autre chose que l'héritage
 - **Héritage** = vers le **bas** de la hiérarchie (catalog → schema → table).
 - **Propagation** (Beta, activée par un workspace admin dans *Previews*) = le long du **lineage** : un governed tag d'une table source est copié sur les tables **dérivées**. Seulement les **governed tags**, réglée par tag (`MANAGE` sur le tag), voir [03 — Governed tags](03-governed-tags.md).
 
-## information_schema tags
+## Retrouver les tags : information_schema et recherche
 ### Les 5 vues
+
 | Vue | Colonnes |
 |---|---|
 | `catalog_tags` | `catalog_name`, `tag_name`, `tag_value` |
@@ -170,6 +175,7 @@ WHERE tag_name = 'deprecated_soon' AND (tag_value IS NULL OR tag_value = '');
 ```
 
 ### Ce qui ne marche pas pour retrouver des tags
+
 | Outil | Pourquoi non |
 |---|---|
 | `SHOW TBLPROPERTIES` | Les tags UC ne sont **pas** des propriétés de table |
@@ -197,10 +203,11 @@ resources:
             warehouse_id: ${var.warehouse_id}
             file: { path: ../sql/apply_tags.sql }
 ```
-- `apply_tags.sql` contient des `ALTER ... SET TAGS` (idempotents) plutôt que des `SET TAG ON` qui échouent si la clé existe déjà (à vérifier pour le comportement exact de `SET TAGS` sur une clé existante).
+- `apply_tags.sql` contient les instructions de tag versionnées. `SET TAG ON` lève une exception si la clé existe déjà : le script doit retirer le tag (`UNSET TAG ON`) avant de le reposer.
 - Le *Run as* du job doit avoir `APPLY TAG` (+ `ASSIGN` pour les governed tags).
 
-## Tableaux de comparaison / de décision
+## Tableaux de décision
+
 | Besoin | Solution |
 |---|---|
 | Classer toutes les tables d'un schema | Tag sur le **schema** (hérité), pas un tag par table |
@@ -210,15 +217,16 @@ resources:
 | Lister les colonnes taguées `pii` d'un catalog | `<cat>.information_schema.column_tags` |
 | Idem sur tous les catalogs | `system.information_schema.column_tags` |
 | Donner à des stewards le droit de taguer sans lire | `APPLY TAG` sur le schema/catalog + `USE` |
-| Changer la valeur d'un tag posé par `SET TAG ON` | `UNSET TAG` puis `SET TAG` (ou `ALTER ... SET TAGS`, à vérifier) |
+| Changer la valeur d'un tag posé par `SET TAG ON` | `UNSET TAG` puis `SET TAG` |
 
 | | `ALTER ... SET TAGS` | `SET TAG ON` |
 |---|---|---|
 | DBR | 13.3 LTS+ | 16.1+ |
 | Tags par instruction | Plusieurs | Un |
 | Clé / valeur | Littéraux `'k' = 'v'` | Identifiants `k = v` (backticks) |
-| Clé seule | Valeur à fournir (à vérifier) | Oui (`SET TAG ON ... k`) |
-| Clé déjà présente | (à vérifier) | **Exception** |
+| Clé seule | Non : la syntaxe exige `tag_name = tag_value` | Oui (`SET TAG ON ... k`) |
+
+- Clé déjà présente : `SET TAG ON` lève une **exception** ; le comportement d'`ALTER ... SET TAGS` n'est pas documenté (voir Points non confirmés).
 
 ## Pièges d'examen
 - **`MODIFY` pour taguer** : non, c'est **`APPLY TAG`** (+ `USE CATALOG` + `USE SCHEMA`).
@@ -292,6 +300,10 @@ Non : c'est une propriété Delta, pas un tag UC. Poser le tag par `ALTER ... SE
 
 `tag:domain:sales` (terme exact), ou le filtre *Tag* de la page de résultats.
 </details>
+
+## Points non confirmés
+- `information_schema.table_tags` liste-t-il aussi les tags hérités d'un catalog ou d'un schema, ou seulement les assignations directes ? La doc ne le dit pas (à observer à l'étape 5 du lab du topic).
+- `ALTER ... SET TAGS` sur une clé déjà présente : remplace-t-il la valeur ou lève-t-il une erreur ? La page `ALTER TABLE` dit seulement que « the `tag_name` must be unique within the table or column ».
 
 ## Sources
 - https://docs.databricks.com/aws/en/database-objects/tags — objets supportés, permissions, héritage (pas aux colonnes, le plus spécifique gagne), limites 50 / 1 000 / 256, caractères interdits, drop column, information_schema, avertissement données sensibles

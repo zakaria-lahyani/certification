@@ -1,15 +1,16 @@
 # REST API, CLI et SDK Python pour le monitoring — Databricks DE Professional
-> Fiche détaillée du sujet « API CLI SDK » de la mind map de [04 — Monitoring and Alerting](../04-monitoring-alerting.md). Section(s) du guide officiel : **Section 4 — Monitoring and Alerting** (use Databricks REST APIs / CLI and SDK for monitoring and analyzing jobs and pipelines ; use Lakeflow Jobs UI and Jobs API to monitor job status and performance metrics).
+> Fiche détaillée du sujet « API, CLI et SDK » de la mind map de [04 — Monitoring and Alerting](../04-monitoring-alerting.md). Section(s) du guide officiel : **Section 4 — Monitoring and Alerting** (use Databricks REST APIs / CLI and SDK for monitoring and analyzing jobs and pipelines ; use Lakeflow Jobs UI and Jobs API to monitor job status and performance metrics).
 
 ## L'essentiel en 5 lignes
-- Jobs API **2.2** (`/api/2.2/jobs/...`) et Pipelines API **2.0** (`/api/2.0/pipelines/...`) ; la CLI (`databricks jobs ...`, `databricks pipelines ...`) et le SDK (`WorkspaceClient().jobs`, `.pipelines`) en sont des enveloppes : mêmes paramètres, mêmes valeurs.
-- `runs/list` : `limit` **20 par défaut, 25 max**, `active_only` **xor** `completed_only`, `start_time_from/to` en **ms UTC**, pagination par `page_token` ; runs triés du plus récent au plus ancien.
-- `runs/get-output` prend l'id du **run de tâche** (`tasks[].run_id`), renvoie au plus les **5 premiers Mo** ; les runs sont **purgés après 60 jours**.
-- Lire **`status`** (`state` + `termination_details`), pas `state` (déprécié). Vocabulaire API : `SUCCESS`, `TIMEDOUT`, `CANCELED` ≠ tables système : `SUCCEEDED`, `TIMED_OUT`, `CANCELLED`.
-- Événements de pipeline : `GET /api/2.0/pipelines/{id}/events`, filtre SQL-like `level='ERROR'`, `level in (...)`, `timestamp > '...'`, `id='...'`, combinables avec `AND` ; tri par défaut **timestamp décroissant**, `max_results` ≤ **1000**.
+- API, CLI et SDK donnent l'état d'un run ou d'un pipeline **maintenant** : parfait en CI ; l'historique long relève des tables système.
+- Jobs API **2.2**, Pipelines API **2.0** ; la CLI et le SDK enveloppent les mêmes appels, avec les mêmes paramètres et valeurs.
+- `runs/list` : `limit` **20** par défaut, **25** au maximum ; `active_only` ou `completed_only`, jamais les deux ; dates en **ms UTC**.
+- `runs/get-output` veut l'id du **run de tâche** et renvoie les **5 premiers Mo** ; les runs sont purgés après **60 jours**.
+- Lire `status`, pas `state` (déprécié). L'API dit `SUCCESS`, `TIMEDOUT`, `CANCELED` ; les tables système `SUCCEEDED`, `TIMED_OUT`, `CANCELLED`.
 
-## Runs list get
+## Lister et lire les runs : `runs/list` et `runs/get`
 ### Carte des commandes
+
 | Besoin | REST | CLI | SDK Python |
 |---|---|---|---|
 | Lister les jobs | `GET /api/2.2/jobs/list` | `databricks jobs list --name x` | `w.jobs.list(name="x")` |
@@ -23,6 +24,7 @@
 `databricks jobs list --name` fait une correspondance **exacte, insensible à la casse**.
 
 ### `runs/list` en détail
+
 | Paramètre | Règle |
 |---|---|
 | `job_id` | Omis = runs de **tous** les jobs du workspace |
@@ -33,6 +35,7 @@
 | `expand_tasks` | Inclut tâches et clusters (100 premiers éléments, `has_more` sinon) ; défaut `false` |
 | `start_time_from` / `start_time_to` | Timestamp **UTC en millisecondes**, bornes incluses |
 | `page_token` | `next_page_token` / `prev_page_token` de la réponse précédente |
+| Ordre | Runs triés du plus récent au plus ancien |
 
 - La CLI accepte encore `--offset` ; la référence 2.2 de `runs/list` ne documente plus que `page_token` : paginer par token.
 - Les runs `SUBMIT_RUN` (créés par `runs/submit`) n'ont **pas de job enregistré** : on les retrouve par `run_id`, run-as ou date, pas par nom de job.
@@ -52,7 +55,7 @@ FROM=$(( ($(date +%s) - 86400) * 1000 ))
 databricks jobs list-runs --job-id 123 --start-time-from "$FROM" -o json
 ```
 
-## Get-output tâche
+## Lire la sortie d'une tâche : `runs/get-output`
 - `runs/get-output` renvoie la sortie et les métadonnées d'**un run de tâche**. Pour un job multi-tâches, l'id du run de job ne convient pas : il faut d'abord `runs/get`, puis lire `tasks[].run_id`.
 - Contenu de la réponse :
 
@@ -81,12 +84,16 @@ for t in run.tasks:                             # chaque tâche a son propre run
         print((out.error_trace or "")[:2000])
 ```
 
-## Status remplace state
+## États d'un run : `status` remplace `state`
 ### Les deux structures
+
 | Champ | Valeurs |
 |---|---|
 | `status.state` (**recommandé**) | `BLOCKED`, `PENDING`, `QUEUED`, `RUNNING`, `TERMINATING`, `TERMINATED`, `WAITING` |
-| `status.termination_details.code` | `SUCCESS`, `SUCCESS_WITH_FAILURES`, `CANCELED`, `USER_CANCELED`, `SKIPPED`, `DISABLED`, `RUN_EXECUTION_ERROR`, `DRIVER_ERROR`, `CLUSTER_ERROR`, `LIBRARY_INSTALLATION_ERROR`, `UNAUTHORIZED_ERROR`, `STORAGE_ACCESS_ERROR`, `REPOSITORY_CHECKOUT_FAILED`, `INVALID_CLUSTER_REQUEST`, `INVALID_RUN_CONFIGURATION`, `RESOURCE_NOT_FOUND`, `MAX_CONCURRENT_RUNS_EXCEEDED`, `MAX_JOB_QUEUE_SIZE_EXCEEDED`, `WORKSPACE_RUN_LIMIT_EXCEEDED`, `CLOUD_FAILURE`, `INTERNAL_ERROR`, `BUDGET_POLICY_LIMIT_EXCEEDED`… |
+| `status.termination_details.code`, succès et arrêts | `SUCCESS`, `SUCCESS_WITH_FAILURES`, `CANCELED`, `USER_CANCELED`, `SKIPPED`, `DISABLED` |
+| `status.termination_details.code`, erreurs d'exécution | `RUN_EXECUTION_ERROR`, `DRIVER_ERROR`, `CLUSTER_ERROR`, `LIBRARY_INSTALLATION_ERROR`, `UNAUTHORIZED_ERROR`, `STORAGE_ACCESS_ERROR`, `REPOSITORY_CHECKOUT_FAILED` |
+| `status.termination_details.code`, configuration et limites | `INVALID_CLUSTER_REQUEST`, `INVALID_RUN_CONFIGURATION`, `RESOURCE_NOT_FOUND`, `MAX_CONCURRENT_RUNS_EXCEEDED`, `MAX_JOB_QUEUE_SIZE_EXCEEDED`, `WORKSPACE_RUN_LIMIT_EXCEEDED`, `BUDGET_POLICY_LIMIT_EXCEEDED` |
+| `status.termination_details.code`, plateforme | `CLOUD_FAILURE`, `INTERNAL_ERROR`… |
 | `status.termination_details.type` | `SUCCESS`, `CLIENT_ERROR` (erreur de l'utilisateur : code, config), `INTERNAL_ERROR` (Databricks), `CLOUD_FAILURE` (fournisseur cloud) |
 | `status.termination_details.message` | Texte libre |
 | `state.life_cycle_state` (**déprécié**) | `PENDING`, `RUNNING`, `TERMINATING`, `TERMINATED`, `SKIPPED`, `INTERNAL_ERROR`, `BLOCKED`, `WAITING_FOR_RETRY`, `QUEUED` |
@@ -96,6 +103,7 @@ for t in run.tasks:                             # chaque tâche a son propre run
 - Le diagnostic détaillé d'un échec (lire la stack trace, Spark UI, logs) est dans [08 — Diagnostic](../08-debugging-deploying/01-diagnostic.md) ; relancer seulement les tâches en échec (`repair-run --rerun-all-failed-tasks`, `latest_repair_id`) est dans [08 — Repair run](../08-debugging-deploying/03-repair-run.md).
 
 ### Vocabulaire : API vs tables système vs références dynamiques
+
 | Source | Succès | Timeout | Annulé |
 |---|---|---|---|
 | Jobs API (`state.result_state`, `termination_details.code`) | `SUCCESS` | `TIMEDOUT` | `CANCELED` |
@@ -128,8 +136,9 @@ code = run.status.termination_details.code.value
 assert code == "SUCCESS", f"Run {run.run_id} : {code} -> {run.run_page_url}"
 ```
 
-## List_pipeline_events
+## Surveiller les pipelines par l'API
 ### REST, CLI, SDK
+
 | Besoin | REST | CLI | SDK |
 |---|---|---|---|
 | État du pipeline | `GET /api/2.0/pipelines/{id}` | `databricks pipelines get <id>` | `w.pipelines.get(id)` |
@@ -140,6 +149,7 @@ assert code == "SUCCESS", f"Run {run.run_id} : {code} -> {run.run_page_url}"
 | Logs lisibles | — | `databricks pipelines logs <nom> --level ERROR,METRICS --event-type update_progress --start-time 2026-12-01T00:00:00Z` | — |
 
 ### Paramètres de `/events`
+
 | Paramètre | Règle |
 |---|---|
 | `filter` | `level='INFO'` (ou `WARN`, `ERROR`), `level in ('ERROR','WARN')`, `id='<event-id>'`, `timestamp > 'TIMESTAMP'` (`>=`, `<`, `<=`, `=`) ; composables : `level in ('ERROR','WARN') AND timestamp > '2026-12-20T06:00:00Z'` |
@@ -171,6 +181,7 @@ upd = w.pipelines.list_updates("<id>", max_results=5)   # une seule page (pas un
 - `start_update(pipeline_id, full_refresh=..., validate_only=...)` : échoue si un update est déjà actif. `stop_and_wait()` / `wait_get_pipeline_idle()` attendent l'état `IDLE` (20 min par défaut).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil | Pourquoi |
 |---|---|---|
 | État d'un run **maintenant** (CI, smoke test) | API / CLI / SDK | Temps réel ; les tables système ont jusqu'à 1 h de latence |

@@ -1,14 +1,48 @@
 # Les tables système — Databricks DE Professional
-> Fiche détaillée du sujet « Tables systeme » de la mind map de [04 — Monitoring and Alerting](../04-monitoring-alerting.md). Section(s) du guide officiel : **Section 4 — Monitoring and Alerting** (use Databricks system tables — billing, compute, access, lakeflow — for cost analysis, auditing, and workload monitoring).
+> Fiche détaillée du sujet « Tables système » de la mind map de [04 — Monitoring and Alerting](../04-monitoring-alerting.md). Section(s) du guide officiel : **Section 4 — Monitoring and Alerting** (use Databricks system tables — billing, compute, access, lakeflow — for cost analysis, auditing, and workload monitoring).
 
 ## L'essentiel en 5 lignes
-- Catalogue `system` géré par Databricks, partagé en OpenSharing depuis un compte hébergé dans la **région du metastore** : il faut **Unity Catalog** (au moins un workspace UC, Privilege Model 1.0). Données de **tous les workspaces de la région** ; billing, pricing et workspaces sont **globales**.
-- **Seuls les account admins** y ont accès par défaut (un metastore admin seul : **non**). Pour accorder : account admin **et** (metastore admin **ou** `MANAGE` sur `system` / le schéma) ; le lecteur reçoit `USE CATALOG` + `USE SCHEMA` + `SELECT`.
-- **Pas de temps réel** : billing en général sous **12 h**, `lakeflow.*` / `query.history` / `warehouse_events` / `compute.*` / évaluations d'alertes sous **1 h**, `pipeline_events` sous **5 min**.
-- Rétention par défaut **395 jours** (gratuite) pour la plupart ; **indéfinie** pour `billing.usage`, `list_prices`, `cost`, `compute.clusters`, `node_types`, `lakeflow.pipelines`. Rétention réglable par l'account admin de **30 à 3 650 jours**.
-- Trois réflexes de requête : **toujours `SUM`** (retractions, tranches horaires), **dernière version** des tables SCD2 (`QUALIFY ROW_NUMBER() ... = 1` puis `delete_time IS NULL`), filtrer sur la **colonne date** (`usage_date`, `event_date`).
+- Les tables système sont la mémoire gouvernée du compte : du SQL sur coûts, audit, runs et requêtes, mais jamais du temps réel.
+- Par défaut, seuls les **account admins** les lisent ; un metastore admin seul, non. On partage avec `USE CATALOG`, `USE SCHEMA` et `SELECT`.
+- Latence typique : billing sous **12 h**, `lakeflow.*`, `query.history` et `warehouse_events` sous **1 h**, `pipeline_events` sous **5 min**.
+- Rétention **395 jours** pour la plupart ; **indéfinie** pour billing, `list_prices`, `compute.clusters`, `node_types` et `lakeflow.pipelines`.
+- Trois réflexes de requête : toujours **`SUM`**, prendre la **dernière version** des tables SCD2, filtrer sur la **colonne date** (`usage_date`, `event_date`).
 
-## Billing
+## Fonctionnement : périmètre, latence, rétention
+- Le catalogue `system` est géré par Databricks et partagé en OpenSharing depuis un compte hébergé dans la **région du metastore**. Il faut **Unity Catalog** (au moins un workspace UC, metastore en Privilege Model 1.0).
+- Une table système contient les données de **tous les workspaces du compte dans la même région**. Les tables *globales* (`billing.usage`, `list_prices`, `access.workspaces_latest`) couvrent toutes les régions.
+- **Latence** (valeurs « typiques » des pages de référence) : `billing.usage` en général sous **12 h**, mais seulement pour les lignes `ORIGINAL` (pas les `RETRACTION` ni les `RESTATEMENT`), et plus longtemps pour un nouveau workspace ; `lakeflow.*`, `query.history`, `compute.*`, `warehouse_events`, `alert_evaluation_history` sous **1 h** ; `pipeline_events` sous **5 min**.
+- **Rétention** : 395 jours par défaut (gratuite) ; indéfinie pour `billing.usage`, `list_prices`, `billing.cost`, `compute.clusters`, `node_types`, `lakeflow.pipelines`. Un account admin peut la régler de **30 à 3 650 jours** sur les tables compatibles (pas sur celles à rétention indéfinie).
+
+### Catalogue des tables à connaître
+Statuts et rétention d'après l'index des tables système (déc. 2026). L'index ne marque que les tables qui ne sont pas GA.
+
+| Table | Statut | Rétention | Contenu |
+|---|---|---|---|
+| `system.billing.usage` | GA | Indéfinie | Consommation horaire (DBU…) par SKU, avec ids et tags |
+| `system.billing.list_prices` | GA | Indéfinie | Historique des prix catalogue par SKU |
+| `system.billing.cost` | **Beta** | Indéfinie | Coûts **précalculés**, y compris les add-ons |
+| `system.compute.clusters` | GA | Indéfinie | Config des clusters classiques (SCD2, `change_time`) |
+| `system.compute.node_types` | GA | Indéfinie | Types de nœuds : cœurs, mémoire, GPU |
+| `system.compute.node_timeline` | GA | 395 j | CPU, mémoire, réseau **par nœud et par minute** (classique) |
+| `system.compute.warehouses` | GA | 395 j | Config des SQL warehouses (une ligne par changement) |
+| `system.compute.warehouse_events` | GA | 395 j | Démarrage, scaling et arrêt des warehouses + `cluster_count` |
+| `system.access.audit` | **Public Preview** | 395 j | Journal d'audit (workspace et compte) |
+| `system.access.table_lineage` / `column_lineage` | GA | 395 j | Lineage source → cible, entité (`JOB`, `PIPELINE`, `NOTEBOOK`…) |
+| `system.lakeflow.jobs` / `job_tasks` | GA | 395 j | Définitions des jobs et tâches (SCD2) |
+| `system.lakeflow.job_run_timeline` / `job_task_run_timeline` | GA | 395 j | Runs découpés par heure, `result_state`, `termination_code` |
+| `system.lakeflow.pipelines` | GA | Indéfinie | Définitions des pipelines (SCD2) |
+| `system.lakeflow.pipeline_update_timeline` | GA | 395 j | Updates des pipelines : `COMPLETED`, `FAILED`, `CANCELED` |
+| `system.lakeflow.pipeline_events` | GA | 395 j | Event log de **tous** les pipelines (`details` en VARIANT) |
+| `system.query.history` | GA | 395 j | Requêtes des warehouses, du serverless (notebooks, jobs) et des pipelines |
+| `system.storage.predictive_optimization_operations_history` | GA | 395 j | Opérations de PO (OPTIMIZE, VACUUM, ANALYZE…) |
+| `system.alert.alerts` / `alert_evaluation_history` | GA | 395 j | Config des alertes SQL / une ligne par évaluation |
+| `system.data_quality_monitoring.table_results` | GA | 395 j | Résultats de l'anomaly detection |
+
+- `system.compute.clusters` et `node_timeline` **ne contiennent ni le serverless ni les SQL warehouses**.
+- L'ancien chemin `system.lakeflow_pipeline_events_preview.pipeline_events` renvoie encore les mêmes données ; on utilise `system.lakeflow.pipeline_events`.
+
+## Facturation : mesurer et attribuer les coûts
 ### `system.billing.usage` (GA, globale, rétention indéfinie)
 Une ligne = une consommation horaire d'un SKU, avec ses identifiants et tags.
 
@@ -34,18 +68,18 @@ Limites d'attribution à connaître :
 - Un même workload serverless peut produire plusieurs lignes dans une même heure : la somme donne la consommation horaire.
 
 ### `usage × list_prices` = dollars
-`system.billing.list_prices` (GA, globale) est un **historique** : une ligne par prix d'un SKU, avec `price_start_time`, `price_end_time` (NULL = prix courant), `currency_code`, `usage_unit` et le struct `pricing` :
+`system.billing.list_prices` (GA, globale) est un **historique** : une ligne par prix d'un SKU, avec `price_start_time`, `price_end_time` (NULL = prix courant), `currency_code`, `usage_unit` et le struct `pricing`, qui contient trois clés :
 
 | Champ | Sens |
 |---|---|
-| `pricing.default` | Prix catalogue simple, pour les estimations longues |
-| `pricing.promotional` | Prix promotionnel temporaire appliqué à tous |
-| `pricing.effective_list` | Prix catalogue ou promotionnel **effectivement** utilisé pour le coût |
+| `pricing.default` | Prix catalogue unique, pour les estimations. C'est la clé utilisée par tous les exemples officiels |
+| `pricing.promotional` (`.default`) | Prix promotionnel temporaire appliqué à tous les clients |
+| `pricing.effective_list` (`.default`) | Prix catalogue ou promotionnel **effectivement** retenu pour le calcul du coût |
 
 ```sql
 -- Coût catalogue en $ par job, mois dernier
 SELECT u.workspace_id, u.usage_metadata.job_id,
-       SUM(u.usage_quantity * p.pricing.effective_list.default) AS cost_usd
+       SUM(u.usage_quantity * p.pricing.default) AS cost_usd
 FROM system.billing.usage u
 JOIN system.billing.list_prices p
   ON  u.sku_name = p.sku_name AND u.cloud = p.cloud
@@ -58,7 +92,7 @@ WHERE u.usage_metadata.job_id IS NOT NULL
 GROUP BY ALL ORDER BY cost_usd DESC;
 ```
 - Sans la condition sur la **fenêtre de prix**, chaque ligne d'usage est multipliée par tous les prix historiques du SKU : total gonflé (piège classique).
-- La page `list_prices` ne donne pas de requête de jointure ; le modèle ci-dessus est celui des exemples de la page des jobs et du topic. `pricing.default` est accepté pour une estimation ; `effective_list` est plus juste quand il y a une promotion.
+- Règle : multiplier par **`pricing.default`**, comme les requêtes d'exemple des pages `list_prices` et *serverless billing*. Pendant une promotion, `pricing.effective_list.default` donne le prix réellement appliqué ; pour le coût après remises et add-ons, utiliser `system.billing.cost` (Beta).
 - Pour le nom du job, joindre la **dernière version** de `system.lakeflow.jobs` (SCD2, voir section Lakeflow).
 
 ### Usage policies et tags (serverless)
@@ -83,8 +117,9 @@ GROUP BY ALL ORDER BY dbu DESC;
 
 L'angle « réduire les coûts » (choix de compute, photon, serverless performance mode) est traité dans [05 — Coûts](../05-cost-performance/07-couts.md) ; ici on se limite à **mesurer et attribuer**.
 
-## Compute
+## Compute : clusters classiques et SQL warehouses
 ### `system.compute.clusters`, `node_types`, `node_timeline`
+
 | Table | Contenu | Rétention |
 |---|---|---|
 | `clusters` | Configuration des computes **all-purpose et jobs** (et pipelines classiques) dans le temps : SCD (`change_time`, `delete_time` NULL si actif) | Indéfinie |
@@ -125,18 +160,20 @@ SELECT warehouse_id, cluster_count, event_time
 FROM ev WHERE rn = 1 AND event_type = 'SCALED_UP' AND cluster_count >= 2;
 ```
 
-## Access
+## Accès : audit et lineage
 ### `system.access.audit` (Public Preview)
 - Journal d'audit workspace **et** compte. Colonnes : `event_time`, `event_date` (**filtrer dessus**), `user_identity` (`email`, `subject_name`), `service_name`, `action_name`, `request_params` (map), `response` (`statusCode`, `errorMessage`, `result`), `source_ip_address`, `workspace_id` (**`0` = événement de compte**), `audit_level` (`ACCOUNT_LEVEL` / `WORKSPACE_LEVEL`).
+- `response.statusCode` différent de 200 = requête refusée ou en erreur.
 - Régional pour les événements de workspace, global pour ceux de compte. Certaines clés de `request_params` contenant du SQL (`view_definition`…) sont masquées hors account admin ou groupe `databricks_pii_access`.
 - Depuis un compute en mode dédié : DBR **15.4 LTS+** et workspace activé pour le serverless.
 
 | Question | `service_name` / `action_name` |
 |---|---|
-| Qui a changé un grant UC ? | `unityCatalog` / `updatePermissions` |
+| Qui a changé un grant UC ? | `unityCatalog` / `updatePermissions` (`request_params` : `securable_type`, `securable_full_name`, `changes`) |
+| Qui a consulté des droits ? | `unityCatalog` / `getPermissions` |
 | Qui a lu quelle table, quand ? | `unityCatalog` / `generateTemporaryTableCredential` (aussi `getTable`) |
 | Connexions | `accounts` / `login`, `tokenLogin`, `samlLogin`, `oidcBrowserLogin` |
-| ACL de workspace | `workspace` / `changeWorkspaceAcl` |
+| ACL de workspace | `workspace` / `changeWorkspaceAcl` ; aussi le service `sqlPermissions` |
 | Cycle de vie des clusters | `clusters` / `create`, `edit`, `delete`, `resize` |
 
 ```sql
@@ -155,8 +192,9 @@ Les politiques de sécurité elles-mêmes (moindre privilège, ABAC) sont dans [
 - Source seule = lecture ; cible seule = écriture ; les deux = lecture-écriture. Rétention **395 jours** glissants (au-delà : Catalog Explorer / API lineage, depuis le 1er sept. 2024).
 - Ne couvre que les événements où le lineage peut être inféré (pas de JDBC, pas de Spark Submit).
 
-## Lakeflow
+## Lakeflow : jobs, runs et pipelines
 ### Tables et nature
+
 | Table | Type | Rétention |
 |---|---|---|
 | `system.lakeflow.jobs`, `job_tasks` | SCD2 (définitions) | 395 j (la dernière version est gardée même plus ancienne) |
@@ -210,7 +248,7 @@ GROUP BY ALL ORDER BY duration_s DESC LIMIT 20;
 - `system.lakeflow.pipeline_events` = event log de **tous les pipelines** de la région ; latence ~**5 min** ; colonnes `pipeline_id`, `update_id`, `event_type`, `origin`, `level`, `error`, `details` (VARIANT), `event_time`. L'ancien chemin `system.lakeflow_pipeline_events_preview.pipeline_events` renvoie les mêmes données. Détail dans [03 — Event log](03-event-log.md).
 - `pipeline_update_timeline` : santé des updates sur le compte (`result_state`), à joindre à `billing.usage` via `usage_metadata.dlt_pipeline_id` pour le coût par pipeline.
 
-## Query history
+## Historique des requêtes
 `system.query.history` couvre les requêtes des **SQL warehouses**, du **serverless** (notebooks et jobs) et des **pipelines** (serverless ou classiques), pour tous les workspaces de la région. Latence ~1 h. Par défaut, **account admins seulement**.
 
 | Colonne | Usage |
@@ -237,7 +275,7 @@ GROUP BY ALL ORDER BY p95_s DESC;
 - Depuis un compute dédié : DBR 15.4 LTS+. Avec des clés gérées par le client, `statement_text` et `error_message` sont chiffrés.
 - Analyse détaillée d'une requête (query profile, spill, skew) : [05 — Query profile](../05-cost-performance/06-query-profile.md).
 
-## Account admin par défaut
+## Droits d'accès, vues par principal et streaming
 ### Activer et donner l'accès
 1. Prérequis : au moins un workspace UC dans le compte, metastore en Privilege Model 1.0.
 2. Par défaut : **account admins** uniquement. Un metastore admin qui n'est pas account admin ne lit **rien**.
@@ -268,6 +306,7 @@ GRANT SELECT ON SCHEMA system.billing TO `finops`;
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Question | Table |
 |---|---|
 | Qui paie ? Combien en $ ? | `billing.usage` ⨝ `billing.list_prices` (ou `billing.cost`, Beta) |

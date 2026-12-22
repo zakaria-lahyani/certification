@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « Ecritures » de la mind map de [05 — Cost & Performance Optimization](../05-cost-performance.md). Section(s) du guide officiel : **Section 5 — Cost & Performance Optimization** (objectif 2 : choisir la technique Delta — deletion vectors, Liquid Clustering, `CLUSTER BY AUTO` — selon le profil d'accès ; question d'exemple n° 6 du guide : petits `MERGE` fréquents → deletion vectors).
 
 ## L'essentiel en 5 lignes
-- **Deletion vectors (DV)** : un `DELETE`/`UPDATE`/`MERGE` **marque** les lignes modifiées dans un petit fichier de DV au lieu de réécrire tout le Parquet ; la lecture applique les DV (*merge-on-read*) → moins de **write amplification** pour les petits `MERGE`.
-- Activation : `delta.enableDeletionVectors = true` (réglage workspace possible pour les nouvelles tables) ; **Photon non obligatoire** : sans Photon, `DELETE` 12.2 LTS, `UPDATE` 14.1, `MERGE` **14.3 LTS** ; lecture 12.2 LTS+.
-- Un `DELETE` avec DV est un **soft delete** : effacement physique = `REORG TABLE ... APPLY (PURGE)` **puis** `VACUUM` après la rétention (7 jours par défaut).
-- **Row-level concurrency** : automatique si **DBR 14.3 LTS+**, table **non partitionnée**, **DV activés** → deux `MERGE`/`UPDATE`/`DELETE` concurrents ne se bloquent que s'ils touchent la **même ligne**.
-- Sur une table **partitionnée**, `MERGE` peut réécrire les fichiers au lieu d'écrire des DV, et la row-level concurrency n'existe pas → convertir en **liquid**.
+- Principe : avec les **deletion vectors**, modifier une ligne ne réécrit plus tout le fichier ; on marque la ligne, la lecture l'écarte.
+- Réponse type aux **petits `MERGE` fréquents** : `delta.enableDeletionVectors = true` ; Photon non obligatoire (`MERGE` sans Photon dès DBR 14.3 LTS).
+- Un `DELETE` avec DV est un **soft delete** : effacement physique = `REORG TABLE ... APPLY (PURGE)`, puis `VACUUM` après la rétention.
+- **Row-level concurrency** : DBR 14.3 LTS+, table **non partitionnée**, DV activés ; deux `MERGE` ne se bloquent que sur la **même ligne**.
+- Sur une table **partitionnée**, `MERGE` peut réécrire au lieu d'écrire des DV, sans row-level concurrency : convertir en **liquid**.
 
-## Deletion vectors
+## Deletion vectors : marquer au lieu de réécrire
 
-### Le mécanisme
+### Le mécanisme : merge-on-read
+
 | | Sans DV (copy-on-write) | Avec DV |
 |---|---|---|
 | Modifier 1 ligne d'un fichier de 256 Mo | Réécrire tout le fichier (lignes inchangées **recopiées**) | Écrire un DV qui marque la ligne + la nouvelle version de la ligne dans un nouveau fichier |
@@ -21,7 +22,7 @@
 - Les DV sont réconciliés plus tard par une réécriture : `OPTIMIZE`, `REORG ... APPLY (PURGE)`, ou une écriture avec auto compaction qui réécrit le fichier. La compaction **ne garantit pas** que tous les DV soient appliqués (fichiers non candidats).
 - Photon utilise les DV pour le **predictive I/O** des mises à jour.
 
-### Activer
+### Activer les DV
 ```sql
 CREATE TABLE main.silver.customers (customer_id BIGINT, email STRING, amount DOUBLE)
 TBLPROPERTIES ('delta.enableDeletionVectors' = true);
@@ -33,7 +34,8 @@ ALTER TABLE main.silver.legacy SET TBLPROPERTIES ('delta.enableDeletionVectors' 
 - MV et streaming tables : pas d'`ALTER` pour activer ou retirer les DV ; passer par la définition (`CREATE`).
 - Activer les DV **upgrade le protocole** : un client sans support DV ne lit plus la table. Désactiver la propriété ne downgrade **pas** : `ALTER TABLE ... DROP FEATURE deletionVectors` (DBR **16.4 LTS+** ; mode legacy dès 14.3 LTS).
 
-### Versions par opération
+### Versions de runtime par opération
+
 | Client | `DELETE` | `UPDATE` | `MERGE` |
 |---|---|---|---|
 | DBR **avec Photon** | 12.2 LTS+ | 12.2 LTS+ | 12.2 LTS+ |
@@ -43,7 +45,7 @@ ALTER TABLE main.silver.legacy SET TBLPROPERTIES ('delta.enableDeletionVectors' 
 - Toutes les optimisations d'écriture : **DBR 14.3 LTS+**. Lecture : DBR 12.2 LTS+ (Delta OSS 2.3.0+).
 - OpenSharing : écriture non supportée ; lecture batch DBR 14.1+ ; CDF et streaming DBR 14.2+.
 
-### Petits MERGE
+### Les petits MERGE et les DV
 ```sql
 MERGE INTO main.silver.customers t
 USING updates s ON t.customer_id = s.customer_id
@@ -54,6 +56,7 @@ WHEN NOT MATCHED THEN INSERT *;
 DESCRIBE HISTORY main.silver.customers LIMIT 1;
 -- operationMetrics : numTargetDeletionVectorsAdded, numTargetFilesRemoved, numTargetRowsCopied
 ```
+
 | Métrique (`operationMetrics` d'un `MERGE`) | Lecture |
 |---|---|
 | `numTargetRowsUpdated` / `Deleted` / `Inserted` | Ce que la requête a vraiment changé |
@@ -66,13 +69,14 @@ DESCRIBE HISTORY main.silver.customers LIMIT 1;
 - Sur une table **partitionnée**, la décision « DV ou réécriture » se prend **par partition**, avec des seuils internes dérivés de `delta.targetFileSize` (susceptibles de changer). Si les réécritures sont excessives : **convertir en liquid**.
 - Les DV accélèrent les **écritures**, pas le data skipping : ils ne remplacent ni un layout ni le CDF.
 
-### REORG PURGE puis VACUUM
+### Effacement physique : REORG … APPLY (PURGE) puis VACUUM
 ```sql
 DELETE FROM main.silver.customers WHERE customer_id = 42;       -- soft delete (DV)
 REORG TABLE main.silver.customers APPLY (PURGE);                -- réécrit les fichiers portant des DV
 -- ... attendre la rétention (delta.deletedFileRetentionDuration, 7 jours par défaut)
 VACUUM main.silver.customers;                                   -- supprime les anciens fichiers
 ```
+
 | Étape | Ce qu'elle fait | Ce qu'elle ne fait pas |
 |---|---|---|
 | `DELETE` | Marque la ligne (DV) | N'efface rien physiquement |
@@ -81,7 +85,7 @@ VACUUM main.silver.customers;                                   -- supprime les 
 
 - Syntaxe : `REORG [TABLE] t [WHERE <prédicat de partition>] APPLY (PURGE)` ; `TABLE` optionnel en DBR 15.4+ ; commande dispo depuis DBR 11.3 LTS ; le `WHERE` n'accepte que des colonnes de partition.
 - `spark.databricks.delta.reorg.purgeMode` : `all` par défaut, `rows` pour accélérer la purge des grosses tables.
-- La page de référence `VACUUM` actuelle affiche `VACUUM t [FULL | LITE] [DRY RUN]` sans clause `RETAIN n HOURS` : la durée vient de la propriété `delta.deletedFileRetentionDuration`. Raccourcir sous 7 jours exige de désactiver le contrôle `spark.databricks.delta.retentionDurationCheck.enabled`, déconseillé (casse le time travel et les lecteurs longs).
+- Syntaxe documentée : `VACUUM t [FULL | LITE] [DRY RUN]`, sans clause `RETAIN n HOURS` ; la durée vient de la propriété `delta.deletedFileRetentionDuration` (7 jours par défaut). Raccourcir sous 7 jours exige de désactiver le contrôle `spark.databricks.delta.retentionDurationCheck.enabled`, déconseillé (casse le time travel et les lecteurs longs).
 - Avec PO : `VACUUM` automatique, mais le `REORG ... APPLY (PURGE)` reste à lancer pour un effacement garanti.
 
 ### Coût en lecture et entretien des DV
@@ -95,17 +99,19 @@ VACUUM main.silver.customers;                                   -- supprime les 
 
 Stratégie RGPD complète (rétention, CDF, logs, tables dérivées) : [../06-security-compliance/06-purge-rgpd.md](../06-security-compliance/06-purge-rgpd.md).
 
-## Row-level concurrency
+## Row-level concurrency : des conflits ligne par ligne
 
 ### Conditions (toutes requises, activation automatique)
+
 | Condition | Valeur |
 |---|---|
-| Runtime | **DBR 14.3 LTS+** (la page DV mentionne 14.2+ ; en 14.2 le `MERGE` doit avoir un prédicat explicite sur la cible) |
+| Runtime | **DBR 14.3 LTS+** (en DBR 14.2, seulement pour un `MERGE` avec un prédicat explicite sur la cible) |
 | Partitionnement | Table **non partitionnée** |
 | DV | **Activés** |
 | Row tracking (`delta.enableRowTracking`) | Optionnel : résout **en plus** les conflits entre écritures et `OPTIMIZE` (liquid ou `ZORDER BY`) |
 
 ### Matrice des conflits (isolation `WriteSerializable`, par défaut)
+
 | Paire d'opérations | Sans row-level concurrency | **Avec** |
 |---|---|---|
 | `INSERT` + `INSERT` | Pas de conflit | Pas de conflit |
@@ -118,7 +124,8 @@ Stratégie RGPD complète (rétention, CDF, logs, tables dérivées) : [../06-se
 - Conflits qui **restent** : même ligne ; changements de **métadonnées** (`ALTER TABLE`, écriture qui fait évoluer le schéma) qui peuvent faire échouer **toutes** les écritures concurrentes, `INSERT` compris ; colonnes identité (sauf *concurrent identity columns*, Beta) ; `REORG` qui upgrade le protocole.
 - Retombe sur le comportement classique avec des conditions complexes : structs/arrays/maps, expressions non déterministes, sous-requêtes.
 
-### Exceptions de conflit
+### Exceptions de conflit (approfondissement)
+
 | Exception | Cause typique |
 |---|---|
 | `ConcurrentAppendException` | Une opération a ajouté des fichiers que ta transaction lit (même partition, ou n'importe où sans partition) |
@@ -153,6 +160,7 @@ Une table `orders` de 2 To, partitionnée par `region` (8 valeurs), reçoit 300 
 4. Résultat attendu : `MERGE` en DV, conflits limités aux mêmes lignes, `OPTIMIZE` de PO sans conflit avec les écritures.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Technique | Pourquoi |
 |---|---|---|
 | Centaines de petits `MERGE` par heure sur une grosse table | **DV** | Pas de réécriture complète des fichiers |

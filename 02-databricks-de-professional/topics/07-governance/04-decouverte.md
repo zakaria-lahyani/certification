@@ -1,15 +1,16 @@
 # Découvrir les données sans les lire — Databricks DE Professional
-> Fiche détaillée du sujet « Decouverte » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (« ... adding metadata to securable objects to **improve data discoverability** » ; le modèle de privilèges pour `BROWSE`).
+> Fiche détaillée du sujet « Découverte » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (« ... adding metadata to securable objects to **improve data discoverability** » ; le modèle de privilèges pour `BROWSE`).
 
 ## L'essentiel en 5 lignes
-- **`BROWSE`** sur un **catalog** : voir le nom, la description, les tags, le propriétaire et le lineage des objets et **demander l'accès**, **sans** lire les données et **sans** `USE CATALOG` / `USE SCHEMA`. Pour tables, vues, volumes, fonctions, secrets : **niveau catalog uniquement**.
-- Recommandation Databricks : `` GRANT BROWSE ON CATALOG <cat> TO `account users` `` (groupe *All account users*).
-- **Recherche** du workspace : indexe noms, commentaires de tables et colonnes, tags ; filtres `type:`, `owner:`, `tag:<clé>[:<valeur>]`, `certificationStatus:` ; recherche sémantique en **Public Preview** ; tables `hive_metastore` non indexées.
-- **Discover** = vitrine curée par **domaines** (groupés par **governed tags**) gérés par des curateurs (`MANAGE DISCOVER` / `MANAGE DOMAIN`) ; **Catalog Explorer** = tout le catalogue, propriétés, permissions, échantillons, lineage.
-- **Lineage** automatique jusqu'à la **colonne**, onglet *Lineage* (besoin de `BROWSE` au moins), tables `system.access.table_lineage` / `column_lineage` (**395 jours** glissants), lineage capturé depuis le **1er septembre 2024**.
+- **Principe** : on découvre sans lire ; `BROWSE` montre les métadonnées et permet de demander l'accès, sans jamais donner les données.
+- `BROWSE` s'accorde sur le **catalog**, sans `USE CATALOG` ni `USE SCHEMA` ; Databricks le recommande pour `` `account users` ``.
+- **Recherche** : indexe noms, commentaires et tags ; filtres `tag:<clé>:<valeur>` et `certificationStatus:` ; tables `hive_metastore` non indexées.
+- **Catalog Explorer** montre tout ce qu'on peut voir ; **Discover** montre une sélection curée par **domaines**, regroupés par governed tags.
+- **Lineage** automatique jusqu'à la colonne : onglet *Lineage* (`BROWSE` minimum) ou `system.access.table_lineage` / `column_lineage` (395 jours).
 
-## BROWSE sur catalog
+## BROWSE : voir les métadonnées sans lire les données
 ### Ce que donne BROWSE
+
 | L'utilisateur avec `BROWSE` peut | Il ne peut pas |
 |---|---|
 | Voir que l'objet existe (Catalog Explorer, recherche) | Lire les données (`SELECT`), voir un **échantillon** |
@@ -42,10 +43,11 @@ SHOW GRANTS `account users` ON CATALOG prod;
 - **Destinations** : email, Slack, Microsoft Teams, webhook (destinations de notification créées par un workspace admin), ou une **URL de redirection** vers un outil externe (exclusive des autres destinations).
 - Qui configure : au niveau metastore, un **metastore admin** ; sur un objet, le **propriétaire**, un détenteur de **`MANAGE`** ou un metastore admin. Un DENY de `MANAGE ACCESS CONTROL` (Beta) bloque propriétaires et `MANAGE`, pas les metastore admins.
 - Utilisateur sans `BROWSE` : on peut lui envoyer l'**URL directe** de la page de l'objet pour qu'il demande l'accès.
-- Suivi : page **Requests** de Catalog Explorer, demandes gardées **365 jours** (Public Preview, à vérifier).
+- Suivi : page **Requests** de Catalog Explorer, demandes suivies gardées **365 jours** après leur envoi (les résoudre ne remet pas le compteur à zéro).
 
-## Recherche et Discover
+## Recherche, Catalog Explorer et Discover
 ### Recherche du workspace
+
 | Indexé | Non indexé |
 |---|---|
 | Noms de tables, vues, modèles UC | Tables `hive_metastore` (tant que non migrées vers UC) |
@@ -64,7 +66,7 @@ SHOW GRANTS `account users` ON CATALOG prod;
 - Certification : un actif `certified` est **favorisé** dans les résultats ; `deprecated` est signalé.
 
 ### Catalog Explorer
-- Montre **tout** ce que l'utilisateur peut voir : hiérarchie catalog → schema → objets, onglets *Overview* (description, colonnes, tags), *Sample Data* (exige `SELECT`), *Details*, *Permissions*, *History*, *Lineage*, *Insights* (requêtes fréquentes, utilisateurs, à vérifier).
+- Montre **tout** ce que l'utilisateur peut voir : hiérarchie catalog → schema → objets, onglets *Overview* (description, colonnes, tags), *Sample Data* (exige `SELECT`), *Details*, *Permissions*, *History*, *Lineage*, *Insights* (requêtes et utilisateurs les plus fréquents sur **30 jours** ; exige `SELECT` sur la table et `USE SCHEMA`).
 - C'est là qu'on **génère** les commentaires IA, qu'on pose tags et certification, qu'on **demande** l'accès.
 
 ### Discover et domaines
@@ -84,7 +86,7 @@ SHOW GRANTS `account users` ON CATALOG prod;
 | Alimenté par | Les grants | **Governed tags** de domaine + curation |
 | Détail technique | Propriétés, permissions, lineage | Renvoie vers Catalog Explorer |
 
-## Lineage
+## Lineage : d'où vient la donnée, qui la consomme
 ### Capture
 - **Automatique** pour les requêtes exécutées sur Databricks (DataFrame Spark, Databricks SQL, notebooks, jobs, pipelines, dashboards), agrégé sur **tous les workspaces** du metastore.
 - Granularité : tables, vues, **colonnes**, versions de modèles, chemins de fichiers, actifs externes, UDF, services de modèles. Traverse les tables temporaires.
@@ -119,7 +121,8 @@ WHERE target_table_full_name = 'prod.gold.revenue' AND target_column_name = 'amo
 - Lineage capturé même pour des transactions ensuite **annulées**.
 - Usages de gouvernance : analyse d'impact (Beta), traçage d'une donnée sensible vers ses dérivés, **tag propagation** (Beta, [03](03-governed-tags.md)), critère « upstream lineage tags » des automatisations de tags.
 
-## Tableaux de comparaison / de décision
+## Tableaux de décision
+
 | Besoin | Réponse |
 |---|---|
 | Les métiers doivent voir ce qui existe et demander l'accès, sans données | `` GRANT BROWSE ON CATALOG prod TO `account users` `` |
@@ -154,7 +157,7 @@ SET TAG ON TABLE prod.gold.revenue_v1 `system.certification_status` = `deprecate
 6. Contrôle : chercher `tag:sensitivity:internal` ou `certificationStatus:certified` avec un compte de test qui n'a que `BROWSE`.
 
 - Chaque brique répond à une question différente : **existe-t-elle ?** (`BROWSE`), **qu'est-ce que c'est ?** (commentaire), **où la classer ?** (tags, domaine), **puis-je m'y fier ?** (certification), **d'où vient-elle ?** (lineage), **comment l'obtenir ?** (access request).
-- La forme exacte d'un tag de domaine posé en SQL (clé seule ou avec valeur) n'est pas détaillée dans la doc des domaines (à vérifier) ; l'UI *Add to Domain* évite la question.
+- Pour rattacher un actif à un domaine, l'UI *Add to Domain* est la voie documentée.
 
 | Privilège | Voit les métadonnées | Lit les données | Exige les `USE` | Niveau |
 |---|---|---|---|---|
@@ -236,11 +239,15 @@ La table (ou son schema, catalog, une colonne) a été **renommée** : le lineag
 `BROWSE` : nom, description, tags, demande d'accès, au niveau catalog, sans `USE`. `READ METADATA` : toutes les métadonnées (dont `SHOW GRANTS`), enfant de `MANAGE`, hors `ALL PRIVILEGES`, hérité même depuis le metastore.
 </details>
 
+## Points non confirmés
+- Forme exacte d'un tag de domaine posé en SQL (clé seule ou avec valeur) : la doc des domaines ne la détaille pas.
+
 ## Sources
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges — `BROWSE` (niveau catalog, sans `USE`, demande d'accès), `READ METADATA`
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts — `BROWSE` recommandé pour *All account users*, `USE` obligatoires
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/access-request-destinations — destinations, défaut email du propriétaire, qui configure
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/access-requests — *Request permissions*, page Requests, 365 jours
+- https://docs.databricks.com/aws/en/discover/table-insights — onglet *Insights*, 30 jours, `SELECT` + `USE SCHEMA`
 - https://docs.databricks.com/aws/en/search/ — contenu indexé, syntaxe, recherche par tag et `BROWSE`, semantic search, popularity
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-discovery — Discover vs Catalog Explorer, curateurs, certification dans la recherche
 - https://docs.databricks.com/aws/en/discover/discover-page — onglets Browse / Ontology, rôles, Beta au niveau compte

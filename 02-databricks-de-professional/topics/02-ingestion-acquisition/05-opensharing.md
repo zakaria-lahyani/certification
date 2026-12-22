@@ -2,24 +2,26 @@
 > Fiche détaillée du sujet « OpenSharing » de la mind map de [02 — Data Ingestion & Acquisition](../02-ingestion-acquisition.md). Section(s) du guide officiel : **Section 2 — Data Ingestion & Acquisition** (« *Implement OpenSharing (D2D and Databricks-to-Open) and Clean Rooms for privacy-preserving collaboration* »).
 
 ## L'essentiel en 5 lignes
-- **OpenSharing** = nouveau nom de **Delta Sharing** (annonce Databricks + Linux Foundation du **10 juin 2026**) : protocole ouvert, partage **zero-copy**, **lecture seule**, révocable ; clients et intégrations Delta Sharing existants restent compatibles ; la doc vit désormais sous `/opensharing/`.
-- **Databricks-to-Databricks (D2D)** : destinataire = metastore **UC**, identifié par son **sharing identifier** (`<cloud>:<region>:<uuid>`, `SELECT CURRENT_METASTORE()`), **sans token** ; seul mode qui partage **notebooks, volumes, modèles, metric views, agent skills**.
-- **Databricks-to-Open (D2O)** : n'importe quel client (pandas, Spark OSS, Power BI, Tableau, clients Iceberg via REST) ; **bearer token** (fichier de credentials téléchargeable **une seule fois**, **1 an max**, 2 tokens max lors d'une rotation) **ou OIDC federation** (JWT de l'IdP du destinataire échangé contre un token OAuth court).
-- **Objets** : `SHARE` (`CREATE SHARE` sur le metastore), `RECIPIENT` (`CREATE RECIPIENT`), `PROVIDER` côté destinataire ; **`SELECT` est le seul privilège** accordable sur un share (`GRANT SELECT ON SHARE ... TO RECIPIENT ...`).
-- **Coûts** : même région = **pas d'egress** ; cross-region / cross-cloud = egress du fournisseur cloud. Tokens D2O émis avant le 25/02/2026 sans expiration (ou expirant après le 25/02/2027) **expirent le 25/02/2027**.
+- **Principe** : OpenSharing (ex-Delta Sharing, renommé en juin 2026) **donne à lire** des objets UC sans copie, en lecture seule, de façon révocable.
+- **D2D** : destinataire = metastore UC identifié par son **sharing identifier**, sans token ; seul mode qui partage notebooks, volumes, modèles et metric views.
+- **D2O** : n'importe quel client (pandas, Power BI, Spark OSS) ; **bearer token** (1 an max, téléchargé une fois) ou **OIDC federation** sans secret long.
+- **Objets** : `SHARE`, `RECIPIENT` côté fournisseur, `PROVIDER` côté destinataire ; **`SELECT`** est le seul privilège accordable sur un share.
+- **Coûts** : même région, pas d'egress ; cross-region ou cross-cloud, egress facturé. Anciens tokens D2O sans expiration : fin forcée le **25/02/2027**.
 
 ## Vocabulaire et mise en route
+
 | Objet | Côté | Rôle |
 |---|---|---|
 | **Share** | Fournisseur | Collection en lecture seule d'assets (tables, partitions, vues, volumes…) ; securable UC ; le supprimer coupe tous les destinataires |
 | **Recipient** | Fournisseur | Organisation destinataire ; défini **par metastore** (partager depuis 2 metastores = 2 recipients) ; le supprimer retire tous ses accès |
 | **Provider** | Destinataire | Organisation émettrice, vue depuis le metastore du destinataire |
 
+- **OpenSharing** = nouveau nom de **Delta Sharing** (annonce Databricks + Linux Foundation du **10 juin 2026**) : les clients et intégrations Delta Sharing existants restent compatibles ; la doc vit sous `/opensharing/`.
 - Activer OpenSharing sur le **metastore qui gère les données** (account admin ou metastore admin) pour partager hors du compte ou vers des clients non Databricks. Le partage **metastore à metastore dans un même compte** est toujours activé.
 - OpenSharing est aussi la base de **Databricks Marketplace** et des **Clean Rooms** ([06](06-clean-rooms.md)).
 - Audit : logs d'audit et tables système, côté fournisseur (création de shares/recipients, activité des destinataires) et destinataire (qui accède à quoi). Voir [04 — Tables système](../04-monitoring-alerting/01-tables-systeme.md).
 
-## D2D sharing identifier
+## Databricks-to-Databricks : le sharing identifier
 ### Côté destinataire : obtenir l'identifiant
 ```sql
 SELECT CURRENT_METASTORE();      -- ex. aws:eu-west-1:g0c979c8-3e68-4cdf-94af-d05c120ed1ef
@@ -54,6 +56,7 @@ SELECT * FROM table_changes('partner_sales.gold.sales_eu', 0, 3);     -- si CDF 
 - Streaming côté destinataire : `spark.readStream.format("deltaSharing")` ou `.table(...)` sur une table partagée avec historique (DBR 12.2 LTS+) ; options `startingVersion`, `startingTimestamp`, `maxFilesPerTrigger`, `maxBytesPerTrigger`, `readChangeFeed`, `ignoreDeletes`, `ignoreChanges` ; triggers `ProcessingTime` (défaut) ou `AvailableNow`.
 
 ### Options de `ALTER SHARE ... ADD TABLE`
+
 | Option | Effet |
 |---|---|
 | `WITH HISTORY` / `WITHOUT HISTORY` | Défaut **WITH HISTORY en DBR 16.2+** (tables) ; WITHOUT avant ; schémas : WITH HISTORY quel que soit le DBR ; option disponible DBR 12.2 LTS+ |
@@ -67,7 +70,7 @@ SELECT * FROM table_changes('partner_sales.gold.sales_eu', 0, 3);     -- si CDF 
 - Vues : définies sur des tables Delta, des foreign tables ou d'autres vues partageables ; le propriétaire du share doit avoir `SELECT` et les `USE`. Côté destinataire : jusqu'à 20 vues partagées par requête, ni time travel ni streaming sur une vue.
 - **Foreign tables** (Federation) partageables : matérialisées dans le *default storage* (serverless requis), sans `LIMIT` ni pushdown.
 
-## D2O token ou OIDC
+## Databricks-to-Open : token ou OIDC federation
 ### Recipient à token
 ```sql
 CREATE RECIPIENT IF NOT EXISTS partner_open COMMENT 'Pandas partner';   -- authentication_type = TOKEN
@@ -97,16 +100,17 @@ df = delta_sharing.load_as_pandas(f"{profile}#sales_share.gold.sales_eu")
 - Création : *Catalog → OpenSharing → Shared by me → New recipient → Open → OIDC Federation*, puis ajouter la politique. `CREATE RECIPIENT` requis.
 - Clients Iceberg : lien « *Iceberg OIDC profile generation portal* » de la politique par défaut ; les destinataires lisent les tables avec Iceberg reads en Delta **ou** en Iceberg via l'**API Iceberg REST**.
 
-### Invitations par email (Beta)
+### Invitations par email, Beta (approfondissement)
 - Activées par un account admin (*Previews : OpenSharing by email*) ; le GRANT envoie l'invitation. **Non compatibles avec OIDC federation**, ni avec les groupes ou service principals. Une invitation D2D peut être acceptée par jusqu'à **10 metastores**.
 
-## GRANT SELECT ON SHARE
+## Accorder l'accès : GRANT SELECT ON SHARE
 ```sql
 GRANT  SELECT ON SHARE sales_share TO   RECIPIENT partner_db;
 REVOKE SELECT ON SHARE sales_share FROM RECIPIENT partner_db;
 SHOW GRANT ON SHARE sales_share;             -- metastore admin, USE SHARE ou owner du share
 SHOW GRANTS TO RECIPIENT partner_db;         -- metastore admin, USE RECIPIENT ou owner du recipient
 ```
+
 | Action | Qui |
 |---|---|
 | Créer un share | Metastore admin ou **`CREATE SHARE`** |
@@ -142,7 +146,8 @@ DROP RECIPIENT partner_open;                        -- supprime tous ses accès
 - D2O : **pas** de notebooks, volumes, modèles, metric views, agent skills.
 - Supprimer un catalogue ou un schéma parent supprime en cascade les objets, même partagés.
 
-## Limites (Resource limits)
+## Quotas de ressources (approfondissement)
+
 | Élément | Limite | Relevable |
 |---|---|---|
 | Shares par metastore | 1 000 | Oui |
@@ -154,6 +159,7 @@ DROP RECIPIENT partner_open;                        -- supprime tous ses accès
 | Fichiers actifs par table partagée | 400 000 | Non |
 
 ## Tableaux de comparaison / de décision
+
 | | **D2D** | **D2O** |
 |---|---|---|
 | Destinataire | Workspace UC (tout compte, cloud, région) | N'importe quelle plateforme |

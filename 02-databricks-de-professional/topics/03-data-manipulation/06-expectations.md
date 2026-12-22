@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Expectations » de la mind map de [03 — Data Manipulation](../03-data-manipulation.md). Section(s) du guide officiel : **Section 3 — Data Manipulation** (« Implement data quality expectations in Lakeflow Pipelines to quarantine, drop, or fail on bad records ») ; recoupe **Section 4** (« Use Pipeline event logs to monitor pipeline health and data quality »).
 
 ## L'essentiel en 5 lignes
-- Trois actions : **warn** (défaut, ligne écrite), **drop** (`ON VIOLATION DROP ROW` / `expect_or_drop`, ligne supprimée avant écriture), **fail** (`ON VIOLATION FAIL UPDATE` / `expect_or_fail`, update arrêté, **rollback atomique**).
-- Métriques (passed / failed / dropped) pour **warn et drop** seulement ; **fail n'enregistre aucune métrique** (l'update échoue).
-- Supportées sur **streaming tables, materialized views, temporary views** (et MV / ST standalone Databricks SQL) ; **pas** sur les sinks, ni avec `AUTO CDC FROM SNAPSHOT`, ni sur une cible de flows `REPLACE WHERE`.
-- Expression = SQL booléen **par ligne** : pas d'UDF Python custom, pas d'appel externe, pas de sous-requête vers d'autres tables. Contrôles inter-lignes → **MV de validation** (qui **ne bloque pas** l'aval du même pipeline).
-- **Quarantaine** = une table avec `expect_all(rules)` (warn) + flag `is_quarantined = NOT(règles)` + deux vues ; métriques lues dans l'event log (`flow_progress`, `details:flow_progress.data_quality`).
+- **Principe** : une expectation contrôle chaque ligne en SQL ; son action décide du sort de la ligne fautive : garder, jeter ou tout arrêter.
+- **Warn** (défaut) écrit la ligne, **drop** la supprime, **fail** arrête l'update avec rollback ; fail n'enregistre aucune métrique.
+- Supportée sur streaming tables, MV et vues temporaires ; pas sur les sinks, ni `AUTO CDC FROM SNAPSHOT`, ni une cible de flows `REPLACE WHERE`.
+- Ni UDF Python, ni appel externe, ni sous-requête ; contrôles inter-lignes → MV de validation, qui ne bloque pas l'aval.
+- **Quarantaine** = `expect_all` (warn) + flag `is_quarantined` + deux vues ; métriques dans l'event log, événements `flow_progress`.
 
-## warn drop fail
+## Les trois actions : warn, drop, fail
 ### Syntaxe
 ```sql
 CREATE OR REFRESH STREAMING TABLE silver_orders (
@@ -27,6 +27,7 @@ from pyspark import pipelines as dp
 def silver_orders():
     return spark.readStream.table("bronze_orders")
 ```
+
 | Action | SQL | Python | Ligne invalide | Métriques |
 |---|---|---|---|---|
 | **Warn** (défaut) | `EXPECT (cond)` | `@dp.expect` | Écrite dans la cible | Oui (passed / failed) |
@@ -39,6 +40,7 @@ def silver_orders():
 - Module actuel : `from pyspark import pipelines as dp` (ancien `import dlt` ; `@dlt.view` → `@dp.temporary_view`). Détails du code de pipeline : [04 — Pipelines](../01-code-python-sql/04-pipelines.md).
 
 ### Ce qui est autorisé dans l'expression
+
 | Autorisé | Interdit |
 |---|---|
 | Toute expression SQL booléenne sur les colonnes de la ligne (`CASE`, `rlike`, `size(items) > 0`, `payload IS NOT NULL`) | UDF Python custom |
@@ -49,14 +51,16 @@ def silver_orders():
 - Écrire des règles **NULL-safe** : `amount > 0` vaut `NULL` si `amount` est `NULL` ; la doc ne dit pas comment une règle `NULL` est comptée → `amount IS NOT NULL AND amount > 0`, ou `coalesce(cond, false)`.
 
 ### Comportement de fail
+
 | Mode du pipeline | Effet d'un `expect_or_fail` violé |
 |---|---|
 | **Triggered** | Le flow fautif échoue et est annulé ; les **autres flows parallèles continuent** |
 | **Continuous** | Le flow fautif **et tous ses dépendants** s'arrêtent ; message expliquant la cause |
+
 - Reprise : **corriger le code ou la donnée** puis relancer (intervention manuelle). Le message d'erreur indique l'expectation violée, la donnée d'entrée, l'enregistrement de sortie et si des données d'entrée manquaient.
 - Usage : invariants dont la violation rend la table inutilisable (clé primaire nulle, schéma cassé), pas les contrôles de qualité « tolérables ».
 
-## fail sans metriques
+## Les métriques, et pourquoi fail n'en a pas
 - Doc : « metrics are available for warn and drop » ; avec fail, l'update échoue, **rien n'est enregistré** pour cette règle.
 - Conséquence d'examen : « On veut connaître le taux de violation » → warn ou drop, jamais fail.
 - Autres cas **sans** métriques : aucune expectation définie, flow ou opérateur non supporté, run sans mise à jour de la cible, réglage requis absent (ex. `pipelines.metrics.flowTimeReporter.enabled`). Un flow `COMPLETED` peut ne pas porter de métriques : elles sont alors dans des événements `flow_progress` par micro-batch au statut `RUNNING`.
@@ -90,9 +94,8 @@ def raw_farmers_market():
     return spark.read.format("csv").option("header", "true").load("/Volumes/...")
 ```
 - Table `rules(name, constraint, tag)` ou module Python `rules_module.py` ; **Python uniquement** (pas de chargement dynamique de règles en SQL).
-- `get_rules()` s'exécute quand le code Python du pipeline est évalué (au démarrage de l'update) : une modification de la table de règles s'applique à l'update suivant (à vérifier).
 
-## quarantaine flag deux vues
+## La quarantaine : une table, un flag, deux vues
 ### Pattern documenté (une lecture de la source)
 ```python
 from pyspark import pipelines as dp
@@ -146,7 +149,7 @@ def quarantine_orders():
 ```
 - Plus simple à lire, mais **deux lectures** de la source et deux checkpoints ; les métriques par règle sont sur la silver (drop).
 
-## event log flow_progress
+## Lire les métriques dans l'event log
 ### Lire les métriques
 ```sql
 SELECT e.dataset, e.name AS expectation,
@@ -167,7 +170,8 @@ WHERE event_type = 'flow_progress' AND details:flow_progress.data_quality IS NOT
 - UI : *Jobs & Pipelines* → pipeline → onglet **Tables** → *View data quality* (taux écrits / supprimés, échecs par expectation).
 - Monitoring et alertes sur ces métriques (alertes SQL, tables système) : [03 — Event log](../04-monitoring-alerting/03-event-log.md).
 
-## Expectations vs contraintes Delta
+## Expectations ou contraintes Delta
+
 | | Expectation (pipeline) | `CHECK` / `NOT NULL` Delta | `PRIMARY KEY` / `FOREIGN KEY` (UC) |
 |---|---|---|---|
 | Portée | Datasets Lakeflow | **Toute écriture** sur la table, quel que soit l'outil | Informative |
@@ -185,6 +189,7 @@ ALTER TABLE main.gold.dim_customer ADD CONSTRAINT pk_cust PRIMARY KEY (customer_
 - PK / FK : DBR 11.3 LTS+, **GA en DBR 15.2+** ; contraintes `UNIQUE` en Public Preview (DBR 18.2+).
 
 ## Tableaux de comparaison / de décision
+
 | Exigence | Choix |
 |---|---|
 | Mesurer sans rien bloquer | Warn (`expect`) |
@@ -268,6 +273,9 @@ Non, le chargement dynamique (`get_rules`) est Python uniquement.
 
 `CHECK` fait échouer toute la transaction ; `expect_or_drop` retire seulement la ligne fautive et la compte.
 </details>
+
+## Points non confirmés
+- Moment où `get_rules()` relit la table de règles : a priori à l'évaluation du code Python, au démarrage de chaque update, donc une règle modifiée s'appliquerait à l'update suivant ; la doc ne le dit pas.
 
 ## Sources
 - https://docs.databricks.com/aws/en/ldp/expectations — actions, syntaxe, restrictions d'expression, triggered vs continuous, métriques, objets supportés et exclus

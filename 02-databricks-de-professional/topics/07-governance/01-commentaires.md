@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Commentaires » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (« Demonstrate understanding of Unity Catalog tags and comments as mechanisms for adding metadata to securable objects to improve data discoverability »).
 
 ## L'essentiel en 5 lignes
-- Un **commentaire** décrit *ce qu'est* un objet (table, colonne, schema…) ; il est indexé par la recherche, lu par Genie et l'assistant, et exposé dans la colonne `comment` d'`information_schema`.
-- Syntaxe : `COMMENT ON <objet> IS '...'` ; `COMMENT ON COLUMN t.c` exige **DBR 16.1+**, la forme multi-colonnes `COMMENT ON TABLE t COLUMN (...)` **DBR 16.4 LTS+**, une **MV** **DBR 16.3+** ; retirer = `IS NULL`.
-- Droits : table et ses colonnes = **`MODIFY`** (ou propriétaire) ; **vue** (et ses colonnes) = **propriétaire** seulement ; catalog, schema, volume, connection = propriétaire ou **`MANAGE`** ; share, recipient, provider = propriétaire.
-- **AI generate** (Catalog Explorer) : **suggestion** à accepter ou modifier, jamais appliquée seule, **aucun réglage** workspace ou catalog ; vue et MV = propriétaire seulement ; à ne **pas** utiliser pour détecter des PII.
-- Les commentaires se définissent **dans le code** (DDL `COMMENT`, `@dp.table(comment=...)`, `schema="c INT COMMENT '...'"`) pour être versionnés et redéployés à l'identique.
+- **Principe** : un commentaire **décrit** ce qu'est un objet ; la recherche, Genie et `information_schema` le lisent pour rendre les données trouvables.
+- Syntaxe : `COMMENT ON <objet> IS '...'` ; colonne : `COMMENT ON COLUMN` (**DBR 16.1+**) ; retirer : `IS NULL`.
+- Droits : table et ses colonnes = **`MODIFY`** ; vue = **propriétaire** ; catalog, schema, volume = propriétaire ou **`MANAGE`**.
+- **AI generate** : suggestion à relire (*Accept* / *Edit*), jamais appliquée seule, sans réglage global ; inutilisable pour détecter des PII.
+- Les écrire **dans le code** (`COMMENT` du DDL, `@dp.table(comment=...)`) pour qu'ils soient versionnés et redéployés à l'identique.
 
-## COMMENT ON objet
+## Poser un commentaire : COMMENT ON et ses variantes
 ### Syntaxe complète
 ```sql
 COMMENT ON
@@ -46,6 +46,7 @@ COMMENT ON TABLE prod.gold.orders IS NULL;     -- retire le commentaire
 ```
 
 ### Les autres manières de poser un commentaire
+
 | Moyen | Exemple | Remarque |
 |---|---|---|
 | Dans le `CREATE` | `CREATE TABLE t (id BIGINT COMMENT 'clé') COMMENT 'Ma table'` | Le plus sûr : versionné avec le DDL |
@@ -61,10 +62,11 @@ COMMENT ON TABLE prod.gold.orders IS NULL;     -- retire le commentaire
 ### Ce qui se passe à l'enregistrement
 - Un commentaire est une **modification de métadonnées** : l'opération apparaît dans `DESCRIBE HISTORY` de la table Delta (mise à jour du schéma ou des métadonnées).
 - Comme tout `ALTER`, il peut entrer en conflit avec un **pipeline** ou un **job** qui écrit dans la table au même moment (la doc des commentaires IA le signale explicitement).
-- Sur une table produite par un **pipeline Lakeflow**, le pipeline redéfinit la table à chaque mise à jour : un commentaire posé à la main par `COMMENT ON` peut être remplacé par celui du code au prochain run (à vérifier). Règle pratique : commenter **dans la définition du pipeline**.
+- Table produite par un **pipeline Lakeflow** : commenter **dans la définition du pipeline** (paramètre `comment`, `COMMENT` du `CREATE OR REFRESH`), là où le code fait foi.
 
-## MODIFY sur table
-### Qui peut commenter quoi
+## Qui peut commenter quoi
+### Privilège requis par objet
+
 | Objet | Privilège requis (UC) |
 |---|---|
 | **Table** (et streaming table) | **`MODIFY`** sur la table, ou propriétaire |
@@ -90,7 +92,7 @@ COMMENT ON TABLE prod.gold.orders IS NULL;     -- retire le commentaire
 4. Catalog, schema, volume, connection ? → `MANAGE` suffit.
 5. Share, recipient, provider ? → propriétaire uniquement.
 
-## AI generate à relire
+## Commentaires générés par l'IA : des suggestions à relire
 ### Fonctionnement
 - Dans **Catalog Explorer**, sur la page d'un objet : bouton **AI generate** pour la description, et **AI generate** au-dessus des colonnes pour proposer un commentaire **pour chaque colonne** de la table.
 - Objets supportés : **catalogs, schemas, tables, vues, materialized views, colonnes de table, fonctions, modèles, volumes**.
@@ -101,6 +103,7 @@ COMMENT ON TABLE prod.gold.orders IS NULL;     -- retire le commentaire
 - **Langue** : celle des paramètres d'interface du workspace par défaut ; sélecteur de langue dans la carte *AI Suggested Description* (choix gardé dans le stockage local du navigateur, ajouté en avril 2026).
 
 ### Permissions
+
 | Action | Qui |
 |---|---|
 | Générer et enregistrer (la plupart des objets) | Propriétaire ou **`MODIFY`** |
@@ -112,7 +115,6 @@ COMMENT ON TABLE prod.gold.orders IS NULL;     -- retire le commentaire
 - « **AI models are not always accurate** » : relecture humaine avant d'enregistrer.
 - « Saving comments triggers an `ALTER` SQL command, which can **disrupt Databricks pipelines and jobs** » : éviter d'enregistrer pendant une écriture de production.
 - « The model should **not be relied on for data classification tasks such as detecting columns with PII** » : pour les PII, c'est **Data Classification** (tags système `class.*`, voir [03 — Governed tags](03-governed-tags.md) et [06/04 — Anonymisation](../06-security-compliance/04-anonymisation.md)).
-- Le modèle n'est pas nommé dans la doc (fonctionnalité « partner-powered AI » possible selon le workspace, à vérifier).
 - Les commentaires IA nourrissent ensuite la **recherche intelligente** : ils donnent du contexte au jargon de l'entreprise.
 
 ### Usage en production
@@ -120,8 +122,9 @@ COMMENT ON TABLE prod.gold.orders IS NULL;     -- retire le commentaire
 - Mauvais usage : accepter en bloc, documenter une vue dont on n'est pas propriétaire, compter dessus pour la conformité.
 - Pour que la doc reste vraie après redéploiement : **reporter** les commentaires acceptés dans le DDL ou le code du pipeline.
 
-## information_schema : la colonne comment
+## Lire les commentaires : information_schema et consommateurs
 ### Où lire les commentaires
+
 | Objet | Vue `information_schema` | Colonne |
 |---|---|---|
 | Catalog | `CATALOGS` | `COMMENT` |
@@ -174,18 +177,20 @@ def silver_orders():
 - `@dp.table` n'a **pas** de paramètre `tags` : les tags se posent par une tâche SQL après le pipeline (voir [02 — Tags](02-tags.md)).
 - Dans un bundle, le DDL versionné (fichiers `.sql` des tâches ou du pipeline) garantit qu'un redéploiement remet la documentation à l'identique ([01/01 — Bundles](../01-code-python-sql/01-bundles.md)).
 
-## Tableaux de comparaison / de décision
+## Tableaux de décision
 ### Commentaire, tag, propriété de table
+
 | | Commentaire | Tag UC | `TBLPROPERTIES` |
 |---|---|---|---|
 | Rôle | Décrire en langage naturel | Classer (clé / valeur) | Régler le comportement Delta |
 | Indexé par la recherche | Oui | Oui (`tag:`) | Non |
 | `information_schema` | Colonne `comment` | `*_tags` | Non (`SHOW TBLPROPERTIES`) |
 | Utilisé par ABAC | Non | Governed tags seulement | Non |
-| Droit (table) | `MODIFY` | `APPLY TAG` (+ `ASSIGN` si gouverné) | Modifier la table (à vérifier) |
+| Droit (table) | `MODIFY` | `APPLY TAG` (+ `ASSIGN` si gouverné) | `MODIFY` (`SET TBLPROPERTIES`) |
 | Plusieurs colonnes par instruction | Oui | Non | Sans objet |
 
 ### Quel outil pour documenter ?
+
 | Besoin | Réponse |
 |---|---|
 | Décrire 40 colonnes vite | **AI generate** au-dessus des colonnes, puis relecture |
@@ -268,10 +273,14 @@ L'enregistrement lance un **`ALTER`**, qui peut **perturber** les pipelines et j
 Dans le paramètre `schema` du décorateur : `schema="id INT COMMENT 'ID client'"` ; le paramètre `comment` décrit la table.
 </details>
 
+## Points non confirmés
+- Un commentaire posé à la main par `COMMENT ON` sur une table de pipeline Lakeflow est-il écrasé par celui du code au run suivant ? Probable (le pipeline redéfinit la table), mais non écrit dans la doc.
+- Le modèle qui génère les commentaires IA n'est pas nommé ; la fonction peut dépendre du réglage *partner-powered AI* du workspace.
+
 ## Sources
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-comment — syntaxe `COMMENT ON`, versions DBR (16.1, 16.3, 16.4 LTS), privilèges par objet, `IS NULL`
 - https://docs.databricks.com/aws/en/comments/ai-comments — objets supportés, permissions, aucun réglage global, avertissements `ALTER` et PII, langue
-- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-table — `ALTER COLUMN ... COMMENT`, `MODIFY`
+- https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-table — `ALTER COLUMN ... COMMENT` et `SET TBLPROPERTIES` exigent `MODIFY` en UC
 - https://docs.databricks.com/aws/en/sql/language-manual/information-schema/tables — colonne `COMMENT`, `TABLE_OWNER`, `TABLE_TYPE`
 - https://docs.databricks.com/aws/en/sql/language-manual/information-schema/columns — colonne `COMMENT`
 - https://docs.databricks.com/aws/en/sql/language-manual/information-schema/schemata — `COMMENT` affiché comme *Description*

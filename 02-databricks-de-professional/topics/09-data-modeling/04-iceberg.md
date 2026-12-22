@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Iceberg » de la mind map de [09 — Data Modeling](../09-data-modeling.md). Section(s) du guide officiel : **Section 9 — Data Modeling** (objectif 1 : « Design scalable **Delta/Iceberg** table layouts for large data assets… »).
 
 ## L'essentiel en 5 lignes
-- **Table Iceberg managée UC** : `CREATE TABLE ... USING ICEBERG`, **DBR 16.4 LTS+**, serverless requis pour la maintenance des métadonnées ; lecture **et écriture** par moteurs externes via l'**Iceberg REST Catalog** (credential vending).
-- Layout : **Liquid Clustering seulement** ; `PARTITIONED BY (col)` est **interprété comme des clés de clustering** ; transformations `years()`, `months()`, `days()`, `hours()`, `bucket()` **non supportées** ; évolution de partition **seulement par un moteur externe**.
-- Versions de spec **v1, v2, v3** ; création en Databricks SQL = **v2 par défaut** (`'format-version' = 3` pour v3), pipelines Lakeflow = **v3 par défaut**. v3 (DBR **18 LTS+**) : **deletion vectors**, row tracking, row-level concurrency, `VARIANT`, `CLUSTER BY AUTO`.
-- **Iceberg reads (UniForm)** : une table **Delta** génère aussi des métadonnées Iceberg ; les clients Iceberg la **lisent seulement** ; incompatible avec les deletion vectors en IcebergCompatV2.
-- **Table Iceberg étrangère** (Glue, HMS, Snowflake Horizon…) via Lakehouse Federation : **lecture seule** dans Databricks ; pipelines Lakeflow `USING ICEBERG` (**Beta**) : pas de partition, pas d'`AUTO CDC`.
+- Principe : choisir le type selon **qui écrit** ; seule la table Iceberg managée UC accepte à la fois Databricks et les moteurs externes comme écrivains.
+- Table managée : `CREATE TABLE ... USING ICEBERG`, **DBR 16.4 LTS+**, accès externe par l'**Iceberg REST Catalog** avec credential vending.
+- Layout : **Liquid Clustering seulement** ; `PARTITIONED BY (col)` devient des clés de clustering ; `days()`, `bucket()` et autres transformations sont refusées.
+- **v2** par défaut en SQL, **v3** par défaut en pipeline ; la v3 (**DBR 18 LTS+**) apporte deletion vectors, row tracking et `CLUSTER BY AUTO`.
+- **Iceberg reads (UniForm)** et **tables étrangères** : lecture seule côté Iceberg ; pipeline `USING ICEBERG` (**Beta**) : ni partition ni `AUTO CDC`.
 
 ## Les 4 visages d'Iceberg sur Databricks
+
 | Type | Format physique | Écrit par Databricks | Écrit par moteurs externes | Lu par clients Iceberg |
 |---|---|---|---|---|
 | **Table Iceberg managée UC** | Iceberg (Parquet) | Oui | **Oui** (Iceberg REST Catalog) | Oui |
@@ -20,7 +21,7 @@
 - Client Iceberg **1.9.2+** recommandé pour lire/écrire dans Unity Catalog.
 - Prérequis général : workspace **Unity Catalog**, **DBR 16.4 LTS+** ; pour les tables managées, **serverless** avec accès réseau au stockage, et une région supportant Predictive Optimization.
 
-## Managed USING ICEBERG
+## Tables Iceberg managées (USING ICEBERG)
 ### Création
 ```sql
 -- Table Iceberg managée UC (v2 par défaut en Databricks SQL)
@@ -45,6 +46,7 @@ DESCRIBE DETAIL prod.gold.events_ice;
 - Catalog Explorer affiche *Type* « Managed » et *Data source* « Iceberg ».
 
 ### Supporté sur les tables Iceberg managées
+
 | Fonctionnalité | Détail |
 |---|---|
 | Liquid Clustering | Seul layout supporté |
@@ -69,7 +71,7 @@ DESCRIBE DETAIL prod.gold.events_ice;
 - **Credential vending** : UC délivre des identifiants de stockage **temporaires et limités** ; non supporté sur les workspaces utilisant le *default storage*.
 - Les moteurs externes peuvent aussi interroger des **vues UC** sur des tables Iceberg.
 
-## Liquid seulement
+## Layout : Liquid Clustering seulement
 - Seul **Liquid Clustering** organise une table Iceberg managée.
 - `PARTITIONED BY (c1)` (depuis Databricks ou un moteur externe) : les colonnes deviennent des **clés de clustering**. Aucune conversion nécessaire.
 - Transformations d'expression **non supportées** : `years()`, `months()`, `days()`, `hours()`, `bucket()`. Une transformation `bucket` posée par un moteur externe est **abandonnée** et sa colonne sert de clé.
@@ -83,8 +85,9 @@ ALTER TABLE main.schema.icebergTable DROP PARTITION FIELD c2;   -- retire la cl�
 - `CLUSTER BY AUTO` : Iceberg managé **v3** seulement, DBR 18 LTS+ (pas v2).
 - Pour le détail des clés (4 max, filtres et FK, `OPTIMIZE FULL`), voir [02 — Liquid Clustering](02-liquid-clustering.md).
 
-## v3 deletion vectors
+## Iceberg v3 et deletion vectors
 ### Ce qu'apporte la v3
+
 | Fonctionnalité v3 | Intérêt |
 |---|---|
 | **Deletion vectors** | Suppressions ligne à ligne sans réécrire les fichiers (activés par défaut sur une nouvelle table v3) |
@@ -101,10 +104,8 @@ ALTER TABLE main.schema.icebergTable DROP PARTITION FIELD c2;   -- retire la cl�
 ```sql
 -- Upgrade d'une table Iceberg existante (exécuté depuis Databricks)
 ALTER TABLE prod.gold.events_ice SET TBLPROPERTIES ('format-version' = 3);
--- Activer les DV ou ajouter une colonne VARIANT/GEOMETRY/GEOGRAPHY upgrade aussi vers v3
--- (propriété montrée par la doc en CREATE ; forme ALTER à vérifier)
-ALTER TABLE prod.gold.events_ice SET TBLPROPERTIES ('iceberg.enableDeletionVectors' = 'true');
 ```
+- Activer les deletion vectors sur une table existante, ou ajouter une colonne `VARIANT` / `GEOMETRY` / `GEOGRAPHY`, la passe aussi en v3. À la création, les DV s'activent par `TBLPROPERTIES ('iceberg.enableDeletionVectors' = 'true')`.
 - L'upgrade doit être fait **depuis Databricks** : un moteur externe peut **créer** une table v3 mais pas upgrader une table existante.
 - Downgrade v3 → v2 : seulement par `RESTORE TABLE ... TO VERSION AS OF` vers une version antérieure, avec `spark.databricks.delta.restore.protocolDowngradeAllowed = true` temporairement. En pipeline, le downgrade n'est **pas supporté**.
 - Predictive Optimization et liquid : passer en **v3** réduit les conflits (DV + row tracking).
@@ -127,6 +128,7 @@ from pyspark import pipelines as dp
 def orders_raw():
     return spark.readStream.table("prod.bronze.orders")
 ```
+
 | Règle | Détail |
 |---|---|
 | Statut | Tables Iceberg managées en pipeline : **Beta** ; MV Iceberg managées : **Public Preview** |
@@ -137,7 +139,7 @@ def orders_raw():
 | MV Iceberg | Lecture seule pour les clients externes ; `REPAIR TABLE <mv> SYNC METADATA` (ou PO) pour synchroniser les métadonnées |
 | Recommandé | Predictive Optimization (sinon les performances se dégradent) |
 
-## UniForm lecture
+## Iceberg reads (UniForm) : lecture seule
 ### Iceberg reads
 - Nom actuel dans la doc : **Iceberg reads** (fondé sur **Universal Format / UniForm**). DBR **14.3 LTS+**.
 - Une table **Delta** génère **en plus** des métadonnées Iceberg : une seule copie des fichiers Parquet sert les deux formats.
@@ -162,6 +164,7 @@ CREATE OR REPLACE TABLE prod.gold.sales_v3 (c1 INT) TBLPROPERTIES (
 ```
 
 ### Règles
+
 | Point | Règle |
 |---|---|
 | Tables | Enregistrées dans **UC**, managées ou externes, accès **par nom** (pas par chemin) |
@@ -182,13 +185,14 @@ CREATE OR REPLACE TABLE prod.gold.sales_v3 (c1 INT) TBLPROPERTIES (
 ### L'angle « formats et partage » (topic 02)
 Le topic 02 traite les formats ouverts et le partage (OpenSharing, fédération de catalogs) : voir [02 — Formats](../02-ingestion-acquisition/01-formats.md), [02 — OpenSharing](../02-ingestion-acquisition/05-opensharing.md) et [02 — Fédération](../02-ingestion-acquisition/07-federation.md).
 
-## Tables étrangères
+## Tables Iceberg étrangères
 - Catalogs externes (AWS Glue, Hive metastore, Snowflake Horizon…) exposés par **Lakehouse Federation**.
 - **Lecture seule** dans Databricks, support limité de la plateforme.
 - Time travel : seulement sur des snapshots **déjà lus** par Databricks ; pas d'évolution de partition ; une transformation `bucket` peut ralentir les filtres conditionnels.
 - Sources de MV : lisibles, mais **pas de refresh incrémental** depuis une table Iceberg étrangère.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Choix |
 |---|---|
 | Un moteur externe (Trino, Flink) doit **écrire** dans la table, gouvernée par UC | **Table Iceberg managée UC** |

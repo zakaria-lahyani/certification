@@ -1,15 +1,15 @@
 # L'héritage des permissions Unity Catalog — Databricks DE Professional
-> Fiche détaillée du sujet « Heritage » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (« Demonstrate understanding of the Unity Catalog **permission inheritance model** as a mechanism for managing access control across catalogs, schemas, and objects »).
+> Fiche détaillée du sujet « Héritage » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (« Demonstrate understanding of the Unity Catalog **permission inheritance model** as a mechanism for managing access control across catalogs, schemas, and objects »).
 
 ## L'essentiel en 5 lignes
-- Un privilège accordé sur un **catalog** s'applique à tous ses schemas ; sur un **schema**, à toutes ses tables, vues, volumes, fonctions : **actuels et futurs**. Il faut toujours `USE CATALOG` + `USE SCHEMA` + le privilège objet (« All three are required »).
-- **Metastore** : les grants **ne sont pas hérités** (ils servent à `CREATE CATALOG`…), sauf **`READ METADATA`**. Le catalog est le plus haut niveau d'héritage.
-- **Pas de `DENY` sur les privilèges de données** : un droit hérité ne s'enlève pas au niveau enfant. Seule exception, en **Beta** : les **DENY policies** ABAC, limitées à `MANAGE ACCESS CONTROL`.
-- **`REVOKE` vise la cible exacte** : il réussit même si rien n'avait été accordé, et ne touche ni au droit hérité du parent ni à celui reçu via un groupe. `SHOW GRANTS` montre les droits hérités ; `objectType` dit où ils sont posés.
-- **Workspace binding** : un catalog lié à certains workspaces est refusé ailleurs **même avec des grants** ; une **vue** se lit avec `SELECT` sur la vue (+ 2 `USE`), les tables sous-jacentes étant vérifiées avec les droits du **propriétaire** de la vue (sauf compute dedicated **DBR ≤ 15.3**).
+- **Principe** : un droit accordé en haut descend sur tout ce qui est en dessous, objets futurs compris, et ne se retire pas plus bas.
+- L'héritage part du **catalog** : un grant sur le **metastore** ne descend pas, sauf `READ METADATA`.
+- Lire exige toujours `USE CATALOG` + `USE SCHEMA` + le privilège sur l'objet, direct ou hérité.
+- Pas de `DENY` sur les données ; `REVOKE` ne vise que la cible exacte et réussit même sans effet.
+- Le **workspace binding** prime sur les grants ; une **vue** se lit avec les droits de son **propriétaire** sur les tables sources.
 
-## Catalog vers schema vers objet
-### La hiérarchie
+## La hiérarchie : du catalog jusqu'à l'objet
+### Les niveaux de Unity Catalog
 ```text
 Metastore (un par région, rattaché au compte)     <- grants NON hérités (sauf READ METADATA)
 └── Catalog                                       <- plus haut niveau d'héritage
@@ -37,6 +37,7 @@ GRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG prod TO `analysts`;
 - Exceptions aux `USE` : **`BROWSE`** (aucun `USE` requis), **`MANAGE` sur un catalog** (aucun usage requis), propriétaire d'un catalog (aucun usage requis).
 
 ### Quels privilèges descendent ?
+
 | Accordé sur un catalog ou un schema | S'applique à |
 |---|---|
 | `SELECT` | Tables **et vues** (actuelles et futures) |
@@ -55,12 +56,12 @@ GRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG prod TO `analysts`;
 - **`EXTERNAL USE SCHEMA`** (credential temporaire pour un moteur externe) : hors `ALL PRIVILEGES`, absent par défaut chez les propriétaires de schema, accordable **seulement par le propriétaire du catalog**.
 - **Privilèges composites** : `MANAGE` a pour enfants `READ METADATA` et `MANAGE ACCESS CONTROL`. « Composite and child privileges are granted and revoked independently » : révoquer `MANAGE` ne retire pas un `READ METADATA` accordé explicitement.
 
-## Objets futurs inclus
+## Les objets futurs sont couverts
 - « that privilege automatically applies to **all current and future child objects** ».
 - Une table créée **après** un `GRANT SELECT ON SCHEMA` est lisible immédiatement par le bénéficiaire, sans nouveau grant.
 - Conséquence production : accorder au **schema** (ou au catalog) plutôt que table par table évite les oublis quand un pipeline crée une nouvelle table.
 - Revers : un `GRANT SELECT ON CATALOG prod` donne accès à toute table future de `prod`, y compris une table sensible ajoutée plus tard. Isoler les données sensibles dans un **schema** (ou catalog) dédié.
-- Les refus des **DENY policies** héritent de la même façon (« Denials inherit downward the same way ») ; même règle pour les droits donnés par des **ABAC GRANT policies** (à vérifier).
+- Les refus des **DENY policies** héritent de la même façon (« Denials inherit downward the same way »).
 
 ```sql
 GRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG lab TO `lab_readers`;
@@ -72,13 +73,13 @@ SHOW GRANTS `lab_readers` ON TABLE lab.gold.refunds;
 -- lab_readers   USE CATALOG  CATALOG     lab
 ```
 
-## Metastore non hérité
+## Le metastore ne transmet rien, sauf READ METADATA
 - « Privileges granted on a metastore **do not inherit** to child objects. » Ils contrôlent des opérations du metastore : `CREATE CATALOG`, `CREATE EXTERNAL LOCATION`, `CREATE CONNECTION`, `CREATE SHARE`…
 - **Exception** : « When granted on a metastore, `READ METADATA` inherits down to all objects in the metastore. »
 - Accorder ou révoquer sur le metastore : **metastore admin** ou **account admin** ; syntaxe sans nom (`GRANT CREATE CATALOG ON METASTORE TO ...`).
 - Piège classique : `GRANT SELECT ON METASTORE` pour couvrir tous les catalogs → ne donne rien sur les tables. Accorder catalog par catalog.
 
-## Pas de DENY
+## Pas de DENY : un modèle additif
 ### Le modèle de GRANT est additif
 - Les droits effectifs = **union** des grants directs, hérités (catalog, schema) et reçus via les **groupes** (y compris imbriqués), plus la propriété.
 - Il n'existe **pas** de `DENY SELECT` : on ne peut pas « soustraire » une table d'un grant de schema.
@@ -102,7 +103,7 @@ WHEN has_tag_value('sensitivity', 'restricted');
 ```
 - Effet : les détenteurs de `MANAGE` (ou propriétaires) ne peuvent plus accorder de droits, transférer la propriété ni régler les destinations d'access request sur les tables `restricted`.
 
-## REVOKE cible exacte
+## REVOKE et SHOW GRANTS : viser le bon niveau
 - « A `REVOKE` statement **succeeds even if the specified privileges were not granted** in the first place. »
 - `REVOKE` retire un privilège **posé explicitement** sur **cet objet** pour **ce principal**. Il ne touche pas :
   - au privilège hérité d'un **schema** ou d'un **catalog** ;
@@ -126,7 +127,7 @@ SHOW GRANTS [ principal ] ON securable_object
 - Qui peut l'exécuter : **workspace admin**, **propriétaire**, détenteur de **`READ METADATA`** ou **`MANAGE`** (avec les usages sur les parents), ou l'utilisateur nommé dans `principal` (ses propres droits).
 - `objectType` = `CATALOG`, `SCHEMA`, `TABLE`… : si différent de l'objet interrogé, le droit est **hérité**.
 
-## Workspace binding
+## Workspace binding : la liaison prime sur les grants
 - Par défaut, un catalog est **`OPEN`** : accessible depuis **tous** les workspaces rattachés au metastore.
 - `ISOLATED` + liaisons : « Access from an unbound workspace is **denied, even for users with explicit privilege grants** on the catalog. » Le binding **prime** sur les grants.
 - Liaison **en lecture seule** possible (`BINDING_TYPE_READ_ONLY`) : toutes les écritures depuis ce workspace sont bloquées.
@@ -142,7 +143,7 @@ databricks workspace-bindings get-bindings catalog prod
 - UI : catalog → onglet **Workspaces** → décocher *All workspaces have access* → **Assign to workspaces**.
 - Cas d'usage : catalog `prod` accessible en écriture depuis le workspace de prod, en lecture seule depuis celui des analystes, invisible depuis dev.
 
-## Vue : droits du propriétaire
+## Vues : les droits du propriétaire
 - Lire une vue : **`SELECT` sur la vue** + `USE CATALOG` + `USE SCHEMA` de la vue. **Aucun** droit requis sur les tables sous-jacentes.
 - Sur SQL warehouse, compute **standard**, compute dedicated **DBR 15.4 LTS+** (fine-grained access control) : UC vérifie les droits du **propriétaire de la vue** sur les données sous-jacentes.
 - Exception : compute **dedicated en DBR 15.3 et moins** : le lecteur doit aussi avoir `SELECT` sur toutes les tables et vues référencées.
@@ -150,7 +151,8 @@ databricks workspace-bindings get-bindings catalog prod
 - Conséquence d'héritage : `SELECT` sur le schema `gold` couvre les **vues** de `gold` ; il ne donne **rien** sur le schema `silver` des tables sources, et n'en a pas besoin.
 - Pattern : exposer des **vues gold** aux analystes, garder `silver` fermé.
 
-## Tableaux de comparaison / de décision
+## Tableaux de décision
+
 | Grant | Effet |
 |---|---|
 | `GRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG prod TO analysts` | Toutes les tables et vues de tous les schemas de `prod`, actuels et futurs |
@@ -243,6 +245,10 @@ Compute **dedicated** en **DBR 15.3 et moins**.
 
 Workspace admin, propriétaire, ou détenteur de `MANAGE` ou `READ METADATA` sur l'objet (avec les usages sur les parents) ; sinon on ne voit que ses propres droits.
 </details>
+
+## Points non confirmés
+- Les droits donnés par des **ABAC GRANT policies** descendent-ils comme les grants classiques ? La page des concepts ne le dit que pour les refus (DENY policies).
+- `BROWSE` accordé sur un catalog apparaît-il comme droit hérité (`objectType = CATALOG`) dans `SHOW GRANTS` sur une table ? Non documenté.
 
 ## Sources
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts — héritage actuel et futur, metastore non hérité sauf `READ METADATA`, denials héritées, composite/enfants, 3 niveaux requis, `MANAGE`

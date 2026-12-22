@@ -2,14 +2,18 @@
 > Fiche détaillée du sujet « Event log » de la mind map de [04 — Monitoring and Alerting](../04-monitoring-alerting.md). Section(s) du guide officiel : **Section 4 — Monitoring and Alerting** (use Pipeline event logs to monitor pipeline health and data quality).
 
 ## L'essentiel en 5 lignes
-- Chaque pipeline Lakeflow Spark Declarative Pipelines écrit un **event log** : progression, erreurs, lineage, **métriques de qualité**, backlog, autoscaling, actions des utilisateurs. Livraison **best effort**.
-- Par défaut : table Delta **cachée** `event_log_{pipeline_id}` (tirets → underscores) dans le catalogue et le schéma par défaut du pipeline ; absente de Catalog Explorer ; lisible par le **run-as** du pipeline.
-- Trois accès : TVF **`event_log('<pipeline-id>')`** ou `event_log(TABLE(st_ou_mv))` (**propriétaire** seulement, vue non partageable) ; event log **publié dans UC** (`"event_log": {catalog, schema, name}`, puis vue + `GRANT`) ; **`system.lakeflow.pipeline_events`** (tous les pipelines de la région, `details` en VARIANT, recommandé par Databricks).
-- Qualité : événements **`flow_progress`** → `details:flow_progress.data_quality` = `dropped_records` + `expectations[]` (`name`, `dataset`, `passed_records`, `failed_records`). Backlog : `details:flow_progress.metrics.backlog_*`.
-- Santé : **`update_progress`** (`QUEUED` → … → `COMPLETED` / `FAILED` / `CANCELED`) ; qui a fait quoi : **`user_action`** ; lineage : `flow_definition` ; refresh incrémental ou complet d'une MV : `planning_information`.
+- L'event log est le journal de bord du pipeline : qualité des données, santé des updates, lineage et actions des utilisateurs, requêtables en SQL.
+- Par défaut : table Delta **cachée** `event_log_{pipeline_id}`, absente de Catalog Explorer, lisible par le **run-as** du pipeline ; livraison *best effort*.
+- Trois accès : TVF `event_log()` (**propriétaire** seulement), event log **publié dans UC** (vue + `GRANT`), `system.lakeflow.pipeline_events` (tous les pipelines).
+- Qualité : `flow_progress` → `details:flow_progress.data_quality` (`dropped_records`, `expectations[]` passed / failed) ; backlog : `flow_progress.metrics.backlog_*`.
+- Santé : `update_progress` ; qui a fait quoi : `user_action` ; lineage : `flow_definition` ; MV recalculée en complet : `planning_information`.
 
 ## Ce que contient l'event log
+- Chaque pipeline Lakeflow Spark Declarative Pipelines écrit un event log : progression, erreurs, lineage, **métriques de qualité**, backlog, autoscaling, actions des utilisateurs. La livraison est **best effort** (pas de garantie d'exhaustivité).
+- Emplacement par défaut : table Delta cachée `event_log_{pipeline_id}` (tirets de l'id remplacés par des underscores) dans le catalogue et le schéma par défaut du pipeline. Elle n'apparaît pas dans Catalog Explorer, et seul le run-as du pipeline peut la lire.
+
 ### Colonnes
+
 | Colonne | Contenu |
 |---|---|
 | `id` | Identifiant unique de l'événement |
@@ -26,6 +30,7 @@
 Ne pas construire d'alerte sur des champs `EVOLVING` ou `DEPRECATED` : leur schéma peut changer.
 
 ### Les 16 `event_type`
+
 | `event_type` | Usage |
 |---|---|
 | `create_update` | Configuration complète au démarrage d'un update (cause, full refresh…) |
@@ -42,7 +47,7 @@ Ne pas construire d'alerte sur des champs `EVOLVING` ou `DEPRECATED` : leur sch�
 | `deprecation` | Fonctionnalités dépréciées utilisées |
 | `behavior_change_in_spark_connect` | Résultats du scan de compatibilité |
 
-## Event_log TVF owner
+## Lire l'event log avec la fonction `event_log()`
 ### Syntaxe et règles
 ```sql
 -- Par id de pipeline
@@ -74,7 +79,7 @@ WHERE event_type = 'flow_definition' AND origin.update_id = latest_update.id;
 ```
 Pour le lineage inter-pipelines et inter-jobs, préférer `system.access.table_lineage` ([01 — Tables système](01-tables-systeme.md)).
 
-## Publier dans UC
+## Publier et partager l'event log dans Unity Catalog
 ### Configuration
 - Dans le pipeline : **Settings → Advanced settings → publier l'event log** ; en JSON (ou dans un bundle) :
 
@@ -108,7 +113,7 @@ GRANT SELECT ON VIEW main.ops_logs.v_orders_quality TO `data-stewards`;
 - Attention : ne **jamais supprimer** l'event log publié, ni son catalogue ou son schéma : les updates suivants peuvent **échouer**. Penser à l'ordre de nettoyage (supprimer le pipeline **avant** `DROP SCHEMA ... CASCADE`).
 
 ### `system.lakeflow.pipeline_events` : le compte entier
-- Même contenu pour **tous les pipelines** de tous les workspaces de la région ; latence ~**5 min** ; rétention 395 jours ; append-only ; clé `(account_id, pipeline_event_id)`.
+- Même contenu pour **tous les pipelines** de tous les workspaces de la région ; c'est l'accès que Databricks recommande pour la supervision centrale ; latence ~**5 min** ; rétention 395 jours ; append-only ; clé `(account_id, pipeline_event_id)`.
 - Colonnes : `pipeline_id`, `update_id`, `event_type`, `origin`, `level`, `maturity_level`, `error`, `details` (**VARIANT**), `event_time`.
 - Accès : account admin, ou `USE` + `SELECT` accordés sur le schéma système. Ancien chemin `system.lakeflow_pipeline_events_preview.pipeline_events` encore valide.
 
@@ -126,8 +131,9 @@ GROUP BY ALL HAVING SUM(e.failed_records) > 0
 ORDER BY failed_records DESC;
 ```
 
-## Flow_progress data_quality
+## Mesurer la qualité des données : `flow_progress`
 ### Structure
+
 | Chemin | Contenu |
 |---|---|
 | `details:flow_progress.status` | `QUEUED`, `STARTING`, `RUNNING`, `COMPLETED`, `FAILED`, `SKIPPED`, `STOPPED`, `IDLE`, `EXCLUDED` |
@@ -136,6 +142,7 @@ ORDER BY failed_records DESC;
 | `details:flow_progress.data_quality.expectations[]` | `name`, `dataset`, `passed_records`, `failed_records` |
 
 ### Comportement selon l'action de l'expectation
+
 | Expectation | Ligne invalide | Event log |
 |---|---|---|
 | `EXPECT (...)` (warn, défaut) | Écrite dans la cible | `failed_records` augmente |
@@ -169,7 +176,7 @@ GROUP BY ALL;
 - Toutes les sources ne publient pas toutes les métriques de backlog : Kafka = bytes et records, Kinesis = bytes et seconds, Delta / Auto Loader = bytes et files.
 - Les health rules de backlog streaming des jobs **ne s'appliquent pas aux tâches de pipeline** : pour un pipeline, on alerte sur `backlog_*` de l'event log avec une alerte SQL ([04 — Alertes SQL](04-alertes-sql.md)).
 
-## Update_progress
+## Suivre la santé des updates : `update_progress`
 - États : `QUEUED`, `CREATED`, `WAITING_FOR_RESOURCES`, `INITIALIZING`, `RESETTING`, `SETTING_UP_TABLES`, `RUNNING`, `STOPPING`, `COMPLETED`, `FAILED`, `CANCELED`. Les mêmes états apparaissent dans `latest_updates[].state` de l'API (`pipelines get`).
 
 ```sql
@@ -199,8 +206,8 @@ WHERE event_type = 'planning_information'
 ORDER BY timestamp DESC LIMIT 5;
 ```
 
-### Event hooks (Public Preview)
-Pour **réagir** à un événement depuis le pipeline lui-même (Python uniquement ; pour un pipeline SQL, ajouter un fichier Python) :
+## Réagir depuis le pipeline : event hooks (approfondissement)
+Fonction en **Public Preview**. Elle sert à **réagir** à un événement depuis le pipeline lui-même (Python uniquement ; pour un pipeline SQL, ajouter un fichier Python) :
 
 ```python
 from pyspark import pipelines as dp
@@ -213,7 +220,7 @@ def notify_on_failure(event):
 ```
 - Ne voit que les événements `STABLE` ; best effort ; hooks exécutés un par un (un hook lent bloque les autres) ; après N échecs consécutifs le hook est désactivé jusqu'au redémarrage (trace dans `hook_progress`).
 
-## User_action
+## Savoir qui a fait quoi : `user_action`
 ```sql
 SELECT timestamp,
        details:user_action.action    AS action,     -- START, CREATE, STOP...
@@ -222,11 +229,12 @@ FROM event_log('<pipeline-id>')
 WHERE event_type = 'user_action'
 ORDER BY timestamp DESC;
 ```
-- Répond à « qui a lancé ce full refresh, qui a modifié le pipeline ? » au niveau du pipeline. La doc cite `START` et `CREATE` comme exemples d'actions (liste non exhaustive).
+- Répond à « qui a lancé ce full refresh, qui a modifié le pipeline ? » au niveau du pipeline. Exemples d'actions documentés : `START`, `CREATE`.
 - Le journal d'audit (`system.access.audit`) trace aussi la création, les modifications de configuration et les déclenchements d'updates, au niveau du compte.
 - Rappel : un pipeline s'exécute avec les droits de son **propriétaire / run-as** ; changer le run-as change aussi qui peut lire l'event log caché.
 
 ## Tableaux de comparaison / de décision
+
 | Accès | Qui peut lire | Portée | `details` | Cas d'usage |
 |---|---|---|---|---|
 | `event_log('<id>')` / `event_log(TABLE(...))` | Propriétaire de la ST/MV (run-as) | Un pipeline | JSON string (`:` + `from_json`) | Debug ponctuel par l'équipe propriétaire |

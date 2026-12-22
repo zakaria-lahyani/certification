@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « Purge RGPD » de la mind map de [06 — Security & Compliance](../06-security-compliance.md). Section(s) du guide officiel : **Section 6 — Ensuring Data Security and Compliance**, objectif « Implement a data purging strategy that satisfies data retention and deletion policies (e.g., GDPR right-to-erasure, GDPR right-to-be-forgotten deletion) using Delta Lake and Unity Catalog features ».
 
 ## L'essentiel en 5 lignes
-- Effacer est un **processus en deux temps** : `DELETE` / `MERGE ... WHEN MATCHED THEN DELETE` crée une **nouvelle version** ; la donnée reste dans les anciens fichiers (time travel), les **deletion vectors** et le **CDF** jusqu'au **`VACUUM`**.
-- Tables avec deletion vectors : `REORG TABLE t APPLY (PURGE)` **puis** `VACUUM` ; `VACUUM` ne supprime que les fichiers retirés depuis plus de `delta.deletedFileRetentionDuration` (**7 jours** par défaut). Historique du log : `delta.logRetentionDuration` = **30 jours** (≥ rétention des fichiers en **DBR 18+**). `UNDROP` : **7 jours**.
-- Doc : supprimer **d'abord en bronze**, via un **job planifié** qui lit une **table de demandes** ; pour beaucoup de demandes, **un seul `MERGE`**. Puis propager à silver/gold, MV, streaming tables, vault de tokens, et aux **sources hors Databricks**.
-- Un `DELETE` dans une source **casse un stream append-only** → `.option("skipChangeCommits", "true")` **et** suppression explicite dans la cible ; ou lire le **CDF** et appliquer les suppressions. MV : gèrent les suppressions au **refresh** ; ST : `DELETE` dans la ST + `skipChangeCommits`.
-- **Predictive Optimization** lance `VACUUM` sur les tables managées ; **Auto time-to-live** (DBR 17.3+, tables managées, PO requise) : `ALTER TABLE t DELETE ROWS 365 DAYS AFTER event_ts` (suppression physique jusqu'à **6 jours + rétention**). **Jamais** de `VACUUM` à 0 heure.
+- **Principe : effacer se fait en deux temps. `DELETE` crée une nouvelle version ; seul `VACUUM`, après la rétention, supprime physiquement les fichiers.**
+- Avec deletion vectors : `REORG TABLE ... APPLY (PURGE)` puis `VACUUM`. Rétentions par défaut : fichiers 7 jours, log 30 jours, `UNDROP` 7 jours.
+- Supprimer d'abord en bronze, par un job planifié lisant une table de demandes ; un seul `MERGE` pour beaucoup de demandes.
+- Un `DELETE` casse un stream append-only : `skipChangeCommits` et suppression dans la cible, ou propagation via le CDF.
+- Predictive Optimization lance `VACUUM` ; l'Auto-TTL purge selon l'âge. Ne jamais désactiver le garde-fou de rétention pour vacuumer à 0 heure.
 
 > Les mécanismes Delta (deletion vectors, compaction, VACUUM côté performance) sont aussi traités sous l'angle coût/performance dans [05 — Écritures](../05-cost-performance/03-ecritures.md) et [09 — Compaction](../09-data-modeling/03-compaction.md) ; le CDF côté ingestion dans [02 — CDC pipelines](../02-ingestion-acquisition/03-cdc-pipelines.md). Ici : **prouver l'effacement**.
 
 ## Où la donnée survit après un DELETE
+
 | Endroit | Effacé par | Délai par défaut |
 |---|---|---|
 | Anciens fichiers Parquet (time travel) | `VACUUM` | `delta.deletedFileRetentionDuration` = **7 jours** |
@@ -26,7 +27,7 @@
 - DBR **18.0+** (et tables managées UC dès 12.2 LTS) : le time travel est **bloqué** au-delà de `deletedFileRetentionDuration`, mais les fichiers existent encore tant que `VACUUM` n'a pas tourné.
 - « Don't use table history as a long-term backup solution » : la rétention est un filet, pas une archive.
 
-## DELETE ou MERGE
+## Supprimer : DELETE ou MERGE piloté par une table de demandes
 ### Table de contrôle et job
 ```sql
 CREATE TABLE IF NOT EXISTS ops.gdpr.deletion_requests (
@@ -66,7 +67,7 @@ WHERE customer_id IN (SELECT subject_key FROM ops.gdpr.deletion_requests WHERE s
 - **Exporter** si nécessaire (portabilité) **avant** de supprimer.
 - Retenir aussi la donnée côté **sources** (Kafka, fichiers, bases) : Databricks ne les purge pas.
 
-## REORG APPLY PURGE
+## Réécrire les fichiers : REORG TABLE ... APPLY (PURGE)
 ### Pourquoi
 - Avec **deletion vectors**, « a DELETE marks records as removed without immediately rewriting the underlying data files ». Les lignes restent physiquement dans les fichiers Parquet **actuels** (marquées supprimées).
 - `VACUUM` seul ne suffit pas : il ne supprime que les fichiers **retirés** de l'état de la table, or ces fichiers sont toujours référencés.
@@ -76,6 +77,7 @@ REORG TABLE prod.bronze_pii.customers APPLY (PURGE);
 -- Limiter la réécriture à certaines partitions (filtres sur colonnes de partition uniquement)
 REORG TABLE prod.bronze_pii.events WHERE event_date >= '2026-01-01' APPLY (PURGE);
 ```
+
 | Point | Règle |
 |---|---|
 | Effet | Réécrit les fichiers contenant des données **soft-deleted** (deletion vectors, colonnes supprimées par `DROP COLUMN`) |
@@ -87,7 +89,7 @@ REORG TABLE prod.bronze_pii.events WHERE event_date >= '2026-01-01' APPLY (PURGE
 
 - Variante : `ALTER TABLE ... DROP COLUMN` (colonne PII entière) laisse aussi la donnée dans les fichiers → `REORG ... APPLY (PURGE)` puis `VACUUM`.
 
-## VACUUM après 7 jours
+## Supprimer physiquement : VACUUM après la rétention
 ### Syntaxe actuelle
 ```sql
 VACUUM prod.bronze_pii.customers;            -- FULL par défaut
@@ -98,13 +100,14 @@ ALTER TABLE prod.bronze_pii.customers
 SET TBLPROPERTIES ('delta.deletedFileRetentionDuration' = '7 days',
                    'delta.logRetentionDuration'       = '30 days');
 ```
+
 | Mode | Fonctionnement |
 |---|---|
 | `FULL` (défaut) | Supprime les fichiers hors rétention **et** tous les fichiers non référencés du répertoire |
 | `LITE` (DBR 16.1+) | Utilise le log au lieu de lister le répertoire ; `DELTA_CANNOT_VACUUM_LITE` si le log a été élagué |
 | `DRY RUN` | Aperçu, ne supprime rien |
 
-- La page de syntaxe actuelle **n'affiche plus** la clause `RETAIN n HOURS` : la durée se règle par la **propriété de table** `delta.deletedFileRetentionDuration`.
+- Syntaxe documentée : `VACUUM t [FULL | LITE] [DRY RUN]`, **sans clause de durée** : la rétention se règle par la **propriété de table** `delta.deletedFileRetentionDuration` (7 jours par défaut).
 - La rétention se compte depuis le **retrait logique** du fichier dans le log, pas depuis sa date de modification.
 - `VACUUM` ignore les répertoires commençant par `_` (dont `_delta_log`).
 - Délai d'effacement physique ≈ **date du DELETE (+ REORG) + rétention** + prochain `VACUUM`.
@@ -116,13 +119,14 @@ SET TBLPROPERTIES ('delta.deletedFileRetentionDuration' = '7 days',
 - Augmenter la rétention augmente le **coût de stockage**.
 
 ### Qui lance VACUUM
+
 | Contexte | Maintenance |
 |---|---|
 | Table managée UC avec **Predictive Optimization** | `VACUUM` lancé automatiquement (recommandé) ; historique dans `system.storage.predictive_optimization_operations_history` |
 | Tables d'un pipeline Lakeflow sans PO | Maintenance automatique **dans les 24 h** suivant les mises à jour |
 | Autres tables Delta | `VACUUM` manuel planifié (job) |
 
-## CDF et streams aval
+## Propager l'effacement : CDF et streams aval
 ### Change Data Feed
 - Le `DELETE` est **enregistré** dans le CDF (`_change_type = 'delete'`, avec les valeurs de la ligne) : le CDF garde une **copie** de la donnée supprimée.
 - Les fichiers de changements suivent la rétention de la table et sont supprimés par `VACUUM` ; les changements dérivés du log suivent la rétention du log.
@@ -152,6 +156,7 @@ def apply_changes(batch_df, batch_id):
 - Doc : « Databricks recommends streaming from the CDC feed of a Delta Lake table rather than directly from the table » pour gérer tous les types de changements.
 
 ### Pipelines Lakeflow
+
 | Objet | Après un DELETE en source |
 |---|---|
 | **Materialized view** | « Materialized views automatically handle deletions in sources » au **refresh** ; puis maintenance (PO, ou auto ≤ 24 h) pour l'effacement physique |
@@ -166,7 +171,7 @@ AS SELECT * FROM STREAM prod.bronze_pii.events WITH (SKIPCHANGECOMMITS = TRUE); 
 DELETE FROM prod.silver.events WHERE user_id IN (SELECT subject_key FROM ops.gdpr.deletion_requests WHERE status = 'PENDING');
 ```
 
-## skipChangeCommits
+## Ignorer les commits de suppression : skipChangeCommits
 ```python
 (spark.readStream
    .option("skipChangeCommits", "true")
@@ -189,6 +194,7 @@ CREATE TABLE prod.silver.sessions (id BIGINT, started_at TIMESTAMP)
 ALTER TABLE prod.silver.web_logs DROP ROW DELETION;                      -- désactiver
 SHOW TBLPROPERTIES prod.silver.web_logs;   -- autottl.expireInDays, autottl.timestampColumn
 ```
+
 | Point | Règle |
 |---|---|
 | Tables | UC **managées** Delta, Iceberg, streaming tables de pipeline (`CREATE STREAMING TABLE ... DELETE ROWS` ou `@dp.table(auto_ttl=...)`) ; **pas** les MV ni les shallow clones |
@@ -207,6 +213,7 @@ WHERE status = 'VACUUMED';
 - Conserver : identifiant de demande, version Delta du `DELETE`, date du `VACUUM`, liste des tables traitées (lineage pour n'en oublier aucune).
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Action |
 |---|---|
 | Des milliers de demandes par jour | Un seul **`MERGE ... WHEN MATCHED THEN DELETE`** piloté par la table de demandes |

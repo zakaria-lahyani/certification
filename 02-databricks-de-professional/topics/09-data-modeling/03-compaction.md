@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Compaction » de la mind map de [09 — Data Modeling](../09-data-modeling.md). Section(s) du guide officiel : **Section 9 — Data Modeling** (objectif 1 : « …maintaining balanced file sizes through compaction »).
 
 ## L'essentiel en 5 lignes
-- But : des fichiers de **taille équilibrée** ; trop de petits fichiers = trop d'ouvertures et de métadonnées ; fichiers déséquilibrés = **skew** et mauvais parallélisme.
-- **Auto compaction** (`delta.autoOptimize.autoCompact`) : après une écriture réussie, **synchrone**, sur le cluster qui écrit ; valeur **`auto`** recommandée (taille adaptative), `true`/`legacy` = **128 Mo** fixes.
-- **Optimized writes** (`delta.autoOptimize.optimizeWrite`) : regroupe les données **avant** l'écriture ; actif par défaut sur `MERGE` / `UPDATE` / `DELETE` avec sous-requêtes des tables partitionnées et sur `CTAS` / `INSERT` en SQL warehouse.
-- **Predictive Optimization** : `OPTIMIZE`, `VACUUM`, `ANALYZE` (et `REFRESH INDEX`) en serverless, **tables managées UC uniquement**, activé par défaut ; une table **externe** = auto compaction + `OPTIMIZE` planifié.
-- **Autotuning** de la taille cible : **< 2,56 To → 256 Mo**, **2,56 à 10 To → 256 Mo à 1 Go** (linéaire), **> 10 To → 1 Go** ; `delta.targetFileSize` fixe une cible et désactive l'autotuning.
+- Principe : viser des fichiers de **taille équilibrée** ; trop de petits fichiers ralentit les lectures, des fichiers inégaux créent du **skew**.
+- **Auto compaction** : après chaque écriture réussie, sur le cluster qui écrit ; valeur **`auto`** recommandée, `true` fixe **128 Mo**.
+- **Optimized writes** regroupe les données **avant** l'écriture ; actif par défaut en SQL warehouse et sur certains `MERGE`/`UPDATE`/`DELETE` partitionnés.
+- **Predictive Optimization** lance `OPTIMIZE`, `VACUUM`, `ANALYZE` en serverless, **tables managées UC seulement** ; table externe : auto compaction + `OPTIMIZE` planifié.
+- Autotuning de la cible : **256 Mo** sous 2,56 To, jusqu'à **1 Go** au-delà de 10 To ; `delta.targetFileSize` impose une cible.
 
 ## Pourquoi compacter
+
 | Symptôme | Cause | Effet |
 |---|---|---|
 | Millions de fichiers de quelques Ko | Micro-batches streaming, petits `INSERT`, sur-partitionnement | Listing et ouverture de fichiers dominent le temps de lecture ; transaction log et checkpoints gonflés |
@@ -19,7 +20,7 @@
 - Le bon niveau : peu de fichiers, chacun proche de la **taille cible**, organisés selon les clés de clustering.
 - La compaction ne fusionne **pas** des fichiers de partitions différentes : elle ne répare pas un sur-partitionnement (voir [01 — Partitionnement](01-partitionnement.md)).
 
-## Auto compaction auto
+## Auto compaction (mode auto)
 ### Fonctionnement
 - Combine les **petits fichiers** à l'intérieur des partitions, **après** une écriture réussie, **de façon synchrone** sur le cluster qui a écrit (l'écriture « dure » un peu plus longtemps).
 - Ne compacte que les fichiers **pas encore compactés**.
@@ -27,6 +28,7 @@
 - Certains `MERGE`, `UPDATE` et `DELETE` compactent des fichiers **quels que soient** ces réglages.
 
 ### Réglages
+
 | Valeur de `delta.autoOptimize.autoCompact` | Effet |
 |---|---|
 | **`auto`** (recommandé) | Taille cible **ajustée** automatiquement |
@@ -38,7 +40,7 @@
 |---|---|
 | `spark.databricks.delta.autoCompact.enabled` | Active pour la session |
 | `spark.databricks.delta.autoCompact.maxFileSize` | Taille des fichiers produits |
-| `spark.databricks.delta.autoCompact.minNumFiles` | Nombre minimal de petits fichiers pour déclencher (défaut non indiqué sur la page actuelle) |
+| `spark.databricks.delta.autoCompact.minNumFiles` | Nombre minimal de petits fichiers pour déclencher |
 
 ```sql
 ALTER TABLE prod.bronze.events SET TBLPROPERTIES (
@@ -49,7 +51,7 @@ DESCRIBE HISTORY prod.bronze.events;   -- lignes OPTIMIZE avec auto = true
 ```
 - **Tables managées UC** : une compaction automatique **en arrière-plan** se déclenche une fois les anciens réglages retirés ; sur SQL warehouse ou DBR 11.3 LTS+, Databricks règle automatiquement la plupart des configurations.
 
-## Optimized writes
+## Optimized writes : regrouper avant d'écrire
 - Regroupe (shuffle adaptatif) les données **avant** l'écriture pour produire **moins de fichiers, plus gros**.
 - Propriété `delta.autoOptimize.optimizeWrite` (`true` : cible 128 Mo ; `false`) ; session : `spark.databricks.delta.optimizeWrite.enabled`.
 
@@ -79,6 +81,7 @@ OPTIMIZE prod.silver.events FULL;                              -- DBR 16.0+, ré
 
 ## Predictive Optimization sur les tables managées
 ### Ce qu'il fait
+
 | Opération | Rôle |
 |---|---|
 | `OPTIMIZE` | Compaction + **clustering incrémental** ; choisit les clés pour `CLUSTER BY AUTO` ; **pas de ZORDER** (ignore les fichiers z-ordonnés) |
@@ -110,13 +113,14 @@ ORDER BY start_time DESC;
 - Résultats dans la table système avec jusqu'à **24 h** de délai ; raisons de saut visibles via `DESCRIBE TABLE EXTENDED ... AS JSON` (DBR 18 LTS+) ou l'onglet *History*.
 - Conflits (`FAILED: TRANSACTION_CONFLICT_ERROR`, relancés plus tard) : garder **deletion vectors** et **row tracking** ; Iceberg : passer en **v3**.
 - Avec PO : **supprimer** les jobs `OPTIMIZE`/`VACUUM` planifiés (doublon).
-- Rétention : la page de référence actuelle de `VACUUM` n'affiche plus la clause `RETAIN n HOURS` ; la durée se règle par la propriété de table `delta.deletedFileRetentionDuration` (à fixer **avant** d'activer PO si on veut plus que 7 jours).
+- Rétention : elle se règle par la propriété de table `delta.deletedFileRetentionDuration` (défaut 7 jours), à fixer **avant** d'activer PO si on veut plus.
 
 ### L'angle « coût » (topic 05)
 Coût de PO, lecture de `system.storage.predictive_optimization_operations_history`, deletion vectors et écritures : voir [05 — Layout](../05-cost-performance/02-layout.md) et [05 — Écritures](../05-cost-performance/03-ecritures.md).
 
-## 256 Mo à 1 Go
+## Taille cible des fichiers : de 256 Mo à 1 Go
 ### Autotuning par taille de table
+
 | Taille de la table | Taille cible des fichiers |
 |---|---|
 | < **2,56 To** | **256 Mo** |
@@ -137,6 +141,7 @@ ALTER TABLE prod.silver.events SET TBLPROPERTIES ('delta.targetFileSize' = '128m
 - `spark.sql.files.maxRecordsPerFile` (ou l'option `maxRecordsPerFile`) limite les lignes par fichier ; seulement pour éviter des erreurs Parquet sur des données très étroites.
 
 ### Choisir une taille
+
 | Profil | Tendance |
 |---|---|
 | Grosses lectures analytiques (scans) | Fichiers plus gros (vers 1 Go) |
@@ -144,6 +149,7 @@ ALTER TABLE prod.silver.events SET TBLPROPERTIES ('delta.targetFileSize' = '128m
 | Table moyenne managée | Laisser l'autotuning |
 
 ## Tableaux de comparaison / de décision
+
 | Mécanisme | Quand | Où ça tourne | Réglage |
 |---|---|---|---|
 | Optimized writes | **Avant** l'écriture | Cluster qui écrit | `delta.autoOptimize.optimizeWrite` |

@@ -2,15 +2,16 @@
 > Fiche détaillée du sujet « Plateforme » de la mind map de [05 — Cost & Performance Optimization](../05-cost-performance.md). Section(s) du guide officiel : **Section 5 — Cost & Performance Optimization** (objectif 1 : expliquer comment les tables managées Unity Catalog, Predictive Optimization et Liquid Clustering réduisent la maintenance d'une charge donnée ; objectif 2 pour `CLUSTER BY AUTO`).
 
 ## L'essentiel en 5 lignes
-- **Tables managées UC** = type par défaut et recommandé (Delta, ou Iceberg avec `USING iceberg`) : fichiers, taille, stats, metadata caching et suppression après `DROP` (récupérable **7 jours** avec `UNDROP`) sont gérés par Databricks.
-- **Predictive Optimization (PO)** = `OPTIMIZE`, `VACUUM`, `ANALYZE`, `REFRESH INDEX` lancés quand ça vaut le coût, sur **serverless jobs** (SKU serverless jobs), **activée par défaut**, **tables managées UC uniquement**, plan **Premium**.
-- Héritage **compte → catalog → schema → table** avec `ENABLE | DISABLE | INHERIT` ; le niveau explicite le plus proche gagne.
-- PO ne fait **jamais de ZORDER**, ne touche **jamais** à la rétention (`delta.deletedFileRetentionDuration`, **7 jours** par défaut), ignore les tables **externes** et celles reçues par **OpenSharing**.
-- **`CLUSTER BY AUTO`** = clés de liquid choisies et ré-évaluées d'après l'historique des requêtes : table managée UC Delta, **DBR 15.4 LTS+**, **PO activée** (Iceberg v3 : DBR 18 LTS+).
+- Principe : sur une table **managée UC**, Databricks fait la maintenance (compaction, stats, `VACUUM`, clustering) ; on supprime les jobs maison.
+- **Predictive Optimization (PO)** : `OPTIMIZE`, `VACUUM`, `ANALYZE`, `REFRESH INDEX` sur serverless jobs ; **activée par défaut** ; plan **Premium** ; tables managées UC seulement.
+- Héritage **compte → catalog → schema → table** (`ENABLE`, `DISABLE`, `INHERIT`) : le niveau explicite le plus proche gagne.
+- PO ne fait **jamais de ZORDER**, ne change jamais la rétention (**7 jours** par défaut), ignore les tables **externes** et reçues par **OpenSharing**.
+- **`CLUSTER BY AUTO`** : clés choisies d'après l'historique des requêtes ; exige table managée UC, **PO activée**, **DBR 15.4 LTS+**.
 
-## Tables managées UC
+## Tables managées Unity Catalog
 
 ### Ce que Databricks gère
+
 | Domaine | Ce qui est automatique | À retenir |
 |---|---|---|
 | Emplacement | Fichiers dans l'emplacement managé du **schema** ou du **catalog** | Pas de `LOCATION` à choisir |
@@ -25,7 +26,7 @@
 - Période de récupération configurable (Public Preview) au niveau catalog ou schema : **0 h** (désactive la récupération) ou **7 à 30 jours** ; le réglage du schema l'emporte ; s'applique aux objets supprimés **après** le réglage.
 - `UNDROP` couvre aussi volumes, schemas et catalogs.
 
-### Accès et limites
+### Accès externe et limites
 - **Pas d'accès par chemin** : toutes les lectures et écritures passent par `catalog.schema.table` (l'accès par chemin contourne les contrôles et peut corrompre la table).
 - Accès externe : **Unity REST API** (clients Delta, écriture si *catalog commits*), **Iceberg REST Catalog** (clients Iceberg ; lecture seule des tables Delta si les Iceberg reads sont activées), credential vending, Compatibility Mode (copie en lecture seule), OpenSharing.
 - Clones : Delta managé = deep et shallow ; Iceberg managé = deep seulement.
@@ -44,6 +45,7 @@ SHOW TABLES DROPPED IN main.silver;                -- tables récupérables
 ALTER TABLE main.raw.clicks_ext SET MANAGED;       -- pas de MOVE/COPY pour une table externe
 ALTER TABLE main.raw.clicks_ext UNSET MANAGED;     -- retour arrière, dans les 14 jours
 ```
+
 | Point | Valeur |
 |---|---|
 | Compute | **DBR 17.3 LTS+ ou serverless** |
@@ -61,9 +63,10 @@ ALTER TABLE main.raw.clicks_ext UNSET MANAGED;     -- retour arrière, dans les 
 - Après conversion, un partage D2D doit être **re-partagé**.
 - Conversion depuis Catalog Explorer : **Beta**.
 
-## Predictive Optimization
+## Predictive Optimization : la maintenance automatique
 
-### OPTIMIZE, VACUUM, ANALYZE (et REFRESH INDEX)
+### Les opérations lancées par PO
+
 | Opération | Ce que fait PO | Détail |
 |---|---|---|
 | `OPTIMIZE` | Compaction + **clustering incrémental** des tables liquid | **Jamais de ZORDER** ; ignore les fichiers déjà Z-ordonnés |
@@ -88,6 +91,7 @@ ALTER TABLE main.sandbox.t INHERIT PREDICTIVE OPTIMIZATION;   -- reprend DISABLE
 DESCRIBE SCHEMA EXTENDED main.sandbox;                         -- Predictive Optimization: DISABLE
 DESCRIBE TABLE EXTENDED main.sandbox.t;                        -- même champ, avec l'objet d'où vient la valeur héritée
 ```
+
 | Niveau | Où / comment | Droit requis |
 |---|---|---|
 | Compte | Account console → **Settings → Feature enablement** | Account admin |
@@ -100,7 +104,7 @@ DESCRIBE TABLE EXTENDED main.sandbox.t;                        -- même champ, a
 - DBR 18 LTS+ : `DESCRIBE TABLE EXTENDED ... AS JSON` renvoie `predictive_optimization_evaluations` (dernier résultat par type : `COMPACTION`, `CLUSTERING`, `AUTO_CLUSTERING_COLUMN_SELECTION`, `VACUUM`).
 - Catalog Explorer → onglet **History** : les exécutions écartées apparaissent en *Not applied* (jusqu'à 24 h de délai).
 
-### Observer PO
+### Observer PO et son coût
 ```sql
 SELECT table_name, operation_type, operation_status, usage_quantity, operation_metrics
 FROM system.storage.predictive_optimization_operations_history
@@ -111,7 +115,8 @@ ORDER BY start_time DESC;
 - `usage_unit` = `ESTIMATED_DBU` (seule valeur) ; données disponibles en général sous **12 h**.
 - `FAILED: TRANSACTION_CONFLICT_ERROR` : PO réessaie plus tard. Pour réduire ces conflits : **deletion vectors** + table **non partitionnée** (row-level concurrency), et sur le liquid garder **DV + row tracking**. Voir [03 — Écritures](03-ecritures.md).
 
-### Jamais externe, jamais ZORDER
+### Ce que PO ne fait pas
+
 | Ce que PO ne fait pas | Conséquence |
 |---|---|
 | Tables **externes** | Convertir avec `SET MANAGED`, sinon garder les jobs de maintenance |
@@ -120,12 +125,13 @@ ORDER BY start_time DESC;
 | Changer la **rétention** | `VACUUM` suit la propriété de la table ; PO ne la raccourcit jamais |
 | Remplacer `REORG ... APPLY (PURGE)` pour un effacement RGPD garanti | Voir [03 — Écritures](03-ecritures.md) et [../06-security-compliance/06-purge-rgpd.md](../06-security-compliance/06-purge-rgpd.md) |
 
-### OPTIMIZE EXTENDED (Beta)
+### OPTIMIZE EXTENDED, en Beta (approfondissement)
 - `OPTIMIZE main.silver.events EXTENDED` : sur une table en `CLUSTER BY AUTO`, lance la sélection des clés puis le clustering **à la demande** ; sur une autre table, renvoie une **recommandation** de clés. Utilise par défaut le dernier jour d'historique de requêtes. Preview à activer par un admin (page *Previews*).
 
-## CLUSTER BY AUTO
+## Clustering automatique : CLUSTER BY AUTO
 
-### Conditions
+### Conditions d'activation
+
 | Condition | Valeur |
 |---|---|
 | Type de table | **Managée** UC (Delta ; Iceberg **v3** seulement) |
@@ -133,7 +139,7 @@ ORDER BY start_time DESC;
 | PO | **Obligatoire** (sélection et clustering lancés par PO, en asynchrone) |
 | Objets | Tables, **materialized views**, **streaming tables** (pipelines Lakeflow ou standalone) |
 
-### Syntaxe
+### Syntaxe SQL et Python
 ```sql
 CREATE OR REPLACE TABLE main.gold.sales (id BIGINT, region STRING, sale_date DATE) CLUSTER BY AUTO;
 ALTER TABLE main.gold.sales CLUSTER BY (region, sale_date);   -- clés « indices » de départ...
@@ -170,10 +176,11 @@ SELECT region, sale_date, sum(amount) AS total FROM silver_sales GROUP BY ALL;
 - Pour changer le réglage sans réécrire les données : passer par **SQL** (`ALTER TABLE`), pas par une réécriture Python.
 - `ALTER TABLE ... CLUSTER BY (a, b)` sur une table AUTO : **sort** du mode automatique et fixe les clés.
 
-### Angle modélisation
+### Choix manuel des clés : où le trouver
 Le choix manuel des clés (cardinalité, 4 clés max, corrélation, clustering hiérarchique) et les commandes `OPTIMIZE FULL` sont détaillés dans [../09-data-modeling/02-liquid-clustering.md](../09-data-modeling/02-liquid-clustering.md) ; l'impact sur le pruning des requêtes est dans [02 — Layout](02-layout.md).
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Réponse « plateforme » |
 |---|---|
 | 400 tables externes avec jobs `OPTIMIZE`/`VACUUM` maison | `SET MANAGED` + PO, supprimer les jobs |

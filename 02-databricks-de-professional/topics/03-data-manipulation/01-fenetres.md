@@ -1,12 +1,12 @@
 # Les fonctions de fenêtre — Databricks DE Professional
-> Fiche détaillée du sujet « Fenetres » de la mind map de [03 — Data Manipulation](../03-data-manipulation.md). Section(s) du guide officiel : **Section 3 — Data Manipulation** (« Apply advanced data transformations, including window functions, joins, and aggregations, using Spark SQL and PySpark to process large datasets »).
+> Fiche détaillée du sujet « Fenêtres » de la mind map de [03 — Data Manipulation](../03-data-manipulation.md). Section(s) du guide officiel : **Section 3 — Data Manipulation** (« Apply advanced data transformations, including window functions, joins, and aggregations, using Spark SQL and PySpark to process large datasets »).
 
 ## L'essentiel en 5 lignes
-- Les fonctions de **ranking** (`row_number`, `rank`, `dense_rank`, `percent_rank`, `ntile`) exigent un `ORDER BY` et **refusent** toute clause de cadre (`ROWS` / `RANGE`).
-- Cadre implicite : **sans `ORDER BY`** = toute la partition ; **avec `ORDER BY`** = `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` (les ex aequo sur la clé de tri sont dans le cadre).
-- `ROWS` compte des **lignes physiques**, `RANGE` raisonne sur la **valeur** de la clé de tri ; un `RANGE` avec offset exige **exactement une** expression de tri (sinon `DATATYPE_MISMATCH.RANGE_FRAME_MULTI_ORDER`).
-- `last_value(x) OVER (... ORDER BY ts)` renvoie la **ligne courante** (ou le dernier ex aequo) : pour la vraie dernière valeur, `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.
-- `QUALIFY` (DBR **10.4 LTS+**) filtre **après** les fenêtres ; sessionisation = **lag → flag → somme cumulée** (ou `session_window`, DBR 10.4 LTS+).
+- **Principe** : une fenêtre calcule sur des lignes voisines sans les fusionner ; le **cadre** (quelles lignes entrent dans le calcul) décide du résultat.
+- Le **ranking** (`row_number`, `rank`, `dense_rank`, `ntile`…) exige un `ORDER BY` et refuse toute clause de cadre `ROWS` / `RANGE`.
+- Cadre implicite : sans `ORDER BY`, toute la partition ; avec `ORDER BY`, `RANGE … CURRENT ROW`, donc les ex aequo sont cumulés ensemble.
+- `ROWS` compte des lignes physiques, `RANGE` compare des valeurs ; `last_value` sans cadre complet renvoie la ligne courante.
+- `QUALIFY` filtre après le calcul des fenêtres ; sessionisation = `lag` → flag → somme cumulée en `ROWS`, ou `session_window`.
 
 ## Rappel : anatomie d'une fenêtre
 ```sql
@@ -36,7 +36,7 @@ WINDOW w AS (PARTITION BY customer_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDI
 | Analytiques | `lag`, `lead`, `first_value`, `last_value`, `nth_value`, `cume_dist` | Selon la fonction | Pris en compte pour `first/last/nth_value` |
 | Agrégats | `sum`, `avg`, `count`, `min`, `max`, `max_by`, `collect_list`… | Optionnel | Oui |
 
-## Ranking sans frame
+## Les fonctions de classement refusent le cadre
 ### Différences entre les fonctions
 Données `score` triées décroissant : 100, 90, 90, 80.
 
@@ -50,7 +50,7 @@ Données `score` triées décroissant : 100, 90, 90, 80.
 | `cume_dist()` | 0.25, 0.75, 0.75, 1 | Part des lignes `<=` la ligne courante (analytique) |
 
 ### Règles
-- `ROW_NUMBER() OVER (PARTITION BY k ORDER BY ts DESC ROWS BETWEEN ...)` lève une erreur : le cadre est interdit pour le ranking (classe d'erreur probable : `WINDOW_FUNCTION_AND_FRAME_MISMATCH`, à vérifier).
+- `ROW_NUMBER() OVER (PARTITION BY k ORDER BY ts DESC ROWS BETWEEN ...)` lève une erreur d'analyse : le cadre est interdit pour le ranking (doc Databricks des fonctions de fenêtre).
 - `row_number` est **non déterministe** si la clé de tri a des ex aequo : ajoute une **clé de départage** (`ORDER BY updated_at DESC, ingest_id DESC`). C'est critique en production (re-run = autre résultat).
 - Dédoublonner avec `rank` garde **plusieurs** lignes en cas d'ex aequo : la réponse attendue est `row_number`.
 - Top-N par groupe « en incluant les ex aequo » → `dense_rank() <= N` ; « exactement N lignes » → `row_number() <= N`.
@@ -62,8 +62,9 @@ latest = (df.withColumn("rn", F.row_number().over(w))
             .filter("rn = 1").drop("rn"))
 ```
 
-## ORDER BY donne RANGE
+## Le cadre implicite : ORDER BY ajoute un RANGE
 ### Le cadre implicite
+
 | `OVER (...)` | Cadre implicite (SQL et PySpark) | Effet d'un `sum(x)` |
 |---|---|---|
 | `PARTITION BY k` seul | Toute la partition (`ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`) | Total de la partition sur chaque ligne |
@@ -86,7 +87,7 @@ FROM ties;
 - La doc Databricks illustre le même phénomène : deux salariés à 23 000 reçoivent **le même** total cumulé en `RANGE`, des totaux distincts en `ROWS`.
 - Pour un cumul ligne à ligne **reproductible** : `ROWS` **et** un tri sans ex aequo. `ROWS` seul sur une clé avec ex aequo donne un résultat correct en somme finale mais un ordre intermédiaire arbitraire.
 
-## ROWS lignes RANGE valeurs
+## ROWS compte des lignes, RANGE compare des valeurs
 ### ROWS
 - Offsets en **nombre de lignes** : `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` = moyenne mobile sur **7 lignes**, quelle que soit la distance temporelle (attention aux trous dans les données : 7 lignes ≠ 7 jours).
 
@@ -120,6 +121,7 @@ df = (df.withColumn("avg_7d", F.avg("value").over(w_time))
 - `rowsBetween(start, end)` et `rangeBetween(start, end)` sont **inclusifs** aux deux bornes ; constantes `Window.unboundedPreceding`, `Window.unboundedFollowing`, `Window.currentRow` (= 0).
 
 ### Autres besoins classiques
+
 | Besoin | SQL |
 |---|---|
 | Part du total | `x / sum(x) OVER (PARTITION BY k)` |
@@ -131,7 +133,7 @@ df = (df.withColumn("avg_7d", F.avg("value").over(w_time))
 
 - `IGNORE NULLS` est accepté par `lag`, `lead`, `nth_value`, `first_value`, `last_value` (référence Spark). Pour `last_value`, la doc Databricks donne aussi la forme `last_value(expr, true)` (2e argument `ignoreNull`, défaut `false`) ; défaut `RESPECT NULLS`. `last_value` / `first_value` sont documentées **non déterministes** (elles dépendent de l'ordre des lignes).
 
-## last_value piège
+## Le piège de last_value
 ```sql
 SELECT *,
   last_value(amount) OVER (PARTITION BY cust ORDER BY ts)                         AS last_wrong,
@@ -146,7 +148,7 @@ FROM ties;
 - Trois corrections équivalentes : cadre `UNBOUNDED FOLLOWING`, `first_value` avec tri inversé, ou un agrégat `max_by(x, ts) OVER (PARTITION BY k)` (sans `ORDER BY` → toute la partition).
 - Même piège pour `nth_value` : sans cadre complet, la n-ième valeur n'existe pas encore sur les premières lignes (NULL).
 
-## QUALIFY après fenêtre
+## QUALIFY : filtrer après le calcul des fenêtres
 - Syntaxe : `QUALIFY boolean_expression` (Databricks SQL, DBR **10.4 LTS+**). Au moins **une fonction de fenêtre** doit figurer dans le `SELECT` ou dans le `QUALIFY` ; la doc précise que l'expression ne peut pas contenir de fonction d'agrégation.
 - Ordre logique d'une requête : `FROM` → `WHERE` → `GROUP BY` → `HAVING` → **fenêtres** → **`QUALIFY`** → `SELECT DISTINCT` → `ORDER BY` → `LIMIT`. D'où : une fenêtre est **interdite dans `WHERE`** (elle n'est pas encore calculée) ; `QUALIFY` est aux fenêtres ce que `HAVING` est au `GROUP BY`.
 
@@ -165,7 +167,7 @@ SELECT *, rank() OVER (PARTITION BY car_model ORDER BY quantity) AS rnk FROM dea
 - Équivalent PySpark : pas de `QUALIFY`, on calcule la colonne puis `filter` (voir le bloc Ranking).
 - Dans une **materialized view** Lakeflow, `QUALIFY` et les fenêtres sont compatibles avec le refresh incrémental, **à condition d'avoir un `PARTITION BY`** (doc *incremental refresh*). Sans `PARTITION BY` → recalcul complet. Détails MV : [06 — Materialized views](../09-data-modeling/06-materialized-views.md).
 
-## Sessionisation lag sum
+## La sessionisation : lag, flag, somme cumulée
 ### Recette « lag, flag, sum »
 ```sql
 WITH flagged AS (
@@ -208,7 +210,7 @@ GROUP BY user_id, session_window(ts, CASE WHEN device = 'mobile' THEN '10 minute
 ### Fenêtres et streaming
 - Les fenêtres **non temporelles** (`OVER (PARTITION BY ... ORDER BY ...)`) ne sont pas supportées sur un DataFrame streaming (règle Structured Streaming). En streaming : `window()` / `session_window()` + watermark, ou calcul dans `foreachBatch`, ou une **materialized view** en aval.
 
-### Gaps and islands (bonus)
+### Gaps and islands (approfondissement)
 ```sql
 -- Séquences de jours consécutifs d'activité par utilisateur
 SELECT user_id, min(d) AS start_d, max(d) AS end_d, count(*) AS days
@@ -218,6 +220,7 @@ GROUP BY user_id, grp;
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Choix | Pourquoi |
 |---|---|---|
 | Une ligne par clé (la plus récente) | `row_number` + `QUALIFY = 1` + départage | Déterministe, une ligne exactement |
@@ -233,7 +236,8 @@ GROUP BY user_id, grp;
 
 | Erreur / symptôme | Cause |
 |---|---|
-| `WINDOW_FUNCTION_AND_FRAME_MISMATCH` (à vérifier) | Cadre sur une fonction de ranking |
+| Erreur d'analyse sur `row_number() OVER (... ROWS ...)` | Cadre sur une fonction de ranking |
+| `WINDOW_FUNCTION_AND_FRAME_MISMATCH` | Cadre incompatible sur une fonction à offset (`lag`, `lead`) : « ordered row-based window frame with a single offset » |
 | `RANGE_FRAME_WITHOUT_ORDER` | `RANGE` avec offset sans `ORDER BY` |
 | `RANGE_FRAME_MULTI_ORDER` | `RANGE` avec offset et plusieurs clés de tri |
 | Une seule tâche très longue dans le query profile | Fenêtre sans `PARTITION BY` ou partition dominante (skew) |
@@ -311,6 +315,9 @@ DBR 10.4 LTS+ (et Databricks SQL) ; au moins une fonction de fenêtre dans le `S
 Avoir un `PARTITION BY` (doc *incremental refresh*).
 </details>
 
+## Points non confirmés
+- Nom exact de la classe d'erreur levée par un cadre explicite sur `row_number` / `rank` : la doc Databricks dit seulement que le cadre est interdit ; la liste des classes d'erreur ne cite pas de classe dédiée.
+
 ## Sources
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-window-functions — ranking : `ORDER BY` obligatoire, pas de cadre ; partition = toutes les lignes sans `PARTITION BY` ; pas de `FILTER`
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-window-functions-frame — syntaxe du cadre, `ROWS` vs `RANGE`, erreurs `RANGE_FRAME_*`, exemple des ex aequo
@@ -320,4 +327,5 @@ Avoir un `PARTITION BY` (doc *incremental refresh*).
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-qualify — `QUALIFY`, DBR 10.4 LTS+, règles
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/session_window — `session_window`, gap dynamique, struct `start`/`end`
 - https://docs.databricks.com/aws/en/ldp/incremental-refresh — fenêtres et `QUALIFY` incrémentaux avec `PARTITION BY`
+- https://docs.databricks.com/aws/en/error-messages/error-classes — `WINDOW_FUNCTION_AND_FRAME_MISMATCH`, `RANGE_FRAME_*`
 - https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-window.html — `IGNORE NULLS` (lag, lead, nth_value, first_value, last_value)

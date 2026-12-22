@@ -2,13 +2,13 @@
 > Fiche détaillée du sujet « Partitionnement » de la mind map de [09 — Data Modeling](../09-data-modeling.md). Section(s) du guide officiel : **Section 9 — Data Modeling** (objectif 1 : « Design scalable Delta/Iceberg table layouts for large data assets by mapping partitioning to data grain… »).
 
 ## L'essentiel en 5 lignes
-- Partitionner = découper physiquement la table en répertoires par valeur d'une colonne ; seulement sur une colonne à **cardinalité faible ou connue** qui suit le **grain** de chargement ou de purge (typiquement une date).
-- Seuils de la doc : **< 1 To → ne pas partitionner** ; **1 à 100 To → Liquid Clustering** plutôt ; **≥ 100 To → peut aider**, mais essayer Liquid Clustering d'abord et mesurer.
-- Chaque partition doit contenir **au moins 1 Go** ; moins de partitions, plus grosses, battent beaucoup de petites partitions.
-- **Liquid Clustering et partitionnement sont incompatibles** sur une même table ; `ZORDER` ne s'applique pas aux colonnes de partition et ne réorganise qu'à l'intérieur d'une partition.
-- Sans partition, une table Delta bénéficie automatiquement de l'**ingestion time clustering** ; migrer une table partitionnée : `ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY (...)` (**DBR 18.1+**).
+- Principe : on ne partitionne que sur une colonne qui suit le **grain** de chargement ou de purge, avec **peu de valeurs** (souvent une date).
+- Seuils : **sous 1 To, ne pas partitionner** ; de 1 à 100 To, **Liquid Clustering** ; au-delà, tester liquid d'abord et mesurer.
+- Chaque partition doit peser **au moins 1 Go** : moins de partitions, plus grosses, battent beaucoup de petites.
+- Partitionnement et **Liquid Clustering sont incompatibles** ; `ZORDER` ne travaille qu'à l'intérieur d'une partition, jamais sur sa colonne.
+- Table non partitionnée : **ingestion time clustering** automatique ; migration en place par `REPLACE PARTITIONED BY WITH CLUSTER BY` (**DBR 18.1+**).
 
-## Le partitionnement sur Databricks : rappel des mécanismes
+## Ce que fait une partition sur Databricks
 ### Ce que fait physiquement une partition
 - Une table partitionnée range ses fichiers Parquet dans des sous-répertoires de style Hive (`sale_date=2026-01-01/`). Le filtre `WHERE sale_date = ...` permet le **partition pruning** : seuls les répertoires concernés sont lus.
 - Sur Delta, la **liste des fichiers vient du transaction log**, pas du listing des répertoires. Le layout Hive n'est **pas** dans le protocole Delta : aucune charge de travail ne doit dépendre de la structure des dossiers.
@@ -16,6 +16,7 @@
 - Les **statistiques par fichier** (min/max des 32 premières colonnes par défaut) permettent déjà le **data skipping** sans partition : c'est pourquoi le partitionnement apporte peu sur les tables moyennes.
 
 ### Ce que le partitionnement n'apporte plus (par rapport aux data lakes classiques)
+
 | Idée héritée de Hive | Réalité sur Delta / Databricks |
 |---|---|
 | « Il faut partitionner pour que les écritures soient atomiques » | Les transactions ne sont **pas bornées par les partitions** : l'ACID vient du transaction log |
@@ -51,9 +52,10 @@ PARTITIONED BY (event_date);
 - Avec une **colonne générée** comme colonne de partition, Delta **dérive automatiquement le filtre de partition** à partir d'un filtre sur la colonne de base (`WHERE event_ts >= ...` élague `event_date`). Expressions supportées : `CAST(col AS DATE)`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `SUBSTRING`, `DATE_FORMAT` (selon des motifs précis). La doc recommande toutefois Liquid Clustering pour les nouvelles tables.
 - `DESCRIBE DETAIL t` : champ `partitionColumns` (vide si non partitionnée), à comparer avec `clusteringColumns`.
 
-## Grain et faible cardinalité
+## Choisir la colonne : grain et faible cardinalité
 ### Aligner la partition sur le grain
 « Mapping partitioning to data grain » (formulation du guide) : la colonne de partition doit correspondre à l'unité naturelle à laquelle les données **arrivent**, sont **retraitées** ou **purgées**.
+
 | Grain de la donnée | Partition éventuelle | Pourquoi |
 |---|---|---|
 | Lot quotidien, purge par jour (rétention 400 jours) | `event_date` | Suppression d'une journée = fichiers d'une partition ; réécriture d'une journée ciblée |
@@ -67,6 +69,7 @@ PARTITIONED BY (event_date);
 - Doc : le partitionnement convient aux champs de cardinalité faible ou connue (dates, localisations) ; le **Z-order** (et désormais Liquid Clustering) convient aux champs à **forte cardinalité** (timestamps, IDs client).
 
 ### Types de colonnes
+
 | Supporté comme colonne de partition | Non supporté |
 |---|---|
 | `DATE`, `TIMESTAMP`, `TIMESTAMP_NTZ`, `INTERVAL`, `STRING`, `BINARY`, `BOOLEAN`, entiers (`BYTE`, `SHORT`, `INT`, `LONG`), flottants, `DECIMAL` | Types complexes : `STRUCT`, `MAP`, `ARRAY`, `VARIANT` |
@@ -87,8 +90,9 @@ DELETE FROM prod.bronze.raw_events WHERE event_date < '2025-11-01';
 - `REPLACE WHERE` fonctionne aussi sans partition (le prédicat est vérifié sur les données) ; avec une partition alignée, la suppression des anciennes données touche des fichiers entiers.
 - Lakeflow : pour retraiter une fenêtre de faits (données tardives), la doc recommande un **flow `REPLACE WHERE`** ; non supporté sur les tables Iceberg managées en pipeline (voir [04 — Iceberg](04-iceberg.md)).
 
-## Pas sous 1 To
+## Pas de partition sous 1 To
 ### Les seuils officiels
+
 | Taille de la table | Recommandation de la doc |
 |---|---|
 | **< 1 To** | **Ne pas partitionner** |
@@ -104,9 +108,8 @@ DELETE FROM prod.bronze.raw_events WHERE event_date < '2025-11-01';
 ### Ingestion time clustering
 - Toute table Delta **non partitionnée** bénéficie automatiquement de l'**ingestion time clustering** : les données restent groupées dans l'ordre d'arrivée, ce qui donne des performances proches d'un partitionnement par date d'ingestion, **sans réglage**.
 - Limite : les `UPDATE` / `MERGE` fréquents détruisent cet ordre. Pour ces tables, la doc recommande **Liquid Clustering sur une colonne alignée sur l'ordre d'ingestion** (timestamp d'événement, date de création).
-- Version DBR d'introduction : non précisée sur la page actuelle (historiquement DBR 11.2, à vérifier).
 
-## 1 Go par partition
+## Au moins 1 Go par partition
 - Règle : **≥ 1 Go de données par partition**. Moins de partitions, plus grosses, surpassent beaucoup de petites partitions.
 - Calcul rapide avant de partitionner : `taille totale / nombre de valeurs distinctes de la colonne`. Si < 1 Go → ne pas partitionner sur cette colonne (ou choisir un grain plus grossier, ex. mois au lieu de jour, mais alors le clustering est presque toujours meilleur).
 - Les petites partitions entraînent des **petits fichiers** : chaque écriture produit au moins un fichier par partition touchée. La compaction (`OPTIMIZE`, auto compaction) ne fusionne **qu'à l'intérieur d'une partition** : elle ne peut pas corriger un sur-partitionnement (voir [03 — Compaction](03-compaction.md)).
@@ -119,7 +122,7 @@ SELECT COUNT(DISTINCT event_date) AS nb_partitions FROM prod.bronze.raw_events;
 -- taille moyenne ≈ sizeInBytes / nb_partitions ; viser ≥ 1 Go
 ```
 
-## Incompatible avec Liquid Clustering
+## Incompatibilité avec Liquid Clustering et migration
 ### Règles
 - Une table ne peut pas avoir à la fois `PARTITIONED BY` et `CLUSTER BY` : la création échoue.
 - `ALTER TABLE t CLUSTER BY (...)` n'est possible que sur une table **non partitionnée** ; pour une table partitionnée, il faut une conversion.
@@ -132,6 +135,7 @@ CREATE TABLE bad_layout (a INT, d DATE) PARTITIONED BY (d) CLUSTER BY (a);
 ```
 
 ### Migrer une table partitionnée vers Liquid Clustering
+
 | Méthode | Version | Remarques |
 |---|---|---|
 | `ALTER TABLE t REPLACE PARTITIONED BY WITH CLUSTER BY (p1, c1, c2)` | **DBR 18.1+** | Tables managées **et externes** ; minimise l'indisponibilité ; les colonnes de partition conservées comme clés deviennent des **clés de clustering hiérarchiques** (pas besoin de poser `delta.liquid.hierarchicalClusteringColumns`) |
@@ -155,6 +159,7 @@ Le topic 05 traite le layout sous l'angle coût/performance : data skipping, del
 
 ## Tableaux de comparaison / de décision
 ### Partition, Liquid Clustering, Z-order
+
 | Critère | Partitionnement | Liquid Clustering | Z-order |
 |---|---|---|---|
 | Cardinalité adaptée | Faible / connue | Faible à forte | Forte |
@@ -165,6 +170,7 @@ Le topic 05 traite le layout sous l'angle coût/performance : data skipping, del
 | Iceberg managé | Interprété comme clés de clustering | Oui | Non |
 
 ### Arbre de décision
+
 | Question | Si oui | Si non |
 |---|---|---|
 | La table fait-elle ≥ 100 To ? | Envisager une partition alignée sur le grain, **après** avoir testé liquid | Ne pas partitionner |
@@ -244,6 +250,9 @@ Delta **dérive le filtre de partition** à partir d'un filtre sur `event_ts` : 
 
 Non : entre 1 et 100 To, **Liquid Clustering** sur `(sale_date, customer_sk)` (ou `CLUSTER BY AUTO` si managée).
 </details>
+
+## Points non confirmés
+- Version d'introduction de l'**ingestion time clustering** : la page actuelle ne la donne pas (un ancien article de blog la situe en DBR 11.2).
 
 ## Sources
 - https://docs.databricks.com/aws/en/tables/partitions — seuils 1 To / 100 To, 1 Go par partition, types supportés, ingestion time clustering, Z-order et partitions

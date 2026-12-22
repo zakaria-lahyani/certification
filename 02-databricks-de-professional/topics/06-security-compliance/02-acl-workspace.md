@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « ACL workspace » de la mind map de [06 — Security & Compliance](../06-security-compliance.md). Section(s) du guide officiel : **Section 6 — Ensuring Data Security and Compliance**, objectif « Apply least-privilege access control lists (ACLs) to secure Unity Catalog securable objects and workspace resources » (partie *workspace resources*).
 
 ## L'essentiel en 5 lignes
-- Les ressources du workspace (jobs, pipelines, compute, SQL warehouses, notebooks, dossiers, Git folders, secret scopes, tokens) ont leurs **propres ACL**, distinctes des grants UC : avoir `SELECT` sur une table ne permet pas de lancer un job, et inversement.
-- **Job** : CAN VIEW < **CAN MANAGE RUN** (lancer/annuler, voir logs) < CAN EDIT (**Beta**, modifier sans changer le run-as ni supprimer) < CAN MANAGE / IS OWNER. **Un groupe ne peut pas être IS OWNER** d'un job ; un seul owner.
-- **SQL warehouse** : CAN VIEW (voir, historique, monitoring, **pas de requête**) · **CAN USE** (démarrer + requêter) · **CAN MONITOR** (USE + historique + monitoring) · CAN MANAGE / IS OWNER (arrêter, éditer, supprimer, droits).
-- **Secret scope** : READ (lire + lister) < WRITE < MANAGE (+ ACL) ; créateur = MANAGE ; ACL **au niveau du scope**, pas du secret ; Premium requis ; redaction `[REDACTED]` *best effort*.
-- **Run as** d'un job : le **créateur** par défaut ; en prod un **service principal** ; le changer exige CAN MANAGE ou IS OWNER **et** le rôle **Service Principal User** sur le SP. Les données lues dépendent des grants UC **du run-as**, pas de la personne qui clique *Run now*.
+- **Principe : les ressources du workspace ont leurs propres ACL, distinctes des grants UC ; donner le plus petit niveau suffisant.**
+- Job : CAN VIEW, CAN MANAGE RUN (lancer, annuler), CAN EDIT (Beta), CAN MANAGE, IS OWNER. Jamais un groupe en IS OWNER.
+- SQL warehouse : CAN USE (démarrer, requêter) ; CAN MONITOR (+ requêtes des autres, monitoring) ; CAN MANAGE pour arrêter, éditer, supprimer.
+- Secret scope : READ (lire et lister tous les secrets du scope) < WRITE < MANAGE (+ ACL) ; le créateur reçoit MANAGE.
+- Run as en prod : un SP. Le choisir exige CAN MANAGE ou IS OWNER sur le job, plus le rôle « Service principal: User ».
 
 ## Vue d'ensemble des ACL (doc déc. 2026)
+
 | Ressource | Niveaux | À retenir |
 |---|---|---|
 | **Job** | CAN VIEW · CAN MANAGE RUN · CAN EDIT (Beta) · IS OWNER · CAN MANAGE | CAN EDIT seulement pour les jobs rangés dans des dossiers du workspace (préversion *Jobs & Pipelines in folders*) |
@@ -28,6 +29,7 @@
 - Les ACL du workspace s'accordent à des utilisateurs, groupes ou service principals ; même règle que pour UC : **accorder à des groupes**.
 
 ### Compute et compute policies
+
 | Capacité | CAN VIEW | CAN ATTACH TO | CAN RESTART | CAN MANAGE |
 |---|---|---|---|---|
 | Spark UI, métriques | Oui | Oui | Oui | Oui |
@@ -38,15 +40,18 @@
 
 - Driver logs visibles par défaut seulement par CAN MANAGE (modifiable via `spark.databricks.acl.needAdminPermissionToViewLogs`).
 - Compute legacy *No isolation shared* : CAN VIEW / CAN ATTACH TO peuvent voir des clés de compte de service dans les logs → à proscrire.
-- **Compute policies** : limitent la configuration (types d'instances, access mode, DBR, tags), le **coût** (max DBU/heure), le nombre de computes par utilisateur ; imposent des librairies. Les utilisateurs avec *unrestricted cluster creation* ont en plus la policy **Unrestricted**. Moindre privilège = retirer *unrestricted cluster creation* et donner CAN USE sur une policy adaptée (ex. *Job Compute*). Voir [01 — Compute](../01-code-python-sql/07-compute.md).
+- **Compute policies** : elles limitent la configuration (types d'instances, access mode, DBR, tags), le **coût** (max DBU/heure) et le nombre de computes par utilisateur ; elles peuvent imposer des librairies.
+- Les utilisateurs avec *unrestricted cluster creation* ont en plus la policy **Unrestricted**.
+- Moindre privilège = retirer *unrestricted cluster creation* et donner CAN USE sur une policy adaptée (ex. *Job Compute*). Voir [01 — Compute](../01-code-python-sql/07-compute.md).
 
 ### Notebooks, dossiers, Git folders, tokens
 - **Dossiers** : les objets d'un dossier héritent de ses droits ; ranger les notebooks de prod dans un dossier en CAN VIEW / CAN RUN pour les équipes. Un utilisateur qui a accès à un objet voit le nom du dossier parent.
 - **Git folders** : CAN EDIT = modifier les fichiers ; opérations Git (branche, pull, push) = **CAN MANAGE**. Détails dans [08 — Git folders](../08-debugging-deploying/05-git-folders.md).
 - **Tokens** : NO PERMISSIONS empêche de créer/utiliser un PAT ; CAN USE l'autorise ; CAN MANAGE (admins seulement, non retirable du groupe `admins`) gère les tokens de tous. Révoquer CAN USE rend les tokens existants inutilisables. Pour l'automatisation, préférer un **service principal** avec OAuth machine-to-machine.
 
-## CAN MANAGE RUN job
+## Jobs et pipelines : qui lance, qui modifie
 ### Matrice des droits d'un job
+
 | Capacité | CAN VIEW | CAN MANAGE RUN | CAN EDIT (Beta) | IS OWNER | CAN MANAGE |
 |---|---|---|---|---|---|
 | Voir détails, réglages, résultats de runs | Oui | Oui | Oui | Oui | Oui |
@@ -79,6 +84,7 @@ resources:
 ```
 
 ### Pipelines Lakeflow
+
 | Capacité | CAN VIEW | CAN RUN | CAN EDIT (Beta) | CAN MANAGE / IS OWNER |
 |---|---|---|---|---|
 | Voir détails, Spark UI, driver logs | Oui | Oui | Oui | Oui |
@@ -89,7 +95,8 @@ resources:
 - Équivalent d'astreinte pour un pipeline : **CAN RUN**.
 - Le **run-as** d'un pipeline est son owner, sauf identité explicite ; par défaut **seul le run-as peut lire** les datasets du pipeline → il faut accorder `SELECT` aux consommateurs.
 
-## CAN USE warehouse
+## SQL warehouses : utiliser, surveiller, administrer
+
 | Capacité | CAN VIEW | CAN USE | CAN MONITOR | CAN MANAGE / IS OWNER |
 |---|---|---|---|---|
 | Voir les détails du warehouse | Oui | Oui | Oui | Oui |
@@ -106,17 +113,18 @@ resources:
 - **CAN MANAGE** : dimensionnement, limites de dépense, arrêt, édition, suppression, droits.
 - Le warehouse n'est qu'un moteur : les données lisibles restent déterminées par les **grants UC** de l'utilisateur (ou du propriétaire, pour une requête planifiée / un dashboard publié avec identifiants intégrés).
 
-## Secret scope READ
+## Secrets : scopes du workspace et secrets Unity Catalog
 ### Deux types de secrets
+
 | | Secret scope du workspace | Secret Unity Catalog |
 |---|---|---|
 | Contrôle d'accès | ACL **par scope** (READ / WRITE / MANAGE) | Privilèges UC par secret, schéma ou catalogue (`READ SECRET`, `WRITE SECRET`, `CREATE SECRET`, `MANAGE`) |
 | Granularité | Qui lit un secret lit **tous** ceux du scope | Par secret |
 | Lecture | `dbutils.secrets.get(scope, key)`, `secret()` SQL, `{{secrets/scope/key}}` en Spark config / variables d'env | `dbutils.secrets.get(catalog=..., schema=..., key=...)` (serverless env. 4+ ou DBR 17.3+) |
 | Usage dans config Spark / env vars | Oui | Non |
-| Statut | GA | Récent (statut à vérifier) |
 
 ### ACL d'un scope
+
 | Niveau | Permet |
 |---|---|
 | **READ** | Lire les secrets du scope et les lister |
@@ -155,17 +163,18 @@ SELECT try_secret('pii-keys', 'missing');   -- NULL au lieu de INVALID_SECRET_LO
 - En SQL, l'analyseur bloque le DML qui écrirait un secret **non chiffré** dans une table ; un secret passé dans `sha2()` ou `aes_encrypt()` est accepté.
 - Jamais de clé, sel ou mot de passe **en dur** dans un notebook, un bundle ou un dépôt Git.
 
-## Run as service principal
+## Run as : exécuter un job sous un service principal
 ### Règles
 - Par défaut, le **Run as** d'un job = son **créateur** (owner). Doc : « Databricks recommends changing the Run as user to a service principal » pour la prod.
-- Changer le run-as : **CAN MANAGE ou IS OWNER** sur le job **et** le rôle **Service Principal User** sur le SP choisi (on ne peut choisir que soi-même ou un SP sur lequel on a ce rôle).
+- Changer le run-as : **CAN MANAGE ou IS OWNER** sur le job **et** le rôle **« Service principal: User »** sur le SP choisi (on ne peut choisir que soi-même ou un SP sur lequel on a ce rôle). Doc : « You can set the Run as setting to yourself or any service principal in the workspace on which you have the Service Principal User entitlement. »
+- Ce rôle s'attribue dans l'onglet *Permissions* du service principal (UI : « Service principal: User » ; API : `roles/servicePrincipal.user`), par un détenteur du rôle « Service principal: Manager ». **Ce n'est pas une permission `CAN_USE`** : `CAN USE` est un niveau d'ACL des compute policies, des SQL warehouses et des tokens, pas d'un service principal.
 - Par défaut, les admins du workspace peuvent changer l'owner ou le run-as de n'importe quel job ; un admin de compte peut le restreindre avec le paramètre **`RestrictWorkspaceAdmins`**.
 - « Jobs run as the identity of the user in the Run as setting » : chaque tâche est vérifiée contre les grants **UC**, les ACL de compute, de notebooks/requêtes et de **secrets** de cette identité. Un *Run now* par un membre de l'astreinte s'exécute **avec les droits du SP**.
 
 | Rôle sur un service principal | Permet |
 |---|---|
-| **Service Principal User** | Exécuter des jobs **en tant que** ce SP |
-| **Service Principal Manager** | Gérer les rôles du SP ; attribué au créateur ; **n'inclut pas** Service Principal User |
+| **Service principal: User** (`roles/servicePrincipal.user`) | Exécuter des jobs **en tant que** ce SP ; permet aussi à un admin du workspace de créer des tokens pour ce SP |
+| **Service principal: Manager** | Gérer les rôles du SP ; attribué au créateur ; **n'inclut pas** le rôle User |
 
 ### Pourquoi un SP en prod
 - Le job ne casse pas quand l'utilisateur quitte l'entreprise ou change de groupe.
@@ -183,17 +192,19 @@ targets:
 - Dans les bundles (Declarative Automation Bundles, ex-Databricks Asset Bundles), `run_as` accepte `user_name` ou `service_principal_name` ; `group_name` n'est accepté que pour les ressources job/pipeline. Détails de déploiement : [08 — Bundles](../08-debugging-deploying/04-bundles.md).
 
 ### Chaîne complète d'un job de prod au moindre privilège
+
 | Couche | Droit | Bénéficiaire |
 |---|---|---|
 | Job | CAN MANAGE | `data_eng_leads` |
 | Job | CAN MANAGE RUN | `oncall` |
 | Job | CAN VIEW | `analysts` |
-| Run as | Service Principal User | `data_eng_leads` (pour pouvoir le choisir) |
+| Run as | Rôle « Service principal: User » | `data_eng_leads` (pour pouvoir le choisir) |
 | UC | `USE`, `SELECT` bronze, `SELECT` + `MODIFY` silver | SP du job |
 | Secret scope | READ | SP du job |
 | Compute policy | CAN USE | SP du job (si compute classique) |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin (scénario d'examen) | Réponse moindre privilège |
 |---|---|
 | L'astreinte relance et annule les jobs sans les modifier | **CAN MANAGE RUN** (job), **CAN RUN** (pipeline) |
@@ -222,7 +233,8 @@ targets:
 - **CAN USE pour un lead qui doit analyser les requêtes des autres** : il faut CAN MONITOR.
 - **CAN VIEW sur un warehouse pour requêter** : CAN VIEW ne lance pas de requête.
 - **Donner `SELECT` à l'utilisateur qui clique *Run now*** pour réparer un job en échec de droits : c'est le **run-as** qui doit avoir le grant.
-- **Changer le run-as avec CAN EDIT** : interdit ; il faut CAN MANAGE / IS OWNER + Service Principal User.
+- **Changer le run-as avec CAN EDIT** : interdit ; il faut CAN MANAGE / IS OWNER + le rôle « Service principal: User ».
+- **« CAN_USE sur le service principal »** pour pouvoir le choisir en run-as : ce niveau n'existe pas pour un SP ; c'est le rôle « Service principal: User ».
 - **Un scope par équipe contenant tous les secrets de toutes les applis** : READ sur le scope ouvre tous les secrets ; découper par application, ou secrets UC.
 - **Clé ou sel en dur dans le code**, ou lu via l'API REST et affiché : la redaction ne couvre ni l'API ni les valeurs transformées.
 - **PAT d'un utilisateur dans un outil CI/CD** : préférer un SP avec OAuth M2M.
@@ -273,7 +285,7 @@ Son **créateur**.
 8. Que faut-il pour définir un SP comme run-as d'un job ?
 <details><summary>Réponse</summary>
 
-CAN MANAGE ou IS OWNER sur le job **et** le rôle **Service Principal User** sur le SP.
+CAN MANAGE ou IS OWNER sur le job **et** le rôle **« Service principal: User »** sur le SP (pas une permission CAN_USE).
 </details>
 
 9. Avec quels droits UC s'exécute un *Run now* déclenché par l'astreinte ?
@@ -294,7 +306,8 @@ Ceux du **run-as** du job, pas ceux de la personne qui clique.
 - https://docs.databricks.com/aws/en/compute/sql-warehouse/create — rôle de chaque niveau de warehouse
 - https://docs.databricks.com/aws/en/admin/clusters/policies — compute policies, accès des non-admins, max compute par utilisateur
 - https://docs.databricks.com/aws/en/security/auth/api-access-permissions — NO PERMISSIONS / CAN USE / CAN MANAGE des tokens
-- https://docs.databricks.com/aws/en/admin/users-groups/service-principals — rôles Service Principal User / Manager
+- https://docs.databricks.com/aws/en/admin/users-groups/service-principals — rôles service principal user / manager, le manager n'hérite pas du rôle user
+- https://docs.databricks.com/aws/en/security/auth/access-control/service-principal-acl — rôles « Service principal: User / Manager », `roles/servicePrincipal.user` dans l'API
 - https://docs.databricks.com/aws/en/security/secrets/ — scopes du workspace vs secrets UC
 - https://docs.databricks.com/aws/en/security/secrets/workspace-secret-scopes — CLI, ACL, MANAGE du créateur, Premium, redaction
 - https://docs.databricks.com/aws/en/security/secrets/unity-catalog-secrets — privilèges `READ SECRET`/`WRITE SECRET`/`CREATE SECRET`, DBR 17.3+

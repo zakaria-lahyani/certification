@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Jobs » de la mind map de [01 — Code Python & SQL](../01-code-python-sql.md). Section(s) du guide officiel : **Section 1 — Developing Code for Data Processing using Python and SQL**, objectifs « Create and automate ETL workloads using Lakeflow Jobs via the UI, API, and CLI » et « Create Lakeflow Jobs that use control-flow operators such as If/Else conditions and For Each loops ».
 
 ## L'essentiel en 5 lignes
-- **If/else** (`condition_task`) : `==` / `!=` comparent des **chaînes** (`12.0 == 12` est faux), `>` `>=` `<` `<=` comparent des **nombres** ; branches via `depends_on: [{task_key, outcome: "true"|"false"}]`.
-- **For each** (`for_each_task`) : tableau JSON en entrée, `{{input}}` / `{{input.<champ>}}`, `concurrency` **défaut 1**, **jamais imbriqué** ; limites : 5 000 caractères dans *Inputs*, 48 Ko via task values, 10 000 caractères pour un job parameter.
-- If/else et For each **échouent si la tâche amont qui fournit la valeur est désactivée**. *Run if* (6 conditions) réagit aux **statuts** ; If/else réagit à une **valeur**.
-- Triggers : **scheduled** (Quartz cron), **file arrival** (volume / external location, ~1 vérification par minute), **table update** (≤ 25 tables), **continuous** (seul, sans override de paramètres) ; jusqu'à **5 triggers** par job.
-- Défauts : `max_concurrent_runs = 1`, queue jusqu'à **48 h** (activée par défaut pour les jobs UI depuis le 15/04/2024), `max_retries = 0`, timeout 0 (aucun). En CI/CD : **bundle** (`deploy` puis `run`).
+- Principe : un job enchaîne des tâches. If/else réagit à une **valeur**, *Run if* à un **statut**, For each **répète** une tâche.
+- If/else : `==` et `!=` comparent des **chaînes**, `>` `>=` `<` `<=` des **nombres** ; branches par `outcome: "true"` ou `"false"`.
+- For each : tableau JSON, `{{input}}`, `concurrency` défaut **1**, **jamais imbriqué** ; limites 5 000 caractères, 48 Ko, 10 000 caractères.
+- Triggers : scheduled (cron), file arrival (fichiers), table update (≤ 25 tables), continuous (seul, sans override) ; **5 triggers** par job maximum.
+- Défauts : `max_concurrent_runs = 1`, queue jusqu'à **48 h**, `max_retries = 0`, aucun timeout. En CI/CD : bundle `deploy` puis `run`.
 
-## If else condition
+## Tâche If/else : brancher selon une valeur
 ### Règles
+
 | Élément | Règle |
 |---|---|
 | Opérandes | 2 opérandes : littéraux, `{{job.parameters.x}}`, `{{tasks.<t>.values.<k>}}`, variables de paramètres de tâche |
@@ -38,6 +39,7 @@ tasks:
 ```
 
 ### Run if : réagir aux statuts
+
 | Condition (UI) | API `run_if` | Exécute si… | Sinon |
 |---|---|---|---|
 | All succeeded (défaut) | `ALL_SUCCESS` | Toutes les dépendances ont réussi | *Upstream failed* |
@@ -49,7 +51,8 @@ tasks:
 - Une dépendance *Excluded* (branche non prise d'un If/else) compte comme **réussie** ; *Upstream failed* / *Upstream canceled* comptent comme **échouées**. Si toutes les dépendances sont exclues, la tâche est exclue ; l'exclusion se propage le long d'une chaîne.
 - Cas d'usage : tâche de nettoyage `ALL_DONE`, alerte `AT_LEAST_ONE_FAILED`.
 
-## For each concurrency
+## Tâche For each : itérer avec un parallélisme borné
+
 | Élément | Règle |
 |---|---|
 | `inputs` | Tableau JSON : littéral, `{{tasks.<t>.values.<k>}}`, `{{job.parameters.<p>}}` ; éléments = chaînes, nombres, booléens, objets |
@@ -58,6 +61,7 @@ tasks:
 | Tâche imbriquée | N'importe quel type de tâche standard, **sauf un autre For each** |
 | Limites | *Inputs* ≤ **5 000 caractères** ; via task values ≤ **48 Ko** ; job parameter ≤ **10 000 caractères** → au-delà, passer une référence à une table / un fichier de config |
 | Task values des itérations | Agrégées en **liste ordonnée par index** (Beta, DBR 15.4 LTS+ ; `get` en serverless : env. version ≥ 5) ; l'aval dépend du For each, pas de la tâche imbriquée |
+| Échec | Si la tâche amont qui fournit le tableau est **désactivée** (même règle que If/else) |
 | UI | Tableau des itérations dans le run |
 
 ```yaml
@@ -84,6 +88,7 @@ dbutils.jobs.taskValues.set(key="tables", value=["orders", "items"])   # JSON �
 # Tâche aval (déconseillé : couple au nom de la tâche)
 tables = dbutils.jobs.taskValues.get(taskKey="list_tables", key="tables", debugValue=[])
 ```
+
 | Référence | Valeur |
 |---|---|
 | `{{job.id}}`, `{{job.name}}`, `{{job.run_id}}`, `{{job.repair_count}}` | Identité du job / run |
@@ -96,18 +101,26 @@ tables = dbutils.jobs.taskValues.get(taskKey="list_tables", key="tables", debugV
 | `{{workspace.id}}`, `{{workspace.url}}` | Workspace |
 - Variables dépréciées : `{{job_id}}` → `{{job.id}}`, `{{run_id}}` → `{{task.run_id}}`, `{{parent_run_id}}` → `{{job.run_id}}`, `{{task_retry_count}}` → `{{task.execution_count}}`, `{{start_date}}` → `{{job.start_time.<arg>}}`.
 
-## UI API CLI bundle
+## Créer et lancer un job : UI, API, CLI et bundle
 ### Types de tâches
-Notebook, Python script, Python wheel, SQL (requête, fichier, alerte, dashboard), pipeline, dbt, JAR, Spark Submit (legacy), **If/else condition**, **For each**, **Run Job** (job enfant), Power BI / Dashboard (à vérifier selon le workspace). Serverless supporte notebook, Python script, Python wheel, dbt et JAR.
+Notebook, Python script, Python wheel, SQL (requête, fichier, alerte, dashboard), pipeline, dbt, JAR, Spark Submit (legacy), **If/else condition**, **For each**, **Run Job** (job enfant). Serverless supporte notebook, Python script, Python wheel, dbt et JAR.
 
 ### Les canaux
+
 | Canal | Commandes / usages |
 |---|---|
 | UI | Jobs & Pipelines → Create job ; *Run now*, *Run now with different parameters* ; *Repair run* ; Job details (triggers, paramètres, performance mode, tags, concurrence, seuils) |
-| CLI | `databricks jobs create --json @job.json` · `jobs run-now <JOB_ID> --json '{"job_parameters": {"env": "prod"}}'` (`--no-wait`, `--performance-target STANDARD`) · `jobs list --name x` · `jobs get <JOB_ID>` · `jobs reset --json ...` · `jobs update --json ...` · `jobs get-run <RUN_ID>` · `jobs repair-run <RUN_ID> --rerun-all-failed-tasks` · `jobs cancel-run <RUN_ID>` · `jobs submit --json ...` |
+| CLI | `databricks jobs …` : voir la liste sous le tableau |
 | REST (Jobs API 2.2) | `POST /api/2.2/jobs/create`, `/jobs/run-now`, `/jobs/reset` (**remplace tout**), `/jobs/update` (**partiel**, `new_settings`), `/jobs/runs/submit` (run ponctuel) |
 | SDK Python | `WorkspaceClient().jobs.run_now(job_id=..., job_parameters={...})`, `.jobs.create(...)` |
 | Bundle | `databricks bundle deploy -t prod` puis `databricks bundle run <clé> -t prod` (recommandé en CI/CD) |
+
+Commandes CLI `databricks jobs` :
+- Créer et lancer : `jobs create --json @job.json` ; `jobs run-now <JOB_ID> --json '{"job_parameters": {"env": "prod"}}'` (options `--no-wait`, `--performance-target STANDARD`).
+- Consulter : `jobs list --name x`, `jobs get <JOB_ID>`, `jobs get-run <RUN_ID>`.
+- Modifier : `jobs reset --json ...` (remplace tout), `jobs update --json ...` (partiel).
+- Piloter un run : `jobs repair-run <RUN_ID> --rerun-all-failed-tasks`, `jobs cancel-run <RUN_ID>`, `jobs submit --json ...` (run ponctuel).
+
 - `runs/submit` : run **non sauvegardé**, **sans retry**, pas d'auto-optimisation serverless possible ; performance-optimized sauf `performance_target` dans la requête.
 - `reset` vs `update` : un `reset` sans `performance_target` repasse le job en performance-optimized ; un `update` ne touche que les champs fournis.
 - Suivi des runs, repair et overrides : voir [04 — Jobs UI](../04-monitoring-alerting/05-jobs-ui.md) et [08 — Repair run](../08-debugging-deploying/03-repair-run.md).
@@ -116,14 +129,27 @@ Notebook, Python script, Python wheel, SQL (requête, fichier, alerte, dashboard
 - **Job parameters** (`parameters: [{name, default}]`) : poussés à toutes les tâches qui acceptent des paramètres clé-valeur (y compris wheel en `named_parameters`), surchargeables par run (`run-now`, trigger `overrides.job_parameters` sauf continuous).
 - Variables de bundle ≠ job parameters : les premières sont figées au déploiement.
 
-## triggers fichier table continu
+## Les triggers : planning, fichier, table, continu
+
 | Trigger | Se déclenche quand… | Règles clés |
 |---|---|---|
 | **Scheduled** | Planning Quartz cron + `timezone_id` | `quartz_cron_expression: "0 0 6 * * ?"`, pause / reprise |
-| **File arrival** | Nouveaux fichiers dans un **volume UC** ou une **external location** (racine ou sous-chemin, récursif) | Vérifié ~**1 fois / minute** (best effort) ; avec **file events** : pas de limite (recommandé) ; sans : **50 jobs** par workspace et **10 000 fichiers** par chemin ; pas de wildcard ; fichier écrasé = pas de nouveau run ; `READ` sur l'emplacement |
-| **Table update** | Une (*Any*) ou toutes (*All*) les tables surveillées mises à jour | Delta / Iceberg UC, MV, ST, vues, metric views, tables partagées, **tables système** ; **25 tables** max (> 10 : file events requis) ; le `run_as` doit avoir `SELECT` |
+| **File arrival** | Nouveaux fichiers dans un **volume UC** ou une **external location** (racine ou sous-chemin, récursif) | Contrôle ~**1 fois / minute** (best effort) ; limites détaillées sous le tableau |
+| **Table update** | Une (*Any*) ou toutes (*All*) les tables surveillées mises à jour | **25 tables** max (> 10 : file events requis) ; détails sous le tableau |
 | **Continuous** | Nouveau run dès la fin du précédent (succès ou échec) | **Seul** trigger du job, **pas d'override de paramètres** ; stream permanent ou pipeline continu |
 | Job completion / Model update | Fin d'un job amont / nouvelle version de modèle UC | Beta |
+
+File arrival :
+- Avec **file events** activés sur l'external location : pas de limite de fichiers (recommandé).
+- Sans file events : **50 jobs** file arrival max par workspace sur ces emplacements et **10 000 fichiers** max dans le chemin surveillé.
+- Pas de wildcard. Un fichier **écrasé** ou déjà traité ne relance pas de run.
+- Droits : `READ` sur l'emplacement et CAN MANAGE sur le job.
+
+Table update :
+- Tables surveillables : Delta / Iceberg managées UC, Delta externes, MV, ST, vues, metric views, tables partagées (OpenSharing), **tables système**.
+- Le **run-as** doit avoir `SELECT` sur les tables (+ `USE CATALOG` / `USE SCHEMA`).
+- Paramètres dynamiques : `{{job.trigger.table_update.updated_tables}}`, `{{job.trigger.table_update.<table>.version}}`, `{{job.trigger.table_update.<table>.commit_timestamp.iso_datetime}}`.
+
 - Options file arrival / table update : **Minimum time between triggers** (au plus un run par intervalle) et **Wait after last change** (attendre un calme, minuteur relancé à chaque événement).
 - Tableau `triggers` (Jobs API 2.2) : jusqu'à **5** par job, **12 000** triggers actifs par workspace (en pause non comptés) ; ne pas mélanger avec les anciens champs `schedule` / `trigger` / `continuous` ; mettre à jour `triggers` remplace tout le tableau.
 - Pattern recommandé : **file arrival + Auto Loader** (`cloudFiles.useManagedFileEvents = true`, `trigger(availableNow=True)`) → exactly-once.
@@ -146,9 +172,10 @@ resources:
         - task_key: ingest
           notebook_task: { notebook_path: ../src/autoloader_ingest.py }
 ```
-- Forme `trigger:` unique dans l'exemple (bundles) ; la forme tableau `triggers:` est celle de l'API 2.2 (à vérifier pour le support bundle selon la version du CLI).
+- La ressource job d'un bundle accepte la forme unique `trigger:` (exemple ci-dessus) et la forme tableau `triggers:` (Jobs API 2.2). `triggers` ne se combine pas avec les anciens champs `schedule`, `trigger` ou `continuous`.
 
 ## Réglages de job qui changent le comportement
+
 | Réglage | Défaut | Effet |
 |---|---|---|
 | `max_concurrent_runs` | **1** | Au-delà, sans queue : run **sauté** (`MAXIMUM_CONCURRENT_RUNS_REACHED`) |
@@ -161,6 +188,7 @@ resources:
 | Notifications | — | `on_start`, `on_success`, `on_failure`, `on_duration_warning_threshold_exceeded`, `on_streaming_backlog_exceeded` |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réponse |
 |---|---|
 | Lancer le chargement seulement s'il y a des lignes | If/else `>` sur une task value |
@@ -248,6 +276,9 @@ Le run est sauté (`MAXIMUM_CONCURRENT_RUNS_REACHED`). Avec la queue, il attend 
 48 KiB pour la représentation JSON ; seules les valeurs exprimables en JSON sont permises.
 </details>
 
+## Points non confirmés
+- Types de tâches Power BI et Dashboard : présence non confirmée sur tous les workspaces.
+
 ## Sources
 - https://docs.databricks.com/aws/en/jobs/if-else — opérateurs, comparaison chaîne / numérique, types, échec si amont désactivé
 - https://docs.databricks.com/aws/en/jobs/for-each — entrées, `{{input}}`, concurrency 1, pas d'imbrication, limites 5 000 / 48 Ko / 10 000
@@ -260,3 +291,4 @@ Le run est sauté (`MAXIMUM_CONCURRENT_RUNS_REACHED`). Avec la queue, il attend 
 - https://docs.databricks.com/aws/en/jobs/trigger-table-update — 25 tables, Any / All
 - https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands — commandes `databricks jobs`
 - https://docs.databricks.com/aws/en/compute/serverless/performance-modes — `performance_target`, `reset` vs `update`, `runs/submit`
+- https://docs.databricks.com/aws/en/dev-tools/bundles/resources — ressource job : `trigger` et `triggers`

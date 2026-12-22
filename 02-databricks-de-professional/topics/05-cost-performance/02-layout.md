@@ -4,15 +4,15 @@
 Angle de cette fiche : **choisir un layout pour que les requêtes lisent moins de fichiers** (data skipping, statistiques, taille de fichiers). La modélisation physique détaillée (grain, choix fin des clés, conversion, compaction) est dans [../09-data-modeling/01-partitionnement.md](../09-data-modeling/01-partitionnement.md), [../09-data-modeling/02-liquid-clustering.md](../09-data-modeling/02-liquid-clustering.md) et [../09-data-modeling/03-compaction.md](../09-data-modeling/03-compaction.md).
 
 ## L'essentiel en 5 lignes
-- Le data skipping repose sur des **stats par fichier** (min, max, nulls, nombre de lignes) collectées à l'écriture sur les **32 premières colonnes** ; un layout ne sert que si les valeurs filtrées sont **regroupées** dans peu de fichiers.
-- **Liquid Clustering** = layout par défaut recommandé : **4 clés max**, clés modifiables sans réécriture, `OPTIMIZE` incrémental, `OPTIMIZE FULL` (DBR 16.0+) après un changement de clés ; **incompatible** avec partitionnement et ZORDER.
-- Seuils de partitionnement : **< 1 To** on ne partitionne pas ; **1–100 To** liquid ; **≥ 100 To** partitionner *peut* aider ; chaque partition **≥ 1 Go**.
-- Colonne filtrée au-delà de la 32e : `delta.dataSkippingStatsColumns` (DBR 13.3 LTS+) puis `ANALYZE TABLE ... COMPUTE DELTA STATISTICS` (DBR 14.3 LTS+) ; sur table managée, PO peut l'ajouter seule.
-- Taille de fichiers : autotuning **256 Mo** (< 2,56 To) → **1 Go** (> 10 To) ; sur table managée UC tout est automatique ; auto compaction `auto` recommandée.
+- Principe : une requête lit moins quand les valeurs filtrées sont **regroupées** dans peu de fichiers, et que ces fichiers ont des **statistiques** min/max.
+- **Liquid Clustering** = layout recommandé : **4 clés max**, clés modifiables sans réécriture, `OPTIMIZE` incrémental, incompatible avec partitionnement et ZORDER.
+- Après un changement de clés, seules les nouvelles écritures suivent : `OPTIMIZE FULL` (DBR 16.0+) reclusterise l'existant.
+- Partitionnement : **< 1 To** jamais ; **1–100 To** liquid ; **≥ 100 To** possible ; chaque partition **≥ 1 Go**.
+- Stats sur les **32 premières colonnes** ; au-delà, `dataSkippingStatsColumns` puis `ANALYZE ... COMPUTE DELTA STATISTICS` ; tailles de fichiers automatiques sur table managée.
 
 ## Liquid Clustering
 
-### Pourquoi ça accélère les requêtes
+### Pourquoi le clustering accélère les requêtes
 - `OPTIMIZE` regroupe les lignes de valeurs proches sur les clés dans les mêmes fichiers → les plages min/max des fichiers se chevauchent peu → un filtre sur une clé élimine la plupart des fichiers.
 - Dans le query profile, nœud **Scan** : fichiers lus vs élagués, octets lus ; insight `AUTO_LIQUID_CLUSTERING` quand le clustering automatique a permis de sauter des fichiers. Voir [06 — Query profile](06-query-profile.md).
 
@@ -27,7 +27,7 @@ OPTIMIZE main.silver.events;                 -- incrémental
    .mode("overwrite").saveAsTable("main.silver.events"))
 ```
 
-### 4 clés max
+### Choisir les clés : quatre au maximum
 - **Jusqu'à 4 clés**, dans n'importe quel ordre (l'ordre n'a pas d'effet, contrairement à un index composite).
 - Sur une table **< 10 To**, plus de clés dégrade les filtres sur **une seule** colonne (4 clés font moins bien que 2) ; l'écart devient négligeable sur les grosses tables.
 - Deux colonnes très corrélées (ex. `event_ts` et `event_date`) : n'en garder **qu'une**.
@@ -35,13 +35,14 @@ OPTIMIZE main.silver.events;                 -- incrémental
 - Une clé **doit avoir des stats** (donc être dans les 32 premières colonnes ou listée dans `dataSkippingStatsColumns`).
 - Migration : les colonnes de partition et de ZORDER deviennent les clés ; utiliser la **colonne d'origine** plutôt qu'une colonne générée de faible cardinalité (ex. `event_ts` plutôt que `year(event_ts)`).
 
-### OPTIMIZE FULL après changement de clés
+### Changer de clés : OPTIMIZE FULL et clustering à l'écriture
 ```sql
 ALTER TABLE main.silver.events CLUSTER BY (event_type);   -- nouvelles clés : seules les écritures futures en profitent
 OPTIMIZE main.silver.events FULL;                          -- DBR 16.0+ : reclusterise l'existant
 OPTIMIZE main.silver.events FULL WHERE event_date >= '2026-01-01';   -- DBR 18.1+ : sous-ensemble
 ALTER TABLE main.silver.events CLUSTER BY NONE;            -- plus de clés pour les futurs OPTIMIZE ; rien n'est réécrit
 ```
+
 | Commande | Effet sur l'existant | Coût |
 |---|---|---|
 | `OPTIMIZE` | Ne réécrit que ce qui doit l'être ; ignore les fichiers clusterisés avec d'anciennes clés | Faible, idéal en routine (ou PO) |
@@ -60,7 +61,7 @@ ALTER TABLE main.silver.events CLUSTER BY NONE;            -- plus de clés pour
 - DBR 17.3 LTS+ recommandé pour un `OPTIMIZE` plus rapide sur les grosses tables.
 - Clustering hiérarchique (DBR 17.1+) : `delta.liquid.hierarchicalClusteringColumns`, la 1re colonne est prioritaire (détails dans la fiche 09).
 
-### Ni partition ni ZORDER
+### Incompatible avec le partitionnement et ZORDER
 ```sql
 OPTIMIZE main.silver.events ZORDER BY (device_id);                       -- erreur sur une table liquid
 CREATE TABLE t (a INT, d DATE) PARTITIONED BY (d) CLUSTER BY (a);        -- erreur
@@ -70,9 +71,10 @@ ALTER TABLE main.silver.events_part
 - Liquid : protocole **writer 7 / reader 3** ; les clients qui ne le supportent pas ne lisent plus ; pas de downgrade de protocole.
 - GA pour Delta en **DBR 15.4 LTS+**, Iceberg managé en DBR 16.4 LTS+ ; déclencher le clustering demande DBR 13.3 LTS+.
 
-## Partitionnement : seulement vers 100 To
+## Partitionnement : réservé aux très grosses tables
 
-### Règles chiffrées
+### Les seuils de la doc
+
 | Taille de table | Recommandation de la doc |
 |---|---|
 | < 1 To | **Ne pas partitionner** |
@@ -81,7 +83,7 @@ ALTER TABLE main.silver.events_part
 | Toute partition | **≥ 1 Go** de données |
 
 - Partitionner seulement sur une colonne de **faible cardinalité connue** (date, pays) ; jamais sur un timestamp, un ID, une clé primaire.
-- Partition = élagage **par répertoire** très efficace si le filtre porte sur la colonne de partition, **inutile** sinon (le lab de la fiche parente montre un pruning ≈ 0 % sur un filtre `customer_id` d'une table partitionnée par date).
+- Partition = élagage **par répertoire** très efficace si le filtre porte sur la colonne de partition, **inutile** sinon : une table partitionnée par date élague presque 0 % des fichiers sur un filtre `customer_id` (voir le lab de la fiche de topic).
 - Sur-partitionnement : des milliers de fichiers de quelques Mo → listing, ouverture de fichiers, insight `DATA_FILE_SIZE`.
 - ZORDER ne peut agir **qu'à l'intérieur** d'une partition, et pas sur la colonne de partition.
 - Une table **non partitionnée** bénéficie déjà de l'**ingestion time clustering** (données rangées par ordre d'arrivée) ; beaucoup de `MERGE`/`UPDATE` cassent cet ordre → liquid sur une colonne alignée sur l'ordre d'ingestion.
@@ -90,7 +92,7 @@ ALTER TABLE main.silver.events_part
 
 Détails (grain, `replaceWhere`, dynamic partition overwrite) : [../09-data-modeling/01-partitionnement.md](../09-data-modeling/01-partitionnement.md).
 
-## Stats sur 32 colonnes
+## Statistiques de fichiers et data skipping
 
 ### Ce qui est collecté
 - Par fichier : **minimum, maximum, nombre de nulls, nombre total de lignes**, à chaque écriture (Delta et Iceberg managé).
@@ -99,6 +101,7 @@ Détails (grain, `replaceWhere`, dynamic partition overwrite) : [../09-data-mode
 - Le data skipping ne marche pas pour les recherches de **mot ou sous-chaîne** (`LIKE '%x%'`) : utiliser la *search optimization* sur table managée.
 
 ### Régler les colonnes indexées
+
 | Propriété | Effet | Version |
 |---|---|---|
 | `delta.dataSkippingNumIndexedCols` | Nombre de colonnes (dépend de l'**ordre** du schéma) | Toutes |
@@ -115,13 +118,14 @@ ANALYZE TABLE main.silver.orders COMPUTE STATISTICS FOR ALL COLUMNS;  -- stats d
 - Deux familles de stats : **Delta stats** (fichier, data skipping, insight `COVERAGE_STATS_DELTA`) et **stats de l'optimiseur** (table/colonne, choix de jointure, insight `COVERAGE_STATS_OPTIMIZER`).
 
 ### Écrire des filtres qui profitent du skipping
-- Filtrer sur la **colonne brute** : `WHERE event_date >= '2026-03-01'` plutôt que `WHERE year(event_date) = 2026` ou un cast sur la colonne (à vérifier selon les optimisations du moteur, la règle sûre reste la colonne brute).
+- Filtrer sur la **colonne brute** : `WHERE event_date >= '2026-03-01'` plutôt que `WHERE year(event_date) = 2026` ou un cast sur la colonne : une fonction appliquée à la colonne peut empêcher le data skipping.
 - Les égalités et plages sur des clés clusterisées sont idéales ; un filtre sur une colonne non clusterisée ne profite que du hasard des min/max.
 - ZORDER (ancien) : efficacité qui **baisse avec chaque colonne** ajoutée, inutile sur une colonne sans stats, fichiers équilibrés en **nombre de lignes** (pas en taille), pas idempotent.
 
-## Fichiers et auto compaction
+## Taille des fichiers et compaction automatique
 
-### Taille cible
+### Taille cible des fichiers
+
 | Mécanisme | Réglage | À savoir |
 |---|---|---|
 | **Autotuning** par taille de table | Aucun (`delta.targetFileSize` non défini) | < 2,56 To : **256 Mo** ; 2,56–10 To : linéaire 256 Mo → 1 Go ; > 10 To : **1 Go** ; les fichiers existants ne sont pas réécrits quand la cible grandit |
@@ -148,6 +152,7 @@ DESCRIBE HISTORY main.silver.events;
 -- operationMetrics : numAddedFiles, numRemovedFiles, minFileSize, maxFileSize, numTargetBytesAdded...
 SHOW TBLPROPERTIES main.silver.events;   -- clusterByAuto, delta.enableDeletionVectors...
 ```
+
 | Observation | Interprétation | Action |
 |---|---|---|
 | `numFiles` élevé, taille moyenne de quelques Mo | Petits fichiers (streaming, sur-partitionnement, petits batchs) | PO / `OPTIMIZE`, auto compaction `auto`, partitionné → liquid |
@@ -164,6 +169,7 @@ Une table de 2 To, 8 000 fichiers de 256 Mo, filtrée à 90 % sur `customer_id` 
 - Partitionner par `event_date` (365 valeurs de ~5,5 Go) n'aiderait pas ce filtre : le pruning ne porte que sur la colonne de partition.
 
 ## Tableaux de comparaison / de décision
+
 | Critère | Partitionnement | ZORDER | **Liquid Clustering** | `CLUSTER BY AUTO` |
 |---|---|---|---|---|
 | Changer les clés | Réécriture complète | À refaire à chaque `OPTIMIZE` | `ALTER TABLE`, sans réécriture | Automatique |

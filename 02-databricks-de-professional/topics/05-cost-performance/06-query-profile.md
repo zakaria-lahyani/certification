@@ -4,15 +4,16 @@
 Angle de cette fiche : **performance** d'une requête qui réussit. Le diagnostic d'**erreurs** (Spark UI, logs de cluster, tables système, repair run) est dans [../08-debugging-deploying/01-diagnostic.md](../08-debugging-deploying/01-diagnostic.md).
 
 ## L'essentiel en 5 lignes
-- Le query profile existe pour les requêtes sur **SQL warehouse** et **serverless** (notebooks, jobs, pipelines) : Query History → *See query profile* ; notebook → *See performance* ; job serverless → **Timeline** → requête. Sur serverless il n'y a **pas de Spark UI**.
-- Droits : propriétaire de la requête ou **CAN MONITOR** sur le warehouse ; partager l'URL demande **CAN MANAGE** sur la requête, sinon export **JSON** puis *Import query profile*.
-- Nœud **Scan** : fichiers et octets lus, **% élagué** (icône filtre) → fichiers lus ≈ fichiers totaux = **data skipping raté**.
-- Jointures : **broadcast hash join** si un côté est petit (seuil statique Spark 10 Mo, **AQE 30 Mo**) ; sinon **sort-merge** (Exchange + Sort des deux côtés) ou **shuffle hash** (Photon) ; un **Shuffle/Exchange** = données déplacées entre executors, coûteux.
-- **Performance insights** classés par impact sur le temps de tâche total (`COVERAGE_STATS_DELTA`, `DATA_SPILL`, `DATA_SKEW`, `EXPLODING_JOIN`, `EXCESSIVE_QUEUE_TIME`…), bouton **Optimize** (Genie Code).
+- Principe : le profil montre **où part le temps** ; on corrige l'opérateur le plus coûteux (Scan, Join, Exchange), pas le compute à l'aveugle.
+- Ouverture : Query History, *See performance* d'un notebook, ou **Timeline** d'un job serverless ; sur serverless, **pas de Spark UI**. Droit : **CAN MONITOR**.
+- Nœud **Scan** : fichiers lus ≈ fichiers totaux, pruning proche de 0 % = **data skipping raté** → layout ou statistiques.
+- Jointures : **broadcast** si un côté est petit (10 Mo statique, **30 Mo** AQE) ; sinon **sort-merge** (Exchange + Sort) ou shuffle hash.
+- AQE découpe le **skew** des jointures par shuffle, jamais d'un **FULL OUTER** ; **spill** → warehouse plus grand ; **file d'attente** → plus de clusters.
 
 ## Ouvrir et lire le profil
 
 ### Où l'ouvrir
+
 | Contexte | Chemin |
 |---|---|
 | SQL warehouse | **Query History** → requête → **See query profile** ; éditeur SQL : lien du temps écoulé → *See query profile* |
@@ -22,11 +23,14 @@ Angle de cette fiche : **performance** d'une requête qui réussit. Le diagnosti
 | Automatisation | Query History API (métriques) |
 | Compute classique | **Spark UI** (onglets SQL/DataFrame, Stages) : même lecture du plan |
 
+- Droits : propriétaire de la requête, ou **CAN MONITOR** sur le warehouse. Partager l'URL du profil demande **CAN MANAGE** sur la requête ; sinon, export **JSON** puis *Import query profile*.
+- Sur serverless (notebooks, jobs, pipelines), il n'y a **pas de Spark UI** : le query profile est le seul outil.
 - Une requête servie par le **cache de résultats** n'a pas de profil : modifier trivialement la requête (ex. la `LIMIT`).
 - Import JSON : chargé dans la session du navigateur seulement, non sauvegardé dans le workspace.
 - Pour une requête Databricks SQL, le menu kebab permet aussi d'ouvrir la Spark UI.
 
 ### Panneau de résumé
+
 | Métrique | Sens |
 |---|---|
 | **Wall-clock duration** | Du début de la planification à la fin ; décomposée en scheduling, optimisation et **file pruning**, exécution |
@@ -41,7 +45,7 @@ Angle de cette fiche : **performance** d'une requête qui réussit. Le diagnosti
 - Opérateurs : **Scan**, **Filter**, **Join**, **Union**, **Shuffle** (Exchange), **Hash / Sort** (agrégations).
 - Certaines opérations non Photon s'exécutent en groupe et partagent les métriques de l'opérateur parent.
 
-## Pruning du scan
+## Élagage des fichiers au scan (pruning)
 
 ### Lire le nœud Scan
 - Fichiers lus / fichiers élagués, octets lus, lignes sorties, % élagué (icône de filtre dans les métriques).
@@ -50,6 +54,7 @@ Angle de cette fiche : **performance** d'une requête qui réussit. Le diagnosti
 - Beaucoup de petits fichiers lus → insight `DATA_FILE_SIZE`.
 
 ### Causes et remèdes
+
 | Cause | Signe | Remède |
 |---|---|---|
 | Données non organisées sur la colonne filtrée | Pruning ≈ 0 % | Liquid (`CLUSTER BY` ou `AUTO`) puis `OPTIMIZE` (`FULL` si clés changées) |
@@ -64,9 +69,10 @@ Angle de cette fiche : **performance** d'une requête qui réussit. Le diagnosti
 - Bonne nouvelle affichée : `AUTO_LIQUID_CLUSTERING` = le clustering automatique a permis de sauter des fichiers.
 - Détails du layout : [02 — Layout](02-layout.md).
 
-## Broadcast vs sort merge
+## Stratégies de jointure : broadcast ou sort-merge
 
-### Stratégies de jointure
+### Les quatre stratégies
+
 | Stratégie | Quand | Signe dans le plan |
 |---|---|---|
 | **Broadcast hash join** | Un côté petit (seuil statique `spark.sql.autoBroadcastJoinThreshold` = 10 Mo, défaut Apache Spark ; à l'exécution AQE `spark.databricks.adaptive.autoBroadcastJoinThreshold` = **30 Mo**) ou hint `BROADCAST` | Petit côté diffusé (BroadcastExchange), **pas de shuffle** du gros côté |
@@ -74,7 +80,7 @@ Angle de cette fiche : **performance** d'une requête qui réussit. Le diagnosti
 | **Shuffle hash join** | Gros côtés, table de hachage côté build ; Photon privilégie les hash joins | Exchange des deux côtés, **pas de Sort** |
 | Broadcast nested loop / cartesian | Condition **non équi** (`<`, `BETWEEN`, `OR`) | Très coûteux |
 
-### Hints
+### Hints de jointure
 ```sql
 SELECT /*+ BROADCAST(d) */ f.*, d.store_name
 FROM main.gold.fact_sales f JOIN main.gold.dim_store d ON f.store_id = d.store_id;
@@ -99,13 +105,14 @@ fact.join(broadcast(dim_store), "store_id")
 - Plan : nœud `AdaptiveSparkPlan` (`isFinalPlan`), `CustomShuffleReader` *Coalesced*, `SortMergeJoin` avec `isSkew = true`. `EXPLAIN` SQL montre seulement le plan initial.
 
 ### Insights de jointure
+
 | Insight | Sens | Remède |
 |---|---|---|
 | `EXPLODING_JOIN` | La jointure sort bien plus de lignes qu'elle n'en lit | Condition fausse, clé non unique : corriger, dédoublonner |
 | `SELECTIVE_JOIN` | La jointure élimine presque tout | Filtrer **avant** la jointure |
 | `REDUNDANT_JOIN` | Outer join qui ne change rien et dont aucune colonne n'est utilisée | Supprimer, ou déclarer PK/unique |
 
-## Shuffle et spill
+## Shuffle, spill et skew
 
 ### Shuffle (Exchange)
 - Redistribue les lignes par clé entre executors (jointure, `GROUP BY`, `DISTINCT`, fenêtre, `repartition`) : écriture locale + transfert réseau + relecture.
@@ -119,11 +126,24 @@ fact.join(broadcast(dim_store), "store_id")
 - `EXCESSIVE_QUEUE_TIME` (file d'attente) n'est **pas** un problème de taille : augmenter le **max clusters**.
 
 ### Skew
-- Une tâche bien plus longue que les autres sur la même étape (`DATA_SKEW`).
-- AQE skew join : partition skewée si > **5 ×** la médiane **et** > **256 Mo** ; ne s'applique qu'aux jointures par shuffle (sort-merge, shuffle hash), pas au broadcast.
-- Autres remèdes : **salting** de la clé, pré-agrégation, broadcast du petit côté, hint `SKEW` (Delta).
+- Symptôme : une tâche bien plus longue que les autres sur la même étape (insight `DATA_SKEW`).
+- AQE skew join (`spark.sql.adaptive.skewJoin.enabled`, `true` par défaut) : une partition est skewée si elle dépasse **5 ×** la taille médiane (`skewedPartitionFactor`) **et** **256 Mo** (`skewedPartitionThresholdInBytes`).
+- AQE ne traite le skew que dans les jointures **par shuffle** (sort-merge, shuffle hash), **jamais** dans un broadcast join.
+- AQE découpe la partition skewée d'un côté et **réplique** la partition correspondante de l'autre côté. Le type de jointure décide du côté découpable :
+
+| Type de jointure | Côté que AQE peut découper |
+|---|---|
+| `INNER`, `CROSS` | Les deux côtés |
+| `LEFT OUTER`, `LEFT SEMI`, `LEFT ANTI` | Gauche seulement |
+| `RIGHT OUTER` | Droite seulement |
+| **`FULL OUTER`** | **Aucun** |
+
+- Pourquoi : découper un côté oblige à dupliquer l'autre. Si l'autre côté doit être conservé en entier (côté *outer*), ses lignes sans correspondance sortiraient en double. Dans un `FULL OUTER`, les deux côtés sont conservés : rien n'est découpable.
+- Skew sur un `FULL OUTER JOIN` (souvent une clé chaude comme `'UNKNOWN'` ou `NULL`) : traiter la clé chaude **à part** (filtrer, joindre séparément, puis `UNION ALL`), ou **saler** la clé.
+- Autres remèdes : pré-agrégation, broadcast du petit côté, hint `SKEW`. Databricks recommande le skew join automatique d'AQE plutôt que le hint quand il s'applique.
 
 ### Autres insights compute
+
 | Insight | Remède |
 |---|---|
 | `COVERAGE_PHOTON` | Opérateur hors Photon (Python UDF, RDD) : fonction native ou SQL |
@@ -131,13 +151,14 @@ fact.join(broadcast(dim_store), "store_id")
 | `IO_THROTTLING` | Requêtes de stockage limitées par le cloud : demander des limites plus hautes |
 | `CONCURRENT_WRITE` | Conflits d'écriture : DV, table non partitionnée, planning |
 
-## Performance insights
+## Performance insights : les diagnostics automatiques
 
 ### Où et comment
 - Dans **Query History** et dans le query profile ; résumé dans le panneau de détails (classés par effet estimé sur le **temps de tâche total**), détail dans l'onglet **Performance insights**.
 - Bouton **Optimize** → **Genie Code** : réécrit la requête (après ton approbation) ou donne des recommandations en langage clair pour la table ou le compute.
 
 ### Les familles
+
 | Famille | Insights |
 |---|---|
 | Optimisation de requête | `COVERAGE_FILTER_KEYS_CLUSTERING`, `COVERAGE_FILTER_KEYS_PARTITIONING`, `COVERAGE_PHOTON`, `EXPLODING_JOIN`, `FLOW_FULL_RECOMPUTE`, `REDUNDANT_AGGREGATION`, `REDUNDANT_JOIN`, `SELECTIVE_JOIN`, `WIDE_PROJECTION` |
@@ -156,12 +177,14 @@ fact.join(broadcast(dim_store), "store_id")
 6. **Mémoire et tâches** : Memory peak, spill, skew ; puis décider requête, table ou compute.
 
 ## Tableaux de comparaison / de décision
+
 | Symptôme dans le profil | Diagnostic | Remède |
 |---|---|---|
 | Scan : fichiers lus ≈ fichiers totaux | Skipping inefficace | Liquid / `AUTO` + `OPTIMIZE` ; filtre sur la colonne brute |
 | `COVERAGE_STATS_DELTA` | Pas de stats sur la colonne filtrée | `dataSkippingStatsColumns` + `ANALYZE ... COMPUTE DELTA STATISTICS` |
 | Sort-merge avec une dimension de 25 Mo, gros Exchange côté faits | Mauvaise stratégie | `BROADCAST` ou `ANALYZE ... COMPUTE STATISTICS` |
 | Une tâche 20 × plus longue | Skew | AQE skew join, salting, pré-agrégation |
+| Skew sur un `FULL OUTER JOIN` malgré AQE | AQE ne découpe aucun côté d'un `FULL OUTER` | Traiter la clé chaude à part puis `UNION ALL`, ou saler |
 | `DATA_SPILL`, Memory peak élevé | Mémoire par requête insuffisante | Moins de colonnes/lignes, warehouse plus **grand** |
 | `EXCESSIVE_QUEUE_TIME` | Concurrence | Plus de **max clusters** |
 | `EXPLODING_JOIN` | Clé non unique | Corriger la condition, dédoublonner |
@@ -173,6 +196,7 @@ fact.join(broadcast(dim_store), "store_id")
 - Augmenter le max clusters d'un warehouse pour une requête lente qui spille : c'est la **taille** qui compte.
 - Augmenter `spark.sql.shuffle.partitions` pour supprimer un shuffle de 4 To : le broadcast de la petite table le supprime, pas plus de partitions.
 - Saler les clés alors que les tâches sont équilibrées : le salting ne traite que le skew.
+- Compter sur AQE pour le skew d'un `FULL OUTER JOIN` ou d'un broadcast join : il ne fait rien dans ces deux cas.
 - Partitionner la table de faits pour changer la stratégie de jointure : sans effet, et petits fichiers.
 - Croire qu'un hint est toujours appliqué.
 - Désactiver Photon pour « réduire la mémoire » : on ralentit sans régler le spill.
@@ -228,13 +252,19 @@ Un **Exchange** (shuffle) **et** un **Sort** de chaque côté avant la jointure.
 Si elle dépasse **5 ×** la taille médiane **et** **256 Mo**.
 </details>
 
-9. Que signale `EXPLODING_JOIN` ?
+9. AQE peut-il découper une partition skewée dans un `FULL OUTER JOIN` ?
+<details><summary>Réponse</summary>
+
+Non, d'aucun côté (`INNER` : les deux ; `LEFT` : gauche ; `RIGHT` : droite). Traiter la clé chaude à part, ou saler.
+</details>
+
+10. Que signale `EXPLODING_JOIN` ?
 <details><summary>Réponse</summary>
 
 Une jointure qui produit bien plus de lignes qu'elle n'en lit (condition trop large, clé non unique).
 </details>
 
-10. Que fait le bouton *Optimize* du profil ?
+11. Que fait le bouton *Optimize* du profil ?
 <details><summary>Réponse</summary>
 
 Il ouvre **Genie Code**, qui propose une réécriture de la requête (à approuver) ou des recommandations sur la table ou le compute.
@@ -244,7 +274,7 @@ Il ouvre **Genie Code**, qui propose une réécriture de la requête (à approuv
 - https://docs.databricks.com/aws/en/sql/user/queries/query-profile — accès, droits, résumé, métriques du DAG, opérateurs, verbose, partage, import JSON, cache de résultats sans profil
 - https://docs.databricks.com/aws/en/sql/user/queries/performance-insights — liste et familles des insights, classement, Optimize
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints — hints, alias, priorité, hints non garantis
-- https://docs.databricks.com/aws/en/optimizations/aqe — AQE : 30 Mo, 200 partitions / `auto`, 64 Mo, skew 5 × / 256 Mo, nœuds du plan
+- https://docs.databricks.com/aws/en/optimizations/aqe — AQE : 30 Mo, 200 partitions / `auto`, 64 Mo, skew 5 × / 256 Mo, côtés découpables par type de jointure (aucun en `FULL OUTER`), jamais de skew en broadcast, nœuds du plan
 - https://spark.apache.org/docs/latest/sql-performance-tuning.html — `spark.sql.autoBroadcastJoinThreshold` 10 Mo (défaut Apache Spark)
 - https://docs.databricks.com/aws/en/compute/photon — couleurs des opérateurs Photon, % du temps en Photon, limites
 - https://docs.databricks.com/aws/en/compute/serverless/limitations — pas de Spark UI sur serverless

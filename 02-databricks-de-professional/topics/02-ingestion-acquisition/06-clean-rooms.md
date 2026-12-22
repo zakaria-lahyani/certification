@@ -2,16 +2,18 @@
 > Fiche détaillée du sujet « Clean Rooms » de la mind map de [02 — Data Ingestion & Acquisition](../02-ingestion-acquisition.md). Section(s) du guide officiel : **Section 2 — Data Ingestion & Acquisition** (« *Implement OpenSharing (D2D and Databricks-to-Open) and Clean Rooms for privacy-preserving collaboration* »).
 
 ## L'essentiel en 5 lignes
-- **Clean Room** = environnement **central** géré par Databricks (serverless isolé et éphémère, cloud = celui du créateur, région au choix) où plusieurs organisations **calculent ensemble** sans voir les données brutes des autres ; « *Neither party has admin privileges* ».
-- **Prérequis** : **chaque** collaborateur (créateur inclus) a un workspace Databricks **UC + serverless**, avec **OpenSharing** activé sur le metastore ; une organisation sans Databricks **ne peut pas** participer.
-- **10 collaborateurs max** (créateur inclus), liste **verrouillée** après création ; **100 clean rooms par metastore** (quota fixe) ; nom, cloud/région et politique réseau **immuables**.
-- **Notebooks** (type par défaut *approval-based*) : approbation de **tous les collaborateurs sauf l'uploader**, **dernière version** seulement (10 versions max), exécution par le **runner désigné** par l'uploader ; les autres voient **noms et types de colonnes**, jamais les données.
-- **Output tables** : tables **lecture seule** créées par un notebook, partagées au metastore du runner (ou à tous avec *shared output*), conservées **30 jours** ; audit dans `system.access.clean_room_events` et logs (service `clean-room`).
+- **Principe** : une Clean Room fait **calculer ensemble** plusieurs organisations dans un espace neutre ; chacune voit les colonnes des autres, jamais leurs données.
+- **Central clean room** : serverless isolé ; **cloud imposé** (celui du workspace créateur), **région au choix** ; aucun collaborateur n'est admin.
+- **Prérequis** : chaque collaborateur a un workspace Databricks avec UC, serverless et OpenSharing ; **10 collaborateurs** max, 100 clean rooms par metastore.
+- **Notebooks** : approuvés par tous sauf l'uploader, dernière version seulement, lancés par le **runner désigné** ; toute modification relance les approbations.
+- **Output tables** : lecture seule, conservées **30 jours** ; audit dans `system.access.clean_room_events`.
 
 ## Principe et architecture
+
 | Élément | Détail |
 |---|---|
-| Central clean room | Plan de compute serverless géré par Databricks ; le code des notebooks y tourne |
+| Central clean room | Plan de compute serverless isolé et éphémère, géré par Databricks ; le code des notebooks y tourne ; « *Neither party has admin privileges* » |
+| Cloud et région | Cloud = **celui du workspace créateur** ; **région au choix** à la création |
 | Partage des assets | Via **OpenSharing**, **vers la clean room uniquement**, « *but not between participants* » |
 | Visibilité | Métadonnées (noms et types de colonnes) visibles, **données invisibles** |
 | Résultats | Seulement ce que le notebook approuvé écrit (output tables) ou affiche |
@@ -23,17 +25,19 @@
 ## Prérequis et création
 ### Prérequis
 - Workspace **UC** + **serverless** activés ; **OpenSharing** activé sur le metastore.
+- Clean Rooms **non disponibles en Databricks Free Edition** (listées parmi les fonctionnalités non supportées).
 - Privilège **`CREATE CLEAN ROOM`** sur le metastore (ou metastore admin) pour créer.
-- Le cloud de la central clean room **doit être celui du workspace créateur** ; la région peut différer.
+- Cloud et région de la central clean room : « *The cloud must match your workspace's cloud, but the region can be different.* » Le créateur choisit donc seulement la **région**.
 
 ### Création (Catalog Explorer)
 - « *To create a clean room, you must use Catalog Explorer* » (une API REST existe aussi).
-- Informations : nom (sans espaces, points ni `/`, **non modifiable**), cloud et région, **Clean Room sharing identifier** de chaque collaborateur, politique d'accès réseau (*Full Access* ou *Restricted Access*, **non modifiable**), type de clean room.
+- Informations : nom (sans espaces, points ni `/`, **non modifiable**), région (le cloud est celui du workspace créateur), **Clean Room sharing identifier** de chaque collaborateur, politique d'accès réseau (*Full Access* ou *Restricted Access*, **non modifiable**), type de clean room.
 - **Sharing identifier de clean room** = **global metastore ID + workspace ID + email du contact**. Différent du sharing identifier OpenSharing simple (`cloud:region:uuid`).
 - Côté collaborateur, l'email attaché à l'identifiant devient automatiquement **owner** de la clean room dans son organisation.
 - Profil de sécurité hérité du workspace à la création.
 
 ### Types de clean rooms
+
 | Type | Modèle |
 |---|---|
 | **Approval-based** (défaut) | « *no trust* » : tous les collaborateurs approuvent chaque notebook |
@@ -41,6 +45,7 @@
 | **Genie Clean Rooms** | **Beta**, fournisseur / consommateur |
 
 ## Assets partageables
+
 | Asset | Règle |
 |---|---|
 | **Tables** | **Delta** ou **Iceberg managée** ; **pas** de tables externes Parquet, ORC, CSV ou JSON |
@@ -55,7 +60,7 @@ CREATE TABLE main.cr.customers_delta AS SELECT * FROM csv_ext.customers;
 ```
 - Ajouter/retirer des assets : **`MODIFY CLEAN ROOM`** (ou owner).
 
-## Notebooks approuvés
+## Notebooks : approbation et exécution
 ### Cycle de vie
 1. Un collaborateur **dépose** (upload) un notebook et désigne **un seul runner** (lui-même ou un autre).
 2. « *Every notebook requires approval from all collaborators, except the uploader, before executing it.* » Le notebook du créateur doit donc lui aussi être approuvé par les autres.
@@ -64,6 +69,7 @@ CREATE TABLE main.cr.customers_delta AS SELECT * FROM csv_ext.customers;
 5. On peut rejeter son propre notebook (il faut le réapprouver ensuite) ; une revue peut être changée **9 fois**, mais on peut **toujours** rejeter.
 
 ### Privilèges
+
 | Action | Privilège |
 |---|---|
 | Créer la clean room | `CREATE CLEAN ROOM` (metastore) |
@@ -72,7 +78,7 @@ CREATE TABLE main.cr.customers_delta AS SELECT * FROM csv_ext.customers;
 | Grants, changement d'owner, suppression, règles d'auto-approbation | Owner ou `MANAGE` |
 | Uploader quand un **autre** collaborateur est runner | `MODIFY CLEAN ROOM` |
 
-### Paramètres et exécution
+### Paramètres et exécution (approfondissement)
 - Paramètres injectés : `cr_central_id`, `cr_runner_global_metastore_id`, `cr_runner_alias`, `cr_<alias>_input_catalog` (données de chaque collaborateur), `cr_output_catalog`, `cr_output_schema`, `cr_shared_output_schema` (si shared output).
 ```python
 out_cat = dbutils.widgets.get("cr_output_catalog")
@@ -93,22 +99,23 @@ overlap.write.saveAsTable(f"{out_cat}.{out_sch}.campaign_overlap")
 - Orchestration : tâche de job **Clean Room notebook** ; en aval, `{{tasks.<task>.output.catalog_name}}` et `{{tasks.<task>.output.schema_name}}` ; historique dans *Runs* ou *Jobs & Pipelines → Job runs*. Max **10** tâches de notebook simultanées par clean room.
 - Bonnes pratiques de confidentialité (conception du notebook, pas imposées par la plateforme) : agrégats avec seuil minimal, hachage des identifiants, pas de `display` de lignes individuelles.
 
-## Output tables 30 jours
+## Output tables : 30 jours en lecture seule
 - « *temporary read-only tables generated by a notebook run and shared to the notebook runner's metastore* » ; stockées dans le **default storage de la central clean room**, gardées **30 jours** après la fin du run.
 - Accessibles au **runner** dans un **catalogue de sortie** ; il peut les partager aux utilisateurs de son workspace. Avec **shared output**, un schéma de sortie partagé rend les résultats lisibles par **tous** les collaborateurs.
 - **100 output tables max** par exécution de notebook. Résultats d'exécution (sorties de notebook) gardés jusqu'à **60 jours** (expiration de l'historique des runs).
 - Pour conserver au-delà de 30 jours : **copier** l'output table dans une table de son propre catalogue (CTAS) dans le délai.
 ```sql
 CREATE TABLE main.marketing.campaign_overlap_2026q4 AS
-SELECT * FROM cr_output_catalog_xyz.output_schema.campaign_overlap;   -- noms d'exemple
+SELECT * FROM cr_output_catalog_xyz.output_schema.campaign_overlap;   -- catalogue de sortie du runner
 ```
 
-## Dix collaborateurs
+## Dix collaborateurs au maximum
 - « *A clean room can have ten parties, including the creator and up to nine other collaborators.* »
 - Après création, la clean room est **verrouillée** : impossible d'ajouter de nouveaux collaborateurs (en recréer une).
 - Supprimer la clean room invalide la central clean room : plus aucune tâche ne peut tourner. Les **commentaires** ajoutés dans un workspace ne se propagent pas aux autres.
 
 ## Limites et audit
+
 | Élément | Valeur |
 |---|---|
 | Collaborateurs | **10** (créateur inclus) |
@@ -120,7 +127,7 @@ SELECT * FROM cr_output_catalog_xyz.output_schema.campaign_overlap;   -- noms d'
 
 - Audit : table système **`system.access.clean_room_events`**, logs d'audit service **`clean-room`** ; changements de permissions sur les securables de clean room : service `unityCatalog`. Voir [04 — Tables système](../04-monitoring-alerting/01-tables-systeme.md).
 ```sql
-SELECT event_time, clean_room_name, event_type, initiator_global_metastore_id   -- colonnes à vérifier
+SELECT event_time, clean_room_name, event_type, initiator_collaborator_alias
 FROM system.access.clean_room_events
 WHERE event_date >= current_date() - 7;
 ```
@@ -144,6 +151,7 @@ WHERE event_date >= current_date() - 7;
 | Databricks (plateforme) | Héberger la central clean room | — ; aucun collaborateur n'est admin |
 
 ## Clean Room ou autre technique de confidentialité ?
+
 | Technique | Ce qu'elle protège | Limite |
 |---|---|---|
 | **Clean Room** | Les données brutes de **chaque partie** vis-à-vis des autres ; seul du code approuvé tourne | Tous les participants sur Databricks ; 10 max |
@@ -154,6 +162,7 @@ WHERE event_date >= current_date() - 7;
 - Règle d'examen : « **deux organisations**, **calcul commun**, **personne ne voit les données de l'autre** » → Clean Room ; « **une** organisation protège des colonnes » → masquage / ABAC.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Clean Room | OpenSharing | Federation |
 |---|---|---|---|
 | Partenaire lit mes tables | Inutilement lourd | **Oui** | Non (il faudrait des identifiants) |
@@ -181,6 +190,7 @@ WHERE event_date >= current_date() - 7;
 - **Clean Room quand une simple lecture suffit** : OpenSharing.
 - **Créer la clean room par un collaborateur sans `CREATE CLEAN ROOM`** ou ajouter des assets sans `MODIFY CLEAN ROOM`.
 - **Renommer la clean room ou changer sa politique réseau** : impossible après création.
+- **Choisir un autre cloud que celui du workspace créateur** pour la central clean room : impossible, seule la région est libre.
 
 ## Questions flash
 1. Combien de collaborateurs max dans une clean room ?
@@ -249,3 +259,5 @@ Global metastore ID + workspace ID + email du contact.
 - https://docs.databricks.com/aws/en/clean-rooms/clean-room-notebook — approbation sauf uploader, runner désigné, auto-approbation, versions, paramètres `cr_*`, output tables, tâche de job
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference — `CREATE CLEAN ROOM`, `MODIFY CLEAN ROOM`, `EXECUTE CLEAN ROOM TASK`, `MANAGE`
 - https://docs.databricks.com/aws/en/resources/limits — 100 clean rooms par metastore, 10 tâches simultanées, 100 output tables, 10 versions
+- https://docs.databricks.com/aws/en/admin/system-tables/clean-rooms — colonnes de `system.access.clean_room_events`
+- https://docs.databricks.com/aws/en/getting-started/free-edition-limitations — Clean Rooms non supportées en Free Edition

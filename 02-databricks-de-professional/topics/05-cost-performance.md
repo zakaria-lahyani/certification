@@ -3,310 +3,186 @@
 
 Environ 9 questions. C'est la section où les examens blancs d'avant oct. 2026 induisent le plus en erreur (ZORDER, partitionnement, `OPTIMIZE` manuel, `CACHE SELECT`).
 
+## Le principe
+- **En une phrase :** payer moins, c'est lire moins, réécrire moins et éteindre plus tôt ; sur les tables managées, Databricks fait la maintenance, toi tu choisis la technique.
+- **L'image à retenir :** une bibliothèque. Le liquid clustering range les livres par rayon (on ouvre peu d'étagères), les deletion vectors collent un post-it « retiré » au lieu de réimprimer le livre, le Change Data Feed est le registre des prêts, le disk cache la pile de livres posée sur ton bureau, et Predictive Optimization le bibliothécaire de nuit.
+- **La question à se poser à l'examen :** qu'est-ce qui coûte ici : lire trop de fichiers, réécrire trop de fichiers, une mauvaise jointure, ou du compute allumé pour rien ? Puis choisir la réponse la plus automatique et la plus récente (table managée + PO + liquid), jamais ZORDER ni partition par réflexe.
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Petits `MERGE` / `UPDATE` fréquents, fichiers entiers réécrits | **Deletion vectors** (pas de réécriture complète) |
+| Filtres connus et stables sur 1 à 4 colonnes | **`CLUSTER BY (cols)`** (liquid, clés modifiables) |
+| Filtres changeants ou mal connus, table managée, PO active | **`CLUSTER BY AUTO`** (clés tirées de l'historique) |
+| Table < 1 To partitionnée, ou `ZORDER` lancé chaque nuit | **Liquid** sans partition ni ZORDER |
+| Tables externes et jobs `OPTIMIZE` / `VACUUM` maison | **`SET MANAGED`** + PO, supprimer les jobs |
+| Effacement RGPD garanti sur une table à DV | `REORG ... APPLY (PURGE)`, puis `VACUUM` après rétention |
+| L'aval doit refléter updates et deletes | **Change Data Feed** (`readChangeFeed`, `table_changes`) |
+| Stream cassé par des `MERGE`, l'aval ne veut que les ajouts | **`skipChangeCommits`** (ignore les changements) |
+| Mêmes fichiers relus par des requêtes différentes / même requête répétée | **Disk cache** (workers à SSD) / **result cache** du warehouse |
+| Scan : fichiers lus ≈ fichiers totaux | Clustering sur la colonne filtrée, ou stats au-delà de 32 colonnes |
+| Sort-merge alors qu'un côté est petit | Hint **`BROADCAST`** ou `ANALYZE ... COMPUTE STATISTICS` |
+| Une tâche bien plus longue que les autres | **Skew** : AQE (jamais en `FULL OUTER`), sinon clé chaude à part ou salting |
+| Warehouse : spill / requêtes en file d'attente | Plus grande **taille** / plus de **max clusters** |
+| Job serverless batch, démarrage lent acceptable | `performance_target: STANDARD` (moins de DBU) |
+
 ## Fiches détaillées par sujet
 - [Ce que la plateforme fait à ta place](05-cost-performance/01-plateforme.md) — tables managées UC, `SET MANAGED`, Predictive Optimization (opérations, héritage, exclusions, table système), `CLUSTER BY AUTO`
 - [Layout et data skipping](05-cost-performance/02-layout.md) — liquid clustering vu côté requêtes, seuils de partitionnement, stats sur 32 colonnes, taille de fichiers et auto compaction
 - [Écritures : deletion vectors et row-level concurrency](05-cost-performance/03-ecritures.md) — DV et petits `MERGE`, versions DBR, `REORG ... APPLY (PURGE)` puis `VACUUM`, conflits et isolation
 - [Traitement incrémental : CDF et skipChangeCommits](05-cost-performance/04-incremental.md) — activation, `table_changes`, preimage/postimage, stream CDF + `MERGE`, `skipChangeCommits`, CDF automatique
-- [Caches](05-cost-performance/05-cache.md) — disk cache (ex-Delta cache), cache Spark et cache serverless, caches de résultats des SQL warehouses, `CACHE SELECT` ignoré
-- [Query profile](05-cost-performance/06-query-profile.md) — accès et droits, pruning du scan, broadcast vs sort-merge, AQE, shuffle, spill, skew, performance insights
-- [Leviers de coût](05-cost-performance/07-couts.md) — serverless standard vs performance optimized, job compute, auto-termination, spot, pools, policies, SQL warehouses, `system.billing.usage`
+- [Caches](05-cost-performance/05-cache.md) — disk cache (ex-Delta cache) : nom, activation par défaut, différence avec le cache Spark ; cache serverless ; caches de résultats des SQL warehouses ; `CACHE SELECT` ignoré
+- [Query profile](05-cost-performance/06-query-profile.md) — accès et droits, pruning du scan, broadcast vs sort-merge, AQE et skew par type de jointure, shuffle, spill, performance insights
+- [Leviers de coût](05-cost-performance/07-couts.md) — serverless standard vs performance optimized, job compute, auto-termination, spot, pools, policies, SQL warehouses, `system.billing.usage` et `pricing.default`
 
 ## Ce qu'il faut maîtriser
 
 ### 1. Ce que la plateforme fait à ta place (objectif 1)
-| Fonction | Maintenance supprimée | Conditions |
-|---|---|---|
-| **Tables managées UC** | Chemins, stockage, cycle de vie des fichiers ; taille de fichiers réglée automatiquement ; **metadata caching** (moins d'appels au log cloud) ; fichiers supprimés après `DROP` (récupérables 7 jours par défaut avec `UNDROP TABLE`) | Format Delta par défaut, Iceberg possible. Prérequis de PO et de `CLUSTER BY AUTO` |
-| **Predictive Optimization (PO)** | Planifier `OPTIMIZE`, `VACUUM`, `ANALYZE`, `REFRESH INDEX` ; collecte des stats à l'écriture | **Activée par défaut**. Tables managées UC (Delta et Iceberg) uniquement. Plan **Premium**, région supportée |
-| **Liquid Clustering** | Choisir partitions et ZORDER ; réécrire la table pour changer de clé | Clés modifiables sans réécriture ; `OPTIMIZE` incrémental |
-| **`CLUSTER BY AUTO`** | Choisir **et faire évoluer** les clés | Table managée UC, **PO activée**, DBR **15.4 LTS+** |
-| **Background auto compaction** | Compacter les petits fichiers | Tables managées UC ; ne demande **pas** PO |
-
-**Predictive Optimization en détail**
-- Son `OPTIMIZE` fait le clustering incrémental des tables liquid. Il ne fait **jamais de `ZORDER`**.
-- Elle tourne sur du **serverless jobs** (SKU serverless jobs), de façon **asynchrone**. C'est PO qui décide quand une opération vaut le coût.
-- Héritage **compte → catalog → schema → table**. Chaque niveau vaut `ENABLE`, `DISABLE` ou `INHERIT` :
-```sql
-ALTER CATALOG main ENABLE PREDICTIVE OPTIMIZATION;
-ALTER SCHEMA main.sandbox DISABLE PREDICTIVE OPTIMIZATION;
-ALTER TABLE main.sandbox.t INHERIT PREDICTIVE OPTIMIZATION;   -- reprend la valeur du schéma : DISABLE
-DESCRIBE SCHEMA EXTENDED main.sandbox;    -- champ Predictive Optimization (+ "inherited from")
-SELECT * FROM system.storage.predictive_optimization_operations_history;
-```
-- Désactiver PO au niveau du compte n'affecte pas les catalogs ou schémas où elle est explicitement `ENABLE`.
-- Le `VACUUM` de PO respecte `delta.deletedFileRetentionDuration` (**7 jours** par défaut). PO ne change **jamais** la rétention.
-- Après activation, il faut un commit sur la table depuis Databricks pour que PO la prenne en charge.
-- Exclusions : tables **externes**, tables reçues par **OpenSharing** (Delta Sharing).
-- Quand PO est active, on **supprime** les jobs planifiés `OPTIMIZE` / `VACUUM` / `ANALYZE`.
-
-**Convertir une table externe en managée** (pour profiter de tout ce qui précède) :
-```sql
-ALTER TABLE main.raw.clicks_ext SET MANAGED;   -- DBR 17.3 LTS+ ou serverless ; retour arrière : UNSET MANAGED
-```
+- **Tables managées UC** : chemins, taille des fichiers, stats, metadata caching et fichiers après `DROP` (`UNDROP` 7 jours) sont gérés par Databricks. Prérequis de PO et de `CLUSTER BY AUTO`.
+- **Predictive Optimization (PO)** : lance `OPTIMIZE`, `VACUUM`, `ANALYZE`, `REFRESH INDEX` sur serverless jobs, activée par défaut, plan Premium, **tables managées UC seulement**. Jamais de ZORDER, jamais de changement de rétention.
+- Héritage **compte → catalog → schema → table** (`ENABLE`, `DISABLE`, `INHERIT`) : le parent explicite le plus proche gagne.
+- Table externe → `ALTER TABLE ... SET MANAGED` (DBR 17.3 LTS+ ou serverless), puis supprimer les jobs de maintenance.
+- Détail : [01 — Plateforme](05-cost-performance/01-plateforme.md).
 
 ### 2. Choisir la technique selon le profil d'accès (objectif 2)
-| Profil d'accès / contrainte | Technique | Pourquoi |
-|---|---|---|
-| Nombreux petits `MERGE` / `UPDATE` / `DELETE` sur une grosse table | **Deletion vectors** | Pas de réécriture du fichier entier (moins de write amplification) |
-| Filtres connus et stables sur 1 à 4 colonnes, forte cardinalité, skew | **Liquid Clustering** `CLUSTER BY (a, b)` | Data skipping ciblé, clés modifiables |
-| Requêtes qui évoluent ou mal connues, table managée UC + PO | **`CLUSTER BY AUTO`** | Clés choisies d'après l'historique des requêtes |
-| Écritures concurrentes (plusieurs `MERGE` en parallèle) | Table **non partitionnée** + DV (row-level concurrency), liquid | Conflits seulement si la **même ligne** est modifiée |
-| Table < 1 To | **Pas de partitionnement** | Règle chiffrée de la doc |
-| Table ≥ 100 To avec une colonne de date évidente et des partitions ≥ 1 Go | Partitionnement **peut** aider | Mais essayer le liquid d'abord |
-| `MERGE` sur une table partitionnée qui réécrit trop de fichiers | **Convertir en liquid** | Sur table partitionnée, `MERGE` peut réécrire les fichiers au lieu d'écrire des DV |
-| Table externe ou lue par un client Delta ancien | Prudence avec DV et liquid | Upgrade du protocole : les clients non compatibles ne lisent plus |
-| Exposer les changements à l'aval | **Change Data Feed** (pas une technique de layout) | Voir §5 |
 
-### 3. Deletion vectors (DV)
-- **Merge-on-read** : un `DELETE`, `UPDATE` ou `MERGE` marque les lignes modifiées dans un fichier de DV, au lieu de réécrire tout le Parquet. Les nouvelles versions des lignes mises à jour sont écrites dans de nouveaux fichiers. La lecture applique les DV.
-- Activation : `delta.enableDeletionVectors = true`. Un **réglage de workspace** active les DV sur les nouvelles tables (SQL warehouse ou DBR 14.3 LTS+) ; la valeur par défaut varie selon la région. Les tables Iceberg v3 ont les DV par défaut.
-- Photon **n'est pas obligatoire** pour écrire des DV. Avec Photon : `DELETE`, `UPDATE` et `MERGE` dès DBR 12.2 LTS. Sans Photon : `DELETE` 12.2 LTS, `UPDATE` 14.1, `MERGE` 14.3 LTS. Toutes les optimisations : DBR 14.3 LTS+. Lecture : DBR 12.2 LTS+.
-- Les lignes ne sont supprimées physiquement que par une réécriture : `OPTIMIZE`, `REORG TABLE ... APPLY (PURGE)`, ou une auto compaction qui réécrit le fichier. La compaction ne garantit pas que **tous** les DV soient appliqués.
-- **Suppression physique** (RGPD, coût de stockage) :
-```sql
-DELETE FROM main.silver.customers WHERE customer_id = 42;   -- soft delete via DV
-REORG TABLE main.silver.customers APPLY (PURGE);            -- réécrit les fichiers qui portent des DV
-VACUUM main.silver.customers;                                -- après la rétention : supprime les anciens fichiers
-```
-- Activer les DV **upgrade le protocole** de la table. On peut retirer la fonctionnalité (`DROP FEATURE`) en DBR 16.4 LTS+.
-- **Row-level concurrency** : DBR 14.3 LTS+, table **non partitionnée**, DV activés. Elle est alors automatique. Avec le **row tracking** en plus, elle résout aussi les conflits entre écritures et `OPTIMIZE` (liquid). Désactiver les DV désactive la row-level concurrency.
-- Sur une table **partitionnée**, `MERGE` peut réécrire les fichiers touchés au lieu d'écrire des DV. Sur une table non partitionnée (liquid compris), il écrit des DV.
-
-### 4. Liquid Clustering vs partitionnement / ZORDER (objectif 6)
-```sql
-CREATE TABLE main.silver.events (...) CLUSTER BY (customer_id, event_date);
-ALTER TABLE main.silver.events CLUSTER BY (event_type);   -- nouvelles clés, l'existant n'est pas réécrit
-ALTER TABLE main.silver.events CLUSTER BY AUTO;           -- automatic liquid clustering
-ALTER TABLE main.silver.events CLUSTER BY NONE;           -- désactive, ne réécrit rien
-OPTIMIZE main.silver.events;          -- incrémental : ne clusterise que ce qui doit l'être
-OPTIMIZE main.silver.events FULL;     -- reclusterise tout l'existant (DBR 16.0+), après changement de clés
-ALTER TABLE main.silver.events_part REPLACE PARTITIONED BY WITH CLUSTER BY (event_date, device_id); -- DBR 18.1+
-DESCRIBE DETAIL main.silver.events;   -- clusteringColumns
-```
-
-| Critère | Partitionnement | ZORDER | **Liquid Clustering** |
-|---|---|---|---|
-| Changer les clés | Réécriture complète | À refaire à chaque `OPTIMIZE` | `ALTER TABLE ... CLUSTER BY`, sans réécriture |
-| Forte cardinalité | ❌ (petits fichiers) | ✅ | ✅ |
-| Petites tables (< 1 To) | ❌ | ✅ mais manuel | ✅ |
-| Incrémental | — | Pas idempotent, vise l'incrémental | ✅ |
-| Combinable | Avec ZORDER (pas sur la colonne de partition) | Avec partitions | ❌ **ni partition ni ZORDER** |
-| Clés automatiques | ❌ | ❌ | ✅ `CLUSTER BY AUTO` |
-| Concurrence | Conflits par fichier | Conflits avec `OPTIMIZE ZORDER` | Row-level concurrency |
-| Maintenance par PO | Compaction seulement | **Jamais** (PO ne fait pas de ZORDER) | ✅ clustering incrémental |
-
-**Règles chiffrées de la doc**
-| Taille de table | Recommandation |
+| Profil d'accès | Technique |
 |---|---|
-| < 1 To | **Ne pas partitionner** |
-| 1 To à 100 To | **Liquid Clustering** plutôt que partitionnement |
-| ≥ 100 To | Partitionner *peut* aider ; tester le liquid d'abord |
-| Toute partition | **≥ 1 Go** de données |
+| Nombreux petits `MERGE` / `UPDATE` / `DELETE` | **Deletion vectors** |
+| Filtres stables sur 1 à 4 colonnes | **Liquid** `CLUSTER BY (a, b)` |
+| Filtres qui évoluent, table managée + PO | **`CLUSTER BY AUTO`** |
+| Écritures concurrentes | Table **non partitionnée** + DV (row-level concurrency) |
+| Table externe ou client Delta ancien | Prudence : DV et liquid upgradent le protocole |
+| Exposer les changements à l'aval | **Change Data Feed** (pas une technique de layout) |
 
-- **4 clés maximum**. L'ordre n'a pas d'importance. Si deux colonnes sont très corrélées, n'en garder qu'une.
-- Sur les tables **< 10 To**, trop de clés dégrade les filtres sur **une seule** colonne.
-- Les clés doivent avoir des **statistiques** (32 premières colonnes par défaut). Types : date, timestamp, string, numériques. Pas de types complexes.
-- **Clustering on write** : `INSERT INTO`, CTAS/RTAS, `COPY INTO` (Parquet), append. Seulement si la transaction dépasse **16 × la taille de fichier cible**. Streaming : seulement avec un réglage dédié. Conclusion : `OPTIMIZE` régulier (ou PO).
-- Le liquid est **GA** pour Delta en DBR 15.4 LTS+ ; écrire dans une table clusterisée demande DBR 13.3 LTS+.
-- **`CLUSTER BY AUTO`** : les clés ne changent que si le gain estimé du data skipping dépasse le coût du clustering. Pas de clés sur les petites tables ou peu requêtées. Vérification : `clusterByAuto = true` dans `SHOW TBLPROPERTIES`. Fonctionne aussi sur les materialized views et streaming tables.
-- ⚠️ Un `CREATE OR REPLACE` **sans** `CLUSTER BY AUTO` désactive le clustering automatique.
-- **ZORDER** : efficacité qui baisse avec chaque colonne ajoutée ; inutile sur une colonne sans stats ; fichiers équilibrés en nombre de lignes, pas en taille.
-- Une table non partitionnée bénéficie déjà de l'**ingestion time clustering**.
+### 3. Deletion vectors
+- Un `DELETE` / `UPDATE` / `MERGE` **marque** les lignes dans un DV au lieu de réécrire le Parquet ; la lecture applique les DV (*merge-on-read*).
+- Photon n'est pas obligatoire (`MERGE` sans Photon : DBR 14.3 LTS). Effacement physique : `REORG ... APPLY (PURGE)` puis `VACUUM`.
+- Sur une table partitionnée, `MERGE` peut réécrire au lieu d'écrire des DV : convertir en liquid. Détail : [03 — Écritures](05-cost-performance/03-ecritures.md).
+
+### 4. Liquid Clustering vs partitionnement et ZORDER (objectif 6)
+- Liquid : **4 clés max**, clés modifiables par `ALTER TABLE ... CLUSTER BY` sans réécriture, `OPTIMIZE` incrémental, `OPTIMIZE FULL` (DBR 16.0+) après un changement de clés. Incompatible avec partitionnement **et** ZORDER.
+- Partitionnement : **< 1 To** jamais, **1–100 To** liquid, **≥ 100 To** possible, partitions **≥ 1 Go**. Conversion : `REPLACE PARTITIONED BY WITH CLUSTER BY` (DBR 18.1+).
+- `CLUSTER BY AUTO` : table managée, PO, DBR 15.4 LTS+ ; un `CREATE OR REPLACE` sans `CLUSTER BY AUTO` le perd.
+- Détail : [02 — Layout](05-cost-performance/02-layout.md) et [01 — Plateforme](05-cost-performance/01-plateforme.md).
 
 ### 5. Data skipping et taille des fichiers
-- Stats par fichier (min, max, nulls, nombre de lignes) collectées à l'écriture sur les **32 premières colonnes** du schéma.
-- `delta.dataSkippingNumIndexedCols` : nombre de colonnes (dépend de l'ordre des colonnes).
-- `delta.dataSkippingStatsColumns` (DBR 13.3 LTS+) : liste explicite, **prioritaire** sur `NumIndexedCols`.
-- Changer ces propriétés ne recalcule **pas** les stats existantes → `ANALYZE TABLE t COMPUTE DELTA STATISTICS` (DBR 14.3 LTS+).
-- Sur tables managées UC, PO peut collecter des stats sur des colonnes très filtrées au-delà des 32 premières.
-- Les longues chaînes sont tronquées dans les stats : exclure les colonnes texte longues et rarement filtrées.
-- Le data skipping ne fonctionne pas pour les recherches de sous-chaîne (`LIKE '%x%'`).
+- Stats min/max/nulls par fichier sur les **32 premières colonnes**. Au-delà : `delta.dataSkippingStatsColumns`, puis `ANALYZE TABLE ... COMPUTE DELTA STATISTICS` pour les fichiers existants.
+- Filtrer sur la colonne brute ; le skipping n'aide pas `LIKE '%x%'`.
+- Taille de fichiers automatique sur table managée UC : ne pas la surcharger. Détail : [02 — Layout](05-cost-performance/02-layout.md).
 
-| Réglage | Effet | À savoir |
-|---|---|---|
-| **Auto compaction** `delta.autoOptimize.autoCompact` | Compacte après l'écriture, sur le cluster qui écrit (synchrone) | `auto` recommandé, `true` = 128 Mo fixe |
-| **Optimized writes** `delta.autoOptimize.optimizeWrite` | Meilleure taille de fichier à l'écriture | Surtout utile sur tables partitionnées ; par défaut pour `MERGE` et `UPDATE`/`DELETE` avec sous-requête |
-| `delta.targetFileSize` | Taille cible pour `OPTIMIZE`, liquid, compaction | Sur table managée UC, seul `OPTIMIZE` la respecte |
-| Autotuning par taille | < 2,56 To : 256 Mo ; 2,56 à 10 To : 256 Mo → 1 Go ; > 10 To : 1 Go | Sans `targetFileSize` |
-
-- Sur tables managées UC : taille de fichiers réglée **automatiquement**. Les réglages manuels ne s'appliquent pas, garder les valeurs par défaut.
-- Ne pas faire `coalesce(n)` / `repartition(n)` juste avant une écriture avec optimized writes.
-
-### 6. Cache disque (« Delta cache ») vs cache Spark (objectif 3)
-Le cache disque s'appelait **Delta cache** (et DBIO cache). L'examen emploie encore ce nom.
-
-| | **Cache disque** | Cache Spark `.cache()` / `persist()` / `CACHE TABLE` |
-|---|---|---|
-| Stockage | Fichiers locaux (**SSD**) des workers, format intermédiaire rapide | Blocs en mémoire (selon le storage level) |
-| S'applique à | Fichiers **Parquet / Delta** lus depuis S3, ADLS, GCS… | N'importe quel DataFrame ou RDD |
-| Déclenchement | **Automatique** à la première lecture | **Manuel**, dans le code |
-| Disponibilité | Par défaut sur les types d'instance compatibles (SSD), flag `spark.databricks.io.cache.enabled` | Toujours |
-| Éviction | LRU, **tout changement de fichier**, redémarrage du cluster | LRU ou `unpersist()` |
-| Cohérence | Détecte création, modification, suppression : entrées obsolètes invalidées | Ne voit pas les écritures faites ensuite par d'autres |
-| Idéal pour | **Lectures répétées des mêmes tables** | Réutiliser un résultat calculé coûteux dans la même session |
-
-- Le cache utilise au plus la **moitié** du SSD local. Réglages à la création du cluster : `spark.databricks.io.cache.maxDiskUsage`, `maxMetaDataCache`, `compression.enabled`.
-- Choisir un type d'instance **cache-accelerated** (SSD) : il est préconfiguré.
-- ⚠️ **`CACHE SELECT` est ignoré** sur les SQL warehouses et en DBR 14.2+ : un algorithme de cache amélioré le remplace.
-- Avec l'autoscaling, un worker retiré perd son cache.
-- **SQL warehouses** : cache disque automatique (même cycle de vie que le cache local de résultats), **plus** les caches de résultats :
-  - cache local (par cluster, perdu au redémarrage) ;
-  - **remote result cache** (serverless uniquement, 24 h, partagé entre warehouses du workspace, ODBC/JDBC et Statement API) ;
-  - invalidés dès que les tables sous-jacentes changent. Désactiver pour un benchmark : `SET use_cached_result = false`.
-- Serverless (notebooks, jobs) : le cache n'est pas configurable ; `df.cache()` ne se comporte pas comme le cache Spark classique (à vérifier : la doc ne détaille pas la présence du cache disque sur le compute serverless).
+### 6. Caches (objectif 3)
+- **Disk cache** (ex-« Delta cache ») : copie automatique des fichiers Parquet/Delta sur les SSD locaux, actif par défaut sur les workers à SSD (*cache-accelerated*) et sur les SQL warehouses, invalidé si un fichier change.
+- **Cache Spark** (`.cache()`, `CACHE TABLE`) : manuel, en mémoire, figé. `CACHE SELECT` est **ignoré** (SQL warehouses, DBR 14.2+).
+- SQL warehouses : caches de résultats local et **remote** (serverless, 24 h). Détail : [05 — Caches](05-cost-performance/05-cache.md).
 
 ### 7. Change Data Feed (objectif 4)
-```sql
-ALTER TABLE main.silver.customers SET TBLPROPERTIES (delta.enableChangeDataFeed = true);
-SELECT * FROM table_changes('main.silver.customers', 12);           -- de la version 12 à la dernière
-SELECT * FROM table_changes('main.silver.customers', 12, 15);       -- intervalle inclusif
-SELECT * FROM table_changes('main.silver.customers', '2027-03-01 00:00:00');
-```
-```python
-(spark.readStream
-      .option("readChangeFeed", "true")
-      .option("startingVersion", 12)          # ou startingTimestamp ; endingVersion en batch
-      .table("main.silver.customers"))
-```
-- Colonnes ajoutées : `_change_type`, `_commit_version` (version Delta), `_commit_timestamp`.
-- Valeurs de `_change_type` : `insert`, `update_preimage` (avant), `update_postimage` (après), `delete`. Un `UPDATE` produit **2 lignes**.
-- En **batch**, la version de départ est obligatoire. En **streaming** sans point de départ, le premier run renvoie le snapshot courant en `insert`, puis les changements.
-- Lisible seulement **à partir de l'activation**, et dans la limite de la rétention : `VACUUM` supprime les fichiers de changements (`_change_data`), le reste suit la rétention du log. Le CDF n'est **pas** un historique permanent : pour archiver, écrire le flux dans une table.
-- Pas de lecture CDF sur un intervalle contenant un changement de schéma **non additif** (rename, drop, changement de type) : découper l'intervalle.
-- CDF **automatique** : pas de lecture sur une table avec **row filter / column mask** (ABAC compris), sauf pour les principaux exemptés (limite documentée pour le CDF automatique uniquement).
-- Coût : léger surcoût de stockage (fichiers de changements). Les insert-only et les suppressions de partitions entières n'écrivent pas de fichiers : le CDF est calculé depuis le log.
-- Nouveauté : un **CDF automatique** (DBR 19+, tables UC avec row tracking) calcule les changements à la lecture, sans propriété par table. Le guide d'examen parle du CDF classique : réponse attendue = `delta.enableChangeDataFeed`.
+- `delta.enableChangeDataFeed = true`, lisible depuis l'activation et dans la rétention ; `table_changes(t, début [, fin])` ou `readChangeFeed`.
+- `_change_type` : `insert`, `update_preimage`, `update_postimage`, `delete` ; un `UPDATE` = **2 lignes**.
+- Stream direct + `MERGE` amont : échec. `skipChangeCommits` ignore les changements, le CDF les propage. Détail : [04 — Incrémental](05-cost-performance/04-incremental.md).
 
-| Besoin aval | Outil |
-|---|---|
-| Lire les inserts **seulement** d'une table Delta en streaming | `readStream.table()` (la source doit être append-only) |
-| Source qui reçoit des `UPDATE`/`MERGE`, et l'aval ignore ces changements | `skipChangeCommits = true` (`ignoreChanges` est déprécié) |
-| **Propager updates et deletes** en aval (silver → gold, sync externe) | **CDF** (`readChangeFeed`) |
-| Appliquer un flux CDC en SCD 1 / 2 dans un pipeline | **AUTO CDC** (souvent alimenté par le CDF) |
-| Optimiser l'**écriture** des petits MERGE | **Deletion vectors** (rien à voir avec le CDF) |
+### 8. Query profile (objectif 5)
+- Ouvrir : Query History, *See performance*, ou **Timeline** d'un job serverless (pas de Spark UI sur serverless). Droit : CAN MONITOR.
+- Lire dans l'ordre : insights, top operators, **Scan** (pruning), **Join / Exchange** (stratégie, shuffle), mémoire (spill, skew).
+- Broadcast si un côté est petit (10 Mo statique, 30 Mo AQE). AQE découpe le skew des jointures par shuffle : les deux côtés en `INNER`, gauche en `LEFT`, droite en `RIGHT`, **aucun en `FULL OUTER`**.
+- Détail et table symptôme → remède : [06 — Query profile](05-cost-performance/06-query-profile.md).
 
-### 8. Query profile : lire les goulots (objectif 5)
-**Où l'ouvrir**
-- **Query History** → requête → *See query profile*.
-- Notebook sur SQL warehouse ou serverless : *See performance* sous la cellule → requête.
-- Job serverless : run → **Timeline** → tâche → clic sur une requête. Pipeline : onglet *Query History*.
-- Droits : propriétaire de la requête, ou **CAN MONITOR** sur le warehouse. Partage par URL (CAN MANAGE) ou export **JSON** puis *Import query profile*.
-- Une requête servie par le **cache de résultats** n'a pas de profil.
-- Compute classique : la Spark UI (onglet SQL / DataFrame) donne la même lecture du plan.
-
-**Ce qu'on y lit**
-- Panneau de résumé : wall-clock duration, **aggregated task time**, I/O (lu, écrit).
-- Graphe d'opérateurs avec métriques au choix : **Time spent**, **Memory peak**, **Rows**. *Top operators* = les plus longs. Mode **verbose** pour voir les opérateurs cachés.
-- Nœud **Scan** : fichiers et octets lus, avec une icône de filtre qui donne le **pourcentage élagué** (pruning).
-- Opérateurs : Scan, Filter, Join, **Shuffle / Exchange** (déplacement de données entre executors, coûteux), Hash / Sort (agrégations), Union.
-- **Performance insights** (classés par impact), bouton *Optimize* (Genie Code).
-
-**Stratégies de jointure**
-| Stratégie | Quand | Signe dans le plan |
-|---|---|---|
-| **Broadcast hash join** | Un côté petit (seuil statique 10 Mo, AQE 30 Mo) ou hint `BROADCAST` | Pas de shuffle du gros côté |
-| **Sort-merge join** | Deux gros côtés, défaut Spark | Exchange **+ Sort** des deux côtés |
-| **Shuffle hash join** | Gros côtés, hash côté build ; Photon remplace les sort-merge par des hash joins | Exchange des deux côtés, pas de Sort |
-| Nested loop | Condition non équi | Coûteux, à éviter |
-
-- Hints : `BROADCAST` (alias `BROADCASTJOIN`, `MAPJOIN`), `MERGE` (`SHUFFLE_MERGE`), `SHUFFLE_HASH`, `SHUFFLE_REPLICATE_NL`. Priorité : `BROADCAST` > `MERGE` > `SHUFFLE_HASH` > `SHUFFLE_REPLICATE_NL`. Le moteur n'est pas obligé de suivre un hint.
-- AQE convertit un sort-merge en broadcast à l'exécution si un côté est assez petit. L'insight `HISTORY_BASED_JOIN_STRATEGY` signale un broadcast choisi d'après des requêtes passées.
-
-**Symptôme → fix**
-| Symptôme dans le profil / insight | Diagnostic | Remède |
-|---|---|---|
-| Scan : fichiers lus ≈ fichiers totaux, pruning ≈ 0 % | Data skipping inefficace | Liquid Clustering (ou `AUTO`) sur les colonnes filtrées, puis `OPTIMIZE` ; filtrer sur la colonne brute |
-| `COVERAGE_STATS_DELTA` (stats Partial / Unavailable) | Colonne filtrée sans stats (au-delà de 32) | `dataSkippingStatsColumns` + `ANALYZE ... COMPUTE DELTA STATISTICS`, ou PO |
-| `COVERAGE_FILTER_KEYS_CLUSTERING` / `..._PARTITIONING` | Filtres qui n'utilisent pas les clés | Filtrer sur les clés, ou changer les clés |
-| `DATA_FILE_SIZE` : milliers de petits fichiers | Petits fichiers, sur-partitionnement | PO, `OPTIMIZE`, partitionné → liquid |
-| `MANUAL_DATA_LAYOUT` | Layout entretenu à la main | Table managée + PO + `CLUSTER BY AUTO` |
-| Sort-merge avec un côté petit, gros Exchange | Mauvaise stratégie de jointure | Hint `BROADCAST`, stats à jour (`ANALYZE ... COMPUTE STATISTICS`) |
-| Join qui sort bien plus de lignes qu'il n'en lit (`EXPLODING_JOIN`) | Condition de jointure fausse, clé non unique | Corriger la condition, dédoublonner |
-| `SELECTIVE_JOIN` | Jointure qui élimine presque tout | Filtrer avant la jointure |
-| Gros volume en Shuffle, `DATA_SPILL` | Mémoire insuffisante, partitions trop grosses | Projeter et filtrer tôt, warehouse plus grand, `shuffle.partitions=auto` |
-| `DATA_SKEW`, une tâche bien plus longue | Skew | AQE skew join (jointures), salting / pré-agrégation, broadcast |
-| `COVERAGE_PHOTON` | Opérateur hors Photon (Python UDF, RDD) | Fonction native ou SQL |
-| `WIDE_PROJECTION` | `SELECT *` | Ne lire que les colonnes utiles |
-| `EXCESSIVE_QUEUE_TIME` | File d'attente du warehouse | Augmenter le **max clusters** (concurrence) |
-| `CONCURRENT_WRITE` | Conflits d'écriture | DV + table non partitionnée, revoir le planning |
-
-### 9. Photon, serverless et leviers de coût (léger)
-- **Photon** : moteur vectorisé C++. Activé sur serverless, SQL warehouses et pipelines serverless. Accélère scans, jointures (hash), agrégations, écritures Delta/Parquet, `MERGE`/`UPDATE`/`DELETE`. Requis pour le *predictive I/O* et le *dynamic file pruning* dans `MERGE`/`UPDATE`/`DELETE`.
-  - Pas de support des UDF, des API RDD et Dataset : retour au moteur Spark pour ces opérateurs.
-  - Peu de gain sur les requêtes de moins de 2 s. Taux de DBU différent sur le compute classique.
-- **Serverless jobs et pipelines** : mode **performance optimized** (défaut, démarrage en moins d'une minute) ou **standard** (4 à 6 min de démarrage, **moins de DBU**). Même runtime, mêmes résultats. Champ `performance_target: STANDARD | PERFORMANCE_OPTIMIZED` (bundles, API). Ne s'applique ni aux notebooks interactifs, ni au compute classique, ni aux SQL warehouses.
-- **Compute classique** :
-  - **Job compute** (moins cher en DBU) plutôt qu'all-purpose pour la production ;
-  - **auto-termination** sur l'all-purpose ;
-  - **spot** pour les workers (le driver en on-demand), instances **fleet**, **pools** pour démarrer plus vite ;
-  - **compute policies** pour plafonner tailles et types.
-- **SQL warehouses** : serverless (démarrage rapide, pas de coût à l'arrêt), **auto stop**, taille (= performance d'une requête) vs **max clusters** (= concurrence).
+### 9. Photon, serverless et leviers de coût
+- Serverless jobs et pipelines : **performance optimized** (défaut, < 1 min) ou **standard** (4 à 6 min, moins de DBU, même prix par DBU).
+- Classique : job compute, auto-termination (10 à 43 200 min), spot pour les workers, pools, policies. Photon : peu de gain sous 2 s.
+- SQL warehouse : taille = vitesse, max clusters = concurrence.
+- Facture : `system.billing.usage` × `pricing.default` de `system.billing.list_prices`. Détail : [07 — Coûts](05-cost-performance/07-couts.md).
 
 ## Mind map
 ```mermaid
 mindmap
-  root((Cost et Perf))
+  root((Coût et performance))
     Plateforme
-      Tables managees UC
+      Tables managées UC
       Predictive Optimization
         OPTIMIZE VACUUM ANALYZE
-        Heritage compte catalog schema
-        Jamais externe jamais ZORDER
+        Héritage du compte à la table
+        Jamais externe ni ZORDER
       CLUSTER BY AUTO
     Layout
       Liquid Clustering
-        4 cles max
-        OPTIMIZE FULL apres changement
+        Quatre clés au plus
+        OPTIMIZE FULL après changement
         Ni partition ni ZORDER
-      Partition si 100 To
-      Stats 32 colonnes
-      Fichiers auto compaction
-    Ecritures
+      Partition au-delà de 100 To
+      Stats sur 32 colonnes
+      Taille de fichiers automatique
+    Écritures
       Deletion vectors
         Petits MERGE
         REORG PURGE puis VACUUM
-      Row level concurrency
-    Incremental
+      Row-level concurrency
+    Incrémental
       Change Data Feed
         table_changes
-        preimage postimage
+        Avant et après un UPDATE
       skipChangeCommits
     Cache
-      Disk cache SSD auto
-      Cache Spark manuel
-      Result cache warehouse
+      Disk cache SSD automatique
+      Cache Spark manuel et figé
+      Result cache des warehouses
     Query profile
       Pruning du scan
-      Broadcast vs sort merge
-      Shuffle et spill
+      Broadcast ou sort-merge
+      Shuffle spill et skew
       Performance insights
-    Couts
-      Serverless standard mode
-      Job compute auto termination
+    Coûts
+      Serverless mode standard
+      Job compute et auto-termination
+      Taille ou max clusters
+      Billing et pricing.default
 ```
 
 ## Cheat codes
-- **« Petits MERGE → DV »** : deletion vectors contre la write amplification.
-- **« DV = soft delete ; PURGE + VACUUM = hard delete »** : pour le RGPD, `REORG ... APPLY (PURGE)`, puis `VACUUM` après la rétention.
-- **« Je sais filtrer → CLUSTER BY cols. Je ne sais pas → CLUSTER BY AUTO »**.
-- **« AUTO = UC managé + PO + 15.4 »**.
-- **« L-4 »** : liquid = 4 clés max, ni partition ni ZORDER.
-- **« FULL après changement »** : nouvelles clés → `OPTIMIZE ... FULL` pour l'historique.
-- **« 1 / 100 / 1 »** : moins de 1 To on ne partitionne pas, partition seulement vers 100 To, chaque partition ≥ 1 Go.
-- **« PO = OVA(R), managé seulement, jamais ZORDER »** : OPTIMIZE, VACUUM, ANALYZE, REFRESH INDEX.
-- **« PO fait le ménage, pas la rétention »** : 7 jours par défaut, inchangés.
-- **« INHERIT = regarde le parent »** : compte → catalog → schema → table.
-- **« DV écrit, CDF raconte »** : DV = stockage des changements. CDF = publication des changements.
-- **« Pré / Post = 2 lignes par UPDATE »** : en aval, ignorer `update_preimage`.
-- **« Stream cassé par un MERGE → CDF ou skipChangeCommits »**.
-- **« 32 colonnes de stats »** : au-delà, `dataSkippingStatsColumns` + `ANALYZE ... COMPUTE DELTA STATISTICS`.
-- **« Fichiers lus = fichiers totaux → skipping raté »**.
-- **« Petite table dans un sort-merge → broadcast »**.
-- **« Exchange = shuffle »**.
-- **« Relire souvent les mêmes fichiers → cache disque, SSD, automatique »** ; `CACHE SELECT` est ignoré aujourd'hui.
-- **« Taille = vitesse, clusters = concurrence »** pour un SQL warehouse.
-- **« Standard = moins cher, plus lent à démarrer »** (serverless jobs).
+- **« PO, c'est l'agent d'entretien de nuit »** : il range (`OPTIMIZE`), sort les poubelles (`VACUUM`) et fait l'inventaire (`ANALYZE`), mais ne change pas le règlement (rétention), ne touche pas au vieux mobilier (ZORDER) et ne va pas chez les voisins (tables externes).
+- **« Je sais filtrer → je nomme les colonnes ; je ne sais pas → AUTO »** : `CLUSTER BY (cols)` pour des filtres stables, `CLUSTER BY AUTO` pour des filtres changeants (table managée + PO).
+- **« DV = gomme, PURGE + VACUUM = broyeuse »** : le `DELETE` avec DV masque la ligne ; seuls `REORG ... APPLY (PURGE)` puis `VACUUM` après rétention la détruisent.
+- **« DV écrit, CDF raconte »** : les DV rendent l'écriture moins chère, le CDF publie les changements à l'aval ; l'un ne remplace jamais l'autre.
+- **« Photo avant, photo après »** : un `UPDATE` laisse deux lignes dans le CDF ; pour l'état courant, ne garder que la photo après (`update_postimage`).
+- **« Fichiers, calcul, réponse »** : le disk cache se souvient des fichiers, le cache Spark d'un calcul, le result cache d'une réponse.
+- **« Taille = vitesse, clusters = concurrence »** : une requête qui spille veut un warehouse plus grand ; une file d'attente veut plus de clusters.
+- **« Couper un côté, c'est dupliquer l'autre »** : AQE ne découpe un côté skewé que si l'autre peut être dupliqué sans doublon en sortie ; en `FULL OUTER`, les deux côtés sont conservés, donc rien n'est coupé.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 7 jours | Rétention par défaut (`delta.deletedFileRetentionDuration`) et fenêtre d'`UNDROP` | Une semaine de corbeille |
+| 14 jours | Retour arrière possible après `SET MANAGED` (`UNSET MANAGED`) | Deux semaines |
+| 4 | Clés de liquid clustering au maximum | — |
+| 10 To | En dessous, trop de clés dégrade les filtres sur une seule colonne | — |
+| 1 To / 100 To / 1 Go | Pas de partition sous 1 To ; partition possible vers 100 To ; chaque partition ≥ 1 Go | « 1 / 100 / 1 » |
+| 32 | Colonnes avec stats de data skipping par défaut | — |
+| 16 × | Taille de transaction (× taille cible) pour le clustering à l'écriture | — |
+| 256 Mo → 1 Go | Taille de fichier autotunée (< 2,56 To → > 10 To) | — |
+| 128 Mo | Cible fixe de l'auto compaction en mode `true` / `legacy` | — |
+| DBR 12.2 LTS | DV avec Photon (`DELETE`, `UPDATE`, `MERGE`) et lecture des DV ; PO | — |
+| DBR 13.3 LTS | `dataSkippingStatsColumns` ; écrire dans une table liquid | — |
+| DBR 14.3 LTS | `MERGE` avec DV sans Photon ; row-level concurrency ; `ANALYZE ... COMPUTE DELTA STATISTICS` | — |
+| DBR 14.2 | `CACHE SELECT` ignoré à partir de cette version | — |
+| DBR 15.4 LTS | Liquid GA ; `CLUSTER BY AUTO` | « AUTO = managé + PO + 15.4 » |
+| DBR 16.0 | `OPTIMIZE ... FULL` | — |
+| DBR 16.4 LTS | `DROP FEATURE deletionVectors` | — |
+| DBR 17.3 LTS | `ALTER TABLE ... SET MANAGED` (ou serverless) | — |
+| DBR 18.1 | `REPLACE PARTITIONED BY WITH CLUSTER BY` | — |
+| DBR 19 | CDF automatique (row tracking) | — |
+| ½ | Part maximale du SSD local utilisée par le disk cache | — |
+| 24 h | Durée des caches de résultats local et remote | — |
+| 7 jours | Durée max d'un `df.cache()` serverless et du cache de l'éditeur SQL | — |
+| 10 Mo / 30 Mo | Seuil broadcast statique Spark / seuil AQE à l'exécution | — |
+| 5 × et 256 Mo | Partition skewée pour AQE : > 5 × la médiane **et** > 256 Mo | — |
+| 200 / 64 Mo | `spark.sql.shuffle.partitions` par défaut / taille conseillée après fusion AQE | — |
+| < 1 min / 4–6 min | Démarrage serverless performance optimized / standard | — |
+| 2 s | En dessous, Photon apporte peu | — |
+| 10 min / 45 min | Auto stop par défaut : warehouse serverless / pro et classic | — |
+| 10 à 43 200 min | Plage de l'auto-termination d'un cluster ; `0` = désactivée | — |
+| 1 000 | Requêtes max dans la file d'un SQL warehouse | — |
 
 ## Pièges d'examen
 - **`ZORDER BY` comme réponse par défaut** : courant dans les anciens examens blancs. Le liquid est la réponse attendue, et il est incompatible avec ZORDER.
@@ -316,6 +192,7 @@ mindmap
 - **Désactiver Predictive Optimization pour « éviter des réécritures »** : elle réduit justement la maintenance.
 - **Predictive Optimization sur une table externe** : tables managées UC uniquement. Convertir avec `SET MANAGED`.
 - **Attendre de PO qu'elle fasse du ZORDER** ou qu'elle raccourcisse la rétention : jamais.
+- **Croire que `INHERIT` reprend la valeur du compte** : il reprend le parent le plus proche qui a une valeur explicite.
 - **Croire qu'un `DELETE` avec DV efface physiquement la donnée** : il faut `REORG ... APPLY (PURGE)`, puis `VACUUM`.
 - **Croire que les DV exigent Photon** : non, le support des écritures dépend de la version du DBR.
 - **Confondre CDF et deletion vectors** : le CDF ne réduit pas le coût des MERGE, les DV n'exposent pas les changements.
@@ -326,15 +203,18 @@ mindmap
 - **`CREATE OR REPLACE` sans `CLUSTER BY AUTO`** : le clustering automatique est perdu.
 - **`CLUSTER BY AUTO` sur une table externe ou avec PO désactivée** : il en dépend.
 - **Plus de 4 clés de clustering**, ou une colonne `MAP`/`ARRAY` comme clé.
-- **`.cache()` pour accélérer des dashboards SQL** : c'est le cache disque (automatique) et les caches de résultats.
+- **`.cache()` pour accélérer des dashboards SQL** : c'est le disk cache (automatique) et les caches de résultats.
 - **`CACHE SELECT` pour préchauffer** : ignoré sur SQL warehouses et en DBR 14.2+.
+- **Croire que le disk cache n'existe que sur le compute classique** : les SQL warehouses l'ont aussi, automatiquement.
+- **Compter sur AQE pour le skew d'un `FULL OUTER JOIN`** ou d'un broadcast join : il ne découpe rien dans ces cas.
 - **Monter le max clusters d'un warehouse pour une requête lente qui spille** : c'est la **taille** qui compte ; le max clusters gère la concurrence.
+- **Croire que le mode serverless standard change le prix par DBU** : même prix, moins de DBU, démarrage plus lent.
 - **Chercher la Spark UI sur serverless** : il faut le query profile.
 
 ## Lab guidé
 **Durée** : 75–90 min. **Environnement** : Databricks **Free Edition** (serverless uniquement, catalog `workspace`). Limites :
 - Pas de compute classique → **pas de démonstration contrôlée du cache disque** (partie F, à faire sur un workspace d'essai Azure/AWS).
-- PO et `system.storage.*` peuvent être indisponibles ou vides en Free Edition (à vérifier). PO agit de façon asynchrone.
+- PO et les tables `system.storage.*` ne sont pas garanties en Free Edition : si la requête de la partie G échoue ou ne renvoie rien, passer. PO agit de façon asynchrone.
 - Les volumes sont modestes : les écarts de pruning sont nets, les écarts de temps beaucoup moins.
 
 ### A. Préparer les données (10 min)
@@ -401,7 +281,7 @@ DESCRIBE HISTORY workspace.lab05.ev_lc;  -- CLUSTER BY, puis OPTIMIZE avec ses m
 OPTIMIZE workspace.lab05.ev_lc ZORDER BY (device_id);
 CREATE TABLE workspace.lab05.bad (a INT, d DATE) PARTITIONED BY (d) CLUSTER BY (a);
 ```
-10. Optionnel (DBR 18.1+ ; disponibilité en serverless Free Edition à vérifier) : convertir la table partitionnée.
+10. Optionnel (exige DBR 18.1+ ; si la commande est refusée sur ton serverless, passer) : convertir la table partitionnée.
 ```sql
 ALTER TABLE workspace.lab05.ev_part REPLACE PARTITIONED BY WITH CLUSTER BY (event_date, customer_id);
 ```
@@ -500,9 +380,9 @@ JOIN workspace.lab05.dim_device d ON e.device_id = d.device_id GROUP BY d.model;
    👉 **Attendu** : un **Shuffle/Exchange** sur les deux côtés, plus d'octets échangés et un temps plus long (le moteur peut ignorer le hint). Sous Photon, on voit des *hash joins* plutôt que des sort-merge.
 
 ### F. Cache disque (hors Free Edition, 10 min, optionnel)
-24. Sur un cluster classique avec des workers à **SSD local** (type d'instance *cache-accelerated*, par exemple les séries Azure `*ds_v5` ou AWS `i3`), vérifier : `spark.conf.get("spark.databricks.io.cache.enabled")` → `true`.
-25. Lancer deux fois `SELECT sum(amount) FROM <table> WHERE customer_id = 4242` sur une table Delta de quelques Go. Spark UI → onglet **Storage** (état du cache disque par executor) et métriques du scan. 👉 **Attendu** : la 2ᵉ exécution lit depuis le cache local (presque pas de lecture distante) et va plus vite.
-26. `spark.conf.set("spark.databricks.io.cache.enabled", "false")`, puis relancer. 👉 **Attendu** : retour à une lecture distante complète. Mettre à jour une ligne de la table, réactiver le cache et relancer : les fichiers modifiés sont relus (invalidation automatique).
+24. Sur un cluster classique avec des workers à **SSD local** (type d'instance *cache-accelerated* dans la liste de ton cloud), vérifier : `spark.conf.get("spark.databricks.io.cache.enabled")` → `true`.
+25. Lancer deux fois `SELECT sum(amount) FROM <table> WHERE customer_id = 4242` sur une table Delta de quelques Go. Comparer la durée des deux exécutions. 👉 **Attendu** : la 2ᵉ exécution lit depuis le cache local et va plus vite.
+26. `spark.conf.set("spark.databricks.io.cache.enabled", "false")`, puis relancer. 👉 **Attendu** : retour à la durée de la première exécution (lecture distante). Mettre à jour une ligne de la table, réactiver le cache et relancer : les fichiers modifiés sont relus (invalidation automatique).
 
 ### G. Predictive Optimization et nettoyage (5 min)
 27. Vérifier PO :
@@ -691,6 +571,9 @@ WHERE schema_name = 'lab05' ORDER BY start_time DESC;
 5. What does Predictive Optimization run, on which tables, and with which requirements?
 <details><summary>Réponse</summary><code>OPTIMIZE</code> (clustering liquid incrémental, jamais de ZORDER), <code>VACUUM</code> (avec la rétention de la table, 7 jours par défaut), <code>ANALYZE</code> et <code>REFRESH INDEX</code>. Uniquement sur les tables <b>managées</b> Unity Catalog (Delta et Iceberg), jamais les tables externes ni celles reçues par OpenSharing. Plan Premium, région supportée, exécution sur serverless jobs. Activée par défaut, héritage compte → catalog → schema → table.</details>
 
+6. A sort-merge FULL OUTER JOIN shows one task reading 60 GB while the median is 300 MB, with AQE enabled. Why doesn't AQE fix it, and what do you do?
+<details><summary>Réponse</summary>AQE découpe une partition skewée en dupliquant la partition de l'autre côté ; c'est impossible quand l'autre côté doit être conservé en entier. Côtés découpables : les deux en <code>INNER</code>, gauche en <code>LEFT</code>, droite en <code>RIGHT</code>, <b>aucun en <code>FULL OUTER</code></b>. Traiter la clé chaude à part (filtre, jointure séparée, <code>UNION ALL</code>) ou saler la clé.</details>
+
 ## Sources
 - https://docs.databricks.com/aws/en/tables/managed — avantages des tables managées UC, metadata caching, `UNDROP`
 - https://docs.databricks.com/aws/en/tables/convert-external-managed — `ALTER TABLE ... SET MANAGED` (DBR 17.3 LTS+ ou serverless)
@@ -702,13 +585,16 @@ WHERE schema_name = 'lab05' ORDER BY start_time DESC;
 - https://docs.databricks.com/aws/en/optimizations/isolation/row-level-concurrency — conditions de la row-level concurrency
 - https://docs.databricks.com/aws/en/delta/data-skipping — stats sur 32 colonnes, `dataSkippingStatsColumns`, ZORDER
 - https://docs.databricks.com/aws/en/delta/tune-file-size — auto compaction, optimized writes, `targetFileSize`, autotuning
-- https://docs.databricks.com/aws/en/optimizations/disk-cache — cache disque vs cache Spark, `CACHE SELECT` ignoré
+- https://docs.databricks.com/aws/en/optimizations/disk-cache — disk cache (ex-Delta cache, ex-DBIO cache), activé par défaut sur certains types de nœuds, différence avec le cache Spark, `CACHE SELECT` ignoré
 - https://docs.databricks.com/aws/en/sql/user/queries/query-caching — caches des SQL warehouses
 - https://docs.databricks.com/aws/en/delta/delta-change-data-feed — CDF : activation, colonnes, `table_changes`, rétention, limites
 - https://docs.databricks.com/aws/en/structured-streaming/delta-lake — stream Delta, `skipChangeCommits`, `ignoreChanges` déprécié
 - https://docs.databricks.com/aws/en/sql/user/queries/query-profile — accès et lecture du query profile
 - https://docs.databricks.com/aws/en/sql/user/queries/performance-insights — liste des performance insights
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints — hints de jointure et priorité
+- https://docs.databricks.com/aws/en/optimizations/aqe — AQE : broadcast 30 Mo, skew 5 × / 256 Mo, côtés découpables par type de jointure (aucun en `FULL OUTER`)
 - https://docs.databricks.com/aws/en/compute/photon — Photon : périmètre, limites
 - https://docs.databricks.com/aws/en/compute/serverless/performance-modes — mode performance vs standard
 - https://docs.databricks.com/aws/en/jobs/run-serverless-jobs — query profile des jobs serverless, mode par défaut
+- https://docs.databricks.com/aws/en/admin/system-tables/pricing — `system.billing.list_prices`, `pricing.default`
+- https://docs.databricks.com/aws/en/compute/clusters-manage — auto-termination 10 à 43 200 min

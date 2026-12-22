@@ -2,18 +2,20 @@
 > Fiche détaillée du sujet « Federation » de la mind map de [02 — Data Ingestion & Acquisition](../02-ingestion-acquisition.md). Section(s) du guide officiel : **Section 2 — Data Ingestion & Acquisition** (« *Configure Lakehouse Federation with governance across supported source systems, applying UC permissions and connection-level credentials* »).
 
 ## L'essentiel en 5 lignes
-- **Lakehouse Federation** = interroger des données externes **sans les copier**, gouvernées par UC (grants, lineage, audit) ; **lecture seule** (exception : Hive metastore interne fédéré, et foreign tables HMS fédérées inscriptibles).
-- **Query federation** : la requête est **poussée en JDBC** vers la base (MySQL, PostgreSQL, SQL Server, Oracle, Teradata, Redshift, Snowflake, BigQuery, Synapse, Salesforce Data 360, Databricks) ; compute Databricks **+** compute de la source.
-- **Catalog federation** : UC lit les tables **directement dans le stockage objet** (Hive metastore legacy/externe, AWS Glue, Snowflake, Salesforce Data 360, Palantir Foundry, Workday Data Connect) ; compute **Databricks seul** → moins cher, plus rapide.
-- **Chaîne d'objets** : `CREATE CONNECTION` (metastore admin ou `CREATE CONNECTION`, identifiants via `secret()`) → `CREATE FOREIGN CATALOG` (`CREATE CATALOG` + owner de la connexion ou `CREATE FOREIGN CATALOG`) → grants `USE CATALOG` / `USE SCHEMA` / `SELECT` aux lecteurs, qui **ne voient jamais** les identifiants.
-- **Compute** : DBR **13.3 LTS+** en accès *Standard* ou *Dedicated*, ou SQL warehouse **Pro / Serverless** **2023.40+** ; gros volumes + faible latence → **Lakeflow Connect** ; besoin d'écrire ou source non supportée → Spark data source / JDBC.
+- **Principe** : Lakehouse Federation **regarde sur place** : on interroge une source externe sans copier, gouvernée par UC, en lecture seule.
+- **Query federation** : requête poussée en **JDBC** vers une base (PostgreSQL, SQL Server, Snowflake…) ; compute Databricks plus compute de la source.
+- **Catalog federation** : lecture **directe du stockage objet** d'un catalogue externe (Hive metastore, Glue) ; compute Databricks seul, moins cher.
+- **Chaîne** : connexion (identifiants en `secret()`) → foreign catalog → grants `USE CATALOG`, `USE SCHEMA`, `SELECT` ; les lecteurs ne voient jamais les identifiants.
+- **Limites** : DBR 13.3 LTS+ ou warehouse Pro/Serverless ; gros volumes et faible latence → Lakeflow Connect ; écriture → Spark JDBC.
 
-## Query federation JDBC
+## Query federation : la requête part en JDBC
 ### Fonctionnement
 - « *With query federation, queries are pushed down to the foreign database using JDBC APIs* ». La partie poussée s'exécute sur la base source, le reste sur Databricks.
+- Sources : MySQL, PostgreSQL, SQL Server, Oracle, Teradata, Amazon Redshift, Snowflake, Google BigQuery, Azure Synapse, Salesforce Data 360, Databricks (autre workspace).
 - Cas d'usage : reporting ad hoc, POC, accès **live** à une base opérationnelle, données qu'on ne veut pas ingérer, chargement de MV à partir de sources externes (« *Databricks recommends loading external data using query federation when you are creating materialized views* »).
 
 ### Pushdown (exemple PostgreSQL)
+
 | Toujours poussé | Poussé **dans les filtres seulement** |
 |---|---|
 | Agrégats, filtres, `LIMIT`, `OFFSET`, projections, `TABLESAMPLE` (sans remise), opérateurs booléens, arithmétiques (si ANSI activé), bitwise | Fonctions date/time/timestamp, mathématiques, diverses (`CAST`, alias…), chaînes |
@@ -32,11 +34,13 @@ WHERE order_date >= '2026-12-01' GROUP BY region;   -- montre la requête envoy�
 - Résultat d'une foreign table renvoyé par **un seul flux** : gros résultats → mémoire de l'executor saturée.
 - Accès *Dedicated* : réservé aux utilisateurs **propriétaires** de la connexion.
 
-## Catalog federation stockage
+## Catalog federation : lecture directe du stockage
 ### Fonctionnement
 - « *With catalog federation, you directly access the foreign table in object storage* » ; UC « crawle » le catalogue externe pour peupler un foreign catalog, applique contrôles d'accès et audit ; la requête s'exécute **uniquement sur le compute Databricks**, sur les dernières métadonnées et partitions du catalogue externe.
+- Sources : Hive metastore (legacy ou externe), AWS Glue, Snowflake, Salesforce Data 360, Palantir Foundry, Workday Data Connect.
+- Écriture : lecture seule, sauf le **Hive metastore interne** fédéré, dont les foreign tables restent inscriptibles.
 - Objets : connexion au **catalogue externe** + **storage credential** et **external location** couvrant les chemins des tables + foreign catalog avec les **chemins autorisés** (*authorized paths*) ; privilège **`CREATE FOREIGN SECURABLE`** sur l'external location pour déclarer ces chemins.
-- Tables Iceberg étrangères (Glue, HMS, Snowflake Horizon) : **lecture seule** dans Databricks, support plateforme limité ; voir [01 — Formats](01-formats.md#iceberg-rest-catalog).
+- Tables Iceberg étrangères (Glue, HMS, Snowflake Horizon) : **lecture seule** dans Databricks, support plateforme limité ; voir [01 — Formats](01-formats.md#iceberg-dans-unity-catalog-et-api-iceberg-rest).
 
 ### Rafraîchir les métadonnées
 ```sql
@@ -60,7 +64,7 @@ REFRESH FOREIGN TABLE   glue_cat.sales.orders;
 | Écriture | Non | Non (sauf Hive metastore interne) |
 | Usage | Ad hoc, BI, POC | Migration vers UC, hybride |
 
-## Connexion porte secrets
+## La connexion porte les secrets
 ### Créer la connexion
 ```sql
 -- metastore admin ou CREATE CONNECTION sur le metastore
@@ -78,6 +82,7 @@ OPTIONS (
 - Auth : user/password pour la plupart des sources ; autres méthodes selon la source (ex. IAM pour RDS PostgreSQL, OAuth pour certaines bases ; voir la page de chaque source).
 
 ### Privilèges sur la connexion
+
 | Privilège | Sur | Permet |
 |---|---|---|
 | `CREATE CONNECTION` | Metastore | Créer des connexions |
@@ -91,13 +96,16 @@ OPTIONS (
 - Quota : **1 000 connexions** par metastore (relevable).
 - Angle moindre privilège détaillé : [06 — Moindre privilège UC](../06-security-compliance/01-moindre-privilege-uc.md).
 
-### `remote_query` (requête native)
+### `remote_query`, requête native (approfondissement)
 ```sql
-SELECT * FROM remote_query('pg_conn', query => 'SELECT id, amount FROM public.orders WHERE amount > 100');
+SELECT * FROM remote_query('pg_conn', database => 'sales',
+                            query => 'SELECT id, amount FROM public.orders WHERE amount > 100');
 ```
-- Envoie une requête **dans le dialecte de la source** via la connexion ; exige **`USE CONNECTION`** (syntaxe exacte des paramètres : à vérifier). Plus puissant mais moins gouverné qu'un foreign catalog (pas de grants table par table).
+- Envoie une requête **dans le dialecte de la source** via la connexion. Syntaxe : `remote_query(connectionName, key => value, ...)`, paramètres nommés obligatoires ; PostgreSQL : `database` + `query` **ou** `dbtable`.
+- Exige **`USE CONNECTION`** sur la connexion (ou `SELECT` sur une vue qui enveloppe l'appel) ; DBR **18 LTS+** ou SQL warehouse Pro/Serverless **2025.35+**.
+- Plus puissant mais moins gouverné qu'un foreign catalog (pas de grants table par table).
 
-## CREATE FOREIGN CATALOG
+## Créer le foreign catalog et accorder les droits
 ```sql
 -- CREATE CATALOG sur le metastore + (owner de la connexion OU CREATE FOREIGN CATALOG sur elle)
 CREATE FOREIGN CATALOG IF NOT EXISTS pg_sales
@@ -114,6 +122,7 @@ GRANT SELECT ON TABLE pg_sales.public.customers TO `crm_team`;   -- granularité
 - Gouvernance (commentaires, tags, découverte) : [07 — Gouvernance](../07-governance/04-decouverte.md).
 
 ### Requis de compute et réseau
+
 | Compute | Exigence |
 |---|---|
 | Cluster | DBR **13.3 LTS+**, accès **Standard** ou **Dedicated** |
@@ -122,7 +131,7 @@ GRANT SELECT ON TABLE pg_sales.public.customers TO `crm_team`;   -- granularité
 
 ## Scénarios de production
 ### Fédérer un SQL Server opérationnel pour la BI
-1. Admin : `CREATE CONNECTION sqlsrv_conn TYPE sqlserver OPTIONS (host ..., port '1433', user secret(...), password secret(...))` (type et options exacts selon la page SQL Server, à vérifier).
+1. Admin : `CREATE CONNECTION sqlsrv_conn TYPE sqlserver OPTIONS (host '...', port '1433', user secret(...), password secret(...))`.
 2. Côté SQL Server : compte technique **en lecture seule** sur les seules tables utiles (la connexion agit pour tous les utilisateurs).
 3. Ingénieur : `CREATE FOREIGN CATALOG erp USING CONNECTION sqlsrv_conn OPTIONS (database 'erp')` (avec `CREATE CATALOG` + `CREATE FOREIGN CATALOG`).
 4. Grants : `USE CATALOG` / `USE SCHEMA` / `SELECT` au groupe BI ; tags et commentaires dans UC ; lineage et audit automatiques.
@@ -150,6 +159,7 @@ GRANT SELECT ON TABLE pg_sales.public.customers TO `crm_team`;   -- granularité
 - Les foreign catalogs peuvent alimenter des MV, des pipelines (ingestion query-based) ou des shares OpenSharing : la gouvernance UC suit la donnée jusque dans ces objets.
 
 ## Federation, Lakeflow Connect ou Spark JDBC ?
+
 | Besoin | Outil |
 |---|---|
 | Requêtes ponctuelles, données fraîches, pas de copie | **Query federation** |
@@ -159,6 +169,7 @@ GRANT SELECT ON TABLE pg_sales.public.customers TO `crm_team`;   -- granularité
 | Donner des données à un partenaire | OpenSharing |
 
 ## Tableaux de comparaison / de décision
+
 | Énoncé | Réponse |
 |---|---|
 | « *query without copying, governed by UC* », base PostgreSQL | Query federation |
@@ -249,4 +260,6 @@ Dans la **connexion** UC, de préférence via `secret('scope', 'key')` ; la conn
 - https://docs.databricks.com/aws/en/query-federation/postgresql — compute (DBR 13.3 LTS+, warehouses Pro/Serverless 2023.40+), privilèges, `CREATE CONNECTION` avec `secret()`, `CREATE FOREIGN CATALOG`, pushdowns
 - https://docs.databricks.com/aws/en/query-federation/catalog-federation — accès direct au stockage, sources, `REFRESH FOREIGN`, cas d'usage, écritures HMS interne
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference — `CREATE CONNECTION`, `CREATE FOREIGN CATALOG`, `USE CONNECTION` (`remote_query`), `CREATE FOREIGN SECURABLE`, `MANAGE`
+- https://docs.databricks.com/aws/en/query-federation/sql-server — `CREATE CONNECTION ... TYPE sqlserver`, options `host`, `port`, `user`, `password`
+- https://docs.databricks.com/aws/en/query-federation/remote-queries — `remote_query` : `USE CONNECTION`, DBR 18 LTS+, options PostgreSQL
 - https://docs.databricks.com/aws/en/resources/limits — 1 000 connexions par metastore

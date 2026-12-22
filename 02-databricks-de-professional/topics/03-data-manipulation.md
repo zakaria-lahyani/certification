@@ -3,391 +3,241 @@
 
 ~7 questions sur 60. Les bases (jointures, unions, dédoublonnage `row_number`, `explode`, expectations simples) sont dans la fiche Associate [03 — Transformation & Modeling](../../01-databricks-de-associate/topics/03-transformation-modeling.md) : relis-la si besoin. Ici, on va plus loin : **cadres de fenêtre, stratégies de jointure, agrégations multi-niveaux, VARIANT, fonctions IA, quarantaine**. Les questions Pro sont des **scénarios** : « quelle est la meilleure approche ? » ou « que renvoie ce code ? ».
 
+## Le principe
+- **En une phrase :** chaque transformation cache un réglage décisif : cadre d'une fenêtre, plan d'une jointure, type du JSON, action sur une ligne invalide, nombre d'inférences IA.
+- **L'image à retenir :** un centre de tri postal. On regarde les lettres voisines (fenêtres), on rapproche les adresses (jointures), on ouvre les colis sans forme fixe (VARIANT), on met de côté les lettres abîmées sans arrêter la tournée (quarantaine).
+- **La question à se poser à l'examen :** « Quelles lignes entrent dans le calcul, et que devient la ligne qui pose problème ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Cumul faux quand deux lignes ont la même date | `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` (`RANGE` additionne les ex aequo) |
+| Garder la dernière version par clé, une seule ligne | `QUALIFY row_number() OVER (…) = 1` + clé de départage (`rank` garde les ex aequo) |
+| Lignes de A sans correspondance dans B, colonne nullable | `LEFT ANTI` / `NOT EXISTS` (`NOT IN` + `NULL` = vide) |
+| Petite dimension jointe à une grosse table de faits | Broadcast, ou laisser l'AQE convertir (aucun shuffle du gros côté) |
+| `BETWEEN` dans le `ON`, nested loop qui dure des heures | `RANGE_JOIN` avec un bin size (binning des intervalles) |
+| Quelques clés énormes : jointure / `groupBy` | AQE skew join / salting (l'AQE ne traite que les jointures) |
+| Sous-totaux à étiqueter alors que la donnée a de vrais `NULL` | `grouping(col) = 1` (`coalesce` confond les deux) |
+| JSON de formes variables, extraction rapide, pas de schéma fixe | `VARIANT` + `parse_json` / `variant_get` (binaire, sans schéma déclaré) |
+| `GROUP BY` ou `CLUSTER BY` sur un champ `VARIANT` échoue | Caster : `payload:x::string`, ou colonne typée en silver |
+| Classer ou extraire du texte avec un LLM | Fonction spécialisée d'abord, sinon `ai_query` |
+| Quelques erreurs de l'endpoint ne doivent pas arrêter le batch | `failOnError => false` → `errorMessage` par ligne, table de rejeu |
+| Historique + flux quotidien à enrichir par IA, coût minimal | Streaming table (une inférence par ligne) |
+| Lignes invalides exclues mais conservées pour analyse | Quarantaine : `expect_all` + flag `is_quarantined` + deux vues |
+| Il faut connaître le taux de violation d'une règle | Warn ou drop, jamais fail (fail ne mesure rien) |
+
 ## Fiches détaillées par sujet
 - [Les fonctions de fenêtre](03-data-manipulation/01-fenetres.md) — ranking sans cadre, cadre implicite `RANGE`, `ROWS` vs `RANGE`, piège `last_value`, `QUALIFY`, sessionisation (lag / flag / sum, `session_window`)
 - [Les jointures avancées et leurs stratégies](03-data-manipulation/02-jointures.md) — semi / anti / `NOT IN`, hints et plans physiques, AQE et skew, range join et bin size, pattern as-of, jointures en streaming
 - [Les agrégations avancées et les fonctions d'ordre supérieur](03-data-manipulation/03-agregations.md) — `ROLLUP` / `CUBE` / `GROUPING SETS`, `grouping_id`, `PIVOT` / `UNPIVOT`, `max_by`, `transform` / `filter` / `aggregate`, générateurs
 - [Le type VARIANT](03-data-manipulation/04-variant.md) — `try_parse_json`, chemins sensibles à la casse, `variant_get` / `try_variant_get`, `variant_explode`, restrictions, shredding
-- [Les fonctions IA dans un pipeline](03-data-manipulation/05-fonctions-ia.md) — `ai_query` et ses paramètres, `failOnError`, `ai_classify` / `ai_extract` / `ai_mask` (versions), prérequis, streaming table et coûts
+- [Les fonctions IA dans un pipeline](03-data-manipulation/05-fonctions-ia.md) — `ai_query` et ses paramètres, `failOnError`, `ai_classify` / `ai_extract` / `ai_mask` (statut et versions), prérequis, streaming table et coûts, qualité d'un agent (juges MLflow)
 - [Les expectations : warn, drop, fail et quarantaine](03-data-manipulation/06-expectations.md) — actions et métriques, MV de validation, règles en table, quarantaine, event log, contraintes Delta
 
 ## Ce qu'il faut maîtriser
 
 ### 1. Fonctions de fenêtre (Spark SQL et PySpark)
+Détail, exemples PySpark et moyennes mobiles : [fiche Fenêtres](03-data-manipulation/01-fenetres.md).
+
 | Famille | Fonctions | Cadre (frame) autorisé ? |
 |---|---|---|
 | Ranking | `row_number`, `rank`, `dense_rank`, `percent_rank`, `ntile` | **Non** : `ORDER BY` obligatoire, pas de clause de cadre |
 | Analytiques | `lag`, `lead`, `first_value`, `last_value`, `nth_value`, `cume_dist` | Oui pour `first/last/nth_value` |
 | Agrégats | `sum`, `avg`, `count`, `min`, `max`, `max_by`… | Oui |
 
-**Cadre par défaut** (la source n° 1 de pièges) :
-| `OVER (...)` | Cadre implicite | Conséquence |
-|---|---|---|
-| Sans `ORDER BY` | Toute la partition | `sum` = total de la partition sur chaque ligne |
-| Avec `ORDER BY` | `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` | Cumul, **mais les ex aequo sur la clé de tri sont additionnés ensemble** |
-
-- `ROWS` compte des **lignes physiques** ; `RANGE` raisonne sur la **valeur** de la clé de tri (toutes les lignes ex aequo font partie du cadre). Un `RANGE` avec offset exige **une seule** expression de tri, numérique ou date/timestamp (avec `INTERVAL`).
-- Cumul exact ligne à ligne même avec des ex aequo → `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` + tri déterministe (ajoute une clé de départage).
-- `last_value(x) OVER (PARTITION BY k ORDER BY ts)` renvoie… **la ligne courante** (le cadre s'arrête à `CURRENT ROW`). Pour la vraie dernière valeur : `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.
-- `IGNORE NULLS` : seulement `lag`, `lead`, `nth_value`, `first_value`, `last_value`. Forward-fill = `last_value(x) IGNORE NULLS OVER (... ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`.
-
-| Besoin | SQL | PySpark |
-|---|---|---|
-| Dernière version par clé | `QUALIFY row_number() OVER (PARTITION BY k ORDER BY ts DESC) = 1` | `row_number().over(w)` puis `filter("rn = 1")` |
-| Top-N par groupe | `QUALIFY dense_rank() OVER (PARTITION BY cat ORDER BY sales DESC) <= 3` | idem avec `dense_rank` |
-| Écart avec la ligne précédente | `ts - lag(ts) OVER (PARTITION BY k ORDER BY ts)` | `F.lag("ts").over(w)` |
-| Cumul | `sum(x) OVER (PARTITION BY k ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` | `.rowsBetween(Window.unboundedPreceding, Window.currentRow)` |
-| Moyenne mobile 7 jours (temps) | `avg(x) OVER (PARTITION BY k ORDER BY ts RANGE BETWEEN INTERVAL 7 DAYS PRECEDING AND CURRENT ROW)` | `orderBy(F.col("ts").cast("long")).rangeBetween(-7*86400, 0)` |
-| Moyenne mobile 7 lignes | `... ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` | `.rowsBetween(-6, 0)` |
-| Part du total | `x / sum(x) OVER (PARTITION BY k)` | `F.sum("x").over(Window.partitionBy("k"))` |
-
-**Sessionisation** (nouvelle session après 30 min d'inactivité) :
-```sql
-WITH flagged AS (
-  SELECT *, CASE WHEN ts - lag(ts) OVER (PARTITION BY user_id ORDER BY ts) <= INTERVAL 30 MINUTES
-                 THEN 0 ELSE 1 END AS new_session
-  FROM silver.clicks)
-SELECT *, sum(new_session) OVER (PARTITION BY user_id ORDER BY ts
-                                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS session_id
-FROM flagged;
-```
-- Alternative agrégée (batch et streaming) : `GROUP BY user_id, session_window(ts, '30 minutes')` → struct `session_window.start` / `.end`. En streaming, ajoute un **watermark**.
-- `QUALIFY` filtre **après** le calcul des fenêtres (comme `HAVING` après `GROUP BY`). Une fenêtre ne peut pas aller dans `WHERE`.
-- Une fenêtre **sans `PARTITION BY`** envoie tout sur une seule tâche : à éviter sur gros volume.
-
-```python
-from pyspark.sql import Window, functions as F
-w = Window.partitionBy("user_id").orderBy("ts")
-df = (df.withColumn("prev_ts", F.lag("ts").over(w))
-        .withColumn("new_session", F.when((F.col("ts").cast("long") - F.col("prev_ts").cast("long")) <= 1800, 0).otherwise(1))
-        .withColumn("session_id", F.sum("new_session").over(w.rowsBetween(Window.unboundedPreceding, 0))))
-```
+- **Cadre implicite** : sans `ORDER BY`, toute la partition ; avec `ORDER BY`, `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, donc les ex aequo sur la clé de tri sont additionnés ensemble. Cumul ligne à ligne : `ROWS` + tri départagé.
+- `ROWS` compte des lignes (`ROWS 6 PRECEDING` = 7 lignes, pas 7 jours) ; `RANGE` compare des valeurs (une seule clé de tri ; `INTERVAL 7 DAYS PRECEDING` pour du temps).
+- `last_value(x) OVER (… ORDER BY ts)` renvoie la ligne courante ; vraie dernière valeur : `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`. Forward-fill : `last_value(x) IGNORE NULLS` + `ROWS … CURRENT ROW`.
+- `QUALIFY` filtre **après** les fenêtres (le `HAVING` des fenêtres) ; une fenêtre est interdite dans `WHERE`. Dernière version par clé : `QUALIFY row_number() OVER (PARTITION BY k ORDER BY ts DESC, id DESC) = 1`.
+- **Sessionisation** : `lag` (écart) → flag 1 si écart > 30 min → `sum` cumulée en `ROWS` = id de session (étiquette chaque ligne). Version agrégée : `GROUP BY user_id, session_window(ts, '30 minutes')`, avec watermark en streaming.
+- Fenêtre sans `PARTITION BY` : tout sur une tâche. Fenêtre `OVER` sur un flux : non supportée (→ `window` / `session_window`, `foreachBatch` ou MV).
 
 ### 2. Jointures avancées et stratégies
-| Jointure | Sens | Piège |
-|---|---|---|
-| `LEFT SEMI` | Lignes de gauche qui ont un match (= `EXISTS`) | Pas de colonnes de droite, pas de duplication |
-| `LEFT ANTI` | Lignes de gauche sans match (= `NOT EXISTS`) | `NOT IN (sous-requête)` renvoie **0 ligne** si la sous-requête contient un NULL → préfère `ANTI` / `NOT EXISTS` |
-| Null-safe | `a.k <=> b.k` / `eqNullSafe` | `NULL = NULL` n'est pas vrai |
-| Range join | `ON p.v BETWEEN r.start AND r.end` | Sans optimisation → nested loop |
-| « As-of » | Dernière valeur de droite **antérieure** à la ligne de gauche | Pas de mot-clé `ASOF JOIN` documenté en Databricks SQL (à vérifier) → pattern ci-dessous |
+Détail (types, hints, AQE, bin size, streaming) : [fiche Jointures](03-data-manipulation/02-jointures.md).
 
-| Stratégie (plan physique) | Quand | Hint |
+- `LEFT SEMI` = `EXISTS` (ni colonnes de droite, ni duplication) ; `LEFT ANTI` = `NOT EXISTS`. `NOT IN (sous-requête)` renvoie **0 ligne** si la sous-requête contient un `NULL`. Égalité qui matche les `NULL` : `<=>` / `eqNullSafe`.
+
+| Plan physique | Quand | Hint |
 |---|---|---|
-| **Broadcast hash join** | Un côté petit ; aucun shuffle du gros côté | `BROADCAST` (alias `BROADCASTJOIN`, `MAPJOIN`) |
+| **Broadcast hash join** | Un côté petit, aucun shuffle du gros côté | `BROADCAST` (alias `BROADCASTJOIN`, `MAPJOIN`) |
 | **Sort-merge join** | Défaut pour deux grosses tables en équi-jointure | `MERGE` (alias `SHUFFLE_MERGE`, `MERGEJOIN`) |
 | **Shuffle hash join** | Shuffle sans tri, un côté moyen | `SHUFFLE_HASH` |
 | Broadcast nested loop / cartésien | Jointure **non-équi** | `SHUFFLE_REPLICATE_NL` |
 
-- Priorité si plusieurs hints : `BROADCAST` > `MERGE` > `SHUFFLE_HASH` > `SHUFFLE_REPLICATE_NL`. Un hint n'est **pas garanti** : le côté préservé d'un outer join ne peut pas être broadcasté.
-- **AQE** (actif par défaut) : convertit un sort-merge en broadcast à l'exécution, coalesce les partitions, **découpe les partitions skewées des jointures**. Le hint `SKEW` est **retiré** (doc archivée) : l'AQE gère le skew des jointures. Skew sur un `groupBy` → **salting** (clé + `rand()` modulo N, double agrégation).
-- **Range join optimization** (Databricks) : `/*+ RANGE_JOIN(r, 10) */` ou `df.hint("range_join", 10)` ; conf `spark.databricks.optimizer.rangeJoin.binSize`. Colonnes numériques, `DATE` ou `TIMESTAMP` du **même type**. `INNER` pour tout range join ; `LEFT/RIGHT OUTER` seulement pour point-dans-intervalle, le point du côté préservé. En **Databricks SQL**, détection et bin size **automatiques**.
-- Bin size : longueur typique des intervalles ; si distribution skewée, le max entre p90, p99/10 et p99,9/100.
-
-```sql
--- Point dans intervalle : chaque event rattaché à sa promo
-SELECT /*+ RANGE_JOIN(p, 86400) */ e.*, p.promo_code
-FROM events e JOIN promos p ON e.ts_s >= p.start_s AND e.ts_s < p.end_s;
-
--- Pattern as-of : dernier prix connu avant chaque trade (borner la fenêtre limite le fan-out)
-SELECT t.*, p.price
-FROM trades t LEFT JOIN prices p
-  ON p.symbol = t.symbol AND p.ts <= t.ts AND p.ts > t.ts - INTERVAL 1 DAY
-QUALIFY row_number() OVER (PARTITION BY t.trade_id ORDER BY p.ts DESC) = 1;
-```
-- Joins en streaming : **stream-static** = le côté Delta statique est relu à sa dernière version à chaque micro-batch ; **stream-stream** = watermark des deux côtés + condition de temps pour borner l'état (obligatoire pour les outer joins).
-- Lire le plan : `df.explain("formatted")` ou le **query profile** (serverless, pas de Spark UI) → `BroadcastHashJoin`, `SortMergeJoin`, `BroadcastNestedLoopJoin`, `RangeJoin`.
+- Un hint n'est **pas garanti** ; priorité `BROADCAST` > `MERGE` > `SHUFFLE_HASH` > `SHUFFLE_REPLICATE_NL` ; le côté préservé d'un outer join n'est jamais broadcasté.
+- **AQE** (actif par défaut, batch seulement) : convertit un sort-merge en broadcast à l'exécution, coalesce les partitions, découpe les partitions skewées **des jointures**. Hint `SKEW` retiré. Skew d'un `groupBy` → **salting** (clé + `rand()` modulo N, double agrégation).
+- **Range join** : `/*+ RANGE_JOIN(r, binSize) */` ou `df.hint("range_join", n)` ; colonnes numériques, `DATE` ou `TIMESTAMP` du **même type** ; `INNER`, ou outer seulement pour point dans intervalle avec le point du côté préservé ; automatique en **Databricks SQL**. Bin size = longueur typique d'un intervalle.
+- **As-of** (dernière valeur antérieure) : la référence `JOIN` n'a pas de type as-of → jointure bornée (`p.ts <= t.ts AND p.ts > t.ts - INTERVAL 1 DAY`) + `QUALIFY row_number() OVER (PARTITION BY t.id ORDER BY p.ts DESC) = 1`.
+- Streaming : **stream-static** relit la dernière version de la table Delta à chaque micro-batch ; **stream-stream** = watermark des deux côtés + condition de temps (obligatoire pour les outer joins).
+- Lire le plan : `EXPLAIN FORMATTED` ou le **query profile** (`BroadcastHashJoin`, `SortMergeJoin`, `BroadcastNestedLoopJoin`, `RangeJoin`).
 
 ### 3. Agrégations avancées
-| Besoin | SQL | PySpark |
-|---|---|---|
-| Sous-totaux hiérarchiques | `GROUP BY ROLLUP(region, product)` | `df.rollup("region", "product")` |
-| Toutes les combinaisons | `GROUP BY CUBE(region, product)` | `df.cube(...)` |
-| Combinaisons choisies | `GROUP BY GROUPING SETS ((region, product), (region), ())` | — |
-| Distinguer sous-total / vrai NULL | `grouping(region)` (1 = agrégé), `grouping_id()` | `F.grouping`, `F.grouping_id` |
-| Lignes → colonnes | `PIVOT (sum(x) FOR q IN ('Q1','Q2'))` | `groupBy("k").pivot("q", ["Q1","Q2"]).sum("x")` |
-| Colonnes → lignes | `UNPIVOT (val FOR q IN (q1, q2))` (DBR 12.2+, `EXCLUDE NULLS` par défaut) | `df.unpivot(ids, values, "q", "val")` (alias `melt`) |
-| Valeur liée au max | `max_by(status, ts)` / `min_by` | `F.max_by("status", "ts")` |
-| Compter sous condition | `count_if(cond)`, `sum(x) FILTER (WHERE cond)` | `F.count_if(...)` |
-| Approché | `approx_count_distinct`, `percentile_approx` | idem |
-| Tableau | `collect_list` (= `array_agg`), `collect_set` | idem |
+Détail (équivalences, `grouping_id`, `PIVOT`, fonctions utiles, générateurs) : [fiche Agrégations](03-data-manipulation/03-agregations.md).
 
-- `ROLLUP(a, b)` = `GROUPING SETS ((a,b), (a), ())` : n+1 niveaux. `CUBE(a, b)` = 2ⁿ combinaisons.
-- `coalesce(region, 'TOTAL')` confond les sous-totaux et les **vrais NULL** de la donnée → `grouping(region)`.
-- `PIVOT` : donne la liste des valeurs (`IN (...)` / `pivot("q", [...])`) pour éviter un job supplémentaire qui calcule les valeurs distinctes et pour figer le schéma.
-- `collect_list` n'a **pas d'ordre garanti** → `array_sort(collect_list(struct(ts, v)))` puis `.v`, ou `max_by` pour « la dernière valeur ».
-- Agrégat « dernière valeur par clé » sans fenêtre : `SELECT k, max_by(struct(*), ts) FROM t GROUP BY k` (une passe, pas de tri global).
-
-**Fonctions d'ordre supérieur** (lambda `x -> ...`, s'exécutent sans `explode` ni UDF) :
-| Fonction | Effet | Exemple |
-|---|---|---|
-| `transform(arr, x -> f)` | Map élément par élément (`(x, i)` pour l'index) | `transform(items, i -> i.qty * i.price)` |
-| `filter(arr, x -> cond)` | Garde les éléments vrais | `filter(items, i -> i.qty > 0)` |
-| `aggregate(arr, start, (acc, x) -> f [, acc -> fin])` | Réduction (alias `reduce`) | `aggregate(prices, 0D, (acc, p) -> acc + p)` |
-| `exists` / `forall` | Au moins un / tous | `exists(tags, t -> t = 'vip')` |
-| `zip_with`, `map_filter`, `transform_values` | Tableaux parallèles, maps | `zip_with(a, b, (x, y) -> x + y)` |
-- Utilitaires : `array_contains`, `array_distinct`, `array_sort`, `arrays_overlap`, `flatten`, `slice`, `element_at` (base 1), `size`, `sequence`.
-- Le type de `start` dans `aggregate` fixe le type de l'accumulateur : `0` (INT) avec des DOUBLE → erreur de type ; écris `0D` ou `CAST(0 AS DOUBLE)`.
-- `explode` supprime les tableaux vides/NULL, `explode_outer` les garde, `posexplode` ajoute la position, `inline` explose un tableau de structs en colonnes.
+- `ROLLUP(a, b)` = `GROUPING SETS ((a, b), (a), ())` : N+1 niveaux. `CUBE(a, b)` = 2^N combinaisons. `GROUPING SETS` = à la carte. PySpark : `df.rollup(...)`, `df.cube(...)`.
+- `grouping(col)` = 1 sur une ligne où `col` est agrégée ; `grouping_id()` = bitmap (1re colonne = bit de poids fort). `coalesce(col, 'TOTAL')` confond sous-totaux et vrais `NULL`.
+- `PIVOT (sum(x) FOR q IN ('Q1', 'Q2'))` : valeurs littérales (évite un job de calcul des valeurs distinctes, fige le schéma). `UNPIVOT` (DBR 12.2 LTS+) exclut les `NULL` par défaut.
+- `max_by(status, ts)` = valeur à la date max ; `SELECT k, max_by(struct(*), ts) FROM t GROUP BY k` = dernier état par clé en une passe. `count_if(cond)`, `sum(x) FILTER (WHERE cond)`. `collect_list` n'a pas d'ordre garanti.
+- **Fonctions d'ordre supérieur** (sans `explode` ni UDF) : `transform(arr, x -> f)`, `filter(arr, x -> cond)`, `aggregate(arr, start, (acc, x) -> f)` (accumulateur du type de `start` : `0D` pour des `DOUBLE`), `exists`, `forall`, `zip_with`.
+- `explode` supprime les tableaux vides ou `NULL`, `explode_outer` les garde ; `posexplode` ajoute la position ; `inline` éclate un tableau de structs en colonnes.
 
 ### 4. VARIANT (semi-structuré)
-| Option | Stockage | Schéma | Lecture | Quand |
-|---|---|---|---|---|
-| `STRING` + `from_json` / `:` / regex | Texte | Re-parsé à chaque requête | Lente | Archivage brut seulement |
-| `STRUCT` déclaré | Colonnaire | Figé, doit être maintenu | Rapide, stats min/max | Schéma stable et connu |
-| **`VARIANT`** | Binaire encodé (+ shredding) | **Flexible, sans déclaration** | Rapide | Formes changeantes, JSON imbriqué, bronze/silver |
+Détail (ingestion, syntaxe des chemins, restrictions, shredding) : [fiche VARIANT](03-data-manipulation/04-variant.md).
 
-- Disponible en **DBR 15.3+** (fonctions SQL) ; tables Delta avec variant : lecture/écriture **DBR 15.4 LTS+**. Créer une table avec une colonne VARIANT active la table feature `variantType` (upgrade de protocole → clients Delta externes potentiellement incompatibles). Iceberg : **v3** seulement.
-
-**Créer / ingérer**
-```sql
-CREATE TABLE bronze.events AS
-SELECT id, try_parse_json(raw) AS payload FROM bronze.raw_events;  -- NULL si JSON invalide
--- parse_json(raw) lèverait MALFORMED_RECORD_IN_PARSING
-SELECT to_variant_object(named_struct('a', 1, 'b', 'x'));          -- STRUCT/MAP → VARIANT objet
-```
-```python
-(spark.readStream.format("cloudFiles")
-   .option("cloudFiles.format", "json")
-   .option("singleVariantColumn", "payload")            # tout l'enregistrement dans une colonne VARIANT
-   # ou .option("cloudFiles.schemaHints", "address VARIANT")  # un seul champ en VARIANT, le reste inféré
-   .load("/Volumes/main/raw/events")
-   .writeStream.option("checkpointLocation", ckpt).toTable("main.bronze.events"))
-```
-- `singleVariantColumn` : la table cible doit exister avec cette colonne ; pas d'évolution de schéma et **pas de `rescuedDataColumn`** ; JSON en DBR 15.3+, CSV et XML en 16.4+. `COPY INTO` : `FORMAT_OPTIONS ('singleVariantColumn' = 'payload')` (Auto Loader recommandé).
-- Enregistrements malformés ou > 16 Mo à l'ingestion → traités comme corrompus (`corruptRecordColumn` en mode `PERMISSIVE`).
-
-**Interroger**
-| Syntaxe | Rôle |
-|---|---|
-| `payload:user.id` | Champ de premier niveau avec `:`, sous-champ avec `.` |
-| `payload:items[0].sku` | Élément de tableau (base 0) |
-| `payload:['zip code']` | Nom avec espace, point, `:` ou crochets |
-| `payload:user.id::bigint` | Cast (`::` = `cast`). Échec de cast → erreur `INVALID_VARIANT_CAST` |
-| `variant_get(payload, '$.user.id', 'bigint')` | Extraction + cast par chemin JSON (`$.a.b`, `$.items[0]`) |
-| `try_variant_get(...)` / `try_cast(... AS INT)` | NULL au lieu d'une erreur de cast |
-| `schema_of_variant(v)` / `schema_of_variant_agg(v)` | Schéma d'une valeur / union sur toutes les lignes (types conflictuels → `VARIANT`) |
-| `variant_explode(v)` / `variant_explode_outer(v)` | TVF dans `FROM` (avec `LATERAL`) → colonnes `pos`, `key` (NULL pour un tableau), `value` |
-| `is_variant_null(v)` | Vrai seulement pour un **null JSON** stocké, pas pour un NULL SQL ni un champ absent |
-
-```sql
-SELECT e.id, x.pos, x.value:sku::string AS sku, x.value:qty::int AS qty
-FROM bronze.events e, LATERAL variant_explode(e.payload:items) AS x;   -- un tableau vide ne produit aucune ligne
-```
-```python
-from pyspark.sql import functions as F   # Spark 4 : F.parse_json, F.try_parse_json, F.variant_get, F.try_variant_get
-df.select(F.variant_get("payload", "$.user.id", "bigint").alias("user_id"))
-```
-
-**Règles à connaître par cœur**
-- Chemins VARIANT **sensibles à la casse** : `payload:Customer` ≠ `payload:customer` (pour une colonne JSON **STRING**, `:` est insensible à la casse).
-- Chemin absent → **NULL** (pas d'erreur). Valeur présente mais non convertible → **erreur** avec `::` / `variant_get`, NULL avec `try_*`.
-- **`[*]` n'est pas supporté** sur VARIANT (il l'est sur un JSON STRING) → `variant_explode` ou cast en `ARRAY<...>`.
-- `payload:coupon IS NULL` est **faux** si le JSON contient `"coupon": null` → `is_variant_null(payload:coupon)`.
-- Interdits sur une colonne VARIANT : **partitionnement, clé de clustering / Z-order, `GROUP BY`, `ORDER BY`, `DISTINCT`, `UNION` / `INTERSECT` / `EXCEPT`, colonne générée**. → caster d'abord (`payload:device::string`).
-- Pas de statistiques min/max sur VARIANT → pas de data skipping classique ; valeur max **128 Mio** (16 Mio en DBR ≤ 17.1).
-
-**Performance : shredding**
-- Le **variant shredding** stocke les champs fréquents d'un VARIANT comme des colonnes Parquet séparées → moins d'I/O, meilleure compression.
-- **DBR 17.3+** pour lire/écrire des tables shreddées ; activé **automatiquement** sur les nouvelles tables `CREATE TABLE` avec VARIANT (pas sur `CREATE OR REPLACE` ni `ALTER TABLE`). Propriété `delta.enableVariantShredding` ; données existantes : `REORG TABLE t APPLY (SHRED VARIANT)`. Stats et data skipping sur variant : **DBR 18.1+** recommandé.
-- Ne shredde pas les VARIANT à l'intérieur de tableaux ou de maps ; léger surcoût à l'écriture.
-- Bonne pratique documentée : **extraire en colonnes typées** les champs très filtrés/joints (silver), garder le VARIANT pour le reste.
+- **Choisir** : `VARIANT` pour des formes changeantes ou du JSON imbriqué (binaire, sans schéma déclaré) ; `STRUCT` si le schéma est stable ; `STRING` + regex seulement pour l'archivage brut.
+- **Créer** : `try_parse_json(raw)` renvoie `NULL` sur un JSON invalide, `parse_json` lève `MALFORMED_RECORD_IN_PARSING`. Auto Loader : `singleVariantColumn` (pas de `rescuedDataColumn`) ou `schemaHints 'address VARIANT'`.
+- **Lire** : `payload:user.id::bigint`, `payload:items[0].sku`, `payload:['zip code']`, `variant_get(payload, '$.user.id', 'bigint')`.
+- Chemins **sensibles à la casse**. Chemin absent → `NULL` ; valeur non convertible → `INVALID_VARIANT_CAST` (sauf `try_variant_get` / `try_cast`). `[*]` non supporté → `LATERAL variant_explode(...)`. `"x": null` se teste avec `is_variant_null`.
+- **Interdits** sur un `VARIANT` : `GROUP BY`, `ORDER BY`, `DISTINCT`, opérateurs ensemblistes, partition, clé de clustering, colonne générée → caster d'abord. Pas de stats min/max.
+- **Shredding** (DBR 17.3+) : champs fréquents en colonnes Parquet ; automatique sur `CREATE TABLE` (pas `CREATE OR REPLACE`) ; existant via `REORG TABLE t APPLY (SHRED VARIANT)` ; ne lève aucune restriction de type. Bonne pratique : champs très filtrés en colonnes typées.
 
 ### 5. Fonctions IA dans un pipeline
-**Deux familles**
-| | `ai_query` (généraliste) | Fonctions spécialisées |
-|---|---|---|
-| Modèle | Celui que tu choisis : Foundation Model API hébergé, endpoint externe ou custom | Systèmes gérés par Databricks, pas de choix de modèle |
-| Contrôle | Prompt, paramètres, sortie structurée | Une tâche, peu de paramètres |
-| Facturation | Endpoint Model Serving appelé (+ compute de la requête) | Inférence serverless gérée (+ compute de la requête) |
-| Conseil doc | Quand aucune fonction spécialisée ne convient | **À essayer en premier** |
+Détail (paramètres, versions, coûts, évaluation d'un agent) : [fiche Fonctions IA](03-data-manipulation/05-fonctions-ia.md).
 
-**`ai_query(endpoint, request [, returnType, failOnError, modelParameters, responseFormat, files])`**
-| Paramètre | À retenir |
-|---|---|
-| `endpoint` | Littéral STRING : endpoint Model Serving (`CAN QUERY` requis). Modèles hébergés : préfixe `databricks-` (ex. `databricks-meta-llama-3-3-70b-instruct`) ; la doc 2026 référence aussi `system.ai.<modèle>` |
-| `request` | STRING (prompt) pour un modèle de fondation/externe ; colonne ou `struct(*)` pour un modèle custom |
-| `returnType` | Optionnel depuis DBR 15.2 ; utile pour les modèles custom (`'FLOAT'`) |
-| `failOnError` | Défaut `true`. `false` → STRUCT **`response`** + **`errorMessage`** (null si succès) ; une erreur hors endpoint fait quand même échouer la requête |
-| `modelParameters` | `named_struct('max_tokens', 100, 'temperature', 0.0)` : **constant**, pas dépendant de la ligne ; `temperature` défaut 0.0 |
-| `responseFormat` | Modèles **chat** seulement : DDL (`'STRUCT<...>'`) ou JSON `text` / `json_object` / `json_schema` → la réponse est une chaîne JSON à parser |
-| `files` | Multimodal : `files => content` (binaire de `read_files`), images JPEG/PNG |
-
-**Fonctions spécialisées** (les plus probables à l'examen)
-| Fonction | Signature | Retour |
-|---|---|---|
-| `ai_analyze_sentiment` | `(content)` | `positive` / `negative` / `neutral` / `mixed` |
-| `ai_classify` | `(content, labels [, options])` | v1.0 legacy : `labels` = `ARRAY('a','b')` (2 à 20) → STRING. v2.x : `labels` = chaîne JSON (2 à 500, avec descriptions, `multilabel`) → VARIANT `response`/`metadata`/`error_message` |
-| `ai_extract` | `(content, labels ou schema [, options])` | v1.0 : `ARRAY('person','location')` → STRUCT. v2.x : schéma JSON (types, imbrication) → VARIANT |
-| `ai_mask` | `(content, labels [, options])` | v1.0 (défaut) : STRING avec `[MASKED]`. v2.0 (Beta, `map('version','2.0')`) : classifieurs (`NAME`, `EMAIL_ADDRESS`…) → VARIANT |
-| `ai_summarize` | `(content [, max_words])` | STRING, 50 mots par défaut (0 = sans limite) |
-| `ai_translate` | `(content, to_lang)` | STRING |
-| `ai_fix_grammar`, `ai_gen(prompt)`, `ai_similarity(a, b)` | — | STRING / score |
-| `ai_parse_document` | `(content [, map('version','2.0')])` | Fichier **BINARY** (`read_files(..., format => 'binaryFile')`, PDF/images/DOCX/PPTX, ≤ 500 pages, ≤ 100 Mo, DBR 17.3+) → VARIANT, souvent suivi de `ai_extract` |
-- Sans `version` : `ai_mask` tourne en **v1.0** ; `ai_classify` / `ai_extract` déduisent la version des types d'entrée (repli **v1.0**) : fixe `version` explicitement en production.
-
-**Prérequis et bonnes pratiques batch**
-- **Pas disponible sur un SQL warehouse Classic** (Pro ou Serverless, ou compute DBR 15.4 LTS+ ; passage annoncé à 17.3 LTS ; 18.2+ recommandé). Workspace dans une **région** supportant Model Serving.
-- Utilisable en SQL, notebooks, **Lakeflow pipelines**, jobs et Structured Streaming. Les AI Functions gèrent **parallélisation, retries et scaling**.
-- **Soumets tout le dataset en une seule requête** (découper en petits lots réduit le débit) ; choisis un modèle hébergé optimisé batch ; `failOnError => false` sur les gros volumes pour garder les succès et rejouer les erreurs.
-- **Coût** : chaque ligne traitée = une inférence. Enrichis dans une **streaming table** (chaque ligne source traitée **une fois**). Une MV avec une fonction non déterministe dans le `SELECT` risque un **recalcul complet** à chaque refresh (la doc sur l'incrémental exclut les fonctions non déterministes ; cas précis d'`ai_query` à vérifier).
-- Suivi des coûts : `system.billing.usage` (catégories `MODEL_SERVING` / `BATCH_INFERENCE` ou `AI_FUNCTIONS` selon la fonction).
-
-```sql
-CREATE OR REFRESH STREAMING TABLE silver_tickets_enriched AS
-SELECT t.*,
-  ai_analyze_sentiment(body) AS sentiment,
-  ai_query('databricks-meta-llama-3-3-70b-instruct',
-           concat('Return the product category of this ticket as one word: ', body),
-           failOnError => false) AS category_raw          -- STRUCT<response, errorMessage>
-FROM STREAM(bronze_tickets) t;
--- Aval : category_raw.response pour les succès, category_raw.errorMessage IS NOT NULL → table de rejeu
-```
+- **Deux familles** : les fonctions spécialisées (`ai_classify`, `ai_extract`, `ai_mask`, `ai_analyze_sentiment`…, modèle géré par Databricks) **à essayer en premier** ; `ai_query` (modèle hébergé, externe ou custom) quand aucune ne convient.
+- `ai_query(endpoint, request [, returnType, failOnError, modelParameters, responseFormat, files])` : `CAN QUERY` sur l'endpoint ; `modelParameters` constants ; `responseFormat` pour les modèles chat. `failOnError => false` → STRUCT `response` + `errorMessage` ; une erreur hors endpoint fait quand même échouer la requête.
+- **Statut au 21/12/2026** : `ai_classify` et `ai_extract` **GA** (11 juin 2026), version déduite des types d'entrée avec repli sur 1.0 ; `ai_mask` en **Public Preview**, v1.0 sans option, v2.0 en Beta. Fixe `version` en production. Tableau complet : [fiche Fonctions IA](03-data-manipulation/05-fonctions-ia.md).
+- **Prérequis** : pas sur SQL warehouse **Classic** ; DBR 15.4 LTS+ (17.3 LTS annoncé, 18.2+ recommandé) ; région supportant Model Serving.
+- **Coût** : une ligne = une inférence. Tout le dataset en **une** requête ; enrichir dans une **streaming table** ; une MV avec une fonction non déterministe risque un recalcul complet. Suivi : `system.billing.usage`.
+- **Qualité d'un agent** (objectif léger, section 4) : `mlflow.genai.evaluate` + juges LLM (`Correctness`, `Safety`, `RetrievalGroundedness`, `Guidelines`…), scorers sur le trafic de production, puis alerte SQL.
+- Exemple complet (streaming table enrichie + table de rejeu des `errorMessage`) : [fiche Fonctions IA](03-data-manipulation/05-fonctions-ia.md#gérer-les-erreurs--failonerror-response-et-errormessage).
 
 ### 6. Expectations : warn, drop, fail, quarantaine
+Détail (règles autorisées, MV de validation, règles en table, event log) : [fiche Expectations](03-data-manipulation/06-expectations.md).
+
 | Action | SQL | Python (`from pyspark import pipelines as dp`) | Ligne invalide | Métriques |
 |---|---|---|---|---|
 | **Warn** (défaut) | `CONSTRAINT c EXPECT (cond)` | `@dp.expect("c", "cond")` | Écrite | Oui |
 | **Drop** | `... ON VIOLATION DROP ROW` | `@dp.expect_or_drop` | Supprimée avant écriture | Oui |
-| **Fail** | `... ON VIOLATION FAIL UPDATE` | `@dp.expect_or_fail` | L'update échoue, **rollback atomique** | **Non** |
-| Groupé | — (plusieurs `CONSTRAINT` séparées par des virgules) | `@dp.expect_all({...})`, `expect_all_or_drop`, `expect_all_or_fail` | Une action pour toutes | — |
+| **Fail** | `... ON VIOLATION FAIL UPDATE` | `@dp.expect_or_fail` | L'update échoue, rollback atomique | **Non** |
 
-- Supporté sur **streaming tables, materialized views et temporary views** d'un pipeline (et MV/ST standalone). **Pas sur les sinks**, ni avec `AUTO CDC FROM SNAPSHOT`, ni sur une table cible de flows `REPLACE WHERE`.
-- Expression : SQL valide évaluée **par ligne** ; pas d'UDF Python custom, pas d'appel à un service externe, pas de sous-requête vers d'autres tables. Noms uniques par dataset.
-- Fail : en mode **triggered**, les autres flows parallèles continuent ; en **continuous**, le flow et ses dépendants s'arrêtent.
-- Contrôles **inter-lignes** (unicité de PK, nombre de lignes) → une **MV de validation** (`GROUP BY pk` → `EXPECT (num_entries = 1) ON VIOLATION FAIL UPDATE`). ⚠️ Elle **ne bloque pas** les autres tables du pipeline : pour bloquer l'aval, mets la validation dans un pipeline séparé et une dépendance de tâche dans un job.
-- Règles réutilisables : table Delta `rules(name, constraint, tag)` + `get_rules(tag)` → `@dp.expect_all_or_drop(get_rules('validity'))` (Python uniquement).
-- Écris des règles **NULL-safe** (`amount IS NOT NULL AND amount > 0`) : la doc ne précise pas comment une règle qui vaut NULL est comptée, et `NOT(NULL)` = NULL casse un flag de quarantaine.
-
-**Quarantaine** (pattern documenté : une table, un flag, deux vues)
-```python
-rules = {"valid_id": "order_id IS NOT NULL", "valid_amount": "amount IS NOT NULL AND amount > 0"}
-quarantine_rules = "NOT({0})".format(" AND ".join(rules.values()))
-
-@dp.table(private=True, partition_cols=["is_quarantined"])
-@dp.expect_all(rules)                                   # warn : tout est gardé, chaque règle est mesurée
-def orders_quarantine():
-    return spark.readStream.table("bronze_orders").withColumn("is_quarantined", F.expr(quarantine_rules))
-
-@dp.temporary_view
-def valid_orders():   return spark.read.table("orders_quarantine").filter("is_quarantined = false")
-
-@dp.temporary_view
-def invalid_orders(): return spark.read.table("orders_quarantine").filter("is_quarantined = true")
-```
-- Variante à deux tables : `expect_all_or_drop(rules)` sur la silver + une table qui lit la même source avec `where(quarantine_rules)` (deux lectures de la source).
-
-**Métriques dans l'event log**
-```sql
-SELECT e.dataset, e.name, SUM(e.passed_records) AS passed, SUM(e.failed_records) AS failed
-FROM (SELECT explode(from_json(details:flow_progress:data_quality:expectations,
-        'array<struct<name:string, dataset:string, passed_records:int, failed_records:int>>')) AS e
-      FROM event_log('<pipeline-id>') WHERE event_type = 'flow_progress')
-GROUP BY ALL;
--- Lignes supprimées : details:flow_progress.data_quality.dropped_records
-```
-- L'event log se lit avec `event_log(pipeline_id)` ou en le **publiant dans UC** (réglage `event_log` du pipeline). Détails : fiche [04](04-monitoring-alerting.md).
-
-**Expectations vs contraintes Delta**
-| | Expectation (pipeline) | `CHECK` / `NOT NULL` Delta | `PRIMARY KEY` / `FOREIGN KEY` |
-|---|---|---|---|
-| Portée | Datasets Lakeflow | Toute écriture sur la table | Informative |
-| Ligne invalide | Warn / drop / fail selon l'action | **Toute la transaction échoue** | Rien, jamais appliquée |
-| Métriques | Event log | Non | — |
-| Bonus | — | `ADD CONSTRAINT` vérifie l'existant | `RELY` : l'optimiseur peut supprimer un `DISTINCT` ou une jointure inutile (warehouse Pro/Serverless) ; résultats faux si la donnée viole la clé |
+- Supporté sur streaming tables, MV et vues temporaires ; **pas** sur les sinks, ni `AUTO CDC FROM SNAPSHOT`, ni une cible de flows `REPLACE WHERE`. `expect_all*` (dict de règles) : Python seulement.
+- Expression SQL **par ligne** : pas d'UDF Python, pas d'appel externe, pas de sous-requête. Contrôles inter-lignes → **MV de validation**, qui ne bloque pas les autres tables : pour bloquer l'aval, deux pipelines et une dépendance de tâche dans un job.
+- **Quarantaine** : une table avec `@dp.expect_all(rules)` (warn) + colonne `is_quarantined = NOT(règles)` + vues valide et invalide (lab, étape 11). Règles **NULL-safe** (`amount IS NOT NULL AND amount > 0`).
+- Métriques : `event_log(pipeline_id)`, événements `flow_progress`, `details:flow_progress.data_quality` (`expectations`, `dropped_records`).
+- Contrainte Delta `CHECK` : toute la transaction échoue. `PRIMARY KEY` / `FOREIGN KEY` : informatives ; `RELY` laisse l'optimiseur supprimer un `DISTINCT` ou une jointure (résultats faux si la donnée viole la clé).
 
 ## Mind map
 ```mermaid
 mindmap
   root((Data Manipulation))
-    Fenetres
-      Ranking sans frame
+    Fenêtres
+      Ranking sans cadre
       ORDER BY donne RANGE
-      ROWS lignes RANGE valeurs
-      last_value piege
-      QUALIFY apres fenetre
-      Sessionisation lag sum
+      ROWS lignes, RANGE valeurs
+      last_value regarde en arrière
+      QUALIFY après la fenêtre
+      Sessions lag flag sum
     Jointures
-      Semi anti NOT EXISTS
-      Broadcast sort merge
-      AQE skew jointures
-      RANGE_JOIN bin size
-      As of QUALIFY
-    Agregations
+      Semi anti et piège NOT IN
+      Broadcast ou sort-merge
+      AQE contre le skew
+      RANGE_JOIN et bin size
+      As-of borné puis QUALIFY
+    Agrégations
       ROLLUP CUBE GROUPING SETS
-      grouping id sous total
-      PIVOT UNPIVOT
-      max_by derniere valeur
+      grouping égal 1 = sous-total
+      PIVOT et UNPIVOT
+      max_by dernière valeur
       transform filter aggregate
     VARIANT
-      try_parse_json
-      chemin sensible casse
+      try_parse_json sans crash
+      Chemins sensibles à la casse
       try_variant_get
-      variant_explode LATERAL
-      pas de GROUP BY
-      shredding DBR 17.3
+      variant_explode avec LATERAL
+      Caster avant GROUP BY
+      Shredding dès DBR 17.3
     Fonctions IA
-      ai_query endpoint
-      failOnError response errorMessage
-      ai_classify ai_extract ai_mask
-      pas de warehouse Classic
-      streaming table une fois
+      Spécialisée d'abord
+      ai_query et failOnError
+      Pas de warehouse Classic
+      Streaming table, une inférence
+      Qualité agent, juges MLflow
     Expectations
-      warn drop fail
-      fail sans metriques
-      quarantaine flag deux vues
-      event log flow_progress
+      Warn Drop Fail
+      Fail sans métriques
+      Quarantaine flag deux vues
+      Event log flow_progress
 ```
 
 ## Cheat codes
-- **« ORDER BY dans OVER = RANGE caché »** : un cumul additionne les ex aequo ensemble ; pour ligne à ligne, écris `ROWS`.
-- **« last_value regarde dans le rétro »** : sans `UNBOUNDED FOLLOWING`, il renvoie la ligne courante.
-- **« Ranking = pas de frame »** : `row_number`, `rank`, `dense_rank` refusent `ROWS/RANGE`.
-- **« Lag, flag, sum »** : la recette de sessionisation (écart > seuil → 1 → cumul = id de session).
-- **« QUALIFY = HAVING des fenêtres »**.
-- **« NOT IN + NULL = vide »** : préfère `LEFT ANTI` / `NOT EXISTS`.
-- **« BETWEEN dans un ON → RANGE_JOIN »** ; **« Skew de join → AQE, skew de groupBy → salt »**.
-- **« ROLLUP = escalier, CUBE = tout, GROUPING SETS = à la carte »** ; **grouping() = 1 → sous-total**.
-- **« TFA » = Transform, Filter, Aggregate** : les tableaux sans `explode`.
-- **« VARIANT : la casse compte, l'étoile non »** : chemins sensibles à la casse, `[*]` interdit.
-- **« try_ = NULL au lieu de crash »** : `try_parse_json`, `try_variant_get`, `try_cast`.
-- **« Absent = NULL, faux type = erreur »** pour `::` et `variant_get`.
-- **« Variant ne se groupe pas »** : `GROUP BY`, `ORDER BY`, `DISTINCT`, partition, cluster → cast d'abord.
-- **« Shred 17.3, skip 18.1 »** : versions du shredding et du data skipping sur variant.
-- **« Spécialisée d'abord, ai_query ensuite »** ; **« Classic = pas d'IA »**.
-- **« failOnError false → R & E »** : `response` et `errorMessage`.
-- **« IA en ST : une ligne, une inférence »** ; **« Tout le dataset, une requête »**.
-- **« W-D-F »** : Warn garde, Drop jette, Fail bloque (et Fail ne mesure rien).
-- **« Quarantaine = 1 table, 1 flag, 2 vues »** avec `expect_all` (warn).
-- **« CHECK = tout ou rien, PK = déco (sauf RELY pour l'optimiseur) »**.
+- **« ORDER BY dans OVER = RANGE caché »**
+  Un cumul avec `ORDER BY` additionne les ex aequo ensemble ; pour un cumul ligne à ligne, écris `ROWS`.
+- **« last_value regarde dans le rétro »**
+  Sans `UNBOUNDED FOLLOWING`, le cadre s'arrête à la ligne courante : `last_value` la renvoie.
+- **« Lag, flag, sum »**
+  La recette de sessionisation dans l'ordre : écart avec la ligne d'avant, 1 si l'écart dépasse le seuil, somme cumulée = id de session.
+- **« NOT IN + NULL = vide »**
+  Un seul `NULL` dans la sous-requête et `NOT IN` ne renvoie rien : écris `LEFT ANTI` ou `NOT EXISTS`.
+- **« ROLLUP = escalier, CUBE = tout, GROUPING SETS = à la carte »**
+  `ROLLUP` descend la hiérarchie (N+1 niveaux), `CUBE` croise tout (2^N), `GROUPING SETS` prend ce qu'on liste.
+- **« VARIANT : la casse compte, l'étoile non »**
+  `payload:Customer` ≠ `payload:customer`, et `[*]` n'existe pas sur un VARIANT (→ `variant_explode`).
+- **« Warn garde, Drop jette, Fail bloque… et Fail ne raconte rien »**
+  Les trois actions d'une expectation ; seul fail n'écrit aucune métrique dans l'event log.
+- **« Quarantaine : 1 table, 1 flag, 2 vues »**
+  `expect_all` (warn) garde tout et mesure, le flag `is_quarantined` trie, deux vues servent l'aval.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| N+1 / 2^N | Ensembles produits par `ROLLUP` / `CUBE` sur N colonnes | Escalier / toutes les combinaisons |
+| 30 Mo | Seuil de l'AQE pour convertir un sort-merge en broadcast | — |
+| 5 × médiane et > 256 Mo | Partition considérée comme skewée par l'AQE | Les deux conditions à la fois |
+| p90, p99 / 10, p99,9 / 100 | Bin size sur des intervalles de longueur skewée : le max des trois | — |
+| Base 0 / base 1 | `arr[0]` et `payload:items[0]` / `element_at(arr, 1)` | — |
+| DBR 10.4 LTS | `QUALIFY`, `session_window` | — |
+| DBR 12.2 LTS | `UNPIVOT`, `GROUP BY ALL` | — |
+| DBR 15.3 | Type `VARIANT` et ses fonctions ; `singleVariantColumn` JSON | — |
+| DBR 15.4 LTS | Tables Delta avec `VARIANT` ; minimum des AI Functions | — |
+| DBR 16.4 | `singleVariantColumn` pour CSV et XML | — |
+| DBR 17.3 | Variant shredding ; `ai_parse_document` ; futur minimum des AI Functions | « Shred 17.3 » |
+| DBR 18.1 | Stats et data skipping sur variant ; `max_by(x, ord, n)` | « Skip 18.1 » |
+| DBR 18.2+ | Version recommandée pour les AI Functions | — |
+| 128 Mio | Taille max d'une valeur `VARIANT` (16 Mio en DBR ≤ 17.1) | — |
+| 16 Mo | Au-delà, enregistrement corrompu à l'ingestion `singleVariantColumn` | — |
+| 2 à 20 / 2 à 500 | Labels de `ai_classify` v1.0 / v2.x | — |
+| 500 pages, 100 Mo | Limites de `ai_parse_document` | — |
+| 50 mots | Longueur par défaut de `ai_summarize` | — |
+| 0.0 | `temperature` par défaut dans `modelParameters` | — |
+| 11 juin 2026 | GA de `ai_classify` et `ai_extract` | — |
+| 15 min, 20 scorers | Monitoring de production MLflow : fréquence par défaut, scorers max par expérience | — |
 
 ## Pièges d'examen
 **Fenêtres**
 - Cumul avec `ORDER BY` seul sur des clés en double : les ex aequo reçoivent le **même** total (cadre `RANGE`).
 - `last_value` sans cadre explicite pour « la dernière valeur » ; fenêtre dans `WHERE` (→ `QUALIFY`) ; `RANK` pour dédoublonner (garde les ex aequo).
+- Ajouter `ROWS BETWEEN …` à `row_number()` / `rank()` : erreur, le ranking refuse le cadre.
 
 **Jointures et agrégations**
 - `NOT IN (SELECT ...)` sur une colonne nullable : 0 ligne → `LEFT ANTI` / `NOT EXISTS`.
 - Hint `SKEW` : retiré, l'AQE gère le skew des **jointures** ; un `groupBy` skewé demande du salting.
+- Nested loop sur un `BETWEEN` : augmenter `spark.sql.shuffle.partitions` ne change rien → `RANGE_JOIN`.
 - Broadcaster le côté préservé d'un `LEFT JOIN` : hint ignoré. Range join sur types différents (INT/BIGINT, DECIMAL d'échelles différentes) : pas d'optimisation.
 - `coalesce(col, 'TOTAL')` après `ROLLUP` avec des NULL réels → `grouping()` ; `collect_list` supposé ordonné ; `aggregate(arr, 0, ...)` sur des DOUBLE → accumulateur INT, erreur.
 
 **VARIANT**
 - JSON en `STRING` + `regexp_extract`, ou `STRUCT` figé pour des formes changeantes : la réponse attendue est **VARIANT**.
 - `payload:UserId` pour `userId` → **NULL silencieux** ; `payload:items[*]` → non supporté ; `payload:x IS NULL` pour un `null` JSON → faux (`is_variant_null`).
+- Confondre « absent » et « mauvais type » : chemin absent → `NULL`, mauvais type → erreur avec `::` / `variant_get`, `NULL` seulement avec `try_*`.
 - `GROUP BY payload:country`, `CLUSTER BY (payload)`, `DISTINCT` : interdits → cast ou colonne typée.
 - `parse_json` sur une source sale dans un pipeline : une ligne malformée fait échouer le batch → `try_parse_json` + expectation `payload IS NOT NULL`.
 - Croire que le shredding réécrit l'existant : seulement les nouvelles écritures, sauf `REORG ... APPLY (SHRED VARIANT)`.
 
 **Fonctions IA**
 - UDF Python + `requests` au lieu d'`ai_query` (natif, gouverné, parallélisé, retries) ; `ai_query` sur warehouse **Classic** : indisponible.
+- `ai_query` choisi alors qu'une fonction spécialisée couvre la tâche : la doc recommande la spécialisée d'abord.
+- Croire que `failOnError => false` renvoie un `NULL` muet : c'est un STRUCT avec `errorMessage`.
 - `modelParameters` calculés par ligne (doivent être constants) ; `responseFormat` sur un modèle non-chat ; lots manuels de 1 000 lignes (moins de débit).
 - `ai_query` dans une MV qui recalcule tout l'historique : coût répété → streaming table.
+- Dire « v1.0 par défaut » pour `ai_classify` / `ai_extract` : la version est déduite des types d'entrée (repli 1.0) ; seul `ai_mask` tourne en v1.0 sans option.
 
 **Expectations**
 - `DROP ROW` quand il faut **conserver** les lignes (→ quarantaine) ; `FAIL UPDATE` pour un contrôle non bloquant (→ warn) ; chercher les métriques d'un `FAIL` (il n'y en a pas).
 - Croire qu'une MV de validation en échec bloque les autres tables du pipeline ; expectation avec sous-requête vers une autre table ou UDF Python.
-- `CHECK` Delta en espérant rejeter seulement la ligne fautive : toute la transaction échoue.
+- `CHECK` Delta en espérant rejeter seulement la ligne fautive : toute la transaction échoue. `PRIMARY KEY` supposée appliquée : elle est informative (seul `RELY` sert à l'optimiseur).
 
 ## Lab guidé
 **Objectif (75–90 min, Databricks Free Edition, serverless)** : JSON brut → VARIANT → silver typée → fenêtres et sessionisation → agrégations multi-niveaux → range join → fonctions IA → pipeline avec expectations et quarantaine.
@@ -522,7 +372,7 @@ SELECT count(*) FROM silver_events e LEFT ANTI JOIN promos p ON e.ts >= p.start_
 ```
 *Observation* : cherche `RangeJoin` (ou un `BroadcastNestedLoopJoin` si la table est si petite que le broadcast l'emporte : sur de vraies volumétries, c'est la différence entre minutes et heures). L'anti join compte les événements hors promo. Ouvre le **query profile** de la requête pour voir la stratégie choisie.
 
-**10. Fonctions IA (8 min)** — Free Edition : Model Serving existe avec des limites (nombre d'endpoints, pas de GPU, pas de provisioned throughput, certains modèles absents) ; la disponibilité des Foundation Model APIs et des AI Functions n'y est **pas documentée** (à vérifier). Va dans **Serving** : si un endpoint `databricks-...` pay-per-token apparaît, lance :
+**10. Fonctions IA (8 min)** — Free Edition : Model Serving existe avec des limites (nombre d'endpoints, pas de GPU, pas de provisioned throughput, certains modèles absents) ; la page des limites ne mentionne ni les Foundation Model APIs ni les AI Functions. Va donc dans **Serving** : si un endpoint `databricks-...` pay-per-token apparaît, lance :
 ```sql
 CREATE OR REPLACE TEMP VIEW tickets AS SELECT * FROM VALUES
   (1, 'The app crashes every time I pay, I want a refund now!'),
@@ -761,7 +611,7 @@ A micro-batch contains: row 1 `(id=1, email=NULL, amount=10)`, row 2 `(id=2, ema
 <details><summary>Réponse</summary><code>QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC, &lt;clé de départage&gt; DESC) = 1</code>. <code>RANK</code> garderait plusieurs lignes en cas d'ex aequo.</details>
 
 ## Sources
-- Guide officiel : https://www.databricks.com/learn/certification/data-engineer-professional (objectifs section 3, question d'exemple VARIANT)
+- Guide officiel (PDF du 9 oct. 2026) : https://www.databricks.com/sites/default/files/2026-10/Databricks-Certified-Data-Engineer-Professional-Exam-Guide-9-Oct-2026.pdf (objectifs section 3, objectif « AI agent quality » de la section 4, question d'exemple VARIANT)
 - Fenêtres : https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-window.html (cadres, `IGNORE NULLS`) · https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.Window.html · https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-window-functions (ranking sans cadre)
 - Jointures : https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints (hints, priorité) · https://docs.databricks.com/aws/en/optimizations/range-join (range join, bin size, auto en DBSQL) · https://docs.databricks.com/aws/en/archive/legacy/skew-join (hint `SKEW` retiré)
 - Agrégations / MV : https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-unpivot · https://docs.databricks.com/aws/en/ldp/incremental-refresh (fonctions non déterministes, QUALIFY, fenêtres)
@@ -774,7 +624,9 @@ A micro-batch contains: row 1 `(id=1, email=NULL, amount=10)`, row 2 `(id=2, ema
 - Fonctions IA :
   - https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query (signature, `failOnError`, `responseFormat`, prérequis)
   - https://docs.databricks.com/aws/en/large-language-models/ai-query (batch, nommage) · https://docs.databricks.com/aws/en/large-language-models/ai-functions (liste, facturation, Lakeflow)
-  - https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_classify · `.../ai_extract` · `.../ai_mask` · `.../ai_summarize` · `.../ai_analyze_sentiment` · `.../ai_translate` · `.../ai_gen` · `.../ai_parse_document`
+  - https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_classify · `.../ai_extract` · `.../ai_mask` · `.../ai_summarize` · `.../ai_analyze_sentiment` · `.../ai_translate` · `.../ai_gen` · `.../ai_parse_document` (statut, version par défaut, DBR minimum)
+  - https://docs.databricks.com/aws/en/release-notes/product/2026/june (`ai_classify` et `ai_extract` GA, 11 juin 2026)
+- Qualité des agents : https://docs.databricks.com/aws/en/mlflow3/genai/eval-monitor/concepts/eval-harness · https://docs.databricks.com/aws/en/mlflow3/genai/eval-monitor/concepts/judges/ · https://docs.databricks.com/aws/en/mlflow3/genai/eval-monitor/production-monitoring
 - Expectations : https://docs.databricks.com/aws/en/ldp/expectations · https://docs.databricks.com/aws/en/ldp/expectation-patterns (quarantaine, PK, règles stockées) · https://docs.databricks.com/aws/en/ldp/monitor-event-logs (métriques, `dropped_records`)
 - Contraintes : https://docs.databricks.com/aws/en/sql/user/queries/query-optimization-constraints (`RELY`)
 - Free Edition : https://docs.databricks.com/aws/en/getting-started/free-edition-limitations

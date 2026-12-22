@@ -1,15 +1,16 @@
 # Les agrégations avancées et les fonctions d'ordre supérieur — Databricks DE Professional
-> Fiche détaillée du sujet « Agregations » de la mind map de [03 — Data Manipulation](../03-data-manipulation.md). Section(s) du guide officiel : **Section 3 — Data Manipulation** (« Apply advanced data transformations, including window functions, joins, and aggregations, using Spark SQL and PySpark to process large datasets »).
+> Fiche détaillée du sujet « Agrégations » de la mind map de [03 — Data Manipulation](../03-data-manipulation.md). Section(s) du guide officiel : **Section 3 — Data Manipulation** (« Apply advanced data transformations, including window functions, joins, and aggregations, using Spark SQL and PySpark to process large datasets »).
 
 ## L'essentiel en 5 lignes
-- `ROLLUP(a, b)` = `GROUPING SETS ((a, b), (a), ())` → **N+1** niveaux ; `CUBE(a, b)` = toutes les combinaisons → **2^N** ; `GROUPING SETS` = à la carte.
-- `grouping(col)` = **1** sur une ligne où `col` est agrégée (sous-total), 0 sinon ; `grouping_id()` = bitmap, **1re colonne = bit de poids fort** (BIGINT). `coalesce(col, 'TOTAL')` confond sous-totaux et vrais `NULL`.
-- `PIVOT (agg FOR col IN (littéraux))` : valeurs **littérales** obligatoires (`NON_LITERAL_PIVOT_VALUES`) ; `UNPIVOT` (DBR **12.2 LTS+**) exclut les `NULL` par défaut (`EXCLUDE NULLS`).
-- `max_by(x, ord)` = valeur de `x` sur la ligne où `ord` est max (ex aequo → non déterministe ; forme top-N `max_by(x, ord, n)` en DBR **18.1+**) ; `count_if`, `FILTER (WHERE ...)`, `collect_list` **sans ordre garanti**.
-- Ordre supérieur : `transform`, `filter`, `aggregate` (= `reduce`, accumulateur du **type de `start`**), `exists`, `forall`, `zip_with` : traitement des tableaux **sans `explode` ni UDF**.
+- **Principe** : une seule requête peut produire plusieurs niveaux d'agrégation ; il faut ensuite reconnaître chaque niveau et traiter les tableaux sans les exploser.
+- `ROLLUP(a, b)` = N+1 niveaux en escalier ; `CUBE` = 2^N combinaisons ; `GROUPING SETS` = niveaux choisis à la carte.
+- `grouping(col)` vaut 1 sur une ligne de sous-total ; `coalesce(col, 'TOTAL')` confond les sous-totaux et les vrais `NULL`.
+- `PIVOT` exige des valeurs littérales ; `UNPIVOT` exclut les `NULL` par défaut ; `max_by(x, ts)` donne la dernière valeur sans fenêtre.
+- `transform`, `filter`, `aggregate` traitent un tableau sans `explode` ni UDF ; le type de `start` fixe celui de l'accumulateur.
 
-## ROLLUP CUBE GROUPING SETS
+## ROLLUP, CUBE et GROUPING SETS : plusieurs niveaux en une requête
 ### Équivalences
+
 | Écriture | Ensembles de regroupement | Nombre |
 |---|---|---|
 | `GROUP BY ROLLUP(region, product)` = `GROUP BY region, product WITH ROLLUP` | `(region, product)`, `(region)`, `()` | N+1 = 3 |
@@ -31,11 +32,10 @@ ORDER BY region NULLS LAST, product NULLS LAST;
 ```python
 df.rollup("region", "product").agg(F.sum("amount").alias("revenue"))
 df.cube("region", "product").agg(F.sum("amount").alias("revenue"))
-# GROUPING SETS : pas de méthode DataFrame dédiée dans l'API classique -> spark.sql(...)
-# (Spark 4 ajoute DataFrame.groupingSets, à vérifier selon la version DBR)
+# GROUPING SETS : passer par spark.sql(...) (forme sûre sur tous les runtimes)
 ```
 
-## grouping id sous total
+## Reconnaître un sous-total : grouping() et grouping_id()
 ### grouping()
 ```sql
 SELECT CASE WHEN grouping(region) = 1 THEN 'ALL REGIONS' ELSE coalesce(region, 'UNKNOWN') END AS region_label,
@@ -59,7 +59,7 @@ GROUP BY ROLLUP(region, product);
 - Usage : filtrer un niveau (`HAVING grouping_id() = 1`), ou trier les niveaux dans un rapport. Une MV gold peut stocker tous les niveaux avec une colonne `level = grouping_id()`.
 - PySpark : `F.grouping("region")`, `F.grouping_id()` dans un `.agg(...)` après `rollup` / `cube`.
 
-## PIVOT UNPIVOT
+## PIVOT et UNPIVOT : passer des lignes aux colonnes
 ### PIVOT (lignes → colonnes)
 ```sql
 SELECT * FROM (SELECT year, region, quarter, sales FROM gold.sales)
@@ -92,8 +92,9 @@ UNPIVOT ((sales, cost) FOR quarter IN ((q1_sales, q1_cost) AS Q1, (q2_sales, q2_
 - `unpivot_column` est un `STRING` ; chaque `value_column` prend le type commun des colonnes listées (`UNPIVOT_VALUE_DATA_TYPE_MISMATCH` si incompatible).
 - PySpark (3.4+) : `df.unpivot(["year", "region"], ["q1", "q2"], "quarter", "sales")`, alias `melt`.
 
-## max_by derniere valeur
+## max_by et les autres agrégats utiles
 ### Fonctions d'agrégation utiles
+
 | Besoin | SQL | Remarque |
 |---|---|---|
 | Valeur liée au max / min | `max_by(status, ts)`, `min_by(status, ts)` | Ex aequo sur `ts` → non déterministe ; aussi utilisable en fenêtre (`OVER`) |
@@ -120,8 +121,9 @@ FROM bronze.order_events GROUP BY order_id;
 - `max_by(struct(*), ts)` vs `row_number` : même résultat logique ; `max_by` évite le tri par partition de la fenêtre, mais n'a pas de clé de départage intégrée (mets-la dans `ord` : `max_by(struct(*), struct(ts, seq))`).
 - Dans une **MV incrémentale** : `GROUP BY` supporté ; `HAVING` supporté mais plus lent ; `SUM`/`AVG` sur `FLOAT`/`DOUBLE` peuvent forcer un refresh complet → caster en `DECIMAL` (doc *incremental refresh*). Voir [06 — Materialized views](../09-data-modeling/06-materialized-views.md).
 
-## transform filter aggregate
+## Les fonctions d'ordre supérieur : transform, filter, aggregate
 ### Fonctions d'ordre supérieur (lambda)
+
 | Fonction | Signature | Exemple | Résultat |
 |---|---|---|---|
 | `transform` | `(arr, x -> f)` ou `(arr, (x, i) -> f)` | `transform(array(1,2,3), x -> x * 10)` | `[10, 20, 30]` |
@@ -171,6 +173,7 @@ df.select("order_id",
 | `inline(array<struct>)` | supprimée | une colonne par champ du struct |
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil |
 |---|---|
 | Sous-totaux hiérarchiques (année → mois → jour) | `ROLLUP` |
@@ -262,6 +265,9 @@ Celui de `start` (et le résultat aussi, sauf si une fonction `finish` est fourn
 
 `explode` supprime les lignes dont le tableau est vide ou `NULL` ; `explode_outer` les garde avec une valeur `NULL`.
 </details>
+
+## Points non confirmés
+- La référence PySpark actuelle liste `DataFrame.groupingSets` ; la version de Databricks Runtime qui l'expose n'est pas documentée côté Databricks.
 
 ## Sources
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-groupby — `ROLLUP`, `CUBE`, `GROUPING SETS`, N+1 / 2^N, produit croisé, `GROUP BY ALL` (12.2 LTS+), `FILTER`

@@ -2,14 +2,19 @@
 > Fiche détaillée du sujet « Choix moteur » de la mind map de [01 — Code Python & SQL](../01-code-python-sql.md). Section(s) du guide officiel : **Section 1 — Developing Code for Data Processing using Python and SQL**, objectif « Choose between Spark Structured Streaming and Apache Spark™ Declarative Pipelines for scalable ETL given operational constraints ».
 
 ## L'essentiel en 5 lignes
-- **Spark Declarative Pipelines (SDP)** = moteur déclaratif open source (ex-DLT) ; sur Databricks il s'appelle **Lakeflow Spark Declarative Pipelines** (« Lakeflow Pipelines ») et ajoute AUTO CDC, expectations gérées, event log, MV incrémentales serverless, serverless géré.
-- **Structured Streaming** = API impérative : on écrit la requête, on choisit le checkpoint, le trigger, le sink, on gère le cycle de vie et les redémarrages (via un Job).
-- Règle d'examen : « minimum de code, qualité + CDC + lineage gérés, opérations simples, équipe SQL » → **SDP** ; « contrôle explicite, état custom (`transformWithState`), sink arbitraire, code Spark existant » → **Structured Streaming dans un Job**.
-- Les deux partagent le **même moteur** Structured Streaming (une streaming table = une requête streaming gérée) : mêmes watermarks, mêmes sémantiques d'état, mêmes contraintes serverless (`availableNow`, pas de `processingTime`).
-- AUTO CDC, expectations à la Databricks et l'event log Databricks **n'existent pas** dans Apache Spark Declarative Pipelines open source.
+- Principe : même moteur, deux styles. SDP déclare le résultat et gère l'exploitation ; Structured Streaming donne le contrôle explicite de tout.
+- Lakeflow Spark Declarative Pipelines ajoute à Apache SDP open source : AUTO CDC, expectations gérées, event log, MV incrémentales serverless.
+- Énoncé « minimum de code, qualité et CDC gérés, équipe SQL » → **SDP**.
+- Énoncé « checkpoint et trigger explicites, sink arbitraire, code Spark existant » → **Structured Streaming dans un Job**.
+- Mêmes watermarks, mêmes sémantiques d'état, mêmes limites serverless : `availableNow` oui, `processingTime` non.
 
-## SDP declaratif gere
+## SDP : le déclaratif géré
+- **Spark Declarative Pipelines (SDP)** = moteur déclaratif open source (ex-DLT). Sur Databricks : **Lakeflow Spark Declarative Pipelines** (« Lakeflow Pipelines »), avec serverless géré en plus.
+- **Structured Streaming** = API impérative : on écrit la requête, on choisit checkpoint, trigger et sink, on gère cycle de vie et redémarrages (via un Job).
+- Une streaming table est une requête Structured Streaming gérée : le moteur sous-jacent est le même.
+
 ### Ce que le moteur gère à ta place
+
 | Responsabilité | En SDP (Lakeflow Pipelines) | En Structured Streaming (Job) |
 |---|---|---|
 | Ordre d'exécution | **DAG inféré** des dépendances entre datasets | Ordonnancement manuel (tâches de job) |
@@ -33,15 +38,16 @@
 ### Limites à connaître
 - Une table appartient à **une seule** pipeline ; pas de `CLONE` sur ST / MV.
 - Contrôle limité sur le checkpoint (pas de chemin choisi ; reset via full refresh ou `reset_checkpoint_selection`).
-- État personnalisé avancé (timers, TTL, plusieurs variables d'état par clé) : non exposé de manière déclarative (à vérifier pour `transformWithState` dans un flow de pipeline).
+- État personnalisé avancé (timers, TTL, plusieurs variables d'état par clé) : pas d'opérateur déclaratif ; `transformWithState` s'utilise dans un **flow Python** du pipeline, mais checkpoint et cycle de vie restent gérés par le pipeline.
 - `pipelines.trigger.interval` uniquement en mode continu.
-- AUTO CDC exige serverless ou édition **Pro / Advanced** ; expectations exigent au moins **Advanced** sur classic (à vérifier selon la grille d'éditions).
+- Éditions sur classic : **Core** = ingestion streaming ; **Pro** = Core + CDC (AUTO CDC) ; **Advanced** (défaut) = Pro + expectations. Serverless = toutes les fonctionnalités.
 
-## Structured Streaming custom
+## Structured Streaming : le contrôle explicite
 ### Quand c'est la bonne réponse
+
 | Besoin | Pourquoi Structured Streaming |
 |---|---|
-| État arbitraire : sessions par inactivité, timers, TTL, plusieurs états par clé | **`transformWithState`** (DBR 16.2+) |
+| État arbitraire (sessions par inactivité, timers, TTL) **avec** contrôle du checkpoint et du cycle de vie | **`transformWithState`** (DBR 16.2+) dans une requête dont on maîtrise tout |
 | Contrôle explicite du checkpoint, du trigger, du cycle de vie | `checkpointLocation`, `.trigger(...)`, `query.stop()`, `awaitTermination()` |
 | Sink non géré (API REST, base externe, plusieurs tables par lot) | `foreachBatch` / `foreach` |
 | Code Spark streaming existant à migrer tel quel | Pas de réécriture déclarative |
@@ -49,6 +55,7 @@
 | Pipeline partagé entre plusieurs propriétaires de tables | Pas de contrainte « une table = une pipeline » |
 
 ### `transformWithState` en bref
+
 | Point | Règle |
 |---|---|
 | Versions | DBR **16.2+** ; standard access mode : Python 16.3+, Scala 17.3 LTS+ ; serverless : **environment version ≥ 4** |
@@ -61,6 +68,7 @@
 | Remplace | `mapGroupsWithState` / `flatMapGroupsWithState` |
 | Real-time mode | `transformWithState` (pas la version Pandas), DBR 17.3 LTS+ |
 | Lecture de l'état | Reader `statestore` (batch, debug) |
+| Dans un pipeline | Utilisable dans un flow Python de Lakeflow Pipelines (traitement asynchrone : canal PREVIEW) |
 
 ```python
 from pyspark.sql.streaming import StatefulProcessor, StatefulProcessorHandle
@@ -97,7 +105,7 @@ class Sessionizer(StatefulProcessor):
    .trigger(availableNow=True)
    .toTable("main.silver.sessions"))
 ```
-- Esquisse pédagogique : la signature exacte de `handleInputRows` / `handleExpiredTimer` varie selon les versions (à vérifier dans la doc de la version cible).
+- Esquisse pédagogique : se reporter à la doc `transformWithState` de la version cible pour la signature exacte de `handleInputRows` / `handleExpiredTimer`.
 
 ### Ce que tu dois gérer toi-même
 - Un **checkpoint par requête** dans un volume UC, jamais partagé, jamais supprimé à la légère.
@@ -153,13 +161,14 @@ def apply_cdc(batch_df, batch_id):
 - La version déclarative obtient tout cela d'AUTO CDC, des expectations et du pipeline ; en contrepartie, moins de contrôle sur l'exécution.
 
 ## Contraintes opérationnelles qui tranchent
+
 | Contrainte de l'énoncé | Moteur | Raison |
 |---|---|---|
 | « Équipe SQL, le moins de code possible » | SDP | `CREATE OR REFRESH STREAMING TABLE` |
 | « Données de qualité suivies et mesurées » | SDP | Expectations + event log |
 | « SCD Type 2 sur un flux CDC » | SDP | AUTO CDC |
 | « Agrégat gold toujours exact malgré corrections tardives » | SDP (MV) | Recalcul incrémental |
-| « Sessionisation avec timer d'inactivité et TTL » | Structured Streaming | `transformWithState` |
+| « Sessionisation avec timer d'inactivité et TTL, checkpoint maîtrisé » | Structured Streaming | `transformWithState` + contrôle explicite |
 | « Choisir où est le checkpoint et quand arrêter la requête » | Structured Streaming | Contrôle explicite |
 | « Appeler une API externe par micro-batch » | Structured Streaming (`foreachBatch`) ou SDP `foreach_batch_sink` (Preview) | Code arbitraire |
 | « Écrire vers Kafka depuis le pipeline » | SDP (`create_sink`) ou Structured Streaming | Les deux |
@@ -174,6 +183,7 @@ def apply_cdc(batch_df, batch_id):
 - Coût : un pipeline **triggered** lancé par un job planifié est généralement moins cher qu'un stream permanent ; un continu (pipeline ou job continuous) garde le compute allumé.
 
 ## Tableaux de comparaison / de décision
+
 | Critère | Lakeflow SDP | Structured Streaming (Job) |
 |---|---|---|
 | Style | Déclaratif (quoi) | Impératif (comment) |
@@ -182,14 +192,15 @@ def apply_cdc(batch_df, batch_id):
 | DAG multi-tables | Automatique | Tâches de job |
 | CDC SCD 1/2 | AUTO CDC | `foreachBatch` + `MERGE` |
 | Qualité | Expectations | Code maison |
-| État custom | Non (opérateurs standard) | `transformWithState` |
+| État custom | `transformWithState` dans un flow Python (checkpoint géré) | `transformWithState`, contrôle complet |
 | Sinks | Tables gérées, `create_sink`, `foreach_batch_sink` (Preview) | Tout sink, `foreachBatch`, `foreach` |
 | Agrégats exacts sur historique | MV incrémentale | État + watermark, ou recalcul batch |
 | Opérations | Full refresh, refresh selection, event log | À construire |
 
 ## Pièges d'examen
 - Choisir Structured Streaming « parce que c'est plus performant » : le moteur est le même ; le choix porte sur le contrôle vs la gestion.
-- Choisir SDP pour une sessionisation avec timers et TTL : c'est `transformWithState`.
+- Croire que SDP interdit l'état custom : `transformWithState` s'utilise aussi dans un flow Python de pipeline. Structured Streaming reste la réponse quand l'énoncé exige de maîtriser checkpoint, trigger et cycle de vie.
+- AUTO CDC sur une pipeline classic en édition Core, ou expectations hors édition Advanced : refusé.
 - Choisir AUTO CDC dans un projet Apache Spark open source : Databricks uniquement.
 - Croire qu'un pipeline donne le choix du chemin de checkpoint : non, géré.
 - `processingTime` dans un job serverless : refusé.
@@ -257,7 +268,8 @@ Lakeflow Pipelines : streaming table Auto Loader, expectations, AUTO CDC `STORED
 - https://docs.databricks.com/aws/en/ldp/cdc — AUTO CDC non supporté par Apache Spark Declarative Pipelines
 - https://docs.databricks.com/aws/en/ldp/pipeline-mode — triggered / continu / real-time mode, job continu
 - https://docs.databricks.com/aws/en/ldp/for-each-batch — `foreach_batch_sink` (Public Preview)
-- https://docs.databricks.com/aws/en/stateful-applications/ — `transformWithState` : versions, API, RocksDB, types d'état, timers, TTL
+- https://docs.databricks.com/aws/en/stateful-applications/ — `transformWithState` : versions, API, RocksDB, types d'état, timers, TTL, usage dans Lakeflow Pipelines
+- https://docs.databricks.com/aws/en/ldp/configure-pipeline — éditions Core / Pro / Advanced
 - https://docs.databricks.com/aws/en/structured-streaming/checkpoints — checkpoint par requête, changements autorisés, source evolution DBR 18.2
 - https://docs.databricks.com/aws/en/structured-streaming/output-mode — sink Delta append / complete
 - https://docs.databricks.com/aws/en/compute/serverless/limitations — triggers serverless, `INFINITE_STREAMING_TRIGGER_NOT_SUPPORTED`

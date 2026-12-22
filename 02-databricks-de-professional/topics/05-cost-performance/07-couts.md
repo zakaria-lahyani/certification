@@ -4,15 +4,16 @@
 Angle de cette fiche : **réduire la facture à résultat égal**. Le choix du compute pour un code donné est dans [../01-code-python-sql/07-compute.md](../01-code-python-sql/07-compute.md) ; l'analyse des coûts par requêtes SQL sur `system.billing.*` est dans [../04-monitoring-alerting/01-tables-systeme.md](../04-monitoring-alerting/01-tables-systeme.md).
 
 ## L'essentiel en 5 lignes
-- **Serverless jobs et pipelines** : mode **performance optimized** (défaut, démarrage **< 1 min**) ou **standard** (démarrage **4 à 6 min**, **moins de DBU**, même SKU, même prix par DBU) ; champ `performance_target: STANDARD | PERFORMANCE_OPTIMIZED` ; ne s'applique ni aux notebooks interactifs, ni au classique, ni aux SQL warehouses.
-- **Job compute** pour la production (bien moins cher qu'all-purpose) ; **auto-termination** sur tout compute interactif ; **spot** pour les workers, **driver on-demand** ; **pools** pour démarrer plus vite ; **compute policies** pour plafonner.
-- **SQL warehouse** : **taille** = ressources par requête (spill → plus grand) ; **max clusters** = concurrence (file d'attente → plus de clusters) ; serverless : auto stop **10 min** par défaut (5 min min. en UI, 1 min par API) ; pro/classic : 45 min (10 min min.).
-- **Photon** : activé par défaut (serverless, warehouses, pipelines serverless, et compute classique récent) ; taux de DBU différent sur le classique ; peu de gain sous **2 s** ; pas d'UDF, RDD ni Dataset.
-- Mesurer : `system.billing.usage` (`sku_name`, `usage_quantity`, `usage_metadata.job_id`/`warehouse_id`, `product_features.performance_target`, `custom_tags`) ; PO dans `system.storage.predictive_optimization_operations_history`.
+- Principe : on paie le compute **allumé** et les données **lues** ; éteindre ce qui attend, lire moins, prendre le compute le moins cher.
+- **Serverless jobs et pipelines** : mode **standard** = moins de DBU, démarrage 4 à 6 min ; **performance optimized** (défaut) = démarrage < 1 min.
+- Compute classique : **job compute** en production, **auto-termination** sur l'interactif, workers **spot** avec driver on-demand, **pools**, **compute policies**.
+- **SQL warehouse** : **taille** = vitesse d'une requête (spill → plus grand) ; **max clusters** = concurrence (file d'attente → plus de clusters).
+- Mesurer : `system.billing.usage` (DBU) joint à `system.billing.list_prices` avec `pricing.default` pour un coût au prix catalogue.
 
-## Serverless standard mode
+## Serverless : mode standard ou performance optimized
 
 ### Les deux modes
+
 | | **Performance optimized** | **Standard** |
 |---|---|---|
 | Démarrage | En général **< 1 min** | En général **4 à 6 min** (pas un maximum) |
@@ -21,11 +22,12 @@ Angle de cette fiche : **réduire la facture à résultat égal**. Le choix du c
 | Runtime, résultats | Identiques | Identiques |
 | Pour | SLA serré, interactivité, dev | Batch planifié tolérant à la latence |
 
+- Champ de configuration : `performance_target: STANDARD | PERFORMANCE_OPTIMIZED` (jobs, pipelines, bundles, API).
 - Défaut : **performance optimized** pour les jobs et pipelines serverless, quelle que soit l'interface (UI, API, bundles, Terraform, SDK). Exceptions : les **refreshs planifiés** de materialized views et streaming tables sont en **standard** par défaut. Jusqu'en septembre 2025, les jobs créés dans l'UI étaient en standard par défaut (les anciens gardent leur mode).
 - Pipelines : update déclenché à la main = performance optimized ; pipeline planifié = mode du job qui le lance ; pipeline en mode **continu intégré** = toujours performance optimized (pour du standard : job continu avec le réglage désactivé).
 - Ne s'applique pas : notebooks serverless **interactifs**, tâches sur compute classique, SQL warehouses, AI Runtime. Sans rapport avec le *standard access mode* du compute classique.
 
-### Configurer
+### Configurer le mode : bundles, CLI, UI (approfondissement)
 ```yaml
 # databricks.yml (Declarative Automation Bundles, CLI 0.241.0+)
 resources:
@@ -58,9 +60,10 @@ databricks jobs run-now 123 --performance-target STANDARD      # pour un run
 - Pas de timeout d'exécution par défaut sur les jobs serverless ; durée max d'un compute serverless : **7 jours** → fixer des timeouts.
 - Les opérations de PO sont facturées sur le **SKU serverless jobs** (estimation dans `usage_quantity`, unité `ESTIMATED_DBU`).
 
-## Job compute auto termination
+## Compute classique : job compute, auto-termination, spot
 
 ### Job compute vs all-purpose
+
 | | All-purpose | **Job compute** |
 |---|---|---|
 | Usage | Développement interactif, notebooks partagés | Runs de production |
@@ -71,11 +74,13 @@ databricks jobs run-now 123 --performance-target STANDARD      # pour un run
 - Faire tourner un job de production sur un cluster all-purpose : erreur de coût classique.
 
 ### Auto-termination
-- À configurer sur **tout** compute interactif : arrêt après N minutes d'inactivité (la doc cite 1 h comme exemple) ; la valeur proposée par défaut dans l'UI pour l'all-purpose est 120 min (à vérifier).
+- À configurer sur **tout** compute interactif : arrêt après N minutes d'inactivité, entre **10 et 43 200 min** (30 jours).
+- `0` (ou case décochée) désactive l'auto-termination ; par l'API, un cluster sans `autotermination_minutes` ne s'arrête jamais seul.
 - Pour un usage aux heures de bureau : redémarrage planifié avant l'arrivée des utilisateurs.
 - Un job cluster se termine avec le run : pas d'auto-termination à régler.
 
-### Spot, fleet, pools, policies
+### Spot, fleet, pools et policies
+
 | Levier | Règle | Effet |
 |---|---|---|
 | **Spot** | Workers en spot, **driver on-demand** (la 1re instance est toujours on-demand) | Gros rabais, risque d'éviction ; pour les charges tolérantes |
@@ -98,9 +103,12 @@ databricks jobs run-now 123 --performance-target STANDARD      # pour un run
   "custom_tags": {"Project": "sales-etl", "Environment": "prod"}
 }
 ```
-(Clusters API ; `first_on_demand` et `SPOT_WITH_FALLBACK` sont des champs AWS de l'API, non décrits sur la page de configuration générale : à vérifier pour ton cloud.)
+- Clusters API, champs propres à AWS : `aws_attributes.availability` = `SPOT`, `ON_DEMAND` ou `SPOT_WITH_FALLBACK` (défaut) ; les `first_on_demand` premiers nœuds sont on-demand, dont le driver.
 
-### SQL warehouses
+## SQL warehouses : taille ou nombre de clusters
+
+### Réglages et valeurs par défaut
+
 | Réglage | Valeur / règle |
 |---|---|
 | Type | **Serverless** par défaut si activé : démarrage en secondes, scale-down plus rapide, pas de coût à l'arrêt, *Intelligent Workload Management* |
@@ -114,13 +122,16 @@ databricks jobs run-now 123 --performance-target STANDARD      # pour un run
 - Pro/classic : +1 cluster pour 2–6 min de charge estimée, +2 pour 6–12, +3 pour 12–22 ; une requête en attente 5 min déclenche un scale-up ; scale-down après 15 min de faible charge.
 - Les caches (disk cache, result caches) évitent de recalculer : voir [05 — Cache](05-cache.md).
 
-### Photon et coût
+## Photon et coût
+- Moteur vectorisé C++ : accélère scans, jointures (hash), agrégations, écritures Delta/Parquet et `MERGE`/`UPDATE`/`DELETE`.
 - Activé par défaut sur serverless, SQL warehouses, pipelines serverless, et sur le compute classique (case *Use Photon Acceleration*, `runtime_engine: PHOTON` ; pipelines : `photon: true`).
 - Sur le classique, les instances Photon consomment des DBU à un **taux différent** : tester que le job est **moins cher**, pas seulement plus rapide.
 - Peu de gain pour des requêtes de **moins de 2 s** ; fallback sur Spark pour UDF, RDD, Dataset, streaming **avec état**.
 - Requis pour le *predictive I/O* et le *dynamic file pruning* dans `MERGE`/`UPDATE`/`DELETE`.
 
-### Mesurer la facture
+## Mesurer et auditer la facture
+
+### Requêtes sur les tables système
 ```sql
 -- DBU par job sur 30 jours, avec le mode serverless
 SELECT usage_metadata.job_id,
@@ -139,7 +150,24 @@ FROM system.storage.predictive_optimization_operations_history
 WHERE start_time >= current_timestamp() - INTERVAL 30 DAYS
 GROUP BY ALL ORDER BY estimated_dbus DESC;
 ```
-- Pour un coût en dollars : joindre `system.billing.list_prices` (ou la table **cost**, Beta, avec coûts pré-calculés).
+Coût au prix catalogue : multiplier `usage_quantity` par **`pricing.default`** de `system.billing.list_prices`, sur la période de validité du prix (modèle des exemples officiels) :
+```sql
+-- Coût catalogue par job sur 30 jours
+SELECT u.usage_metadata.job_id,
+       sum(u.usage_quantity * lp.pricing.default) AS list_cost
+FROM system.billing.usage u
+JOIN system.billing.list_prices lp
+  ON  u.cloud = lp.cloud
+  AND u.sku_name = lp.sku_name
+  AND u.usage_start_time >= lp.price_start_time
+  AND (lp.price_end_time IS NULL OR u.usage_end_time <= lp.price_end_time)
+WHERE u.usage_date >= current_date() - INTERVAL 30 DAYS
+  AND u.usage_metadata.job_id IS NOT NULL
+GROUP BY ALL
+ORDER BY list_cost DESC;
+```
+- Struct `pricing` : `default` (un prix unique, pour les estimations simples), `promotional` (prix promotionnel temporaire), `effective_list` (prix catalogue effectif, promotions résolues).
+- Alternative sans jointure : la table système **cost** (Beta), avec coûts pré-calculés, add-ons compris.
 - Budgets avec alertes e-mail, dashboards de coûts importables depuis l'account console.
 
 ### Méthode d'audit en 5 étapes
@@ -151,6 +179,7 @@ GROUP BY ALL ORDER BY estimated_dbus DESC;
 - Moins lire = moins payer : chaque optimisation des fiches [02 — Layout](02-layout.md) et [06 — Query profile](06-query-profile.md) est aussi un levier de coût.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Levier |
 |---|---|
 | Job serverless nocturne, SLA à 6 h, démarrage lent acceptable | `performance_target: STANDARD` |
@@ -236,6 +265,12 @@ Non, mais le fournisseur cloud facture les instances.
 Le SKU **serverless jobs**.
 </details>
 
+11. Quel champ de `system.billing.list_prices` multiplier par `usage_quantity` pour un coût au prix catalogue ?
+<details><summary>Réponse</summary>
+
+`pricing.default`, en joignant sur `cloud`, `sku_name` et la période de validité du prix (`price_start_time`, `price_end_time`).
+</details>
+
 ## Sources
 - https://docs.databricks.com/aws/en/compute/serverless/performance-modes — modes, démarrage, DBU, défauts, `performance_target`, bundles (CLI 0.241.0+), CLI, exclusions
 - https://docs.databricks.com/aws/en/jobs/run-serverless-jobs — performance optimized par défaut, autoscaling et Photon automatiques, usage policies
@@ -247,4 +282,8 @@ Le SKU **serverless jobs**.
 - https://docs.databricks.com/aws/en/sql/admin/warehouse-behavior — tailles, IWM, règles de scaling, 1 000 requêtes en file, spill → taille
 - https://docs.databricks.com/aws/en/compute/photon — activation par défaut, taux de DBU, limites
 - https://docs.databricks.com/aws/en/admin/system-tables/billing — colonnes de `system.billing.usage`, table cost (Beta)
+- https://docs.databricks.com/aws/en/admin/system-tables/pricing — struct `pricing` : `default`, `promotional`, `effective_list`
+- https://docs.databricks.com/aws/en/admin/system-tables/serverless-billing — exemple officiel `usage_quantity * list_prices.pricing.default` et conditions de jointure
+- https://docs.databricks.com/aws/en/compute/clusters-manage — auto-termination entre 10 et 43 200 min, `0` pour désactiver
+- https://docs.databricks.com/api/workspace/clusters/create — `aws_attributes.availability` (défaut `SPOT_WITH_FALLBACK`), `first_on_demand`, `autotermination_minutes`
 - https://docs.databricks.com/aws/en/admin/system-tables/predictive-optimization — `ESTIMATED_DBU`, requêtes de coût PO

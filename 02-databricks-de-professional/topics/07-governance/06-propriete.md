@@ -1,15 +1,16 @@
 # Propriété et MANAGE — Databricks DE Professional
-> Fiche détaillée du sujet « Propriete » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (« ... the Unity Catalog permission inheritance model as a mechanism for managing access control across catalogs, schemas, and objects »).
+> Fiche détaillée du sujet « Propriété » de la mind map de [07 — Data Governance](../07-governance.md). Section(s) du guide officiel : **Section 7 — Data Governance** (« ... the Unity Catalog permission inheritance model as a mechanism for managing access control across catalogs, schemas, and objects »).
 
 ## L'essentiel en 5 lignes
-- Tout securable UC a **un seul propriétaire** ; « The principal that creates an object becomes its initial owner ». Le propriétaire a **tous les privilèges** sur l'objet (sans `ALL PRIVILEGES` explicite) et peut accorder des droits.
-- « **Ownership doesn't inherit downward** » : posséder le catalog ne rend pas propriétaire des schemas ou tables ; mais le propriétaire d'un conteneur reçoit **`MANAGE` sur tous les enfants**, actuels et futurs.
-- **`MANAGE`** : gérer les droits, **transférer la propriété**, **supprimer** l'objet sans en être propriétaire ; **hérité** depuis un catalog ou schema ; **aucun accès aux données** (il peut s'accorder `SELECT`) ; **hors `ALL PRIVILEGES`**.
-- Transfert : `` ALTER <type> <nom> OWNER TO `groupe` `` par le propriétaire, le propriétaire du conteneur, un détenteur de `MANAGE` ou un metastore admin. **Vue, fonction, modèle** : seul un **metastore admin** transfère vers n'importe qui ; les autres seulement vers **eux-mêmes ou un groupe dont ils sont membres**. **Share** : metastore admin seulement.
-- Bonne pratique : propriété à un **groupe** ou à un **service principal** pour éviter les objets orphelins et les vues cassées ; MV/ST de **pipelines** : changer le **run-as** du pipeline (pas d'`OWNER TO`).
+- **Principe** : chaque objet a **un seul propriétaire**, son créateur ; la propriété ne descend pas, mais le propriétaire d'un conteneur gère tous les enfants.
+- **`MANAGE`** délègue l'administration (droits, transfert, suppression) : hérité vers les enfants, **sans accès aux données**, absent d'`ALL PRIVILEGES`.
+- Transfert : `` ALTER ... OWNER TO `groupe` `` par le propriétaire, le propriétaire du conteneur, un détenteur de `MANAGE` ou un metastore admin.
+- **Vue, fonction, modèle** : sauf metastore admin, transfert seulement vers soi ou un groupe dont on est membre ; **share** : metastore admin seulement.
+- Désactiver ou supprimer un utilisateur ne supprime ni ne transfère ses objets : donner la propriété à un **groupe** ou un **service principal**.
 
-## Créateur propriétaire
+## Le créateur est propriétaire
 ### Qui possède quoi
+
 | Objet | Propriétaire initial |
 |---|---|
 | Table, vue, volume, fonction, schema, catalog… | Le principal qui l'a **créé** (utilisateur, SP) |
@@ -23,15 +24,15 @@
 
 ### Ce que donne la propriété
 - « Object owners have all privileges on that object, including the ability to grant privileges to other principals. »
-- Actions réservées au propriétaire (ou `MANAGE`) : `GRANT` / `REVOKE`, `ALTER ... OWNER TO`, `DROP`, configurer les destinations d'access request, row filters / column masks (à vérifier selon l'objet).
+- Actions réservées au propriétaire (ou `MANAGE`) : `GRANT` / `REVOKE`, `ALTER ... OWNER TO`, `DROP`, configurer les destinations d'access request.
 - Actions **réservées au propriétaire** (pas `MANAGE`) : commenter une **vue** ou une **MV**, modifier la définition d'une vue (`CREATE OR REPLACE VIEW`), commentaires IA sur vue/MV ([01 — Commentaires](01-commentaires.md)), commenter un share, recipient ou provider.
 - La propriété **ne contourne pas** :
   - le **workspace binding** d'un catalog ;
   - `ASSIGN` pour poser un governed tag ([03](03-governed-tags.md)) ;
   - les privilèges exclus par nature : les propriétaires de schema n'ont **pas** `EXTERNAL USE SCHEMA` par défaut, ceux d'external location pas `EXTERNAL USE LOCATION`.
-- Owning a **catalog** « requires no usage privileges » ; mais pour **lire** une table d'un schema qu'on ne possède pas, le propriétaire du catalog doit s'accorder `SELECT` (il a `MANAGE` sur les enfants, pas leurs données, à vérifier pour le détail des `USE`).
+- Le propriétaire d'un **catalog** a `MANAGE` sur les enfants, pas leurs données : pour **lire** une table d'un schema qu'il ne possède pas, il doit s'accorder `SELECT` (accès aux données = `SELECT` + `USE CATALOG` + `USE SCHEMA`).
 
-## Non héritée
+## La propriété ne descend pas
 - « Ownership doesn't inherit downward in Unity Catalog. For example, if you own a catalog, you don't automatically own the child schemas within the catalog. »
 - Mais : « you do automatically get the **`MANAGE` privilege on all new and existing child objects** » : le propriétaire d'un catalog ou d'un schema peut **gérer** (accorder, transférer, supprimer) les objets enfants **sans en être propriétaire**.
 - Qui peut accorder des privilèges sur un objet : son **propriétaire**, le **propriétaire du catalog ou schema** qui le contient, un détenteur de **`MANAGE`**, un **metastore admin**.
@@ -44,8 +45,9 @@ ALTER TABLE sandbox.exp.t1 OWNER TO `data-eng`;     -- autorisé (MANAGE hérit�
 ```
 - Un grant au niveau catalog (`ALL PRIVILEGES`, `CREATE TABLE`…) ne rend **jamais** propriétaire des nouvelles tables : c'est le **créateur** qui l'est.
 
-## MANAGE hérité sans données
-### Owner contre MANAGE
+## MANAGE : administrer sans lire les données
+### Propriétaire contre MANAGE
+
 | | Owner | `MANAGE` |
 |---|---|---|
 | Nombre par objet | **Un seul** | Autant de principaux que voulu |
@@ -70,6 +72,7 @@ SHOW GRANTS `gold_leads` ON TABLE prod.gold.orders;   -- MANAGE, objectType = SC
 ```
 
 ### Quand préférer MANAGE à un transfert de propriété
+
 | Besoin | Choix |
 |---|---|
 | Plusieurs équipes doivent administrer les droits d'un schema | `MANAGE` sur le schema à chaque groupe |
@@ -78,7 +81,7 @@ SHOW GRANTS `gold_leads` ON TABLE prod.gold.orders;   -- MANAGE, objectType = SC
 | Un auditeur doit voir les droits sans pouvoir les changer | `READ METADATA`, pas `MANAGE` |
 | Un lead doit lire **et** administrer | `MANAGE` + `SELECT` (ou il s'accorde `SELECT`) |
 
-## Transfert à un groupe
+## Transférer la propriété
 ### Syntaxe
 ```sql
 ALTER <securable-type> <securable-name> OWNER TO <principal>;
@@ -93,6 +96,7 @@ ALTER VOLUME prod.raw.landing OWNER TO `ingestion-sp`;     -- service principal 
 - Principal : utilisateur (email), **groupe de compte**, **service principal** (application ID), entre backticks.
 
 ### Qui peut transférer
+
 | Objet | Qui | Vers qui |
 |---|---|---|
 | Table, schema, catalog, volume… | Propriétaire actuel, **propriétaire du conteneur** (catalog pour un schema, schema pour une table), détenteur de **`MANAGE`**, **metastore admin** | N'importe quel principal |
@@ -105,7 +109,10 @@ ALTER VOLUME prod.raw.landing OWNER TO `ingestion-sp`;     -- service principal 
 - Pourquoi la restriction sur les vues et fonctions : une vue s'exécute avec les droits de son **propriétaire** ([05 — Héritage](05-heritage.md)) ; transférer une vue à un principal très privilégié reviendrait à lui emprunter ses droits.
 
 ### Pourquoi un groupe ou un service principal
-- **Objets orphelins** : quand un utilisateur part, ses objets gardent un propriétaire inactif (à vérifier : comportement exact à la suppression de l'utilisateur) ; seul un propriétaire de conteneur, un `MANAGE` ou un metastore admin peut alors les reprendre.
+- **Objets orphelins (règle unique)** : désactiver ou supprimer l'utilisateur **ne supprime pas** ses objets UC et **ne transfère pas** leur propriété ; ils restent à son nom.
+  - Désactivation : « does not remove its permissions or objects ».
+  - Suppression du compte (account admin seulement) : « permissions are maintained on the user » ; il les retrouve s'il est réintégré sous **90 jours**. Ses jobs échouent (« Jobs owned by the user fail »).
+  - Reprendre ses objets : `ALTER ... OWNER TO` par le **propriétaire du schema ou du catalog**, un détenteur de **`MANAGE`** ou un **metastore admin**. Vues, fonctions, modèles : vers soi ou un de ses groupes, sauf metastore admin.
 - **Vues cassées** : la vue se lit avec les droits du propriétaire ; s'il perd l'accès aux tables, la vue casse pour tous.
 - **Édition collaborative** : « Transferring ownership of a view or metric view to a group enables collaborative editing », tandis que l'accès aux données reste limité à ce que le **groupe** peut voir.
 - **Production** : jobs et pipelines en *Run as* **service principal** → les tables créées appartiennent au SP, stable et non nominatif ([01/06 — Jobs](../01-code-python-sql/06-jobs.md), [06/01 — Moindre privilège UC](../06-security-compliance/01-moindre-privilege-uc.md)).
@@ -145,9 +152,9 @@ GROUP BY table_catalog;
 7. **Vérifier** : `DESCRIBE TABLE EXTENDED`, puis tester une vue avec un compte lecteur.
 
 - Les automatisations de governed tags (Beta) ont le critère *owner* : ex. signaler les tables possédées par un individu ([03](03-governed-tags.md)).
-- Audit : `system.access.audit` trace les changements de propriété et de grants (à vérifier pour le nom exact des actions).
 
-## Tableaux de comparaison / de décision
+## Tableaux de décision
+
 | Situation | Action |
 |---|---|
 | Un ingénieur part, ses 200 tables en prod lui appartiennent | Le propriétaire du schema/catalog, un `MANAGE` ou un metastore admin transfère à un groupe |
@@ -176,7 +183,7 @@ GROUP BY table_catalog;
 - **Un détenteur de `MANAGE` transfère une vue à un groupe dont il n'est pas membre** : refusé ; seul un metastore admin le peut.
 - **Transférer un share** sans être metastore admin : refusé.
 - **Propriété nominative en production** : objets orphelins et vues cassées au départ de la personne.
-- **« Supprimer l'utilisateur supprime ses tables »** : non, les objets restent (propriétaire à réattribuer, à vérifier).
+- **« Supprimer l'utilisateur supprime ses tables »** ou **« transfère leur propriété »** : non, les objets restent à son nom ; le propriétaire du conteneur, un `MANAGE` ou un metastore admin les réattribue.
 - **Propriétaire d'une table qui pose un governed tag sans `ASSIGN`** : refusé.
 
 ## Questions flash
@@ -240,6 +247,11 @@ La vue est évaluée avec les droits du **propriétaire** : un groupe stable év
 **`BROWSE`** sur l'objet ou un parent (en pratique, sur le catalog).
 </details>
 
+## Points non confirmés
+- Propriétaire et `MANAGE` peuvent-ils poser des row filters et column masks sur tous les types d'objets ? La page de propriété ne le détaille pas.
+- Affichage exact du propriétaire d'un objet dont l'utilisateur a été supprimé (email, principal inconnu) : non documenté.
+- Noms exacts des actions de `system.access.audit` pour un changement de propriété ou de grant : non relevés.
+
 ## Sources
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts — créateur propriétaire, propriété non héritée, `MANAGE` automatique sur les enfants, `MANAGE` composite, usages réduits, s'accorder `SELECT`
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/ownership — qui transfère, restrictions vues/fonctions/modèles et shares, pipelines, metric views matérialisées, groupe pour l'édition collaborative, `BROWSE` pour voir le propriétaire
@@ -247,4 +259,5 @@ La vue est évaluée avec les droits du **propriétaire** : un groupe stable év
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/ — qui peut accorder, workspace admins propriétaires du workspace catalog
 - https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-table — `OWNER TO` (DBR 11.3 LTS+, `MANAGE` ou propriétaire, pas sur datasets de pipeline)
 - https://docs.databricks.com/aws/en/views/ — le propriétaire de la vue doit garder ses droits sur les données sous-jacentes
+- https://docs.databricks.com/aws/en/admin/users-groups/users — désactivation (« does not remove its permissions or objects »), suppression (permissions conservées, 90 jours, jobs en échec)
 - https://docs.databricks.com/aws/en/sql/language-manual/information-schema/tables — `TABLE_OWNER`

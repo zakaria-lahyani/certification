@@ -3,7 +3,7 @@
 > 60 questions · 120 minutes · conditions réelles : pas de doc, chrono lancé. Visé : ≥ 80 %.
 > Reporter le score par section dans [suivi.md](suivi.md).
 >
-> Calé sur le guide officiel publié le 9 oct. 2026 (9 sections, mêmes pondérations). Questions en anglais comme le vrai examen, corrigé et explications en français. Faits vérifiés sur docs.databricks.com en déc. 2026.
+> Calé sur le guide officiel publié le 9 oct. 2026 (9 sections, mêmes pondérations). Questions en anglais comme le vrai examen, corrigé et explications en français. Faits vérifiés sur docs.databricks.com en déc. 2026. Anciens noms et retraits : voir la table [Retraits et renommages](fiche-synthese.md#retraits-et-renommages).
 
 ---
 
@@ -327,7 +327,7 @@ What must happen next?
 
 - A. Nothing: `DELETE` physically removes the rows from the data files.
 - B. Run `REORG TABLE crm.customers APPLY (PURGE)` to rewrite the files that contain soft-deleted rows, then run `VACUUM` once the retention period has passed, to remove the old files.
-- C. Run `VACUUM crm.customers RETAIN 0 HOURS` immediately after the `DELETE`.
+- C. Disable the retention duration check, set `delta.deletedFileRetentionDuration = 'interval 0 hours'` and run `VACUUM crm.customers` immediately after the `DELETE`.
 - D. Run `OPTIMIZE crm.customers ZORDER BY (customer_id)`.
 
 ### Q23
@@ -955,12 +955,12 @@ https://docs.databricks.com/aws/en/ldp/cdc
 ### Q13 — A
 `variant_get` renvoie NULL si le chemin n'existe pas, mais lève `INVALID_VARIANT_CAST` si le cast échoue. `try_variant_get` renvoie NULL dans les deux cas.
 B : `coalesce` n'empêche pas l'erreur, et 0 n'est pas NULL. C : le résultat reste un VARIANT, pas un DOUBLE. D est faux, puisque `try_variant_get` existe.
-https://docs.databricks.com/aws/en/sql/language-manual/functions/try_variant_get
+https://docs.databricks.com/aws/en/sql/language-manual/functions/variant_get
 
 ### Q14 — C
 Pour un destinataire hors Databricks, on utilise le partage **Databricks-to-Open**. L'authentification se fait par bearer token ou par **fédération OIDC** : les JWT de l'IdP du partenaire sont échangés contre des tokens de courte durée.
 A et B exigent un workspace Databricks UC chez le partenaire. D n'existe pas dans ce sens : Federation sert à lire des sources externes depuis Databricks.
-https://docs.databricks.com/aws/en/delta-sharing/
+https://docs.databricks.com/aws/en/opensharing/
 
 ### Q15 — A
 Un privilège accordé sur un schéma est hérité par tous ses objets, présents **et futurs**. Il faut aussi `USE CATALOG` sur le catalogue parent et `USE SCHEMA` sur le schéma.
@@ -999,7 +999,7 @@ https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-window-functions
 
 ### Q22 — B
 Avec les deletion vectors, `DELETE` ne fait qu'une suppression logique : les lignes restent dans les fichiers Parquet. `REORG TABLE … APPLY (PURGE)` réécrit ces fichiers, puis `VACUUM`, après la période de rétention, supprime les anciens fichiers (et donc le time travel vers ces versions).
-A est faux à cause des DV. C : un VACUUM à 0 h est dangereux pour les lecteurs concurrents, exige de désactiver un contrôle de sécurité, et ne purge pas les fichiers encore actifs. D n'est pas une procédure de purge.
+A est faux à cause des DV. C : une rétention à 0 h est dangereuse pour les lecteurs concurrents et le time travel, exige de désactiver un contrôle de sécurité, et `VACUUM` ne supprime que les fichiers qui ne sont plus référencés : les fichiers actifs, qui contiennent encore les lignes marquées par les DV, restent. (La syntaxe actuelle de `VACUUM` n'a plus de clause `RETAIN` : la durée vient de `delta.deletedFileRetentionDuration`, 7 jours par défaut.) D n'est pas une procédure de purge.
 https://docs.databricks.com/aws/en/delta/deletion-vectors
 
 ### Q23 — A
@@ -1073,8 +1073,8 @@ A : les jointures broadcast ne sont jamais optimisées pour le skew, et diffuser
 https://docs.databricks.com/aws/en/optimizations/aqe
 
 ### Q37 — B
-Dans une metric view, toute mesure s'évalue avec `MEASURE()`, et on groupe par les champs (dimensions). `SELECT *` n'est pas supporté dans une requête sur une metric view.
-A : `SUM` sur une mesure n'est pas la syntaxe attendue. D : une mesure sans `MEASURE()` est invalide. Note : `fields` est le mot-clé préféré, `dimensions` est accepté comme synonyme.
+Dans une metric view, toute mesure s'évalue avec `MEASURE()`, et on groupe par les champs (dimensions).
+A et D lisent la mesure sans `MEASURE()`, ce qui provoque une erreur. C : `SELECT *` est refusé (`SELECT_STAR_NOT_SUPPORTED`). Note : `fields` est le mot-clé préféré, `dimensions` est accepté comme synonyme ; `version: 1.1` est la version de la spec YAML (metric views dès DBR 16.4, exemples YAML 1.1 et `materialization` en DBR 17.3+).
 https://docs.databricks.com/aws/en/uc-semantics/metric-views/query
 
 ### Q38 — A
@@ -1110,12 +1110,12 @@ https://docs.databricks.com/aws/en/transform/join
 ### Q44 — D
 La tokenisation est une pseudonymisation **réversible** pour les seules personnes qui ont accès à la table de correspondance. Les tokens étant stables, les jointures et les `COUNT DISTINCT` fonctionnent.
 A et B cassent les jointures et ne permettent pas de ré-identifier. C est irréversible, même pour l'équipe fraude, et un hachage non salé d'identifiants à faible entropie s'attaque par dictionnaire.
-https://docs.databricks.com/aws/en/tables/row-and-column-filters
+https://docs.databricks.com/aws/en/security/privacy/gdpr-delta
 
 ### Q45 — B
 `jobs/run-now` déclenche un job existant, avec des `job_parameters` qui surchargent les valeurs par défaut. Le run apparaît dans l'historique du job.
 A crée un nouveau job à chaque fois. C : `reset` remplace la définition du job et ne lance pas de run. D : `runs/submit` crée un run ponctuel, sans job associé (il ne prend pas de `job_id`).
-https://docs.databricks.com/api/workspace/jobs/runnow
+https://docs.databricks.com/aws/en/jobs/run-now
 
 ### Q46 — A
 Les **commentaires** décrivent l'objet et sont indexés par la recherche. Les **tags** classifient les objets. Avec un governed tag, les valeurs autorisées et le droit d'assigner le tag sont contrôlés au niveau du compte, et le tag peut ensuite alimenter l'ABAC.
@@ -1145,7 +1145,7 @@ https://docs.databricks.com/aws/en/query/formats/binary
 ### Q51 — D
 Pratique recommandée sans bundles : un **Git folder de production** en run-only pour la plupart des utilisateurs, mis à jour **uniquement par l'automatisation** (CI, Repos API ou SDK, ou à défaut un job planifié) au merge dans la branche de déploiement. Databricks recommande par ailleurs les bundles pour le CI/CD complet.
 A, B et C reposent sur des actions manuelles ou des droits trop larges.
-https://docs.databricks.com/aws/en/repos/ci-cd-techniques-with-repos
+https://docs.databricks.com/aws/en/repos/ci-cd
 
 ### Q52 — C
 Avec `expect_or_fail`, un enregistrement invalide arrête l'update du flux et la transaction est annulée atomiquement. Aucune métrique n'est enregistrée pour cette action. En pipeline **triggered**, les flux parallèles indépendants ne sont pas arrêtés. En **continu**, le flux en échec et ses dépendants s'arrêtent.

@@ -2,13 +2,15 @@
 > Fiche détaillée du sujet « Alertes SQL » de la mind map de [04 — Monitoring and Alerting](../04-monitoring-alerting.md). Section(s) du guide officiel : **Section 4 — Monitoring and Alerting** (use Databricks Lakehouse alerts to monitor governed business metrics, data quality and anomaly signals, usage and cost, SQL warehouse/query health, audit and security events, AI agent quality, and Lakeflow Job branching).
 
 ## L'essentiel en 5 lignes
-- Le guide dit « Lakehouse alerts » ; la doc parle de **Databricks SQL alerts** (la version actuelle, API `/api/2.0/alerts` GA ; l'ancienne = *legacy alerts*). Principe : une **requête SQL propre à l'alerte** + un **planning** (intervalle ou Quartz cron) + un **SQL warehouse** + une **condition** + des **notifications**.
-- Condition : première valeur d'une colonne **ou** agrégat (`SUM`, `COUNT`, `COUNT_DISTINCT`, `AVG`, `MEDIAN`, `MIN`, `MAX`, `STDDEV`), comparé (`>`, `>=`, `<`, `<=`, `=`, `!=`, `IS NULL`, `IS NOT NULL`) à un seuil fixe ou à une autre colonne. Plusieurs critères : `CASE WHEN ... THEN 1 ELSE 0 END` dans la requête.
-- États : **`OK`, `TRIGGERED`, `ERROR`** (plus de `UNKNOWN`) ; résultat vide → **`ERROR` par défaut** (réglable). Limite : **250 runs d'alerte actifs** simultanés par workspace, au-delà l'évaluation planifiée est **sautée**.
-- Run-as = créateur par défaut, modifiable vers un **service principal** (CAN MANAGE sur l'alerte + rôle *Service Principal User*). Historique : `system.alert.alerts` (SCD) et `system.alert.alert_evaluation_history`.
-- **Tâche d'alerte SQL** dans un job : *Succeeded* dès que l'évaluation réussit, **déclenchée ou non** ; *Failed* seulement sur erreur. On branche avec **If/else** sur `{{tasks.<tâche>.output.alert_state}}` (`UNKNOWN`, `OK`, `TRIGGERED`). Warehouse **serverless ou pro**, CAN RUN, pas de legacy alert.
+- Une alerte SQL = une requête planifiée sur un SQL warehouse, une condition sur le résultat, puis des notifications vers des personnes ou destinations.
+- Le guide d'examen dit « Lakehouse alerts » ; la documentation dit **Databricks SQL alerts**. L'ancienne version s'appelle *legacy alerts*.
+- États : `OK`, `TRIGGERED`, `ERROR`. Résultat vide → `ERROR` par défaut. Au-delà de **250** runs actifs, l'évaluation planifiée est sautée.
+- Une **tâche d'alerte** de job réussit dès que l'évaluation réussit, déclenchée ou non : on branche avec **If/else** sur `alert_state`.
+- Fraîcheur ou volume de centaines de tables : **anomaly detection** sur le schéma. Distribution et drift : **data profiling**, puis alerte SQL.
 
-## Requête seuil planning
+## Créer une alerte : requête, condition, planning
+- Nom dans la documentation : **Databricks SQL alerts** (version actuelle, API `/api/2.0/alerts`, dite *alerts v2*, GA). Aucune page officielle n'emploie « Lakehouse alerts », le libellé du guide d'examen : c'est le même produit. Les anciennes alertes s'appellent *legacy alerts* et coexistent pendant la transition.
+
 ### Créer une alerte (UI)
 1. **Alerts → Create Alert** ; écrire la requête dans l'éditeur de l'alerte (on **ne réutilise pas** une requête sauvegardée), **Run all**.
 2. Choisir le **SQL warehouse**.
@@ -17,11 +19,12 @@
 5. Définir le **planning** (menus d'intervalle, ou *Show cron syntax* pour du Quartz) ; **Save**.
 
 ### Les éléments d'une alerte
+
 | Élément | Détail |
 |---|---|
 | Requête (`query_text`) | Appartient à l'alerte ; peut lire tables, vues, **metric views**, tables système |
 | Source (`evaluation.source`) | Nom de colonne + `aggregation` optionnelle ; sans agrégat = valeur de la **première ligne** (*First row*) |
-| Agrégat | La requête est enveloppée dans une CTE : `WITH q AS (<requête>) SELECT SUM(col) FROM q` ; `QUERY_RESULT_ROWS/COLS` montrent alors le résultat agrégé |
+| Agrégat | `SUM`, `COUNT`, `COUNT_DISTINCT`, `AVG`, `MEDIAN`, `MIN`, `MAX`, `STDDEV`. La requête est enveloppée dans une CTE : `WITH q AS (<requête>) SELECT SUM(col) FROM q` ; `QUERY_RESULT_ROWS/COLS` montrent alors le résultat agrégé |
 | Opérateur | `GREATER_THAN`, `GREATER_THAN_OR_EQUAL`, `LESS_THAN`, `LESS_THAN_OR_EQUAL`, `EQUAL`, `NOT_EQUAL`, `IS_NULL`, `IS_NOT_NULL` (ces deux derniers sans seuil) |
 | Seuil | Valeur fixe (défaut) ou **autre colonne** du résultat |
 | Planning | `quartz_cron_schedule` + `timezone_id` ; `pause_status` `UNPAUSED` (défaut) / `PAUSED` : en pause, **aucune évaluation** |
@@ -75,7 +78,8 @@ resources:
 ```
 Champs obligatoires du bundle : `display_name`, `query_text`, `warehouse_id`, `evaluation`, `schedule` (`quartz_cron_schedule` + `timezone_id`). Le déploiement des bundles lui-même est traité dans [08 — Bundles](../08-debugging-deploying/04-bundles.md).
 
-## OK TRIGGERED ERROR
+## États d'une alerte et gouvernance
+
 | État | Sens | Notification |
 |---|---|---|
 | `OK` | La condition n'est **pas** remplie | Seulement si `notify_on_ok` et qu'on revient de `TRIGGERED` |
@@ -106,6 +110,7 @@ GROUP BY ALL ORDER BY n_triggered DESC;
 - Les requêtes d'alerte apparaissent dans `system.query.history` avec `query_source.alert_id`.
 
 ## Les 7 signaux du programme
+
 | Signal | Source de la requête | Exemple de condition |
 |---|---|---|
 | Métriques métier gouvernées | **Metric view UC** (`MEASURE()`) | CA d'hier < 80 % de la moyenne 7 j |
@@ -130,7 +135,7 @@ FROM system.access.audit
 WHERE event_date >= current_date() - INTERVAL 1 DAY
   AND event_time >= current_timestamp() - INTERVAL 1 HOUR
   AND service_name = 'unityCatalog' AND action_name = 'updatePermissions'
-  AND request_params['securable_full_name'] LIKE 'prod%';   -- clé à adapter (à vérifier)
+  AND request_params['securable_full_name'] LIKE 'prod%';   -- clé documentée pour updatePermissions
 -- Condition : n GREATER_THAN 0
 ```
 ```sql
@@ -141,9 +146,9 @@ WHERE compute.warehouse_id = '<id>' AND start_time >= current_timestamp() - INTE
 -- Condition : p95_s GREATER_THAN 30
 ```
 - Une alerte sur une table système hérite de sa **latence** (jusqu'à 1 h, 12 h pour billing) : choisir des fenêtres glissantes plus larges que la latence, sinon faux `OK`.
-- Qualité des agents : la doc des alertes cite les « agent quality metrics » ; la page de monitoring d'agents (MLflow 2) propose une alerte SQL sur la table des **traces évaluées** ; le monitoring de production MLflow 3 (scorers, Beta) attache les résultats aux traces. Noms exacts des tables : (à vérifier) selon la version de MLflow.
+- Qualité des agents : la page des alertes cite « catch failures in agents » à partir des **métriques de qualité des agents**. Le monitoring de production (scorers MLflow, Beta) attache les évaluations aux **traces** ; l'alerte SQL interroge la table où ces évaluations sont stockées, comme n'importe quelle table.
 
-## Metric view
+## Alerter sur une metric view
 - Une alerte sur une metric view fonctionne **comme sur n'importe quel dataset** : la requête référence la metric view par son **nom complet** et agrège les mesures avec `MEASURE()`.
 - Intérêt : la **même définition gouvernée** du KPI pour le dashboard, Genie et l'alerte ; pas de formule recopiée dans la requête d'alerte.
 
@@ -161,7 +166,7 @@ FROM daily;
 ```
 La conception des metric views (YAML, dimensions, mesures, jointures) est dans [09 — Metric views](../09-data-modeling/07-metric-views.md).
 
-## Anomaly detection
+## Surveiller la qualité sans écrire d'alerte : anomaly detection et data profiling
 Les deux briques de **data quality monitoring** (serverless, `billing_origin_product = 'DATA_QUALITY_MONITORING'`, ne modifient jamais les tables surveillées ni n'alourdissent les jobs qui les alimentent).
 
 ### Anomaly detection (niveau schéma)
@@ -176,6 +181,7 @@ Les deux briques de **data quality monitoring** (serverless, `billing_origin_pro
 - Désactiver supprime le job et **toutes** les tables associées (irréversible).
 
 ### Data profiling (ex-Lakehouse Monitoring, niveau table)
+
 | Profil | Fenêtre |
 |---|---|
 | **Snapshot** | Toute la table à l'instant du refresh |
@@ -194,8 +200,9 @@ WHERE drift_type = 'CONSECUTIVE' AND column_name = 'country'
 -- Condition : max_js GREATER_THAN 0.2
 ```
 
-## Tache alerte branchement
+## Tâche d'alerte SQL et branchement If/else
 ### Configuration
+
 | Champ | Règle |
 |---|---|
 | Alert | Alerte SQL **actuelle** (pas de legacy) ; **CAN RUN** au minimum |
@@ -237,6 +244,7 @@ resources:
 - La branche non prise est marquée **Excluded**. Tâche d'alerte dans un bundle : *alert (v2) task* (`alert_task`, CLI 0.296.0+). Les tâches If/else et Run if en général : [01 — Jobs](../01-code-python-sql/06-jobs.md).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Outil | Pas… |
 |---|---|---|
 | Seuil sur un résultat SQL, notifié | Alerte SQL | Un notebook qui interroge en boucle |
@@ -326,6 +334,9 @@ Au niveau du **schéma** (ou jusqu'à 50 schémas depuis le catalogue), avec **`
 `system.alert.alert_evaluation_history` : `job_id` et `task_key` remplis (NULL pour une évaluation planifiée).
 </details>
 
+## Points non confirmés
+- Nom exact de la table d'évaluations d'agents à interroger : il dépend de la version de MLflow et de la configuration du monitoring (la page MLflow 2 parlait d'une table de traces évaluées ; la page MLflow 3 ne cite aucune table d'alerte).
+
 ## Sources
 - https://docs.databricks.com/aws/en/sql/user/alerts/ — Databricks SQL alerts : principe, requête propre, états, cas d'usage (metric views, qualité, coût, warehouses, audit, agents, jobs)
 - https://docs.databricks.com/aws/en/sql/user/alerts/create — création, condition, Test condition, notifications, variables de modèle, limite de 250 runs
@@ -341,4 +352,5 @@ Au niveau du **schéma** (ou jusqu'à 50 schémas depuis le catalogue), avec **`
 - https://docs.databricks.com/aws/en/data-quality-monitoring/anomaly-detection/ — anomaly detection : activation, contrôles, table de résultats
 - https://docs.databricks.com/aws/en/data-quality-monitoring/data-profiling/monitor-output — tables `_profile_metrics` / `_drift_metrics`
 - https://docs.databricks.com/aws/generative-ai/agent-evaluation/monitoring-features — alertes SQL sur les traces évaluées (agents)
-- https://docs.databricks.com/aws/en/generative-ai/agent-evaluation/evaluating-production-traffic — monitoring de production MLflow 3 (Beta)
+- https://docs.databricks.com/aws/en/generative-ai/agent-evaluation/evaluating-production-traffic — monitoring de production MLflow 3 (Beta), évaluations attachées aux traces
+- https://docs.databricks.com/aws/en/admin/account-settings/audit-logs — paramètres de `updatePermissions` (`securable_full_name`)

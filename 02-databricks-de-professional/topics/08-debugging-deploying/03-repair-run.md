@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Repair run » de la mind map de [08 — Debugging and Deploying](../08-debugging-deploying.md). Section(s) du guide officiel : **Section 8 — Debugging and Deploying**, objectif 2 (*Analyze the errors and remediate the failed job runs with job repairs and parameter overrides*).
 
 ## L'essentiel en 5 lignes
-- Le **repair** relance les tâches **non réussies et leurs dépendantes**, pas le job entier ; chaque tâche relancée **repart du début** avec les **réglages actuels** du job (on corrige d'abord, on répare ensuite).
-- Les **job parameters** saisis dans la boîte *Repair job run* **remplacent** ceux du run d'origine ; pour revenir à la valeur d'origine lors d'une réparation suivante, **effacer clé et valeur**.
-- Contraintes : job d'**au moins 2 tâches** (sinon *Run now*), **aucune tâche encore en cours** dans la requête, **graphe inchangé** (ni ajout, ni retrait, ni dépendance modifiée), **pas d'itération isolée d'un For each**.
-- API `POST /api/2.2/jobs/runs/repair` : `rerun_tasks` **ou** `rerun_all_failed_tasks` (exclusifs), `rerun_dependent_tasks`, **`latest_repair_id` obligatoire dès la 2e réparation**, `job_parameters`, `pipeline_params`, `performance_target` ; réponse : `repair_id`.
-- CLI : `databricks jobs repair-run RUN_ID` avec `--rerun-all-failed-tasks`, `--rerun-dependent-tasks`, `--latest-repair-id` ; **pas de flag** pour `rerun_tasks` ni pour les paramètres → `--json`.
+- **Principe** : on corrige la cause, puis le repair relance **ce qui a cassé et son aval**, dans le même run, avec les **réglages actuels**.
+- Les tâches réussies ne sont pas rejouées. Chaque tâche relancée **repart du début** : elle doit être idempotente.
+- Les **job parameters** saisis dans la boîte de réparation **remplacent** ceux du run d'origine, pour la réparation seulement.
+- Impossible : job d'**une seule tâche** (→ *Run now*), tâche **encore en cours**, **graphe modifié**, **itération isolée** d'un For each.
+- API `runs/repair` : `rerun_tasks` **ou** `rerun_all_failed_tasks`, et **`latest_repair_id` dès la 2e réparation**. CLI : listes et paramètres via `--json`.
 
 ## Ce qui est relancé : tâches non réussies et aval
 - Le repair relance les **tâches en échec** (failed, timed out, canceled, skipped / upstream failed…) **et leurs dépendantes**. Les tâches **réussies ne sont pas rejouées** par défaut.
@@ -16,6 +16,7 @@
 - **Tâches désactivées** : le repair décide selon l'**état de run** de la tâche, pas selon son statut *disabled*. Pour forcer une tâche désactivée, la mettre explicitement dans `rerun_tasks`.
 
 Exemple : `extract → clean → enrich → aggregate → export`, échec sur `aggregate`, `export` en *Upstream failed*.
+
 | Tâche | État du run d'origine | Relancée par le repair ? |
 |---|---|---|
 | `extract`, `clean`, `enrich` | Succeeded | Non |
@@ -31,6 +32,7 @@ Exemple : `extract → clean → enrich → aggregate → export`, échec sur `a
   - Tâches à paramètres en **tableau JSON** (Python script, wheel `parameters`, spark-submit) : il faut les **référencer** explicitement avec `{{job.parameters.<nom>}}`.
   - Clés : seulement alphanumériques et `_ - .` ; valeurs : chaînes, JSON (y compris tableaux) ou **dynamic value references**.
 - On peut surcharger les job parameters à trois moments : **Run now with different parameters**, sur le **trigger**, et au **repair**.
+- Job sans job parameters (seulement des task parameters) : la boîte propose *Switch to legacy parameters*, déconseillé. Mieux vaut définir des job parameters.
 
 ```yaml
 # Tâche wheel : la valeur surchargée au repair arrive via la référence dynamique
@@ -42,6 +44,7 @@ Exemple : `extract → clean → enrich → aggregate → export`, échec sur `a
 ```
 
 ## Contraintes : au moins deux tâches, graphe figé, tâches terminées
+
 | Contrainte | Conséquence |
 |---|---|
 | Job d'**au moins 2 tâches** | Job mono-tâche en échec → **Run now** |
@@ -74,7 +77,7 @@ Exemple : `extract → clean → enrich → aggregate → export`, échec sur `a
 | `run_id` | int64, **obligatoire** | Run à réparer (en cours ou terminé) |
 | `rerun_tasks` | liste de `task_key` | Tâches à relancer |
 | `rerun_all_failed_tasks` | bool, `false` | Toutes les tâches en échec ; **incompatible** avec `rerun_tasks` |
-| `rerun_dependent_tasks` | bool, `false` | Relance aussi les dépendantes des tâches de `rerun_tasks`, **même réussies** ; combinable avec `rerun_all_failed_tasks` |
+| `rerun_dependent_tasks` | bool, `false` | Relance aussi les dépendantes des tâches de `rerun_tasks`, **même réussies**. La référence API précise : « *Can be also used in combination with `rerun_all_failed_tasks`* » |
 | `latest_repair_id` | int64 | Inutile à la 1re réparation, **requis pour les suivantes** du même run |
 | `job_parameters` | objet | Surcharge des job parameters |
 | `pipeline_params` | objet | `full_refresh`, `refresh_selection`, `full_refresh_selection`, `reset_checkpoint_selection`, `refresh_flow_selection` |
@@ -139,7 +142,7 @@ databricks jobs repair-run --json @repair.json
 | `--json` | Corps JSON inline ou `@fichier` |
 
 - **Pas** de `--rerun-tasks` ni de `--job-parameters` : `rerun_tasks`, `job_parameters` et `pipeline_params` passent par `--json`.
-- Avec `--json`, `run_id` se met dans le JSON plutôt qu'en argument positionnel (comportement habituel des commandes générées du CLI — à vérifier).
+- Avec `--json`, `run_id` se met **dans le JSON** : le CLI refuse alors l'argument positionnel (« *when --json flag is specified, no positional arguments are allowed. Provide 'run_id' in your JSON input* »).
 - `run-now` a la même famille de flags (`--json`, `--no-wait`, `--timeout`, `--performance-target`, `--idempotency-token`).
 
 ## Repair ou autre chose ? Alternatives
@@ -154,6 +157,7 @@ databricks jobs repair-run --json @repair.json
 - Après des échecs consécutifs : **backoff exponentiel** ; *Job details* montre le nombre d'échecs et le délai avant le prochain essai. **Restart run** annule le run actif, réinitialise la période de retry et démarre un nouveau run.
 
 ## Tableaux de comparaison / de décision
+
 | Situation | Action |
 |---|---|
 | Dernière tâche d'un job multi-tâches en échec, cause corrigée | **Repair run** |
@@ -249,7 +253,11 @@ Non : la réparation d'un run **terminé** crée toujours une **nouvelle instanc
 **Run now** sur un sous-ensemble : `only: ["task_b+"]` (API) ou `databricks bundle run my_job --only task_b+`.
 </details>
 
+## Points non confirmés
+- Le détail des tâches couvertes par `rerun_all_failed_tasks` (tâches *upstream failed*, dépendantes) n'est pas décrit : la référence API dit seulement « *repair all failed tasks* ». Dans l'UI, la boîte coche les tâches non réussies **et** leurs dépendantes. Pour être explicite par l'API : `rerun_tasks` + `rerun_dependent_tasks: true`.
+
 ## Sources
+- https://github.com/databricks/cli/blob/main/cmd/workspace/jobs/jobs.go — `repair-run` : avec `--json`, aucun argument positionnel, `run_id` dans le JSON
 - https://docs.databricks.com/aws/en/jobs/repair-job-failures — tâches relancées, réglages actuels, surcharge et effacement des paramètres, contraintes (2 tâches, tâches en cours, graphe, For each), job cluster, repair ID, durée, tâches désactivées, jobs continus
 - https://docs.databricks.com/api/jobs/v2/repair.md — `POST /api/2.2/jobs/runs/repair` : champs, exclusivité, `latest_repair_id`, `pipeline_params`, `performance_target`, `repair_id`
 - https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands — `repair-run`, `get-run --include-history / --include-resolved-values`, `run-now`, flags et timeout 20m

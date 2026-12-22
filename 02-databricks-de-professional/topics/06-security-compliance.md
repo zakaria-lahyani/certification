@@ -2,199 +2,125 @@
 > Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
 
 ~5 questions. Mot-clé de la section : **à l'échelle**. Une règle centrale bat toujours une modification table par table. Vérifié sur docs.databricks.com en décembre 2026.
-Les bases (privilèges UC, row filters, column masks, syntaxe ABAC, DENY absent d'UC) sont dans la fiche Associate : [07 — Governance & Security](../../01-databricks-de-associate/topics/07-governance-security.md). Ici, on va plus loin : scénarios, ressources du workspace, anonymisation, pipelines conformes, purge RGPD.
+Les bases (privilèges UC, row filters, column masks, syntaxe ABAC, absence de `DENY` dans UC) sont dans la fiche Associate : [07 — Governance & Security](../../01-databricks-de-associate/topics/07-governance-security.md). Ici, on va plus loin : scénarios, ressources du workspace, anonymisation, pipelines conformes, purge RGPD.
+
+## Le principe
+- **En une phrase :** donner le strict nécessaire à des groupes, protéger par des règles centrales (tags et policies), et transformer ou purger la donnée plutôt que la cacher.
+- **L'image à retenir :** un immeuble de bureaux. Les badges vont aux équipes, pas aux personnes (groupes et grants) ; une étiquette rouge sur un dossier déclenche le rideau partout, même dans les salles construites demain (governed tag + ABAC) ; la broyeuse ne passe qu'une fois par semaine (`VACUUM` après 7 jours).
+- **La question à se poser à l'examen :** « Qui s'exécute vraiment (run-as, pipeline), combien de tables sont concernées, et la donnée est-elle seulement cachée ou réellement transformée, voire effacée ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Des centaines de tables, tables futures, le propriétaire ne doit pas pouvoir retirer la règle | **Policy ABAC** sur un governed tag (pas `ALTER ... SET MASK`) |
+| Une ou deux tables, logique propre à l'équipe | Filtre ou masque **manuel** (`SET ROW FILTER`, `SET MASK`) |
+| Cacher des lignes / transformer une valeur | **Row filter** / **column mask** |
+| La MV ou streaming table du pipeline contient des `***` | Run-as du pipeline dans **`EXCEPT`**, puis refresh |
+| Un job en DBR 15.4 échoue sur une table protégée par ABAC | **DBR 16.4+** ou serverless |
+| L'astreinte relance les jobs sans les modifier | **CAN MANAGE RUN** (pipeline : **CAN RUN**) |
+| Un lead doit voir les requêtes des autres sans administrer le warehouse | **CAN MONITOR** (requêter seulement : CAN USE) |
+| Définir un service principal comme run-as | CAN MANAGE ou IS OWNER sur le job **+** rôle **« Service principal: User »** sur le SP |
+| Clé de jointure stable sans pouvoir retrouver l'email | **Hachage salé / HMAC**, sel dans un secret scope |
+| Partager un jeu de données hors RGPD | **Suppression + généralisation** jusqu'à la k-anonymity |
+| Détecter et masquer la PII des tables créées chaque semaine | **Data classification** + auto-tagging `class.*` + policy ABAC |
+| Ligne encore lisible en `VERSION AS OF` après un `DELETE` | `REORG ... APPLY (PURGE)` puis **`VACUUM`** après la rétention |
+| Stream aval en échec après une purge en source | **`skipChangeCommits`** + suppression dans la cible (ou CDF) |
 
 ## Fiches détaillées par sujet
 - [Moindre privilège sur les objets Unity Catalog](06-security-compliance/01-moindre-privilege-uc.md) — les trois clés de lecture, niveau du grant, groupes de compte et SP, propriété par un groupe, `MANAGE` sans données, workspace binding
 - [ACL des ressources du workspace](06-security-compliance/02-acl-workspace.md) — matrices jobs, pipelines, compute, SQL warehouses, secret scopes (et secrets UC), tokens ; run-as service principal
 - [ABAC : row filters et column masks à l'échelle](06-security-compliance/03-abac.md) — syntaxe `CREATE POLICY`, `WHEN` vs `MATCH COLUMNS`, `EXCEPT` du pipeline, compute 16.4+, quotas, conflits
 - [Anonymisation et pseudonymisation](06-security-compliance/04-anonymisation.md) — hachage salé / HMAC, tokenisation et vault, suppression, généralisation et k-anonymity, chiffrement, masquer ≠ anonymiser
-- [Pipeline conforme : détecter et masquer les PII](06-security-compliance/05-pipeline-pii.md) — data classification, auto-tagging `class.*`, `ai_mask`, transformation en silver (batch et streaming), audit
+- [Pipeline conforme : détecter et masquer les PII](06-security-compliance/05-pipeline-pii.md) — data classification, auto-tagging `class.*`, `ai_mask`, transformation en silver, PII en streaming (ingestion, expectations, quarantaine), audit
 - [Purge RGPD et rétention](06-security-compliance/06-purge-rgpd.md) — `MERGE`/`DELETE`, `REORG ... APPLY (PURGE)`, `VACUUM` et rétentions, CDF, streams aval et `skipChangeCommits`, Auto-TTL
 
 ## Ce qu'il faut maîtriser
 
 ### 1. Moindre privilège sur les objets Unity Catalog
-- Lire une table = **`USE CATALOG` + `USE SCHEMA` + `SELECT`**. Écrire = la même chose + `MODIFY`.
-- Accorder à des **groupes de compte**, jamais à des utilisateurs nominatifs. Un service principal se désigne par son **application ID**.
+- Lire une table = **`USE CATALOG` + `USE SCHEMA` + `SELECT`**. Écrire = la même chose + `MODIFY` (qui n'inclut pas `SELECT`). `BROWSE` montre les métadonnées sans aucune donnée.
+- Accorder à des **groupes de compte**, jamais à des utilisateurs nominatifs ; un service principal se désigne par son **application ID** ; en prod, **propriétaire = groupe**.
 - Accorder **au niveau le plus bas qui couvre exactement le besoin** : schéma si « tables futures », table si objet isolé.
-- **Propriété** : un objet UC peut appartenir à un **groupe** (recommandé en prod : `ALTER TABLE ... OWNER TO data_eng_owners`). Un propriétaire nominatif qui quitte l'entreprise = objet orphelin.
-
-| Privilège | Sert à | Piège |
-|---|---|---|
-| `USE CATALOG` / `USE SCHEMA` | Traverser la hiérarchie | N'ouvre aucune donnée |
-| `BROWSE` | Voir les métadonnées (Catalog Explorer, lineage) | Pas de lecture des données |
-| `SELECT` / `MODIFY` | Lire / écrire (`INSERT`, `UPDATE`, `DELETE`, `MERGE`) | `MODIFY` n'inclut pas `SELECT` |
-| `EXECUTE` | Appeler une UDF (et poser un masque, un filtre, une policy) | |
-| `READ VOLUME` / `WRITE VOLUME` | Fichiers d'un volume | |
-| `APPLY TAG` | Poser des tags sur l'objet (+ `ASSIGN` sur le governed tag) | |
-| `MANAGE` | Gérer les grants, transférer, supprimer, **créer une policy ABAC** | **Ne donne pas** l'accès aux données ; exclu de `ALL PRIVILEGES` |
-| `ALL PRIVILEGES` | Tout sauf `MANAGE` (et quelques autres) | Presque toujours la **mauvaise** réponse |
-
+- `MANAGE` gère grants, propriété, suppression et policies ABAC **sans lire** les données ; `ALL PRIVILEGES` n'inclut pas `MANAGE` et est presque toujours la mauvaise réponse.
+- **L'instruction `DENY` n'existe pas en Unity Catalog** (seulement dans le `hive_metastore` legacy). Pour restreindre : ne pas accorder, `REVOKE` au niveau où le grant a été posé, isoler (schéma dédié, **workspace binding**), filtrer ou masquer. Les ABAC DENY policies (Beta) ne refusent que `MANAGE ACCESS CONTROL`, jamais `SELECT`.
 ```sql
--- Job de prod : écrit dans prod.silver, lit prod.bronze, rien d'autre
+-- Job de prod : lit prod.bronze, écrit prod.silver (tables futures comprises), rien d'autre
 GRANT USE CATALOG ON CATALOG prod TO `a1b2c3d4-sp-etl-appid`;
 GRANT USE SCHEMA, SELECT ON SCHEMA prod.bronze TO `a1b2c3d4-sp-etl-appid`;
 GRANT USE SCHEMA, SELECT, MODIFY ON SCHEMA prod.silver TO `a1b2c3d4-sp-etl-appid`;
--- Analystes : gold seulement
-GRANT USE CATALOG ON CATALOG prod TO `analysts`;
-GRANT USE SCHEMA, SELECT ON SCHEMA prod.gold TO `analysts`;
-SHOW GRANTS `analysts` ON SCHEMA prod.gold;
 ```
-- **Isoler le brut sensible** : un schéma (ou catalogue) `prod.bronze_pii` sans aucun grant aux analystes, éventuellement limité à certains workspaces (**workspace bindings**).
-- Pas de `DENY` sur les données dans UC : pour restreindre, ne pas accorder, `REVOKE` au bon niveau, ou filtrer / masquer. (Seule exception : les ABAC DENY policies, Beta, qui ne refusent que `MANAGE ACCESS CONTROL`.)
+Tableau des privilèges, diagnostic des refus, propriété et workspace binding : [fiche détaillée](06-security-compliance/01-moindre-privilege-uc.md).
 
 ### 2. ACL des ressources du workspace
-| Ressource | Niveaux (doc déc. 2026) | Ce qu'il faut retenir |
-|---|---|---|
-| **Job** | CAN VIEW · CAN MANAGE RUN · CAN EDIT (Beta) · CAN MANAGE · IS OWNER | MANAGE RUN = lancer/annuler des runs. CAN EDIT = modifier sans changer le run-as ni supprimer. **Un groupe ne peut pas être IS OWNER** |
-| **Pipeline** (Lakeflow) | CAN VIEW · CAN RUN · CAN EDIT (Beta) · CAN MANAGE · IS OWNER | CAN EDIT ne change pas le run-as |
-| **Compute** (cluster) | CAN VIEW · CAN ATTACH TO · CAN RESTART · CAN MANAGE | Seul CAN MANAGE voit les driver logs, redimensionne, gère les droits |
-| **Compute policy** | CAN USE | Les non-admins ont besoin d'un droit explicite ; limite la config et le coût |
-| **SQL warehouse** | CAN VIEW · CAN USE · CAN MONITOR · CAN MANAGE · IS OWNER | CAN USE = démarrer + requêter. CAN MONITOR = + voir les requêtes et l'onglet monitoring. Arrêter/éditer/supprimer = CAN MANAGE ou IS OWNER |
-| **Notebook / fichier / dossier** | CAN VIEW (API : CAN READ) · CAN RUN · CAN EDIT · CAN MANAGE | Droits du dossier hérités par son contenu |
-| **Git folder** | CAN READ · CAN RUN · CAN EDIT · CAN MANAGE | Branches, pull/push = CAN MANAGE |
-| **Secret scope** | READ · WRITE · MANAGE | READ = lire et lister ; MANAGE = + gérer les ACL |
-| **Personal access tokens** | NO PERMISSIONS · CAN USE · CAN MANAGE (admins) | Préférer un service principal (OAuth) pour l'automatisation |
-
-- **Run as** d'un job : par défaut le **créateur**. En prod → **service principal** (recommandation officielle). Pour le choisir, il faut CAN MANAGE ou IS OWNER sur le job **et** le rôle **Service Principal User** sur le SP.
+- **Job** : CAN VIEW < **CAN MANAGE RUN** (lancer, annuler, réparer) < CAN EDIT (Beta, sans changer le run-as) < CAN MANAGE / IS OWNER. **Un groupe ne peut pas être IS OWNER**. Pipeline : **CAN RUN** pour l'astreinte.
+- **SQL warehouse** : CAN USE (démarrer, requêter) < **CAN MONITOR** (+ requêtes des autres, monitoring) < CAN MANAGE / IS OWNER (arrêter, éditer, supprimer).
+- **Cluster** : CAN ATTACH TO < CAN RESTART < CAN MANAGE (driver logs, édition). **Compute policy** et **tokens** : CAN USE.
+- **Secret scope** : READ (lire et lister **tous** les secrets du scope) < WRITE < MANAGE (+ ACL). Lecture par `secret('scope','key')` en SQL ou `dbutils.secrets.get()` ; valeur affichée `[REDACTED]`. Jamais de sel ou de clé en dur.
+- **Run as** d'un job : le créateur par défaut, un **service principal** en prod. Pour choisir un SP, il faut CAN MANAGE ou IS OWNER sur le job **et** le rôle **« Service principal: User »** sur ce SP (API : `roles/servicePrincipal.user`). Ce n'est **pas** une permission `CAN_USE`, qui vaut pour les compute policies, les SQL warehouses et les tokens.
 - Les données lues par le job dépendent des **grants UC du run-as**, pas de ceux de la personne qui clique sur *Run now*.
-- **Secrets** : `secret('scope','key')` en SQL, `dbutils.secrets.get()` en Python ; valeur expurgée en *best effort* dans les sorties (`[REDACTED]`). Jamais de clé ou de sel en dur dans le code.
-```bash
-databricks secrets create-scope pii-keys
-databricks secrets put-secret pii-keys hash_salt
-databricks secrets put-acl pii-keys etl-service-principal-appid READ
-databricks secrets list-acls pii-keys
-```
 
-| Besoin (scénario d'examen) | Réponse moindre privilège |
-|---|---|
-| L'astreinte relance les jobs sans les modifier | **CAN MANAGE RUN** |
-| Un analyste lance des requêtes sur un warehouse | **CAN USE** |
-| Un lead veut voir les requêtes des autres sans administrer | **CAN MONITOR** |
-| Le job doit lire une clé de hachage | **READ** sur le scope pour le SP du job |
-| Un développeur modifie les tâches mais ne doit pas changer l'identité | **CAN EDIT** (Beta) |
+Matrices complètes, commandes CLI des secrets et chaîne d'un job de prod : [fiche détaillée](06-security-compliance/02-acl-workspace.md).
 
 ### 3. Row filters et column masks : 3 niveaux
+
 | Niveau | Mécanisme | Quand |
 |---|---|---|
 | Vue dynamique | Vue avec `is_account_group_member()` / `session_user()` (`current_user()` = alias déprécié) | Exposer une version curée ; lourd pour beaucoup de tables |
 | Par table | `ALTER TABLE ... SET ROW FILTER` / `ALTER COLUMN ... SET MASK` | Logique propre à quelques tables |
 | **ABAC** | **Policy** liée à des **governed tags**, posée sur catalogue / schéma / table | **Des centaines de tables, y compris futures** |
 
-- Poser un filtre/masque sur une table existante : **propriétaire** ou `MANAGE` **+** `SELECT`, et `EXECUTE` sur la fonction.
-- Les fonctions tournent avec les **droits du définisseur**, sauf les fonctions de contexte (`session_user()` / son alias déprécié `current_user()`, `is_account_group_member()`) évaluées pour **l'appelant**. Une UDF de masque peut donc lire une table de référence que l'appelant ne voit pas.
-- Limites : pas sur une **vue**, pas de **time travel** (masques/filtres de table), pas de **clone**, pas d'accès par chemin, pas de partage OpenSharing pour un masque de table.
+- Poser un filtre/masque manuel : **propriétaire** ou `MANAGE` **+** `SELECT`, et `EXECUTE` sur la fonction. Le filtre renvoie un `BOOLEAN` ; le masque renvoie une valeur **du type de la colonne ou castable vers ce type**.
+- Les fonctions tournent avec les **droits du définisseur**, sauf les fonctions de contexte (`session_user()`, `is_account_group_member()`) évaluées pour **l'appelant**.
+- Limites : pas sur une **vue**, pas de **time travel** (filtres/masques manuels), pas de **clone**, pas d'accès par chemin.
 
-### 4. ABAC avec governed tags (GA depuis le 13 mai 2026)
-- **Governed tag** : tag de niveau compte avec une **tag policy** (valeurs autorisées, qui peut l'assigner : permission `ASSIGN`). Max 1 000 par compte, 500 valeurs par tag.
-- **System governed tags `class.*`** (ex. `class.email_address`, `class.us_ssn`, `class.credit_card`) : posés par la **data classification**, non modifiables.
-- **Policy** : `CREATE POLICY ... ON CATALOG | SCHEMA | TABLE` (metastore = Beta) ; s'applique à **tous les descendants** dont les tags correspondent, y compris futurs. **Le propriétaire de la table ne peut pas l'enlever.**
+### 4. ABAC avec governed tags
+- **Statut** : GA. Notes de version : governed tags le **2 avril 2026**, policies ABAC le **28 avril 2026** ; annonce commune (ABAC, governed tags, data classification) sur le blog Databricks le **13 mai 2026**. Attachement au metastore : Beta.
+- **Governed tag** : tag de niveau compte avec une **tag policy** (valeurs autorisées, permission `ASSIGN`). Les tags libres sont **ignorés** par les policies. Les tags système **`class.*`** sont posés par la data classification.
+- **Policy** : `CREATE POLICY ... ON CATALOG | SCHEMA | TABLE` ; s'applique à **tous les descendants** dont les tags correspondent, futurs compris ; **le propriétaire de la table ne peut pas l'enlever**.
 ```sql
--- Masque central : tout email tagué, hors équipe privacy et identité du pipeline
-CREATE FUNCTION prod.sec.redact_email(e STRING) RETURNS STRING
-RETURN concat('***@', split_part(e, '@', 2));
-
-CREATE POLICY mask_emails
-ON CATALOG prod
+CREATE POLICY mask_emails ON CATALOG prod
 COLUMN MASK prod.sec.redact_email
-TO `account users`
-EXCEPT `privacy_team`, `sp-silver-pipeline-appid`
+TO `account users` EXCEPT `privacy_team`, `sp-silver-pipeline-appid`
 FOR TABLES
 MATCH COLUMNS has_tag('class.email_address') OR has_tag_value('pii', 'email') AS em
 ON COLUMN em;
-
--- Filtre central : seulement les tables sensibles, colonne région taguée
-CREATE POLICY eu_rows_only
-ON SCHEMA prod.crm
-ROW FILTER prod.sec.non_eu_region
-TO `us_analysts`
-FOR TABLES
-WHEN has_tag_value('sensitivity', 'high')
-MATCH COLUMNS has_tag('geo_region') AS r
-USING COLUMNS (r);
-
 SHOW EFFECTIVE POLICIES ON TABLE prod.crm.customers;
 ```
-| Règle | Détail |
-|---|---|
-| Droits pour créer | `MANAGE` (ou propriété) sur l'objet + `EXECUTE` sur l'UDF ; metastore admin pour `ON METASTORE` |
-| Compute | Serverless, ou standard/dedicated **DBR 16.4+** ; plus ancien → **ne peut pas lire** la table |
-| `WHEN` / `MATCH COLUMNS` | `WHEN` choisit les **tables**, `MATCH COLUMNS` les **colonnes** (≤ 6 conditions filtre, ≤ 3 masque) |
-| Principals | ≤ 20 dans `TO` + `EXCEPT` ; exemptés = données **brutes** |
-| Conflit | Deux filtres (ou masques) **distincts** pour un même user/table → **erreur, accès bloqué** |
-| Quotas | 100 policies par catalogue, 100 par schéma, 50 par table |
-| Vues | DBR 19+, max 5 policies empilées par requête ; metric views non supportées |
-| MV / streaming tables | Si l'identité du pipeline est visée → données **stockées masquées pour toujours** → la mettre dans `EXCEPT` |
-| OpenSharing / clone | Possible seulement par un principal **exempté** de toutes les policies |
-| Time travel | Avec ABAC : Beta (tables et compute éligibles) |
-| AI Search | Un index construit depuis la table **n'applique pas** les policies |
-| Tags non gouvernés | Ignorés par les policies |
+- **`WHEN`** choisit les **tables** (tags de table), **`MATCH COLUMNS`** les **colonnes** (tags de colonne) ; exemptés (`EXCEPT`) = données **brutes**.
+- Créer : `MANAGE` (ou propriété) + `EXECUTE` sur l'UDF. Lire : **serverless** ou standard/dedicated **DBR 16.4+** ; plus ancien → **ne peut pas lire** la table.
+- **Identité du pipeline visée → MV/ST stockée masquée pour toujours** → la mettre dans `EXCEPT`.
+- **Deux filtres (ou masques) distincts** pour un même user/table, ou un masque manuel + un masque ABAC sur la même colonne → **erreur, accès bloqué**.
+- Un index AI Search construit depuis la table **n'applique pas** les policies. Quotas, vues, time travel, OpenSharing, clone : [fiche détaillée](06-security-compliance/03-abac.md).
 
 ### 5. Anonymisation vs pseudonymisation
-- **Pseudonymisation** (RGPD art. 4(5)) : la donnée n'est plus attribuable **sans information supplémentaire conservée à part** (clé, sel, table de correspondance). **Reste une donnée personnelle** → RGPD applicable, droit à l'effacement compris.
-- **Anonymisation** : ré-identification impossible par des moyens raisonnables → **hors RGPD**. Attention aux **quasi-identifiants** (code postal + date de naissance + sexe) : il faut souvent combiner suppression **et** généralisation.
-- **k-anonymity** : chaque combinaison de quasi-identifiants partagée par au moins *k* personnes (sinon, supprimer ou généraliser davantage).
-- La doc Databricks RGPD : **la suppression complète est l'option la plus sûre**, l'obfuscation (pseudonymisation, masquage) laisse un risque de ré-identification.
+- **Pseudonymisation** (RGPD art. 4(5)) : non attribuable **sans information conservée à part** (sel, clé, vault). **Reste une donnée personnelle** : RGPD et droit à l'effacement s'appliquent.
+- **Anonymisation** : ré-identification impossible par des moyens raisonnables → **hors RGPD**. Il faut traiter aussi les **quasi-identifiants** (code postal + date de naissance + sexe) jusqu'à la **k-anonymity** (chaque combinaison partagée par au moins *k* personnes).
+- Doc RGPD Databricks : **la suppression complète est l'option la plus sûre** ; l'obfuscation laisse un risque de ré-identification.
 
-| Technique | Exemple SQL | Réversible ? | Joignable ? | Statut RGPD | Implémentation UC typique |
-|---|---|---|---|---|---|
-| **Hachage salé / HMAC** | `sha2(concat(secret('pii-keys','hash_salt'), email), 256)` ; `hex(hmac(key, email))` (DBR 19+ / DBSQL) | Non (sauf force brute si pas de sel) | **Oui** (déterministe) | Pseudonymisation | Colonne calculée bronze → silver par le pipeline ; sel dans un secret scope |
-| **Tokenisation** | Table *vault* `email ↔ uuid()`, accès très restreint | **Oui**, via le vault | Oui (token) | Pseudonymisation | Vault dans un schéma isolé ; détokenisation par UDF ou jointure réservée |
-| **Chiffrement** | `base64(aes_encrypt(email, secret('pii-keys','aes_key')))` / `aes_decrypt` | **Oui**, avec la clé | Selon le mode | Pseudonymisation | Clé dans un secret ; supprimer la clé = *crypto-shredding* |
-| **Suppression / redaction** | `NULL`, `'***'`, `mask(phone)`, `regexp_replace(txt, '[0-9]{4,}', '####')`, colonne non sélectionnée | Non | Non | Anonymisation (si plus aucun quasi-identifiant) | Column mask, ou colonne absente de silver/gold |
-| **Généralisation** | `date_trunc('MONTH', dob)`, `floor(age/10)*10`, `left(zip, 2)`, IP → `/24` | Non | Partiellement (par tranche) | Anonymisation (si k-anonymity atteinte) | Colonne transformée dans gold, ou masque qui renvoie la tranche |
-| **Masquage dynamique** | Column mask / policy ABAC | Selon l'utilisateur | Selon l'utilisateur | **Contrôle d'accès**, pas une transformation | La donnée stockée reste en clair |
+| Technique | Exemple | Réversible ? | Joignable ? | Statut RGPD |
+|---|---|---|---|---|
+| **Hachage salé / HMAC** | `sha2(concat(secret('pii-keys','hash_salt'), email), 256)` | Non | **Oui** | Pseudonymisation |
+| **Tokenisation** | Vault `email ↔ uuid()` en schéma isolé | **Oui**, via le vault | Oui | Pseudonymisation |
+| **Chiffrement** | `aes_encrypt(email, clé)` | **Oui**, avec la clé | Selon le mode | Pseudonymisation |
+| **Suppression** | `NULL`, `'***'`, `mask(phone)`, colonne non sélectionnée | Non | Non | Anonymisation (si plus de quasi-identifiant) |
+| **Généralisation** | `date_trunc('MONTH', dob)`, `left(zip, 2)` | Non | Par tranche | Anonymisation (si k-anonymity) |
+| **Masquage dynamique** | Column mask / policy ABAC | Selon l'utilisateur | Selon l'utilisateur | **Contrôle d'accès** : la donnée stockée reste en clair |
 
-- `mask(str)` (DBR 12.2+) : majuscules → `X`, minuscules → `x`, chiffres → `n`, autres inchangés. `mask('Ab-12')` → `Xx-nn`.
-- Hachage **sans sel** d'une donnée à faible entropie (téléphone, NIR, email connu) = retrouvable par dictionnaire. **MD5/SHA sans sel ≠ anonymisation.**
-- Masque ≠ anonymisation : le propriétaire, les exemptés et tout accès hors UC aux fichiers voient la donnée.
-
-```sql
--- Tokenisation : alimenter le vault, puis remplacer l'email par le token
-MERGE INTO prod.pii_vault.email_tokens v
-USING (SELECT DISTINCT email FROM prod.bronze_pii.customers) s
-ON v.email = s.email
-WHEN NOT MATCHED THEN INSERT (email, token) VALUES (s.email, uuid());
-
-CREATE OR REPLACE TABLE prod.silver.customers AS
-SELECT t.token AS customer_token,
-       date_trunc('MONTH', c.birth_date) AS birth_month,   -- généralisation
-       left(c.zip, 2)                    AS zip2,          -- généralisation
-       c.country, c.segment                                  -- pas de nom, pas de téléphone : suppression
-FROM prod.bronze_pii.customers c
-JOIN prod.pii_vault.email_tokens t USING (email);
-```
+Fonctions (`hmac`, `mask`, `aes_encrypt`), vault et détokenisation, contrôle de k-anonymity : [fiche détaillée](06-security-compliance/04-anonymisation.md).
 
 ### 6. Pipeline conforme : détecter et masquer les PII (batch et streaming)
-**Détection**
-- **Data classification** (UC, **GA mai 2026**) : agent IA (LLM) qui scanne tables, **streaming tables et MV** (vues : Beta) des catalogues activés, de façon **incrémentale** (nouvelles tables/colonnes ≈ **sous 24 h**). Résultats : `system.data_classification.results` (contient des échantillons → accès restreint ; admins de compte par défaut).
-- Activer : Catalog Explorer → catalogue → *Details* → **Data Classification** → *Enable* (propriétaire ou `MANAGE` du catalogue ; serverless requis). Coût : origine de facturation `DATA_CLASSIFICATION` dans `system.billing.usage`.
-- **Auto-tagging désactivé par défaut** : on revoit les détections, puis on active l'auto-tagging par classe (niveau metastore ou catalogue). Les tags `class.*` posés déclenchent les policies ABAC qui les ciblent. API de configuration d'auto-tagging : Public Preview (oct. 2026).
-- **Texte libre** (tickets, transcriptions) : `ai_mask(texte, array('person','email'))` (Public Preview ; v2.0 Beta). Résultat non déterministe → vérifier, filtrer les erreurs. Ou regex (`regexp_replace`) pour des formats connus.
-
-**Contrôle, en défense en profondeur**
-1. **Atterrissage isolé** : bronze PII dans un schéma sans grant analyste.
-2. **Transformation dans le pipeline** (bronze → silver) : hacher / tokeniser / généraliser **avant** que la donnée n'atteigne les consommateurs. Fonctionne pareil en batch et en streaming (c'est une transformation de la requête).
-3. **Tags + ABAC** sur silver/gold : toute colonne taguée (manuellement ou par classification) est masquée, y compris dans les tables futures.
-4. **Identité du pipeline dans `EXCEPT`** si elle doit stocker la donnée brute ; sinon la MV / streaming table stocke des valeurs masquées.
-5. **Audit** : `system.access.audit`, lineage colonne pour suivre où la PII se propage.
-
+- **Détecter** : la **data classification** (GA) scanne tables, streaming tables et MV des catalogues activés, de façon incrémentale (**sous ~24 h**). **Auto-tagging désactivé par défaut** : après revue, il pose les tags `class.*` qui déclenchent les policies ABAC. Texte libre : `ai_mask` (Public Preview, non déterministe) ou regex.
+- **Défense en profondeur** : 1) bronze PII **isolé** ; 2) **transformation dans le pipeline** (hacher, tokeniser, généraliser) **avant** silver ; 3) tags + **ABAC** sur silver/gold ; 4) identité du pipeline dans **`EXCEPT`** si elle doit stocker le brut ; 5) **audit** (`system.access.audit`, lineage colonne).
+- **Streaming** : la transformation est une projection de la requête, identique en batch et en streaming. À l'ingestion, hacher ou tokeniser dans le stream ; des **expectations** détectent la PII résiduelle (regex sur le texte libre) ; les lignes suspectes partent en **quarantaine** dans un schéma restreint plutôt que d'être perdues (`DROP ROW`) ou publiées.
+- **Lire en streaming une table filtrée ou masquée** : sur standard, serverless ou SQL warehouse, filtre et masque s'appliquent à chaque lecture, streaming comprise, avec l'identité du lecteur (run-as pour un pipeline) ; la cible reçoit donc des valeurs masquées. Sur **dedicated compute**, le streaming sur ces tables **n'est pas supporté** (lectures batch seulement).
 ```sql
--- Lakeflow (SQL) : silver streaming pseudonymisé
+-- Lakeflow (SQL) : silver streaming pseudonymisé, la PII n'atteint jamais silver
 CREATE OR REFRESH STREAMING TABLE prod.silver.events
 AS SELECT sha2(concat(secret('pii-keys','hash_salt'), user_email), 256) AS user_key,
-          date_trunc('HOUR', event_ts) AS event_hour,
-          event_type
+          date_trunc('HOUR', event_ts) AS event_hour, event_type
 FROM STREAM prod.bronze_pii.events;
 ```
-| Point streaming | Ce que dit la doc |
-|---|---|
-| Masques/filtres sur une MV ou ST d'un pipeline | Ajoutés/modifiés/supprimés via `CREATE OR REFRESH` (clauses `MASK` / `WITH ROW FILTER`, Preview) ou l'API Python |
-| Exécution lors d'un refresh | Les fonctions tournent avec les droits du **propriétaire du pipeline** ; les fonctions de contexte sont évaluées au moment de la requête du lecteur |
-| Compute dedicated | « Tables with row filters or column masks don't support streaming workloads on dedicated compute » |
-| `readStream` sur une table source masquée/filtrée (standard, serverless) | Non documenté clairement (à vérifier) → préférer transformer en amont, ou lire depuis une source non masquée avec l'identité exemptée |
-| Stockage d'une MV | Peut contenir des données amont (PII) absentes de la définition → ne pas exposer le stockage sous-jacent |
+Masques sur MV/ST (`CREATE OR REFRESH`), code de quarantaine, requêtes d'audit : [fiche détaillée](06-security-compliance/05-pipeline-pii.md).
 
 ### 7. Purge RGPD (droit à l'effacement) et rétention
 **Ce qui garde une copie de la donnée après un `DELETE`**
@@ -204,40 +130,27 @@ FROM STREAM prod.bronze_pii.events;
 | Anciens fichiers Parquet (time travel) | `VACUUM` | `delta.deletedFileRetentionDuration` = **7 jours** |
 | Lignes soft-deleted (deletion vectors) | `REORG TABLE ... APPLY (PURGE)` **puis** `VACUUM` | idem |
 | Change Data Feed (`_change_data`) | `VACUUM` | idem |
-| Historique du log (métadonnées) | Nettoyage auto après checkpoint | `delta.logRetentionDuration` = **30 jours** (≥ deletedFileRetention en DBR 18+) |
+| Historique du log (métadonnées) | Nettoyage auto après checkpoint | `delta.logRetentionDuration` = **30 jours** |
 | Table managée supprimée (`DROP`) | Fin de la fenêtre `UNDROP` | **7 jours** |
-| Tables aval, MV, streaming tables, clones profonds, exports | Purge propre à chacun | — |
-| Sources hors Delta (fichiers bruts, systèmes sources) | Hors Databricks | — |
+| Tables aval, MV, streaming tables, clones, exports, vault, sources hors Delta | Purge propre à chacun | — |
 
-**Runbook pas à pas**
-1. **Table de contrôle** `ops.gdpr.deletion_requests (subject_key, requested_at, status)` ; job planifié sous service principal.
-2. **Supprimer d'abord en bronze**, puis propager vers silver/gold. Pour beaucoup de demandes : un seul `MERGE ... WHEN MATCHED THEN DELETE` plutôt que N `DELETE`.
-```sql
-MERGE INTO prod.bronze_pii.customers t
-USING (SELECT subject_key FROM ops.gdpr.deletion_requests WHERE status = 'PENDING') r
-ON t.customer_id = r.subject_key
-WHEN MATCHED THEN DELETE;
-```
-3. **Tables avec deletion vectors** : `REORG TABLE prod.bronze_pii.customers APPLY (PURGE);` (réécrit les fichiers ; les anciens fichiers existent encore).
-4. **Attendre la rétention**, puis `VACUUM prod.bronze_pii.customers;` (ou laisser **Predictive Optimization**, qui lance `VACUUM` sur les tables managées). Vérifier avec `DESCRIBE HISTORY`.
-5. **Streams en aval** : un `DELETE` casse un stream append-only → `.option("skipChangeCommits", "true")` sur les lectures, et supprimer aussi dans la cible. Alternative : lire le **CDF** et appliquer les suppressions dans le code.
-6. **Pipelines** : MV → gère les suppressions de la source, au **refresh** ; streaming table → `DELETE` dans la ST + `skipChangeCommits` (le full refresh est possible mais perd ce qui n'est plus dans la source).
-7. **Tokenisation** : supprimer aussi l'entrée du **vault** (le token résiduel devient non rattachable, si aucun autre quasi-identifiant).
-8. **Prouver** : marquer la demande `DONE`, garder la version Delta et la date du `VACUUM` comme preuve d'exécution.
+- **Runbook** : table de demandes + job planifié sous SP → supprimer **d'abord en bronze** (un seul `MERGE ... WHEN MATCHED THEN DELETE` pour beaucoup de demandes) → propager à silver/gold et au vault → `REORG ... APPLY (PURGE)` si deletion vectors → `VACUUM` après la rétention (ou **Predictive Optimization**) → prouver (`DESCRIBE HISTORY`).
+- **Aval** : MV → suppression gérée au **refresh** ; streaming table → `DELETE` dans la ST + `skipChangeCommits` sur la lecture (le full refresh perd ce qui n'est plus dans la source).
+- **Rétention métier** : *Auto time-to-live* (DBR 17.3+, tables managées, Predictive Optimization) : `ALTER TABLE t DELETE ROWS 365 DAYS AFTER event_ts;` ; poser `skipChangeCommits` sur les lecteurs streaming **avant** de l'activer.
+- Syntaxe documentée : `VACUUM t [FULL | LITE] [DRY RUN]`, sans clause de durée ; la rétention se règle par `delta.deletedFileRetentionDuration` (Databricks recommande **≥ 7 jours**). Ne **jamais** désactiver `spark.databricks.delta.retentionDurationCheck.enabled`.
 
-- **Rétention métier** : *Auto time-to-live* (DBR 17.3+, tables managées, Predictive Optimization requise) : `ALTER TABLE t DELETE ROWS 365 DAYS AFTER event_ts;` → suppressions asynchrones (délai jusqu'à ~6 jours + rétention) ; mettre `skipChangeCommits` sur les lectures streaming **avant** de l'activer.
-- Réduire `delta.deletedFileRetentionDuration` raccourcit le délai d'effacement **et** le time travel ; Databricks recommande **≥ 7 jours**.
-- `VACUUM` actuel : `VACUUM t [FULL | LITE | DRY RUN]` ; la rétention se règle par la propriété de table (la clause `RETAIN n HOURS` n'apparaît plus sur la page de syntaxe). Ne **jamais** désactiver `spark.databricks.delta.retentionDurationCheck.enabled` pour « aller plus vite ».
+Runbook SQL complet, CDF, options de lecture streaming, Auto-TTL : [fiche détaillée](06-security-compliance/06-purge-rgpd.md).
 
 ## Mind map
 ```mermaid
 mindmap
-  root((Securite et conformite))
-    Moindre privilege UC
-      USE CATALOG USE SCHEMA SELECT
+  root((Sécurité et conformité))
+    Moindre privilège UC
+      Trois clés pour lire
       Groupes de compte
-      Proprietaire groupe
-      MANAGE sans donnees
+      Propriétaire groupe
+      MANAGE sans données
+      Pas de DENY
     ACL workspace
       CAN MANAGE RUN job
       CAN USE warehouse
@@ -246,60 +159,81 @@ mindmap
     ABAC
       Governed tags
       WHEN tables MATCH colonnes
-      EXCEPT identite pipeline
-      DBR 16.4 ou serverless
-      Conflit bloque acces
+      EXCEPT identité pipeline
+      Serverless ou DBR 16.4
+      Conflit bloque accès
     Anonymisation
-      Hachage sale ou HMAC
+      Hachage salé ou HMAC
       Tokenisation vault
-      Suppression
-      Generalisation
+      Suppression et généralisation
       Pseudonyme reste personnel
     Pipeline PII
       Data classification
       Tags class auto
       ai mask texte libre
-      Transformer en silver
+      Transformer avant silver
+      Quarantaine streaming
     Purge RGPD
       DELETE ou MERGE
       REORG APPLY PURGE
-      VACUUM apres 7 jours
-      CDF et streams aval
+      VACUUM après rétention
       skipChangeCommits
 ```
 
 ## Cheat codes
-- **« Trois clés pour lire : catalogue, schéma, table »** — `USE CATALOG` + `USE SCHEMA` + `SELECT`.
-- **« Relancer ≠ gérer »** — CAN MANAGE RUN pour relancer un job, pas CAN MANAGE.
-- **« USE pour requêter, MONITOR pour regarder les autres, MANAGE pour arrêter »** — SQL warehouse.
-- **« Le job lit avec les droits de son run-as »** — en prod, un service principal.
-- **« Des centaines de tables → ABAC, pas ALTER »** — policy centrale sur governed tag, tables futures comprises.
-- **« WHEN choisit les tables, MATCH choisit les colonnes »**.
-- **« Pipeline visé = données masquées pour toujours »** — mettre son identité dans `EXCEPT`.
-- **« Haché, tokenisé, chiffré = encore personnel »** — pseudonymisation. Suppression + généralisation (k-anonymity) anonymisent.
-- **« Pas de sel, pas de secret »** — sel dans un secret scope, jamais en dur.
-- **« Masquer ≠ anonymiser »** — le masque cache à la lecture, la donnée stockée reste en clair.
-- **« Classification détecte, tag déclenche, policy masque »**.
-- **« DELETE efface la version, VACUUM efface le fichier »** — et entre les deux, `REORG ... APPLY (PURGE)` si deletion vectors.
-- **« 7 pour les fichiers, 30 pour le log, 7 pour UNDROP »**.
-- **« Un DELETE casse le stream → skipChangeCommits »**.
-- **« Jamais 0 heure »** — `VACUUM` respecte la rétention.
+- **« Trois portes pour lire : catalogue, schéma, table »**
+  Il faut `USE CATALOG`, `USE SCHEMA` et `SELECT` : une porte fermée suffit à bloquer.
+- **« Relancer ≠ gérer »**
+  CAN MANAGE RUN relance et annule ; CAN MANAGE modifie, supprime et gère les droits.
+- **« Le job voit avec les yeux de son run-as »**
+  Les grants UC vérifiés sont ceux du run-as (un SP en prod), pas ceux de qui clique.
+- **« WHEN choisit les tables, MATCH choisit les colonnes »**
+  Dans une policy ABAC, `WHEN` lit les tags de table, `MATCH COLUMNS` les tags de colonne.
+- **« Pipeline masqué, table masquée pour toujours »**
+  Si le run-as est visé par la policy, la MV/ST stocke des `***` : le mettre dans `EXCEPT`.
+- **« Haché, tokenisé, chiffré : toujours identifié »**
+  Ce sont des pseudonymisations ; seules suppression et généralisation anonymisent.
+- **« Classification détecte, tag déclenche, policy masque »**
+  L'ordre de la chaîne automatique, avec l'auto-tagging à activer entre les deux premiers maillons.
+- **« DELETE efface la version, VACUUM efface le fichier »**
+  Entre les deux, `REORG ... APPLY (PURGE)` si la table a des deletion vectors.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 7 jours | `delta.deletedFileRetentionDuration` par défaut (fenêtre avant `VACUUM`) | La broyeuse hebdomadaire |
+| 30 jours | `delta.logRetentionDuration` par défaut | Un mois d'historique |
+| 7 jours | Fenêtre `UNDROP` d'une table managée | |
+| DBR 16.4 | Minimum (standard/dedicated) pour lire ou créer une policy ABAC | Sinon serverless |
+| DBR 12.2 LTS / 15.4 LTS | Filtres/masques manuels : standard / dedicated | |
+| DBR 19+ | `hmac()`, policies ABAC sur les vues, automatic CDF | |
+| DBR 17.3+ | Configurer l'Auto-TTL | |
+| ~24 h | Scan incrémental d'une nouvelle table par la data classification | |
+| 20 | Principals max dans `TO` + `EXCEPT` | |
+| 6 / 3 | Conditions `MATCH COLUMNS` max : filtre / masque | |
+| 100 / 100 / 50 | Policies max par catalogue / schéma / table | |
+| 1 000 / 500 | Governed tags par compte / valeurs par tag | |
+| 5 | Policies empilées max par requête sur une vue | |
+| 6 jours + rétention | Délai max d'effacement physique par l'Auto-TTL | 3 j `DELETE` + 3 j `VACUUM` |
+| 2 avr. / 28 avr. / 13 mai 2026 | GA governed tags / GA ABAC (notes de version) / annonce blog commune | |
 
 ## Pièges d'examen
 - **`ALTER COLUMN ... SET MASK` sur chaque table** pour des centaines de tables : pas à l'échelle, ne couvre pas les tables futures, et le propriétaire peut faire `DROP MASK`.
-- **Vues dynamiques dupliquant chaque table** : ancienne approche, l'accès à la table source contourne tout.
-- **Row filter pour masquer une colonne** : un row filter cache des lignes, un column mask transforme une valeur.
-- **`DENY` dans UC** : n'existe pas pour les données (hive_metastore seulement) ; les ABAC DENY policies (Beta) ne visent que `MANAGE ACCESS CONTROL`.
-- **CAN MANAGE pour une équipe d'astreinte** : trop large → CAN MANAGE RUN.
+- **`DENY` dans UC** : l'instruction n'existe pas ; les ABAC DENY policies (Beta) ne visent que `MANAGE ACCESS CONTROL`.
 - **Donner un job à un groupe en IS OWNER** : impossible ; owner = utilisateur ou service principal.
+- **« CAN_USE sur le service principal » pour le choisir comme run-as** : c'est le rôle « Service principal: User », plus CAN MANAGE ou IS OWNER sur le job.
 - **`ALL PRIVILEGES` au service principal du pipeline** : contraire au moindre privilège (et n'inclut même pas `MANAGE`).
 - **Croire que `MANAGE` permet de lire** : il faut aussi `SELECT`.
+- **Sel ou clé en dur dans le code** : secret scope, READ pour le seul SP du pipeline.
 - **Policy ABAC qui vise l'identité du pipeline** : la MV/ST stocke des valeurs masquées → `EXCEPT`.
-- **Job en DBR 15.4 sur une table ABAC** : échec → 16.4+ ou serverless.
 - **Tag libre (non gouverné) dans une policy** : ignoré.
 - **Hachage MD5/SHA sans sel présenté comme anonymisation** : retrouvable par dictionnaire, et c'est de la pseudonymisation.
 - **Penser qu'une donnée pseudonymisée échappe au RGPD** : elle reste personnelle, l'effacement s'applique.
+- **Column mask présenté comme anonymisation** : il cache à la lecture, la donnée stockée reste en clair.
 - **Compter sur la data classification pour protéger immédiatement** : scan sous ~24 h, auto-tagging à activer → isoler le bronze et transformer dans le pipeline.
+- **Expectation `DROP ROW` pour écarter de la PII** : la ligne disparaît sans trace ; si elle doit être traitée, quarantaine dans un schéma restreint.
+- **Streaming sur une table filtrée ou masquée en dedicated compute** : non supporté.
 - **Considérer que `DELETE` suffit** : la donnée reste dans les anciennes versions, les deletion vectors et le CDF jusqu'au `VACUUM`.
 - **Oublier `REORG ... APPLY (PURGE)`** sur une table avec deletion vectors.
 - **`VACUUM` à 0 heure** : casse les lecteurs et jobs longs ; déconseillé par la doc.
@@ -308,7 +242,7 @@ mindmap
 
 ## Lab guidé
 **Durée : 75–90 min.** Prérequis et limites :
-- **Workspace payant recommandé** (Azure Databricks Premium) : ABAC, governed tags, data classification, secret scopes ACL et service principals y sont disponibles. **Free Edition** : étapes 1, 2, 4 (sans `secret()` si pas de scope : remplace par un littéral), 5, 7, 8 ; ABAC, governed tags et data classification peuvent être absents (à vérifier dans *Catalog → Govern*).
+- **Workspace payant recommandé** (Azure Databricks Premium) : ABAC, governed tags, data classification, secret scopes ACL et service principals y sont disponibles. **Free Edition** : fais les étapes 1, 2, 4 (remplace `secret()` par un littéral si tu n'as pas de scope), 5, 7 et 8 ; les étapes 3 et 6 demandent un workspace payant.
 - Compute : **serverless** (notebook ou SQL warehouse). `hmac()` exige DBSQL ou DBR 19+.
 - Remplace `<sp>` par l'application ID d'un service principal de test et `<moi>` par ton email.
 
@@ -340,7 +274,7 @@ SHOW GRANTS `lab_analysts` ON SCHEMA lab_sec.bronze_pii;
 ✅ Attendu : aucun droit des analystes sur `bronze_pii` ; le SP a lecture bronze et écriture silver seulement.
 
 **3. ACL workspace (10 min, workspace payant)**
-- Crée un job vide → *Permissions* → `lab_analysts` en **CAN MANAGE RUN** ; *Run as* → `<sp>` (il te faut le rôle *Service Principal User* sur le SP).
+- Crée un job vide → *Permissions* → `lab_analysts` en **CAN MANAGE RUN** ; *Run as* → `<sp>` (il te faut CAN MANAGE sur le job et le rôle *Service principal: User* sur le SP).
 - SQL warehouse → *Permissions* → `lab_analysts` en **CAN USE**.
 ```bash
 databricks secrets create-scope lab-pii
@@ -414,9 +348,9 @@ REORG TABLE lab_sec.bronze_pii.customers APPLY (PURGE);
 VACUUM lab_sec.bronze_pii.customers DRY RUN;
 ```
 ✅ Attendu : l'historique montre le `DELETE` (métriques de deletion vectors probables) ; **la ligne 42 est toujours lisible** en time travel et dans le CDF (`_change_type = delete`) ; après `REORG`, une version `OPTIMIZE`/`REORG` apparaît ; `DRY RUN` ne liste encore rien ou presque : les fichiers ont moins de 7 jours. Leçon : la purge physique n'a lieu qu'au `VACUUM` après rétention.
-(Note : avec le masque ABAC de l'étape 6, le time travel peut être refusé : c'est normal.)
+(Note : le time travel sur une table protégée par ABAC est en Beta ; s'il est refusé, lance cette requête avec le SP exempté.)
 
-**8. Stream aval et `skipChangeCommits` (10 min)** — notebook Python, serverless. D'abord `ALTER TABLE lab_sec.silver.customers ALTER COLUMN dept DROP MASK;` (lire en streaming une table masquée n'est pas clairement documenté).
+**8. Stream aval et `skipChangeCommits` (10 min)** — notebook Python, serverless. D'abord `ALTER TABLE lab_sec.silver.customers ALTER COLUMN dept DROP MASK;` : sinon le stream lit `dept` avec ton identité et écrit `XX` dans la cible (un masque s'applique à chaque lecture, streaming comprise).
 ```python
 src = "lab_sec.silver.customers"
 spark.sql("CREATE VOLUME IF NOT EXISTS lab_sec.silver.chk")
@@ -610,28 +544,24 @@ After GDPR deletes are applied to `silver.customers`, a Structured Streaming job
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/current_user — `current_user()` est un alias déprécié de `session_user()`
 - https://www.databricks.com/learn/certification/data-engineer-professional (guide officiel, oct. 2026)
 - https://docs.databricks.com/aws/en/security/auth/access-control/
-- https://docs.databricks.com/aws/en/jobs/privileges
-- https://docs.databricks.com/aws/en/admin/clusters/policies
-- https://docs.databricks.com/aws/en/security/auth/api-access-permissions
-- https://docs.databricks.com/aws/en/sql/language-manual/functions/secret
+- https://docs.databricks.com/aws/en/jobs/privileges — run-as : CAN MANAGE ou IS OWNER + Service Principal User
+- https://docs.databricks.com/aws/en/security/auth/access-control/service-principal-acl — rôle « Service principal: User » (`roles/servicePrincipal.user`)
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply
 - https://docs.databricks.com/aws/en/compute/single-user-fgac
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements
+- https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation — conflits (masque manuel + ABAC, policies distinctes)
+- https://docs.databricks.com/aws/en/release-notes/product/2026/april — GA governed tags (2 avril), data classification (20 avril), ABAC (28 avril 2026)
 - https://docs.databricks.com/aws/en/admin/governed-tags/
 - https://www.databricks.com/blog/abac-row-filtering-and-column-masking-policies-governed-tags-and-data-classification-are-now
 - https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification
-- https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification-tags
 - https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_mask
-- https://docs.databricks.com/aws/en/sql/language-manual/functions/mask
-- https://docs.databricks.com/aws/en/sql/language-manual/functions/hmac
-- https://docs.databricks.com/aws/en/sql/language-manual/functions/aes_encrypt
 - https://docs.databricks.com/aws/en/ldp/unity-catalog
+- https://docs.databricks.com/aws/en/ldp/expectation-patterns — quarantaine des lignes invalides
 - https://docs.databricks.com/aws/en/security/privacy/gdpr-delta
 - https://docs.databricks.com/aws/en/sql/language-manual/delta-reorg-table
 - https://docs.databricks.com/aws/en/sql/language-manual/delta-vacuum
 - https://docs.databricks.com/aws/en/delta/vacuum
-- https://docs.databricks.com/aws/en/delta/history
 - https://docs.databricks.com/aws/en/tables/operations/auto-ttl

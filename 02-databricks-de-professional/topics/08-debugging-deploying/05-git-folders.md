@@ -2,11 +2,11 @@
 > Fiche détaillée du sujet « Git folders » de la mind map de [08 — Debugging and Deploying](../08-debugging-deploying.md). Section(s) du guide officiel : **Section 8 — Debugging and Deploying**, objectif 4 (*Configure Git-based CI/CD workflows using Databricks Git folders (formerly Repos) to deploy notebooks and code*).
 
 ## L'essentiel en 5 lignes
-- Trois flux officiels : **Admin** (crée les Git folders de prod hors des dossiers utilisateurs, avec un **SP** qui a un Git credential), **User** (clone dans `/Workspace/Users/<email>/`, **une branche de feature par dev**, Commit & Push), **Merge** (**PR chez le provider Git**, puis l'automatisation met à jour le Git folder de prod).
-- Droits sur le Git folder de prod : **Can Run** pour les utilisateurs du projet et le SP d'automatisation, **Can View** optionnel pour tous ; seuls **admins et SP** modifient.
-- Mise à jour du dossier de prod **uniquement par automatisation** : `databricks repos update <chemin|id> --branch main` (ou `--tag v1.4.0`) depuis la CI, ou job planifié avec `w.repos.update(...)` du SDK.
-- Databricks **recommande les bundles** pour la CI/CD ; le Git folder de prod suffit si l'on veut **seulement pousser du code** dans le workspace. Jobs à **source Git** : snapshot du commit au début du run, **même commit pour toutes les tâches**.
-- Limites : **1 GB** par branche de travail, **2 GB** de mémoire et **4 GB** d'écritures disque par opération Git, fichiers > **10 MB** non affichables, < **20 000** assets conseillés ; **HTTPS** seulement (pas SSH), pas de signature GPG, pas de submodules (hors Git CLI).
+- **Principe** : chaque dev travaille sur **sa branche** dans **son** Git folder ; la prod est un Git folder que **seule l'automatisation** met à jour.
+- Trois flux : **User** (clone perso, branche de feature, push), **Merge** (**PR chez le provider Git**), **Admin** (Git folder de prod, SP).
+- Git folder de prod : **Can Run** pour les utilisateurs, mis à jour par `databricks repos update <chemin> --branch main` (ou `--tag`) depuis la CI.
+- Databricks **recommande les bundles** : le Git folder de prod ne pousse que du **code**, pas les jobs ni les pipelines.
+- Job à **source Git** : snapshot du commit au début du run, **même commit pour toutes les tâches**. Protocole **HTTPS** seulement.
 
 ## Git folders : rappels et opérations
 - « *A visual Git client and API that integrates Git repositories within your workspace.* » Ancien nom : **Repos** (chemins historiques `/Repos/...`).
@@ -54,6 +54,7 @@
 5. Le garder synchronisé par automatisation.
 
 **Permissions**
+
 | Qui | Droit |
 |---|---|
 | Utilisateurs du projet qui lancent les workflows | **Can Run** |
@@ -133,6 +134,7 @@ w.repos.update(repo_id=repo_id, branch="main")
 - Détail du déploiement par bundle : [04-bundles.md](04-bundles.md) ; structure du projet : [../01-code-python-sql/01-bundles.md](../01-code-python-sql/01-bundles.md).
 
 ## Limites, sécurité et effets de bord
+
 | Point | Valeur / règle |
 |---|---|
 | Taille du repo | Pas de limite imposée par Databricks ; **monorepos déconseillés** |
@@ -163,6 +165,7 @@ Effets de bord à connaître :
 Limite du scénario : les **définitions de jobs** (schedules, clusters, permissions) ne sont pas versionnées → c'est ce que corrige un bundle.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Bundle | Git folder de prod | Job à source Git |
 |---|---|---|---|
 | Déployer jobs, pipelines, permissions, schedules | Oui | Non (code seulement) | Non (code seulement) |

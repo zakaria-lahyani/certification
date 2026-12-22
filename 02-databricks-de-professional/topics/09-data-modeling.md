@@ -1,7 +1,30 @@
 # 9. Data Modeling — 5 %
 > Databricks DE Professional · [Programme](../README.md) · [Suivi](../suivi.md)
 
-~3 questions. Deux thèmes : **organisation physique des tables** (layout) et **modèle dimensionnel** avec materialized views et **Metric Views**. Vérifié sur docs.databricks.com en décembre 2026. Le détail de Liquid Clustering, Predictive Optimization et deletion vectors est dans la fiche 05.
+~3 questions. Deux thèmes : **organisation physique des tables** (layout) et **modèle dimensionnel** avec materialized views et **Metric Views**. Vérifié sur docs.databricks.com en décembre 2026 ; les rares points que la doc ne tranche pas sont regroupés dans « Points non confirmés » en fin de fiche détaillée. Le détail de Liquid Clustering et de Predictive Optimization est dans les fiches [02 — Liquid Clustering](09-data-modeling/02-liquid-clustering.md) et [03 — Compaction](09-data-modeling/03-compaction.md) de ce topic ; l'angle coût et performance (data skipping, deletion vectors) est dans [05 — Layout](05-cost-performance/02-layout.md) et [05 — Écritures](05-cost-performance/03-ecritures.md).
+
+## Le principe
+- **En une phrase :** ranger chaque grosse table selon ses filtres, puis servir l'analyse par une étoile gold, des agrégats pré-calculés et des métriques définies une seule fois.
+- **L'image à retenir :** une cuisine de restaurant. Le garde-manger rangé par usage (clustering) évite de fouiller, le plat préparé d'avance (materialized view) part vite, la recette officielle (metric view) donne le même plat à toutes les tables.
+- **La question à se poser à l'examen :** « Le besoin est-il d'aller **plus vite** (layout, MV) ou d'avoir **le même chiffre partout** (metric view) ? Et la table dépasse-t-elle vraiment 1 To ? »
+
+### Arbre de décision
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Table < 1 To, quelqu'un propose de partitionner | Ne pas partitionner : Liquid Clustering (partition inutile sous 1 To) |
+| Filtre sur un ID ou un timestamp à forte cardinalité | Clé de clustering, jamais une partition |
+| Accès mal connus, table managée UC | `CLUSTER BY AUTO` (Predictive Optimization choisit les clés) |
+| Clés changées, l'historique reste lent | `OPTIMIZE ... FULL` (ALTER ne réécrit rien) |
+| Table externe pleine de petits fichiers | Auto compaction `auto` + `OPTIMIZE` planifié (pas de PO) |
+| Iceberg managé avec `days()` ou `bucket()` | Liquid Clustering sur la colonne (transformations refusées) |
+| Moteur externe doit écrire, gouverné par UC | Table Iceberg managée (REST Catalog) |
+| Dimension dont il faut l'historique | Streaming table SCD 2 via `AUTO CDC` |
+| Clé de substitution stable après reconstruction | Clé déterministe et ordonnée (ni IDENTITY reconstruite, ni hash) |
+| Supprimer une jointure inutile des dashboards | PK `RELY` + warehouse pro ou serverless |
+| Agrégat gold qui doit refléter les corrections | Materialized view (pas streaming table) |
+| Même métrique calculée différemment partout | Metric view (+ MV si c'est aussi lent) |
+| Ratio juste à tout grain (panier moyen) | Mesure de metric view, jamais une moyenne de ratios |
 
 ## Fiches détaillées par sujet
 - [Partitionnement](09-data-modeling/01-partitionnement.md) — grain et faible cardinalité, seuils 1 To / 100 To, 1 Go par partition, incompatibilité liquid, migration `REPLACE PARTITIONED BY`
@@ -15,55 +38,27 @@
 ## Ce qu'il faut maîtriser
 
 ### 1. Layout des tables Delta / Iceberg : les 3 leviers
+
 | Levier | Règle | Lien avec l'objectif |
 |---|---|---|
-| **Partitionnement** | Seulement sur une colonne à cardinalité **faible ou connue** qui correspond au **grain** de chargement ou de purge (ex. date), et seulement pour les très grosses tables | « mapping partitioning to data grain » |
-| **Clustering** (Liquid) | Sur les colonnes les plus filtrées et sur les clés de relation (`customer_sk`, `product_sk`, date), **1 à 4 clés** | « aligning clustering to relationship access patterns » |
+| **Partitionnement** | Seulement sur une colonne à cardinalité **faible ou connue** qui suit le **grain** de chargement ou de purge (ex. date), et seulement pour les très grosses tables | « mapping partitioning to data grain » |
+| **Clustering** (Liquid) | Sur les colonnes les plus filtrées et sur les clés de relation (`customer_sk`, date), **1 à 4 clés** | « aligning clustering to relationship access patterns » |
 | **Compaction** | Fichiers de taille équilibrée : `OPTIMIZE`, auto compaction, optimized writes, Predictive Optimization | « balanced file sizes through compaction » |
 
-#### Partitionner ou pas (seuils de la doc)
-| Taille de la table | Recommandation |
-|---|---|
-| **< 1 To** | **Ne pas partitionner** |
-| 1 à 100 To | **Liquid Clustering** plutôt que partitions (le partitionnement nuit plus souvent qu'il n'aide) |
-| ≥ 100 To | Le partitionnement *peut* aider ; essayer Liquid Clustering d'abord et mesurer |
-| Toujours | **≥ 1 Go par partition** ; jamais une colonne à forte cardinalité (timestamp, `customer_id`) ; pas de colonne d'identité ni de type complexe |
+**Partitionner ou pas** ([détail](09-data-modeling/01-partitionnement.md)) : < 1 To → jamais ; 1 à 100 To → Liquid Clustering ; ≥ 100 To → peut aider, après test de liquid. Toujours ≥ 1 Go par partition, jamais une colonne à forte cardinalité, d'identité ou de type complexe. Sans partition, l'**ingestion time clustering** groupe déjà les données par ordre d'arrivée. Partition et Liquid Clustering (ou `ZORDER`) sont **incompatibles**.
 
-- Table non partitionnée : **ingestion time clustering** automatique (effet « partition par date d'arrivée » sans rien faire).
-- Liquid Clustering et partitionnement (ou `ZORDER`) sont **incompatibles** sur une même table. ZORDER ne s'applique pas aux colonnes de partition et ne travaille qu'à l'intérieur d'une partition.
-- « Databricks recommande Liquid Clustering pour toutes les tables managées. »
-
-#### Liquid Clustering aligné sur les accès
-- Clés = colonnes de **filtre** les plus fréquentes, puis **clés étrangères** de la table de faits utilisées en jointure (le filtre sur la dimension se propage à la table de faits par pruning dynamique des fichiers).
-- **Max 4 clés** ; deux colonnes très corrélées → une seule suffit. Sous 10 To, trop de clés dégrade les filtres sur une seule colonne.
-- Les clés doivent avoir des **statistiques** (32 premières colonnes par défaut).
-- `CLUSTER BY AUTO` : Predictive Optimization choisit et fait évoluer les clés selon les requêtes (table managée UC).
-- Changer les clés : `ALTER TABLE t CLUSTER BY (...)` → **les données existantes ne sont pas réécrites**. `OPTIMIZE FULL` (DBR 16.0+) reclusterise l'existant. `CLUSTER BY NONE` désactive.
-- `OPTIMIZE` est **incrémental** sur une table liquid : il ne reclusterise que ce qui en a besoin.
+**Liquid Clustering** ([détail](09-data-modeling/02-liquid-clustering.md)) :
+- Clés = filtres fréquents puis **clés étrangères** de jointure : le filtre posé sur la dimension élague les fichiers de faits (dynamic file pruning).
+- **4 clés max**, chacune avec statistiques (32 premières colonnes) ; `CLUSTER BY AUTO` sur table managée UC.
+- `ALTER TABLE ... CLUSTER BY` ne réécrit rien → `OPTIMIZE FULL` (DBR 16.0+) ; `OPTIMIZE` simple est incrémental.
 - Migrer une table partitionnée : `ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY (...)` (DBR 18.1+).
 
-#### Compaction : des fichiers de taille équilibrée
-| Mécanisme | Ce qu'il fait | Réglage |
-|---|---|---|
-| **Auto compaction** | Après une écriture réussie, compacte les petits fichiers non encore compactés, sur le cluster qui écrit | `delta.autoOptimize.autoCompact` = `auto` (recommandé, taille adaptative) ; `true`/`legacy` = 128 Mo fixe |
-| **Optimized writes** | Regroupe les données avant écriture pour moins de fichiers | `delta.autoOptimize.optimizeWrite` ; actif par défaut sur certains MERGE/UPDATE/DELETE, et sur CTAS/INSERT en SQL warehouse |
-| **`OPTIMIZE`** | Compaction (et clustering incrémental) | Manuel ou planifié |
-| **Predictive Optimization** | Lance `OPTIMIZE`, `VACUUM`, `ANALYZE` en arrière-plan (serverless) | **Tables managées UC seulement**, activé par défaut |
-| `delta.targetFileSize` | Taille cible imposée | Sans valeur : autotuning |
+**Compaction** ([détail](09-data-modeling/03-compaction.md)) : auto compaction `delta.autoOptimize.autoCompact = auto` (après l'écriture), optimized writes (avant l'écriture), Predictive Optimization (`OPTIMIZE`, `VACUUM`, `ANALYZE` en serverless, **tables managées UC seulement**, actif par défaut). Autotuning de la cible : 256 Mo sous 2,56 To, 1 Go au-delà de 10 To. Table externe : auto compaction + `OPTIMIZE` planifié.
 
-- **Autotuning selon la taille de la table** : < 2,56 To → 256 Mo ; 2,56 à 10 To → de 256 Mo à 1 Go ; > 10 To → 1 Go.
-- Petits fichiers = trop d'ouvertures et de métadonnées. Fichiers déséquilibrés = skew et mauvais parallélisme.
-- Table **externe** : pas de Predictive Optimization → auto compaction + `OPTIMIZE` planifié (la doc recommande un `OPTIMIZE` planifié au-delà de 1 To sans PO).
-
-#### Iceberg
-| Cas | Règles |
-|---|---|
-| **Table Iceberg managée UC** | `CREATE TABLE ... USING ICEBERG CLUSTER BY (...)`, DBR 16.4 LTS+. **Seul Liquid Clustering** est supporté : `PARTITIONED BY` est interprété comme des clés de clustering. Pas de transformations `years()`, `bucket()`… Évolution de partition seulement via un moteur Iceberg externe. Predictive Optimization lance `OPTIMIZE` |
-| Versions Iceberg | v1, v2, v3. En **v3** : deletion vectors et row tracking. En v2 : désactiver DV et row tracking avant d'activer le clustering sur une table existante |
-| **Pipeline Lakeflow** (Beta) | `CREATE OR REFRESH STREAMING TABLE ... USING ICEBERG` : **pas de colonnes de partition** (utiliser `CLUSTER BY`), pas d'AUTO CDC |
-| **Iceberg reads (UniForm)** | Table **Delta** qui génère aussi des métadonnées Iceberg : les clients Iceberg la **lisent** (pas d'écriture) |
-| **Table Iceberg étrangère** (Glue, Snowflake…) | Lecture seule dans Databricks |
-| Accès externe | Iceberg REST Catalog de UC, avec credential vending |
+**Iceberg** ([détail](09-data-modeling/04-iceberg.md)) :
+- Table Iceberg **managée UC** : `CREATE TABLE ... USING ICEBERG CLUSTER BY (...)`, DBR 16.4 LTS+, **Liquid Clustering seulement** (`PARTITIONED BY` devient des clés ; `years()`, `bucket()`… refusés).
+- v2 par défaut en SQL, v3 en pipeline ; v3 = deletion vectors et row tracking.
+- **Iceberg reads (UniForm)** : table Delta lue (pas écrite) par les clients Iceberg. **Table étrangère** (Glue, Snowflake…) : lecture seule. Pipeline `USING ICEBERG` (Beta) : pas de partition, pas d'`AUTO CDC`.
 
 ```sql
 CREATE TABLE prod.gold.fact_sales (
@@ -74,72 +69,36 @@ COMMENT 'Grain = 1 ligne par ligne de commande';
 ```
 
 ### 2. Modèle dimensionnel (étoile)
+Médaillon : silver conforme (3NF ou Data Vault) → **gold en étoile**. Étoile plutôt que flocon pour la BI (moins de jointures). Le grain s'écrit dans le commentaire de la table. [Détail](09-data-modeling/05-etoile.md).
+
 | Élément | Contenu | Sur Databricks |
 |---|---|---|
-| **Table de faits** | Mesures numériques au grain le plus fin (1 ligne = 1 ligne de vente). Étroite : clés + mesures | Grosse table, clusterisée sur date + clés étrangères fréquentes. En pipeline : souvent **streaming table** alimentée depuis silver |
-| **Dimension** | Attributs descriptifs (client, produit, date) | En pipeline : **MV**, ou **streaming table SCD 2** si historique. Petite : souvent **broadcastée** en jointure |
-| **Clé** | Naturelle si stable ; **substitution** si la source réutilise ou change ses ID | `GENERATED ALWAYS AS IDENTITY` (tables Delta), ou clé déterministe dérivée de la clé naturelle |
-| **Dimension à historique** | Versions d'un client dans le temps | **SCD type 2** via AUTO CDC (`STORED AS SCD TYPE 2`, colonnes `__START_AT` / `__END_AT`) |
-| **Dimension date** | Calendrier | Générée (`sequence()` + `explode()`), pas lue depuis une source |
-| **Contraintes** | PK / FK **informatives**, non appliquées | `PRIMARY KEY ... RELY` : l'optimiseur peut s'en servir |
+| **Table de faits** | Mesures au grain le plus fin, étroite (clés + mesures) | Streaming table depuis silver, clusterisée sur date + FK |
+| **Dimension** | Attributs descriptifs | **MV**, ou **streaming table SCD 2** si historique ; souvent broadcastée |
+| **Clé** | Naturelle si stable ; **substitution** si la source réutilise ou change ses ID | Clé déterministe et ordonnée, ou `GENERATED ALWAYS AS IDENTITY` |
+| **Historique** | Versions d'un client dans le temps | `AUTO CDC ... STORED AS SCD TYPE 2` (`__START_AT` / `__END_AT`) |
+| **Dimension date** | Calendrier | Générée (`sequence()` + `explode()`) |
+| **Contraintes** | PK / FK **informatives**, non appliquées | `PRIMARY KEY ... RELY` : l'optimiseur s'en sert |
 
-#### Clés de substitution : les règles
-- `GENERATED ALWAYS AS IDENTITY` (insertion manuelle interdite) ou `BY DEFAULT` (autorisée). `START WITH`, `INCREMENT BY` (≠ 0).
-- **BIGINT uniquement**, valeurs **uniques mais pas forcément consécutives**, non modifiables.
-- Une colonne d'identité **désactive par défaut les transactions concurrentes** sur la table.
-- Impossible de partitionner par une colonne d'identité ; impossible de l'ajouter par `ALTER TABLE`, ou de la déclarer dans un CTAS (créer la table, puis `INSERT`).
-- **Les materialized views ne supportent pas les colonnes d'identité ni les clés de substitution.**
-- Guide Lakeflow : IDENTITY seulement si la table amont est en ajout seul et **jamais rafraîchie entièrement** (une reconstruction renumérote et casse les jointures fait-dimension). Éviter les clés **hash** (`sha2(cle)`) : non ordonnées, elles dispersent les lignes et nuisent au clustering. Préférer une clé déterministe et ordonnée.
-
-#### PK / FK et `RELY`
-```sql
-ALTER TABLE prod.gold.dim_customer ADD CONSTRAINT dim_customer_pk PRIMARY KEY (customer_sk) RELY;
-ALTER TABLE prod.gold.fact_sales ADD CONSTRAINT fk_customer FOREIGN KEY (customer_sk) REFERENCES prod.gold.dim_customer;
-```
-- PK et FK : **jamais vérifiées** (un doublon s'insère sans erreur). Seuls `NOT NULL` et `CHECK` sont appliqués.
-- Colonnes de PK à déclarer `NOT NULL`.
-- Avec **`RELY`**, l'optimiseur peut **supprimer un `DISTINCT`** sur la clé et **éliminer une jointure** inutile (ex. `LEFT JOIN` vers une dimension sur sa PK quand aucune colonne de la dimension n'est lue).
-- Compute : SQL warehouse **pro ou serverless**, ou compute serverless (pas de warehouse classic).
-- Risque : si la clé n'est pas vraiment unique, `RELY` donne des **résultats faux**. À valider dans le pipeline (expectations).
-
-#### Où placer l'étoile
-- Médaillon : bronze (brut) → silver (nettoyé, conforme, souvent 3NF ou Data Vault) → **gold (étoile, agrégats, métriques)**.
-- Étoile plutôt que flocon pour la BI : moins de jointures.
-- Le grain s'écrit dans le **commentaire** de la table.
+- `IDENTITY` : **BIGINT**, unique mais **pas consécutive** ; interdite dans une MV, dans un CTAS, par `ALTER TABLE` ; à éviter si la table est reconstruite (renumérotation). Clé `sha2()` : déterministe mais non ordonnée, elle nuit au clustering.
+- PK et FK ne bloquent **rien** ; seuls `NOT NULL` et `CHECK` sont appliqués.
+- Avec **`RELY`**, l'optimiseur supprime un `DISTINCT` et **élimine un `LEFT JOIN`** dont aucune colonne n'est lue (warehouse pro ou serverless, ou compute serverless). Clé non unique + `RELY` = résultats faux.
 
 ### 3. Materialized views pour le pré-calcul
-```sql
-CREATE OR REPLACE MATERIALIZED VIEW prod.gold.sales_daily
-CLUSTER BY (sale_date)
-SCHEDULE EVERY 1 HOUR
-AS SELECT f.sale_date, c.region, SUM(f.amount) AS revenue, COUNT(DISTINCT f.order_id) AS orders
-FROM prod.gold.fact_sales f JOIN prod.gold.dim_customer c ON f.customer_sk = c.customer_sk
-GROUP BY ALL;
-```
-| Point | Règle |
-|---|---|
-| Rôle | Résultat **stocké** et rafraîchi : les dashboards lisent un agrégat prêt |
-| Fraîcheur | Reflète updates et deletes de la source au refresh (contrairement à une streaming table) |
-| Création | SQL warehouse **pro ou serverless**, ou pipeline. Une MV autonome crée **son propre pipeline serverless** |
-| Refresh | `REFRESH MATERIALIZED VIEW` (synchrone, `ASYNC` possible), `SCHEDULE EVERY n HOUR(S)/DAY(S)/WEEK(S)` ou `CRON`, `TRIGGER ON UPDATE` (dès que la source change, ≤ 10 sources, au plus une fois par minute) |
-| Incrémental | **Serverless obligatoire**. Sources Delta avec **row tracking** (deletion vectors recommandés), ou Iceberg managé, MV, streaming tables |
-| Casse l'incrémental | `current_timestamp()` / `current_date()` hors `WHERE` (dans le `SELECT`, une jointure ou un agrégat), CTE récursive, `SUM`/`AVG` sur `FLOAT`/`DOUBLE` (caster en `DECIMAL`), sources volumes ou catalogs étrangers |
-| `REFRESH POLICY` | `AUTO` (défaut, modèle de coût), `INCREMENTAL` (échoue à la création si la requête n'est pas éligible ; au refresh, repli en complet si l'incrémental est indisponible), `INCREMENTAL STRICT` (échoue s'il ne peut pas être incrémental), `FULL` |
-| Vérifier | `EXPLAIN CREATE MATERIALIZED VIEW` avant ; event log `planning_information` après (`ROW_BASED`… ou full recompute) |
-| Layout | `CLUSTER BY` ou `CLUSTER BY AUTO` (pas avec `PARTITIONED BY`) ; PK/FK informatives possibles |
-| Droits | Créer : `CREATE MATERIALIZED VIEW` sur le schema + `SELECT` sur les sources. Rafraîchir : propriétaire, ou `SELECT` + `REFRESH` |
-| Limites | Pas de colonne d'identité, pas de time travel |
+Une MV **stocke** le résultat et le rafraîchit en reflétant updates et deletes de la source : c'est l'objet des agrégats gold. [Détail](09-data-modeling/06-materialized-views.md).
+- Création : SQL warehouse pro ou serverless, ou pipeline ; une MV autonome crée **son propre pipeline serverless**.
+- Refresh : `REFRESH MATERIALIZED VIEW` (`ASYNC` possible), `SCHEDULE EVERY` / `CRON`, `TRIGGER ON UPDATE` (≤ 10 sources, au plus une fois par minute).
+- **Incrémental** : serverless + sources Delta avec **row tracking** (ou Iceberg managé, MV, streaming table). Cassé par `current_timestamp()` hors `WHERE`, CTE récursive, `SUM`/`AVG` sur `FLOAT`/`DOUBLE`.
+- `REFRESH POLICY` : `AUTO` (défaut), `INCREMENTAL` (repli en complet au refresh), `INCREMENTAL STRICT` (échoue plutôt que tout recalculer), `FULL`. Vérifier : `EXPLAIN CREATE MATERIALIZED VIEW`, event log `planning_information`.
+- Limites : pas de colonne d'identité, pas de time travel, pas d'`OPTIMIZE`/`VACUUM` manuels ; `CLUSTER BY` mais pas avec `PARTITIONED BY`.
 
 ### 4. Metric Views Unity Catalog
-- Objet UC qui définit **une fois** les **dimensions** (fields) et les **mesures** métier. Le même chiffre partout : SQL, notebooks, dashboards, Genie, alertes, outils BI (Power BI, Tableau…).
-- Gouverné comme une vue : grants, commentaires, tags (lineage et certification : à vérifier, la doc AWS et la doc Azure divergent sur le lineage).
-- Différence avec une vue classique : une vue **fige** les regroupements à la création ; une metric view laisse grouper **à la requête** par n'importe quel field, et recalcule correctement les **ratios non additifs** à chaque grain.
+Objet UC qui définit **une fois** les **fields** (dimensions) et les **mesures** ; on choisit le grain **à la requête** et les ratios non additifs sont recalculés correctement. Consommé par SQL, notebooks, dashboards, Genie, alertes, outils BI. Gouverné comme une vue : grants, commentaires, lineage. [Détail](09-data-modeling/07-metric-views.md).
 
 ```sql
 CREATE OR REPLACE VIEW prod.gold.sales_metrics
 WITH METRICS LANGUAGE YAML AS $$
 version: 1.1
-comment: Métriques de ventes certifiées
 source: prod.gold.fact_sales
 filter: sale_date >= '2024-01-01'
 joins:
@@ -154,44 +113,27 @@ fields:
 measures:
   - name: Net Revenue
     expr: SUM(amount) - SUM(discount)
-  - name: Order Count
-    expr: COUNT(DISTINCT order_id)
   - name: Avg Order Value
     expr: SUM(amount) / COUNT(DISTINCT order_id)
 $$;
-```
-```sql
+
 SELECT `Sale Month`, `Region`, MEASURE(`Net Revenue`), MEASURE(`Avg Order Value`)
 FROM prod.gold.sales_metrics
 GROUP BY ALL;
 ```
-| Clé YAML | Règle |
-|---|---|
-| `version` | **Obligatoire** : version de la spec (`1.1`), pas un numéro de révision |
-| `source` | **Obligatoire** : table à 3 niveaux, requête SQL ou autre metric view |
-| `fields` / `measures` | Au moins un des deux. `dimensions` = synonyme de `fields`. Chaque entrée : `expr`, `name`, options `comment`, `display_name`, `format`, `synonyms` |
-| `measures.expr` | Doit être une **fonction d'agrégation** |
-| `filter` | Expression booléenne appliquée à toutes les requêtes |
-| `joins` | `name`, `source`, `on` ou `using` ; `cardinality` (défaut `many_to_one`) ; `joins` imbriqués pour un flocon. `source.col` = colonne de la source, `customer.col` = colonne jointe |
-| `materialization` | Pré-agrégation (voir plus bas) |
-
-- Requête : chaque mesure passe par **`MEASURE()`**, avec `GROUP BY` sur les fields choisis. **`SELECT *` n'est pas supporté** (erreur `SELECT_STAR_NOT_SUPPORTED`). `SUM(MEASURE(...))` n'est pas supporté non plus.
-- Noms avec espaces : backticks dans la requête.
-- Créer : DBR 16.4+ (17.3+ pour les exemples récents), `SELECT` sur la source, `CREATE TABLE` + `USE SCHEMA` sur le schema cible, `USE CATALOG`.
-
-**Bloc `materialization`** (statut non précisé sur la page, à vérifier) :
-- Des MV définies dans le YAML, orchestrées par des **pipelines Lakeflow** (serverless requis), rafraîchies selon `schedule`.
-- `mode: relaxed` obligatoire ; types `aggregated` (fields + mesures choisis) ou `unaggregated` (le modèle complet, une seule par metric view).
-- Les requêtes sur la metric view sont **réécrites automatiquement** vers la meilleure MV (exacte, rollup, non agrégée, sinon sources), avec les données du **dernier refresh**.
-- Impossible si la vue ou une source a un **row filter, un masque ou une policy ABAC**, si elle a des paramètres, ou avec `current_user()` / `is_member()`.
+- YAML : **`version`** (version de la spec, `1.1`, pas une révision) et **`source`** obligatoires ; au moins un de `fields` / `measures` ; `measures.expr` = **fonction d'agrégation** ; `joins` en `many_to_one` par défaut.
+- Requête : chaque mesure dans **`MEASURE()`** + `GROUP BY` ; **`SELECT *` refusé** (`SELECT_STAR_NOT_SUPPORTED`) ; noms avec espaces entre backticks.
+- Versions : metric views dès **DBR 16.4** ; les exemples YAML 1.1 de la doc et le bloc `materialization` demandent **DBR 17.3+**. Créer : `SELECT` sur la source, `CREATE TABLE` + `USE SCHEMA` sur le schema, `USE CATALOG`.
+- **`materialization`** (DBR 17.3+, serverless) : `mode: relaxed` obligatoire, MV `aggregated` ou une `unaggregated`, gérées par un pipeline Lakeflow ; les requêtes sont réécrites vers la meilleure MV (données du dernier refresh). Interdit avec row filter, masque, policy ABAC, paramètres ou `current_user()` / `is_member()`.
 
 ### 5. MV vs Metric View vs vue classique
+
 | Besoin | Objet |
 |---|---|
 | Accélérer : résultat pré-calculé lu souvent | **Materialized view** |
-| Cohérence : une seule définition gouvernée d'une métrique, réutilisable selon n'importe quelles dimensions | **Metric view** |
-| Les deux (cas de la question officielle) | Metric view pour la définition **+** materialized views pour les agrégats (séparées ou via le bloc `materialization`) |
-| Ratio correct à tous les grains (panier moyen, taux) | **Metric view** : ne jamais moyenner un ratio pré-calculé |
+| Cohérence : une définition gouvernée, réutilisable à tout grain | **Metric view** |
+| Les deux (cas de la question officielle) | Metric view **+** MV (séparées ou via `materialization`) |
+| Ratio correct à tous les grains | **Metric view** : ne jamais moyenner un ratio pré-calculé |
 | Simple alias logique, sans stockage | Vue classique |
 | Données en ajout seul, faible latence | Streaming table (pas un agrégat corrigeable) |
 
@@ -200,84 +142,108 @@ GROUP BY ALL;
 mindmap
   root((Data Modeling))
     Partitionnement
-      grain faible cardinalite
-      pas sous 1 To
-      1 Go par partition
-      incompatible liquid
+      Colonne du grain, peu de valeurs
+      Jamais sous 1 To
+      Au moins 1 Go par partition
+      Incompatible avec liquid
     Liquid Clustering
-      filtres et cles FK
-      max 4 cles
-      CLUSTER BY AUTO
-      OPTIMIZE FULL apres changement
+      Clés de filtre puis FK
+      Quatre clés maximum
+      Clés auto si table managée
+      OPTIMIZE FULL après changement
     Compaction
-      auto compaction auto
-      optimized writes
-      Predictive Optimization managees
-      256 Mo a 1 Go
+      Auto compaction mode auto
+      Optimized writes avant écriture
+      Predictive Optimization managées
+      Cible de 256 Mo à 1 Go
     Iceberg
-      managed USING ICEBERG
-      liquid seulement
-      v3 deletion vectors
-      UniForm lecture
-    Etoile
-      faits etroits grain fin
-      dimensions SCD2 AUTO CDC
-      IDENTITY BIGINT
-      PK FK RELY
+      Table managée USING ICEBERG
+      Liquid seulement
+      v3 avec deletion vectors
+      UniForm en lecture seule
+    Étoile
+      Faits étroits au grain fin
+      Dimensions SCD 2 via AUTO CDC
+      IDENTITY en BIGINT avec trous
+      PK informative et RELY
     Materialized views
-      pre calcul stocke
-      incremental serverless
-      row tracking sources
-      REFRESH POLICY
+      Agrégat stocké et rafraîchi
+      Incrémental en serverless
+      Row tracking sur les sources
+      Politique STRICT échoue
     Metric views
-      YAML version source
-      fields et measures
-      MEASURE a la requete
-      pas de SELECT etoile
-      materialization relaxed
+      YAML version et source
+      Fields et mesures
+      Lecture par MEASURE
+      Pas de SELECT étoile
+      Materialization relaxed
 ```
 
 ## Cheat codes
-- **« Partition = grain, Cluster = accès, Compaction = équilibre »** : les trois leviers, dans l'ordre de l'objectif.
-- **« 1 To, 1 Go, 100 To »** : sous 1 To pas de partition ; ≥ 1 Go par partition ; partition envisageable seulement vers 100 To.
-- **« Liquid et partition ne dansent pas ensemble »** (ni avec ZORDER).
-- **« 4 clés max, et FULL après un changement »** : `ALTER ... CLUSTER BY` ne réécrit rien ; `OPTIMIZE FULL` reclusterise.
-- **« Externe = pas de PO »** : auto compaction + `OPTIMIZE` planifié.
-- **« Iceberg managé = liquid only »** : `PARTITIONED BY` devient des clés de clustering.
-- **« IDENTITY = BIGINT, unique, avec trous »** ; pas dans une MV.
-- **« Hash = chaos »** : une clé hash disperse les lignes et casse le clustering.
-- **« PK n'empêche rien, RELY fait confiance »** : non appliquée ; avec `RELY`, `DISTINCT` et jointures inutiles disparaissent.
-- **« MV = vite, Metric View = juste »** : souvent les deux ensemble.
-- **« Mesure = MEASURE() »** : jamais `SELECT *`, jamais `SUM(MEASURE())`.
-- **« Version + source = obligatoires »** dans le YAML.
-- **« Incrémental = serverless + row tracking + pas d'horloge dans le SELECT »**.
-- **« STRICT échoue plutôt que tout recalculer »**.
-- **« Ratio pré-calculé = ratio faux »** : on ne moyenne pas un panier moyen journalier ; on le définit en mesure.
-- **« Dimension qui change → SCD 2 via AUTO CDC »**.
-- **« Gold = étoile »** : silver conforme, gold dimensionnel.
+- **« Partition = grain, Cluster = accès, Compaction = équilibre »**
+  Les trois leviers de l'objectif, chacun avec son critère, dans l'ordre du guide.
+- **« Liquid et partition ne dansent pas ensemble »**
+  Une table a l'un ou l'autre, jamais les deux ; ZORDER ne danse pas non plus avec liquid.
+- **« ALTER change l'étiquette, FULL déménage les cartons »**
+  `ALTER TABLE ... CLUSTER BY` ne touche que les métadonnées ; `OPTIMIZE FULL` réécrit l'historique.
+- **« Table externe : pas de PO, auto compaction au boulot »**
+  Predictive Optimization ne gère que les tables managées UC ; ailleurs, auto compaction + `OPTIMIZE` planifié.
+- **« Hash = chaos »**
+  Une clé `sha2()` disperse les lignes et ruine le clustering ; préférer une clé déterministe et ordonnée.
+- **« La PK n'empêche rien, RELY fait confiance »**
+  Rien n'est vérifié ; avec `RELY`, l'optimiseur supprime `DISTINCT` et jointures inutiles, à vos risques.
+- **« MV = vite, Metric View = juste »**
+  La MV pré-calcule, la metric view garantit la définition ; la question officielle veut souvent les deux.
+- **« On ne moyenne pas une moyenne »**
+  Un panier moyen mensuel ne vaut pas la moyenne des paniers journaliers : on le définit en mesure.
+
+### Chiffres à connaître
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| < 1 To / 1 à 100 To / ≥ 100 To | Pas de partition / Liquid Clustering / partition envisageable après test de liquid | « 1 To, 1 Go, 100 To » |
+| ≥ 1 Go | Données minimales par partition | |
+| 4 | Clés de clustering au maximum | |
+| < 10 To | Taille sous laquelle plus de clés dégrade les filtres mono-colonne (2 clés font mieux que 4) | |
+| 32 | Premières colonnes avec statistiques par défaut | |
+| 16 × la cible | Volume d'une transaction pour clusteriser à l'écriture (ex. 4 Go pour 256 Mo) | |
+| 128 Mo | Cible fixe de `autoCompact = true` / `legacy` | |
+| 256 Mo / 1 Go | Cible autotunée : < 2,56 To / > 10 To (linéaire entre les deux) | |
+| 7 jours | Rétention par défaut de `VACUUM` (`delta.deletedFileRetentionDuration`) | |
+| DBR 15.4 LTS | Liquid Clustering GA sur Delta | |
+| DBR 16.0 | `OPTIMIZE ... FULL` | |
+| DBR 16.4 LTS | Tables Iceberg managées ; metric views | |
+| DBR 17.3 | `REFRESH POLICY` des MV ; `materialization` et exemples YAML 1.1 des metric views | |
+| DBR 18 LTS | Iceberg v3 (deletion vectors, row tracking) | |
+| DBR 18.1 | `REPLACE PARTITIONED BY WITH CLUSTER BY` ; `OPTIMIZE ... FULL WHERE` | |
+| 1.1 | Version de la spec YAML des metric views (pas une révision) | |
+| 10 sources, 1 min | Limites de `TRIGGER ON UPDATE` d'une MV | |
+| 72 h, 31 jours, 8 semaines | Bornes de `SCHEDULE EVERY` | |
 
 ## Pièges d'examen
-- **Commentaire sur chaque dashboard expliquant le calcul** pour unifier une métrique : ne garantit rien, la réponse est une metric view.
-- **Python UDF copiée dans chaque notebook** pour une métrique : non gouvernée, divergente, lente.
+- **Commentaire sur chaque dashboard** ou **UDF Python copiée dans chaque notebook** pour unifier une métrique : rien de gouverné, les copies divergent ; la réponse est une metric view.
 - **Metric view seule pour résoudre la lenteur** : sans `materialization`, elle ne pré-calcule rien → MV.
 - **Partitionner la table de faits par `customer_id`** : cardinalité trop forte. On clusterise sur cette colonne.
 - **Partitionner une table de quelques centaines de Go** : sous 1 To, ne pas partitionner.
 - **Partition + `CLUSTER BY`** sur la même table : impossible.
+- **Plus de 4 clés de clustering**, ou deux clés très corrélées : refusé pour l'un, inutile pour l'autre.
 - **Changer les clés de clustering et s'attendre à ce que l'historique soit réorganisé** : il faut `OPTIMIZE FULL`.
 - **Activer Predictive Optimization sur une table externe** : non supporté.
 - **`days(ts)` ou `bucket()` sur une table Iceberg managée** : non supporté ; Liquid Clustering.
 - **Streaming table pour un agrégat gold qui doit refléter des corrections** : c'est une materialized view.
-- **Colonne `IDENTITY` dans une MV** : non supporté.
+- **Dimension à historique en MV** : la MV recalcule l'état courant ; l'historique passe par SCD 2 via `AUTO CDC`.
 - **`monotonically_increasing_id()` ou `sha2()` comme clé de substitution** : non stable entre exécutions pour l'un, non ordonnée pour l'autre.
-- **Compter sur la PK pour rejeter les doublons** : elle n'est pas appliquée ; dédupliquer dans le pipeline.
-- **`RELY` sur une clé non unique** : résultats faux.
+- **Compter sur la PK pour rejeter les doublons** : elle n'est pas appliquée ; dédupliquer dans le pipeline, sinon `RELY` donne des résultats faux.
+- **Refresh incrémental attendu sur compute classique** : serverless obligatoire, et row tracking sur les sources.
 - **`current_timestamp() AS refreshed_at` dans le `SELECT` d'une MV** : force un recalcul complet.
+- **`INCREMENTAL` confondu avec `INCREMENTAL STRICT`** : seul STRICT fait échouer le refresh au lieu de tout recalculer.
+- **`version` du YAML pris pour un numéro de révision**, ou `source` oubliée : les deux clés sont obligatoires, `version` = spec.
 - **`SELECT *` sur une metric view** ou **lire une mesure sans `MEASURE()`** : erreur.
 - **Moyenne de ratios journaliers** pour obtenir un ratio mensuel : faux, utiliser une mesure de metric view.
 - **Matérialiser une metric view dont la source a un masque ABAC** : non supporté.
 
 ## Lab guidé
-**Durée : 55 min.** Free Edition (SQL warehouse serverless) ou workspace payant. Free Edition : un seul pipeline actif par type, et chaque MV crée un pipeline serverless : rafraîchis les MV une par une. Le bloc `materialization` et l'étape Iceberg sont optionnels (à vérifier selon ton workspace).
+**Durée : 55 min.** Free Edition (SQL warehouse serverless) ou workspace payant. Free Edition : un seul pipeline actif par type, et chaque MV crée un pipeline serverless : rafraîchis les MV une par une. Le bloc `materialization` (serverless, DBR 17.3+) et l'étape Iceberg sont optionnels : fais-les si ton workspace les propose.
 
 **1. Mise en place (2 min)**
 ```sql
@@ -325,12 +291,9 @@ JOIN dim_customer c ON c.customer_id = concat('C', r.id % 50)
 JOIN dim_product  p ON p.product_id  = concat('P', r.id % 20);
 
 DESCRIBE DETAIL fact_sales;
+CREATE TABLE bad_layout (a INT, d DATE) PARTITIONED BY (d) CLUSTER BY (a);   -- doit échouer
 ```
-✅ Attendu : `clusteringColumns = [sale_date, customer_sk]`, `partitionColumns` vide.
-```sql
-CREATE TABLE bad_layout (a INT, d DATE) PARTITIONED BY (d) CLUSTER BY (a);
-```
-✅ Attendu : erreur, clustering et partitionnement sont incompatibles.
+✅ Attendu : `clusteringColumns = [sale_date, customer_sk]`, `partitionColumns` vide. `bad_layout` échoue : clustering et partitionnement sont incompatibles.
 
 **4. Clés informatives et RELY (8 min)**
 ```sql
@@ -425,10 +388,7 @@ Compare le panier moyen mensuel de la metric view avec la **moyenne des paniers 
 - Ajoute au YAML un bloc `materialization` (`schedule: every 6 hours`, `mode: relaxed`, une MV `aggregated` sur `Sale Month` + `Revenue`), puis observe le pipeline créé dans *Jobs & Pipelines*.
 - `CREATE TABLE lab_dm.gold.events_ice (id BIGINT, d DATE) USING ICEBERG CLUSTER BY (d);` puis `DESCRIBE DETAIL`.
 
-**9. Nettoyage (2 min)**
-```sql
-DROP CATALOG lab_dm CASCADE;
-```
+**9. Nettoyage (2 min)** : `DROP CATALOG lab_dm CASCADE;`
 
 ## Questions d'entraînement
 
@@ -542,14 +502,14 @@ A materialized view stores daily average order value (AOV). Analysts compute mon
 - A. A second materialized view that averages the daily AOV per month
 - B. A metric view with the measure `SUM(amount) / COUNT(DISTINCT order_id)`, queried as `` MEASURE(`Avg Order Value`) `` grouped by the chosen fields
 - C. A metric view queried with `SELECT *` so every field and measure is returned
-- D. A metric view queried with `` SUM(MEASURE(`Avg Order Value`)) `` by month
+- D. A metric view whose measure is defined as `expr: amount / order_id`, queried by month
 
 <details><summary>Réponse</summary>
 
 **B.** Une moyenne de ratios n'est pas le ratio. La mesure de la metric view est recalculée au grain demandé (mois, région…), avec une définition unique et gouvernée.
 - A : reproduit l'erreur (moyenne de moyennes) et duplique la définition.
 - C : `SELECT *` n'est pas supporté sur une metric view.
-- D : `SUM(MEASURE(...))` n'est pas supporté, et sommer un ratio n'a pas de sens.
+- D : une mesure doit être une **fonction d'agrégation** ; `amount / order_id` n'agrège rien et ne donne pas un panier moyen.
 </details>
 
 ## Auto-test
@@ -557,7 +517,7 @@ A materialized view stores daily average order value (AOV). Analysts compute mon
 <details><summary>Réponse</summary>Une metric view UC qui définit une fois « net revenue » (définition gouvernée et réutilisable), plus des materialized views pour les agrégats pré-calculés lus par les dashboards (séparées, ou via le bloc <code>materialization</code> de la metric view).</details>
 
 2. How do you query a measure from a metric view?
-<details><summary>Réponse</summary>Avec <code>MEASURE(`Nom de la mesure`)</code> et un <code>GROUP BY</code> sur les fields choisis. <code>SELECT *</code> et <code>SUM(MEASURE(...))</code> ne sont pas supportés.</details>
+<details><summary>Réponse</summary>Avec <code>MEASURE(`Nom de la mesure`)</code> et un <code>GROUP BY</code> sur les fields choisis. <code>SELECT *</code> n'est pas supporté (<code>SELECT_STAR_NOT_SUPPORTED</code>).</details>
 
 3. A 50 TB fact table is filtered by date and joined on customer_sk. How do you lay it out?
 <details><summary>Réponse</summary>Liquid Clustering sur <code>(sale_date, customer_sk)</code> (ou <code>CLUSTER BY AUTO</code>), compaction gérée par Predictive Optimization si la table est managée. Entre 1 et 100 To, la doc recommande le clustering plutôt que le partitionnement ; jamais de partition sur <code>customer_sk</code>.</details>

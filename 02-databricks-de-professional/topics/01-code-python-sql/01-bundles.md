@@ -2,13 +2,15 @@
 > Fiche détaillée du sujet « Bundles » de la mind map de [01 — Code Python & SQL](../01-code-python-sql.md). Section(s) du guide officiel : **Section 1 — Developing Code for Data Processing using Python and SQL**, objectif « Implement scalable Python project structures for Declarative Automation Bundles (formerly Databricks Asset Bundles / DABs) to support modular development and CI/CD integration ».
 
 ## L'essentiel en 5 lignes
-- Nom actuel : **Declarative Automation Bundles** (formerly Databricks Asset Bundles). Les commandes restent `databricks bundle …`, le fichier racine reste **un seul `databricks.yml`**.
-- Structure de référence : `databricks.yml` (bundle, include, variables, artifacts, targets) + `resources/*.yml` (jobs, pipelines) + `src/<package>/` (code métier) + `tests/` (pytest) + `pyproject.toml` (build de la wheel, souvent avec **uv**).
-- Le code métier vit dans un **package Python construit en wheel** par le mapping `artifacts` (`type: whl`, `build: uv build --wheel`) ; les notebooks ne sont que de fines couches d'orchestration.
-- `targets` : `mode: development` (préfixe `[dev <short_name>]`, schedules en pause, lock désactivé, pipelines `development: true`) vs `mode: production` (validations : branche Git, pipelines non dev, `run_as` + `permissions` si pas de service principal).
-- Variables : `${var.x}`, précédence **`--var` > `BUNDLE_VAR_x` > `variable-overrides.json` > `targets.<t>.variables` > `default`**. Ce sont des valeurs **de déploiement** (pour le runtime : job parameters).
+- Principe : un bundle décrit tout le projet (code, jobs, pipelines, environnements) en fichiers versionnés, déployés à l'identique sur chaque cible.
+- Un seul `databricks.yml` à la racine ; ressources dans `resources/*.yml` chargées par `include` ; code dans `src/`, tests dans `tests/`.
+- Le code métier est un **package Python construit en wheel** par `artifacts` ; les notebooks restent de fines couches d'orchestration.
+- `mode: development` préfixe les ressources et met les schedules en pause ; `mode: production` vérifie branche Git, `run_as` et permissions.
+- Variables `${var.x}` résolues **au déploiement** : `--var` > `BUNDLE_VAR_x` > overrides > target > `default`. Valeur par run = job parameter.
 
 ## Angle de cette fiche
+Nom actuel : **Declarative Automation Bundles** (ex-Databricks Asset Bundles, DABs). Les commandes restent `databricks bundle …` et le fichier racine reste un seul `databricks.yml`.
+
 Cette fiche traite la **structure et la configuration** d'un projet bundle (section 1 du guide). Le **déploiement et le débogage** (`validate`, `plan`, `deploy`, `bind`, `deployment migrate`, erreurs de déploiement, CI/CD de promotion) sont détaillés dans [08 — Bundles (déploiement)](../08-debugging-deploying/04-bundles.md). En résumé côté 08 : cycle `validate → deploy -t <target> → run → destroy`, état de déploiement par target, moteur `direct` seul depuis le CLI 1.20.0 (migration par `databricks bundle deployment migrate`).
 
 ## Structure d'un projet scalable
@@ -37,6 +39,7 @@ sales_etl/
 - Le template `default-python` crée un job **et** un pipeline ETL et **requiert `uv`**. Autres templates : `default-minimal` (fichiers requis + variables de catalogue, aucun exemple), `default-sql`, `dbt-sql`, `default-scala` (JAR pour serverless), `mlops-stacks`, `pydabs` (configuration en Python au lieu du YAML).
 
 ### Principes de modularité attendus à l'examen
+
 | Principe | Mise en œuvre | Anti-pattern |
 |---|---|---|
 | Code réutilisable | Package dans `src/`, importé par jobs **et** pipelines | Fonctions copiées dans 40 notebooks |
@@ -46,7 +49,8 @@ sales_etl/
 | Artefact versionné | Wheel construite par `artifacts`, version incrémentée | Manipulation de `sys.path` vers un dossier workspace |
 | Ressources découpées | Un fichier par ressource (`*.job.yml`, `*.pipeline.yml`) chargé par `include` | Un `databricks.yml` géant de 2 000 lignes |
 
-## `databricks.yml` : mappings top-level
+## `databricks.yml` : les mappings de premier niveau (approfondissement)
+
 | Mapping | Rôle | Points Pro |
 |---|---|---|
 | `bundle` | Identité | `name` obligatoire ; `databricks_cli_version` (contrainte semver, ex. `'>= 0.218.0'`, `validate` échoue si hors contrainte) ; `engine` (seul `direct` valide à partir du CLI 1.20.0) ; `deployment.fail_on_active_runs`, `deployment.lock` ; `git` ; `uuid` (réservé) |
@@ -154,7 +158,7 @@ resources:
             dependencies:
               - ../dist/*.whl
 ```
-- Le bloc `libraries: - glob: include:` est la forme moderne pour référencer un dossier de sources de pipeline (à vérifier selon la version du CLI) ; la forme `- file: path:` / `- notebook: path:` reste valide.
+- Le bloc `libraries: - glob: include:` référence un dossier de sources de pipeline (chemin terminé par `/**`, relatif au fichier YAML). Il ne se combine pas avec `notebook` ou `file` dans la même entrée ; ces deux formes restent valides pour un fichier isolé.
 
 ### Ressources définies en Python (`pydabs`)
 - Package `databricks-bundles`, CLI **≥ 0.275.0**, `uv` recommandé.
@@ -162,7 +166,7 @@ resources:
 - `Job.from_dict({...})` (même format que le YAML) ou dataclasses `Job(...)`, `Task`, `NotebookTask`.
 - Intérêt Pro : **générer des ressources à partir de métadonnées** (une boucle qui crée un job par pays) et des **mutators** (`@job_mutator`) qui modifient toutes les ressources (ajout de tags, de notifications) ; une exception dans un mutator arrête le déploiement.
 
-## src : package wheel
+## Le code dans `src/` : un package construit en wheel
 ### `pyproject.toml`
 ```toml
 [project]
@@ -182,6 +186,7 @@ build-backend = "hatchling.build"
 - `pyspark` et `databricks-connect` restent des dépendances **de développement** (groupe `dev` hors `[project].dependencies`) : les installer dans l'environnement serverless casse la session.
 
 ### Mapping `artifacts`
+
 | Clé | Rôle / défaut |
 |---|---|
 | `type` | `whl`, `jar` ou `tgz` ; **requis** pour une wheel |
@@ -196,6 +201,7 @@ build-backend = "hatchling.build"
 - Outils : uv (template par défaut), Poetry ≥ 1.6 et Python ≥ 3.10, setuptools (+ `wheel`).
 
 ### Brancher la wheel selon le compute
+
 | Compute | Déclaration |
 |---|---|
 | Job serverless (wheel, script, dbt) | `environments[].spec.dependencies: [../dist/*.whl]` + `environment_key` sur la tâche (**obligatoire**) |
@@ -204,7 +210,7 @@ build-backend = "hatchling.build"
 | DBR ≤ 12.2 LTS (legacy) | `experimental.python_wheel_wrapper: true` |
 Détail des conflits et diagnostics : [02 — Dépendances](02-dependances.md).
 
-## tests pytest en CI
+## Les tests pytest dans la CI
 - Les tests unitaires vivent dans `tests/`, importent `sales_etl.transforms` et tournent **avant** tout déploiement (sur le runner CI, Spark local ou Databricks Connect).
 - `scripts` peut exposer une commande : `scripts: { unit: { content: "uv run pytest -q" } }` → `databricks bundle run unit`.
 - `sync.exclude` évite de pousser `tests/fixtures/**` volumineux dans le workspace.
@@ -219,8 +225,9 @@ databricks bundle deploy -t prod              # 5. promotion du même code
 - `databricks bundle validate --output json` affiche la configuration **résolue** (variables substituées) : outil de débogage des targets.
 - Détail des frameworks de test : [08 — Tests](08-tests.md).
 
-## targets dev prod
+## Les targets : développement, staging, production
 ### Ce que fait chaque mode
+
 | Comportement | `mode: development` | `mode: production` |
 |---|---|---|
 | Préfixe des ressources | `[dev ${workspace.current_user.short_name}]` + tag `dev` | Aucun |
@@ -233,6 +240,7 @@ databricks bundle deploy -t prod              # 5. promotion du même code
 | Identité | — | Sans SP dans `run_as` : `run_as` **et** `permissions` obligatoires, chemins (`root_path`…) non personnels |
 
 ### Presets (surcharges fines)
+
 | Preset | Effet |
 |---|---|
 | `name_prefix` | Préfixe custom (ex. `testing_`) |
@@ -291,6 +299,7 @@ resources:
 5. `default` de la déclaration top-level
 
 ### Substitutions utiles
+
 | Substitution | Valeur |
 |---|---|
 | `${bundle.name}` / `${bundle.target}` | Nom du bundle / target courant (`${bundle.environment}` = ancien nom) |
@@ -302,6 +311,7 @@ resources:
 - **Variable ≠ paramètre de job** : une variable est figée au `deploy` ; une valeur qui change à chaque run passe par `parameters` du job (`{{job.parameters.x}}`).
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Réponse |
 |---|---|
 | Partager la logique entre un job et un pipeline + tests en CI | Package dans `src/`, wheel via `artifacts`, `pytest` en CI |
@@ -394,6 +404,7 @@ Définir les ressources en Python (`databricks-bundles`, `python.resources`), bo
 - https://docs.databricks.com/aws/en/dev-tools/bundles/variables — déclaration, `lookup`, `type: complex`, précédence, substitutions
 - https://docs.databricks.com/aws/en/dev-tools/bundles/python-wheel — artefact wheel, uv / Poetry / setuptools, `python_wheel_task`, emplacement des artefacts
 - https://docs.databricks.com/aws/en/dev-tools/bundles/library-dependencies — types de bibliothèques, `--editable ${workspace.file_path}`, DBFS
+- https://docs.databricks.com/aws/en/dev-tools/bundles/resources — ressource pipeline : `libraries` en `glob` (`include`, chemin `/**`)
 - https://docs.databricks.com/aws/en/dev-tools/bundles/resource-examples — job serverless avec `environments`, pipeline serverless avec `environment`
 - https://docs.databricks.com/aws/en/dev-tools/bundles/templates — templates `bundle init`
 - https://docs.databricks.com/aws/en/dev-tools/bundles/python/ — ressources en Python, mutators, CLI 0.275.0

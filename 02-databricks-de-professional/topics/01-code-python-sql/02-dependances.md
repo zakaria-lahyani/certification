@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Dependances » de la mind map de [01 — Code Python & SQL](../01-code-python-sql.md). Section(s) du guide officiel : **Section 1 — Developing Code for Data Processing using Python and SQL**, objectifs « Apply troubleshooting techniques to dependency conflicts and installation failures for external libraries (PyPI, local wheels, source archives) across serverless, pipeline, and bundle-deployed environments » et « Choose appropriate compute and configuration for environments and dependencies ».
 
 ## L'essentiel en 5 lignes
-- Serverless = **pas d'init scripts, pas de bibliothèques compute-scoped, pas de Maven, pas de JAR dans les notebooks** : tout passe par l'**environnement** (panneau Environment du notebook, `environments` d'un job, `environment` d'un pipeline, clause `ENVIRONMENT` d'une UC UDF).
-- Tâches **Python script, Python wheel et dbt** en serverless : `environment_key` **obligatoire** ; tâche notebook serverless : environnement **du notebook**, *task libraries* non supportées.
-- **Environment version** : non fixée = dernière version à la création du job, puis figée pour ce job ; `runs/submit` prend la dernière à chaque run. Databricks recommande de la **fixer explicitement**.
-- Serverless ne garantit **ni `x86_64` ni `aarch64`** (peut changer entre runs) : wheels pur Python, ou les deux variantes avec marqueur `platform_machine` ; une sdist avec extension C est un risque d'échec de build.
-- **Ne jamais installer PySpark** (ni une lib qui le tire) ; l'environnement est **mis en cache** : incrémenter la version d'un package modifié ; *Reset to defaults* vide le cache (une nouvelle session ne le fait pas).
+- Principe : en serverless, toute dépendance se déclare dans un **environnement** ; init scripts, bibliothèques de cluster, Maven et JAR de notebook n'existent pas.
+- Tâches script, wheel et dbt serverless : `environment_key` **obligatoire**. Tâche notebook : environnement du notebook, *task libraries* refusées.
+- Fixer `environment_version` : sans elle, le job garde la dernière version disponible **à sa création**.
+- Architecture CPU non garantie : wheels pur Python, ou variantes `x86_64` **et** `aarch64` ; éviter les sdist à compiler.
+- **Jamais PySpark**. Environnement mis en cache : incrémenter la version du package ; *Reset to defaults* vide le cache.
 
 ## Où déclarer une dépendance
+
 | Contexte | Où | Remarques Pro |
 |---|---|---|
 | Notebook serverless | Panneau **Environment** (Apply = installe + redémarre Python) ou `%pip install` + `dbutils.library.restartPython()` | Environnement mis en cache, réutilisé à la réouverture |
@@ -39,6 +40,7 @@ environments:
 - Les autres utilisateurs (ou le `run_as`) doivent pouvoir **lire** le chemin.
 
 ### Notebook : `%pip` ou panneau Environment ?
+
 | Critère | `%pip install` dans une cellule | Panneau Environment (*Apply*) |
 |---|---|---|
 | Portée | Session Python du notebook | Environnement du notebook (persisté avec lui) |
@@ -75,8 +77,9 @@ libraries:
 ```
 - DBFS : installation depuis DBFS possible jusqu'au **DBR 14.3 LTS** ; bibliothèques à la **racine DBFS dépréciées et désactivées par défaut dès DBR 15.1**. Utiliser volumes UC, fichiers workspace ou dépôt de packages.
 
-## environment version figee
+## Figer l'environment version
 ### Règles
+
 | Cas | Version utilisée |
 |---|---|
 | Job sans `environment_version` | Dernière version disponible **à la création du job**, conservée ensuite |
@@ -92,7 +95,7 @@ libraries:
 - Reproductibilité : un job créé il y a un an et un job créé aujourd'hui n'ont pas forcément la même version.
 - Conflits : une bibliothèque épinglée (`numpy==1.x`) peut être incompatible avec la version préinstallée de la nouvelle environment version → figer, ou ré-épingler une version compatible.
 
-## wheel dans Volume
+## Publier une wheel dans un volume UC
 - Pour partager une wheel entre jobs, pipelines et équipes : la **construire en CI** puis la publier dans un **volume UC** (`/Volumes/...`) ou un **index privé** (`--index-url`).
 - Gouvernance : `READ VOLUME` sur le volume pour qui installe (créateur d'une UC UDF : `READ VOLUME` requis ; appelants avec `environment_version` ≥ 6 : seulement `EXECUTE`).
 - Dans un bundle, préférer `artifacts` (build + upload automatique dans `artifact_path`) ; une wheel référencée par un **chemin local du poste** sans `artifacts` ni `sync.include` n'est **jamais uploadée**.
@@ -110,7 +113,8 @@ databricks fs cp dist/sales_etl-0.3.2-py3-none-any.whl \
 - Variables d'environnement compute-scoped **non supportées** en serverless → un proxy défini au runtime **n'a aucun effet** sur l'installation.
 - Solution : `--index-url` / `--extra-index-url` dans la spec, ou **dépôts par défaut** configurés par un workspace admin.
 
-## eviter sdist natif
+## Éviter les sdist et les wheels mono-architecture
+
 | Artefact | Contenu | Risque en serverless |
 |---|---|---|
 | Wheel pur Python (`py3-none-any`) | Code Python seul | Aucun lié à l'architecture |
@@ -123,12 +127,13 @@ databricks fs cp dist/sales_etl-0.3.2-py3-none-any.whl \
 ```
 - Même règle pour les UC Python UDF : packages à extensions natives = variantes `aarch64` **et** `x86_64`.
 
-## jamais PySpark
+## Ne jamais installer PySpark
 - Installer `pyspark` (ou une bibliothèque qui le déclare en dépendance, ex. certaines libs de tests ou `databricks-connect`) **arrête la session** avec une erreur.
 - Remède : retirer la bibliothèque **puis *Reset to defaults*** (flèche à côté d'*Apply*) : vide le cache et réinstalle ce qui est listé. Ouvrir une nouvelle session **ne vide pas** tout le cache.
 - En développement local : `pyspark` **ou** `databricks-connect`, jamais les deux (mutuellement exclusifs).
 
 ## Diagnostic d'un échec d'installation
+
 | Symptôme | Cause probable | Correction |
 |---|---|---|
 | `ModuleNotFoundError` dans une tâche wheel serverless | Pas d'`environment_key`, wheel absente des `dependencies`, `package_name` ≠ package | Déclarer l'environnement, vérifier `package_name` / `entry_point` |
@@ -160,6 +165,7 @@ databricks fs cp dist/sales_etl-0.3.2-py3-none-any.whl \
 4. **Logs** : onglet *Installed* et **pip logs** du panneau Environment ; sortie de la tâche pour un job ; event log pour un pipeline.
 
 ## Tableaux de comparaison / de décision
+
 | Besoin | Mécanisme |
 |---|---|
 | Lib PyPI pour un notebook interactif serverless | Panneau Environment ou `%pip` |

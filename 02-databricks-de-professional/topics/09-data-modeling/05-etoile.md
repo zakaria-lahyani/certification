@@ -2,14 +2,15 @@
 > Fiche détaillée du sujet « Etoile » de la mind map de [09 — Data Modeling](../09-data-modeling.md). Section(s) du guide officiel : **Section 9 — Data Modeling** (objectif 2 : « Design dimensional models for analytical workloads… »).
 
 ## L'essentiel en 5 lignes
-- **Table de faits** : mesures numériques au **grain le plus fin**, **étroite** (clés + mesures) ; en pipeline : **streaming table** alimentée depuis silver ; clusterisée sur date + clés étrangères.
-- **Dimensions** : attributs descriptifs ; en pipeline : **materialized view**, ou **streaming table SCD type 2** via `AUTO CDC ... STORED AS SCD TYPE 2` (colonnes `__START_AT` / `__END_AT`, ligne courante = `__END_AT IS NULL`).
-- **Clé naturelle** si stable ; sinon clé de **substitution déterministe et ordonnée** ; `IDENTITY` = **BIGINT**, unique mais **non consécutive**, seulement si l'amont est en ajout seul et **jamais rafraîchi entièrement** ; **jamais** dans une MV ; éviter `sha2()`.
-- **PK / FK informatives**, jamais appliquées (seuls `NOT NULL` et `CHECK` le sont) ; avec **`RELY`**, l'optimiseur supprime un `DISTINCT` et **élimine un `LEFT JOIN`** inutile (SQL warehouse **pro / serverless** ou compute serverless).
-- Place dans le médaillon : silver conforme (3NF, Data Vault) → **gold en étoile** ; étoile plutôt que flocon pour la BI ; le **grain** s'écrit dans le commentaire de la table.
+- Principe : en gold, une **table de faits étroite au grain le plus fin**, entourée de dimensions dénormalisées ; le grain se décide en premier.
+- Faits en **streaming table**, clusterisés sur date et clés étrangères ; dimensions en **materialized view**, ou streaming table **SCD 2** via `AUTO CDC`.
+- Clé naturelle si stable, sinon clé **déterministe et ordonnée** ; `IDENTITY` est BIGINT, unique, avec trous, interdite dans une MV ; éviter `sha2()`.
+- **PK et FK sont informatives**, jamais appliquées ; seuls `NOT NULL` et `CHECK` le sont.
+- Avec **`RELY`**, l'optimiseur supprime un `DISTINCT` et une jointure inutile (warehouse pro ou serverless) ; une clé non unique donne des résultats faux.
 
 ## L'étoile dans le Lakehouse
 ### Médaillon et modélisation
+
 | Couche | Contenu | Modélisation typique |
 |---|---|---|
 | Bronze | Brut, tel que reçu | Aucune (copie de la source, métadonnées d'ingestion) |
@@ -25,7 +26,7 @@
 - Le documenter dans le **commentaire** de la table (`COMMENT 'Grain = 1 ligne de commande'`) : visible dans Catalog Explorer, utilisé par la recherche et par les assistants IA.
 - Mélanger deux grains dans une table (lignes de commande et totaux de commande) → double comptage.
 
-## Faits étroits au grain fin
+## Tables de faits étroites au grain fin
 ### Règles de conception
 - **Étroite** : uniquement des **clés** (vers les dimensions) et des **mesures** numériques. Les attributs descriptifs restent dans les dimensions.
 - **Grain le plus fin** disponible : on peut toujours agréger, jamais désagréger.
@@ -66,8 +67,9 @@ def fact_orders():
 - Un agrégat gold qui doit refléter les corrections de l'historique n'est **pas** une streaming table mais une **materialized view** (voir [06 — Materialized views](06-materialized-views.md)).
 - Layout des faits : voir [02 — Liquid Clustering](02-liquid-clustering.md).
 
-## Dimensions SCD2 avec AUTO CDC
+## Dimensions à historique : SCD 2 avec AUTO CDC
 ### Choisir l'objet de la dimension
+
 | Besoin | Objet (pipeline) |
 |---|---|
 | Dimension sans historique, recalculable | **Materialized view** |
@@ -104,6 +106,7 @@ dp.create_auto_cdc_flow(
     track_history_except_column_list=["last_login_ts"],
 )
 ```
+
 | Élément | Règle |
 |---|---|
 | Cible | Une **streaming table** créée d'abord, alimentée par le flow |
@@ -140,7 +143,7 @@ FROM (SELECT explode(sequence(DATE'2020-01-01', DATE'2030-12-31', INTERVAL 1 DAY
 ```
 - Données de référence **statiques**, générées, pas lues depuis une source.
 
-## IDENTITY BIGINT et clés de substitution
+## Clés de substitution et colonnes IDENTITY
 ### Naturelle ou substitution ?
 - **Naturelle** si l'identifiant source est **stable** et utilisable (guide Lakeflow).
 - **Substitution** seulement si la source **réutilise** ou **change** ses identifiants, ou pour fusionner plusieurs sources.
@@ -160,6 +163,7 @@ SELECT customer_id, name, region FROM prod.silver.customers;
 
 ALTER TABLE prod.gold.dim_customer ALTER COLUMN customer_sk SYNC IDENTITY;
 ```
+
 | Règle | Détail |
 |---|---|
 | Type | **BIGINT uniquement** ; échec d'écriture si dépassement |
@@ -175,6 +179,7 @@ ALTER TABLE prod.gold.dim_customer ALTER COLUMN customer_sk SYNC IDENTITY;
 | **Materialized views** | **Pas de colonnes d'identité ni de clés de substitution** |
 
 ### Ce qu'il ne faut pas faire
+
 | Approche | Problème |
 |---|---|
 | `IDENTITY` sur une table **reconstruite** (full refresh) | Renumérotation → jointures fait-dimension cassées |
@@ -182,8 +187,9 @@ ALTER TABLE prod.gold.dim_customer ALTER COLUMN customer_sk SYNC IDENTITY;
 | `sha2(natural_key, 256)` | Déterministe mais **non ordonnée** : disperse les lignes, nuit au clustering / Z-order |
 | `row_number()` sans ordre stable | Non déterministe |
 
-## PK FK RELY
+## Clés primaires et étrangères, option RELY
 ### Contraintes sur Databricks
+
 | Contrainte | Appliquée ? | Remarques |
 |---|---|---|
 | `NOT NULL` | **Oui** | Vérifiée sur l'existant à l'ajout |
@@ -223,6 +229,7 @@ GROUP BY f.sale_date;      -- aucune jointure dans le plan avec la PK RELY
 ```
 
 ## Tableaux de comparaison / de décision
+
 | Question | Réponse |
 |---|---|
 | Faits : objet de pipeline ? | Streaming table (depuis silver) |

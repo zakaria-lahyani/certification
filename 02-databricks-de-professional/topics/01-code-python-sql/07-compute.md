@@ -2,13 +2,14 @@
 > Fiche détaillée du sujet « Compute » de la mind map de [01 — Code Python & SQL](../01-code-python-sql.md). Section(s) du guide officiel : **Section 1 — Developing Code for Data Processing using Python and SQL**, objectif « Choose appropriate compute and configuration for environments and dependencies — including serverless compute (serverless environments, dependency management, performance mode), high-memory notebook tasks, and auto-optimization settings (e.g., disallowing retries) ».
 
 ## L'essentiel en 5 lignes
-- **Serverless** = recommandation par défaut pour les jobs, pipelines et notebooks ; classic jobs compute pour les réglages de cluster indisponibles en serverless ; classic **all-purpose** à éviter pour l'automatisation.
-- **Performance mode** : *performance optimized* (**défaut**, démarrage typiquement < 1 min) vs **Standard** (démarrage typique **4 à 6 min**, **moins de DBU**, même prix par DBU) ; s'applique à **tout le job** ; bundles : `performance_target: STANDARD` (CLI ≥ 0.241.0).
-- **High memory** (Public Preview) : mémoire *REPL* du notebook **16 Go → 32 Go**, pas la mémoire Spark, DBU plus élevés, **tâches notebook uniquement**.
-- **Auto-optimisation serverless** : activée par défaut, ajuste le compute et **relance les tâches en échec** → la **désactiver par tâche** pour une tâche non idempotente (*Enable serverless auto-optimization (may include additional retries)*, champ API `disable_auto_optimization`).
-- Environnement serverless : **fixer `environment_version`** (sinon : dernière version à la création du job, puis figée) ; usage policy = **attribution** des coûts par tags, pas plafonnement.
+- Principe : serverless par défaut, on n'y règle que coût, mémoire et retries. Classic seulement quand une fonctionnalité manque en serverless.
+- Performance mode : *performance optimized* par défaut ; **Standard** démarre en 4 à 6 min mais consomme **moins de DBU**. Réglage de job.
+- High memory (Public Preview) : mémoire **REPL** du notebook 16 → 32 Go, pas la mémoire Spark ; tâches notebook seulement.
+- Auto-optimisation serverless, activée par défaut, peut **relancer une tâche en échec** : la désactiver pour une tâche non idempotente.
+- Fixer `environment_version` pour des runs reproductibles. Usage policy = tags d'**attribution** des coûts, pas un plafond.
 
 ## Panorama : quel compute pour quel travail
+
 | Charge | Recommandation doc | Remarques |
 |---|---|---|
 | Notebook interactif | Serverless (« generally recommended ») | Classic si RDD API, R |
@@ -28,6 +29,7 @@
 - Détail des coûts et du choix plateforme : voir [05 — Plateforme](../05-cost-performance/01-plateforme.md).
 
 ### Quand on reste en classic : configurer un job cluster
+
 | Choix | Recommandation |
 |---|---|
 | Job compute vs all-purpose | **Job compute** : créé pour le run, arrêté à la fin, tarif jobs ; all-purpose à éviter pour l'automatisation |
@@ -48,7 +50,7 @@ resources:
             spark_version: 16.4.x-scala2.12
             node_type_id: i3.xlarge
             autoscale: { min_workers: 2, max_workers: 8 }
-            data_security_mode: USER_ISOLATION      # standard access mode
+            data_security_mode: DATA_SECURITY_MODE_STANDARD   # standard access mode
             spark_conf:
               spark.sql.streaming.stateStore.providerClass: com.databricks.sql.streaming.state.RocksDBStateStoreProvider
       tasks:
@@ -58,9 +60,11 @@ resources:
           libraries:
             - maven: { coordinates: "com.example:connector_2.13:1.0.0" }
 ```
-- Les valeurs de `data_security_mode` (`USER_ISOLATION` = standard, `SINGLE_USER` = dedicated) et la classe RocksDB sont à vérifier dans la référence de l'API Clusters.
+- Valeurs actuelles de `data_security_mode` : `DATA_SECURITY_MODE_STANDARD` (standard), `DATA_SECURITY_MODE_DEDICATED` (dedicated, avec `single_user_name`), `DATA_SECURITY_MODE_AUTO` (Databricks choisit selon la configuration). `USER_ISOLATION` et `SINGLE_USER` restent acceptés comme **alias legacy** de standard et dedicated.
+- La classe `com.databricks.sql.streaming.state.RocksDBStateStoreProvider` active RocksDB avant DBR 17.3 LTS ; à partir de 17.3 LTS, RocksDB est le state store par défaut.
 
 ### Limites serverless à connaître (chiffres)
+
 | Limite | Valeur |
 |---|---|
 | Mémoire d'une PySpark UDF | **1 GiB** par sandbox, non configurable |
@@ -71,7 +75,10 @@ resources:
 | `df.cache()` / `persist()` | Seulement environment version ≥ 5 avec la preview activée ; `CACHE TABLE` non supporté |
 | Fuseau / ANSI | Session en `Etc/UTC`, ANSI activé par défaut |
 
-## performance mode Standard
+## Performance mode : optimisé ou Standard
+
+- Bundles : `performance_target: STANDARD` sur la ressource job (CLI ≥ 0.241.0) ; API : champ `performance_target`.
+
 | | Performance optimized | Standard |
 |---|---|---|
 | Défaut | **Oui** (UI, API, bundles, Terraform, SDK) | Non (sauf jobs UI créés avant sept. 2025, et refresh planifiés de MV / ST) |
@@ -104,7 +111,8 @@ databricks jobs update --json '{"job_id": 123, "new_settings": {"performance_tar
 ```
 - Sans rapport avec le **standard access mode** du classic compute (ex-shared).
 
-## high memory notebook
+## High memory pour les tâches notebook
+
 | Point | Règle |
 |---|---|
 | Statut | **Public Preview** |
@@ -115,10 +123,9 @@ databricks jobs update --json '{"job_id": 123, "new_settings": {"performance_tar
 | Symptôme visé | OOM côté Python driver : `toPandas()`, pandas volumineux, `collect()` |
 - Pour un OOM côté exécuteurs ou un shuffle : High memory n'aide pas → réduire le volume, éviter `collect`, revoir les UDF (sandbox 1 GiB), ou classic compute dimensionné.
 
-## auto optimisation retries
+## Auto-optimisation serverless et retries
 - Activée par défaut : sélectionne les ressources (types d'instances, mémoire, moteur) **et relance automatiquement les tâches en échec**. Databricks recommande de la laisser pour que les charges critiques « run successfully at least once ».
 - **Tâche non idempotente** (appel d'API de facturation, envoi d'e-mails, `INSERT` non dédupliqué) : désactiver **par tâche** dans la Retry policy (*Enable serverless auto-optimization (may include additional retries)* décoché) → API `disable_auto_optimization: true`.
-- Conséquence possible : démarrage ou exécution un peu plus lents (retour communautaire, à vérifier).
 - `max_retries: 0` **ne suffit pas** à empêcher les retries de l'auto-optimisation : il faut décocher l'option.
 - `runs/submit` : pas de retry et pas d'auto-optimisation possible.
 
@@ -131,6 +138,7 @@ tasks:
 ```
 
 ### Rendre idempotent plutôt que désactiver
+
 | Écriture | Technique d'idempotence |
 |---|---|
 | Delta append batch | `MERGE` sur clé métier, ou `replaceWhere` sur la partition du run |
@@ -146,23 +154,26 @@ tasks:
 - Dépendances, cache, base environments : voir [02 — Dépendances](02-dependances.md).
 
 ### Serverless usage policy (ex-budget policy, Public Preview)
+
 | Point | Règle |
 |---|---|
 | Nature | Jeu de **tags** créé par un workspace admin |
 | Effet | **Attribution** des coûts (`custom_tags` de `system.billing.usage`), pas de plafond |
-| Sélection | À la création d'un notebook, job ou pipeline ; une seule policy assignée → appliquée d'office |
+| Sélection | À la création d'un notebook, job ou pipeline ; une seule policy assignée → appliquée d'office ; sinon la première par ordre alphabétique |
 | Assets existants | Non mis à jour automatiquement |
 | Job → pipeline | Un pipeline lancé par un job **n'hérite pas** de la policy du job : la régler sur le pipeline |
-| Bundles | `usage_policy_id` (pipeline) ; `budget_policy_id` encore utilisé sur les jobs (à vérifier selon la version du CLI) |
+| Bundles | `usage_policy_id` sur les ressources job et pipeline ; l'ancien champ `budget_policy_id` existe encore sur les deux |
 - Analyse des coûts avec les tables système : voir [05 — Coûts](../05-cost-performance/07-couts.md).
 
 ### Réglages job vs tâche
+
 | Niveau job | Niveau tâche |
 |---|---|
 | Performance mode, usage policy, compute rate-limited | Auto-optimisation et retry policy, type de compute, environnement (`environment_key`) |
 - Les confs Spark en serverless se règlent **dans la session** (notebook), pas sur le compute.
 
 ## Tableaux de comparaison / de décision
+
 | Énoncé | Réponse |
 |---|---|
 | Batch nocturne, fenêtre de 3 h, budget serré | Serverless + `performance_target: STANDARD` |
@@ -247,7 +258,13 @@ Non : elle applique des tags pour attribuer les coûts (`custom_tags` de `system
 RDD API, R, init scripts, JAR / Maven dans les notebooks, confs Spark avancées, Spark UI, triggers `processingTime` / continuous, Hive metastore legacy pour les pipelines.
 </details>
 
+## Points non confirmés
+- Désactiver l'auto-optimisation rendrait le démarrage ou l'exécution un peu plus lents : retour communautaire, absent de la doc.
+
 ## Sources
+- https://docs.databricks.com/api/workspace/clusters/create — valeurs de `data_security_mode` (`DATA_SECURITY_MODE_STANDARD` / `_DEDICATED` / `_AUTO`, alias legacy `USER_ISOLATION` / `SINGLE_USER`)
+- https://docs.databricks.com/aws/en/structured-streaming/rocksdb-state-store — classe RocksDB, défaut dès DBR 17.3 LTS
+- https://docs.databricks.com/aws/en/dev-tools/bundles/resources — `usage_policy_id` / `budget_policy_id` sur job et pipeline
 - https://docs.databricks.com/aws/en/compute/choose-compute — recommandations serverless / classic / all-purpose, cas classic
 - https://docs.databricks.com/aws/en/compute/serverless/performance-modes — modes, démarrage, DBU, portée, bundles CLI 0.241.0, API, continu
 - https://docs.databricks.com/aws/en/jobs/run-serverless-jobs — auto-optimisation et retries, high memory, réglages job / tâche, usage policy

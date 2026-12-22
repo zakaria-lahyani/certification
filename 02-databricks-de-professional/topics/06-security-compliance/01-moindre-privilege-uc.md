@@ -1,17 +1,21 @@
 # Moindre privilège sur les objets Unity Catalog — Databricks DE Professional
-> Fiche détaillée du sujet « Moindre privilege UC » de la mind map de [06 — Security & Compliance](../06-security-compliance.md). Section(s) du guide officiel : **Section 6 — Ensuring Data Security and Compliance**, objectif « Apply least-privilege access control lists (ACLs) to secure Unity Catalog securable objects and workspace resources » (partie *Unity Catalog securable objects*).
+> Fiche détaillée du sujet « Moindre privilège UC » de la mind map de [06 — Security & Compliance](../06-security-compliance.md). Section(s) du guide officiel : **Section 6 — Ensuring Data Security and Compliance**, objectif « Apply least-privilege access control lists (ACLs) to secure Unity Catalog securable objects and workspace resources » (partie *Unity Catalog securable objects*).
 
 ## L'essentiel en 5 lignes
-- **Lire = `USE CATALOG` + `USE SCHEMA` + `SELECT`** ; écrire = la même chose + `MODIFY` (qui n'inclut pas `SELECT`). Les `USE` ne donnent accès à **aucune** donnée, ils permettent seulement de traverser.
-- Les grants sont **additifs** et **héritent vers le bas** (catalogue → schéma → objets **présents et futurs**) ; au niveau metastore, seul `READ METADATA` hérite. Accorder **au niveau le plus bas qui couvre exactement le besoin**.
-- Accorder à des **groupes de compte** (jamais aux groupes workspace-local `users`/`admins`, éviter les utilisateurs nominatifs) ; un **service principal** se désigne par son **application ID** ; réserver `MODIFY` en prod aux service principals.
-- Chaque objet a **un propriétaire** (créateur au départ) qui peut tout faire dessus : en prod, **propriétaire = groupe** (`ALTER ... OWNER TO`). `MANAGE` = gérer grants, propriété, suppression **sans** donner l'accès aux données ; `ALL PRIVILEGES` **n'inclut pas** `MANAGE`, `READ METADATA`, `EXTERNAL USE SCHEMA` ni `EXTERNAL USE LOCATION`.
-- Pas de `DENY` sur les données dans UC : pour restreindre, **ne pas accorder**, `REVOKE` au bon niveau, isoler (schéma/catalogue dédié, **workspace binding**) ou filtrer/masquer. Seule exception : les **ABAC DENY policies** (Beta), limitées à `MANAGE ACCESS CONTROL`.
+- **Principe : n'accorder que le strict nécessaire, à des groupes, au niveau le plus bas qui couvre le besoin.** UC n'a pas d'instruction `DENY`.
+- Lire = `USE CATALOG` + `USE SCHEMA` + `SELECT` ; écrire = idem + `MODIFY`, qui n'inclut pas `SELECT`. Les `USE` n'ouvrent aucune donnée.
+- Les grants héritent vers le bas, objets futurs compris : schéma pour « toutes les tables futures », table pour un objet isolé.
+- Bénéficiaires : groupes de compte ; un service principal se désigne par son application ID ; en prod, `MODIFY` est réservé aux service principals.
+- En prod, propriétaire = groupe. `MANAGE` gère droits, propriété et suppression sans lire les données ; `ALL PRIVILEGES` n'inclut pas `MANAGE`.
 
-> Les bases (hiérarchie, liste complète des privilèges, syntaxe GRANT/REVOKE) sont dans la fiche Associate [Privilèges Unity Catalog](../../../01-databricks-de-associate/topics/07-governance-security/03-privileges.md). L'héritage en tant que mécanisme de gouvernance est traité dans [07 — Héritage](../07-governance/05-heritage.md) et la propriété dans [07 — Propriété](../07-governance/06-propriete.md). Ici : **concevoir** des grants minimaux pour des scénarios de production.
+Pour aller plus loin :
+- Les bases (hiérarchie, liste complète des privilèges, syntaxe GRANT/REVOKE) sont dans la fiche Associate [Privilèges Unity Catalog](../../../01-databricks-de-associate/topics/07-governance-security/03-privileges.md).
+- L'héritage comme mécanisme de gouvernance est traité dans [07 — Héritage](../07-governance/05-heritage.md), la propriété dans [07 — Propriété](../07-governance/06-propriete.md).
+- Ici : **concevoir** des grants minimaux pour des scénarios de production.
 
-## USE CATALOG, USE SCHEMA, SELECT
-### Les trois clés
+## Lire et écrire : les trois clés et le niveau du grant
+### Privilèges requis par opération
+
 | Opération | Privilèges requis (en plus de l'objet) | Remarque |
 |---|---|---|
 | Lire une table / vue / MV | `USE CATALOG` (catalogue) + `USE SCHEMA` (schéma) + `SELECT` | `SELECT` peut être posé sur la table, le schéma ou le catalogue (héritage) |
@@ -59,6 +63,7 @@ SHOW GRANTS ON TABLE prod.silver.orders;     -- grants directs + hérités
 ```
 
 ### Diagnostiquer un refus
+
 | Symptôme | Cause probable |
 |---|---|
 | `SELECT` accordé sur la table mais `PERMISSION_DENIED` | Manque `USE SCHEMA` et/ou `USE CATALOG` |
@@ -80,8 +85,8 @@ databricks workspace-bindings update-bindings catalog prod_pii \
 databricks workspace-bindings get-bindings catalog prod_pii
 ```
 
-### Restreindre sans DENY
-- UC n'a pas de `DENY` sur les données (`DENY` n'existe que dans le `hive_metastore` legacy). Les privilèges sont additifs : un utilisateur qui reçoit `SELECT` via **un** de ses groupes lit la table, même si un autre groupe n'a rien.
+### Restreindre sans instruction DENY
+- **L'instruction `DENY` n'existe pas en Unity Catalog** (elle n'existe que dans le `hive_metastore` legacy) : pas de `DENY SELECT`, pas de refus explicite sur les données. Les privilèges sont additifs : un utilisateur qui reçoit `SELECT` via **un** de ses groupes lit la table, même si un autre groupe n'a rien.
 - Les **ABAC DENY policies** (Beta) existent, mais ne refusent **que** `MANAGE ACCESS CONTROL` (empêcher quelqu'un de gérer les droits), jamais `SELECT`.
 - Outils de restriction, dans l'ordre :
   1. Ne pas accorder (ou `REVOKE` **au niveau où le grant a été posé** : révoquer sur la table ne retire pas un `SELECT` hérité du schéma).
@@ -95,8 +100,9 @@ REVOKE SELECT ON TABLE prod.gold.salaries FROM `analysts`;
 REVOKE SELECT ON SCHEMA prod.gold FROM `analysts`;
 ```
 
-## Groupes de compte
+## Les bénéficiaires : groupes de compte et service principals
 ### Qui peut recevoir un grant
+
 | Principal | Nom dans le SQL | À retenir |
 |---|---|---|
 | Groupe de compte | `analysts`, `` `data-eng` `` | **La** cible recommandée ; géré dans l'IdP (SCIM au niveau compte) |
@@ -123,7 +129,7 @@ REVOKE SELECT ON SCHEMA prod.gold FROM `analysts`;
 | Équipe privacy | `SELECT` bronze_pii | — |
 | Tous | `BROWSE` sur le catalogue | `BROWSE` |
 
-## Propriétaire groupe
+## La propriété confiée à un groupe
 ### Ce que donne la propriété
 - Tout objet UC a **un** propriétaire : utilisateur, service principal ou **groupe**. Le créateur est propriétaire au départ.
 - Le propriétaire a **tous les privilèges** sur l'objet et peut accorder des droits aux autres (y compris `MANAGE`).
@@ -149,7 +155,7 @@ DESCRIBE TABLE EXTENDED prod.silver.orders;   -- ligne Owner
 - Propriétaire groupe + grants minimaux : les membres du groupe propriétaire peuvent **administrer**, mais pour un usage quotidien on donne `SELECT`/`MODIFY` aux identités qui en ont besoin.
 - Propriété d'une vue par un groupe : les membres peuvent éditer la définition, et l'accès aux données reste limité à ce que le groupe voit.
 
-## MANAGE sans données
+## MANAGE : gérer les droits sans lire les données
 ### Ce que permet MANAGE
 - Gérer les privilèges (GRANT/REVOKE), **transférer la propriété**, **supprimer** l'objet sans en être propriétaire, créer/modifier des **policies ABAC** sur l'objet, configurer la data classification et le workspace binding d'un catalogue.
 - Doc : « Users with MANAGE are not automatically granted all privileges on the object. » Il peut **s'accorder** `SELECT`, mais tant qu'il ne l'a pas fait, il **ne lit pas** les données.
@@ -162,6 +168,7 @@ DESCRIBE TABLE EXTENDED prod.silver.orders;   -- ligne Owner
 | `READ METADATA` | Voir les métadonnées « réservées au propriétaire » (grants, filtres, masques, policies ABAC, définitions de vues/fonctions) sans modifier l'objet ni lire ses données ; hérite depuis le metastore |
 
 ### MANAGE vs ALL PRIVILEGES vs propriété
+
 | | Lire les données | Écrire | Gérer les grants | Supprimer | Policies ABAC |
 |---|---|---|---|---|---|
 | `SELECT` | Oui | Non | Non | Non | Non |
@@ -174,6 +181,7 @@ DESCRIBE TABLE EXTENDED prod.silver.orders;   -- ligne Owner
 - À l'examen, `ALL PRIVILEGES` est presque toujours la **mauvaise** réponse dans une question « least privilege ».
 
 ### Qui peut accorder quoi
+
 | Privilège à accorder | Qui |
 |---|---|
 | `USE CATALOG` | Propriétaire du catalogue ou `MANAGE` sur le catalogue |
@@ -184,6 +192,7 @@ DESCRIBE TABLE EXTENDED prod.silver.orders;   -- ligne Owner
 - Persona typique : un **data steward** reçoit `MANAGE` sur un schéma pour gérer les accès de son domaine **sans voir** les données sensibles.
 
 ## Tableaux de comparaison / de décision
+
 | Scénario d'examen | Réponse moindre privilège |
 |---|---|
 | Job de prod : lire bronze, écrire silver, tables futures comprises | `USE CATALOG` + `USE SCHEMA, SELECT` (bronze) + `USE SCHEMA, SELECT, MODIFY` (silver) au **SP** |
@@ -211,7 +220,7 @@ DESCRIBE TABLE EXTENDED prod.silver.orders;   -- ligne Owner
 - **Grant table par table pour un job qui crée des tables chaque jour** : ne couvre pas les tables futures ; accorder au schéma.
 - **Grant au groupe `users` du workspace** : impossible dans UC (groupe workspace-local).
 - **Utilisateur nominatif propriétaire des tables de prod** : risque d'orphelin et d'actions non contrôlées ; propriétaire = groupe.
-- **`DENY SELECT`** : n'existe pas dans UC ; les ABAC DENY policies (Beta) ne visent que `MANAGE ACCESS CONTROL`.
+- **`DENY SELECT`** : l'instruction `DENY` n'existe pas dans UC ; les ABAC DENY policies (Beta) ne visent que `MANAGE ACCESS CONTROL`.
 - **`REVOKE` sur la table alors que le grant vient du schéma** : sans effet.
 
 ## Questions flash
