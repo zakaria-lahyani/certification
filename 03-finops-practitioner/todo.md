@@ -1,6 +1,6 @@
 # To-do — FinOps Certified Practitioner (1er → 19 févr. 2027)
 
-> 3 semaines, ~21 h : ~8 h en S1 et en S2 (1 h en semaine + un bloc de 3 h le week-end), ~5 h en S3 (pas de week-end avant l'examen du vendredi). Aucun jour férié dans ce bloc. Chaque [fiche topic](README.md#fiches-par-topic) se travaille dans cet ordre : **Ce qu'il faut maîtriser → Exercice pratique → Questions d'entraînement → Auto-test**.
+> 3 semaines, ~23 h (volume planifié dans le [calendrier](../calendrier.md)) : ~8 h en S1 et en S2 (1 h en semaine + un bloc de 3 h le week-end), ~5 h en S3 (pas de week-end avant l'examen du vendredi). Aucun jour férié dans ce bloc. Chaque [fiche topic](README.md#fiches-par-topic) se travaille dans cet ordre : **Ce qu'il faut maîtriser → Exercice pratique → Questions d'entraînement → Auto-test**.
 > **Ce que tu sais déjà** : tu sors de Databricks DE Associate (clusters, jobs, SQL warehouses) et tu travailles sur Azure au quotidien. Ça aide pour les exemples (Azure, Databricks) des exercices, mais l'examen est **agnostique** : réponds avec le vocabulaire du framework, pas avec celui d'Azure. Aucun prérequis AZ-104 ni DE Pro.
 > L'[examen blanc](examen-blanc.md) (50 Q) est gardé **intact** pour le lun. 15 févr. : ne pas le lire avant.
 > **Répétition espacée** des questions flash des fiches détaillées : refaire les questions ratées à **J+1, J+3 et J+7** après la première lecture de la fiche (noter les dates dans la fiche d'erreurs de [suivi.md](suivi.md)). Sections « (approfondissement) » à sauter en cas de manque de temps.

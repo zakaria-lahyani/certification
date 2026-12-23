@@ -1,6 +1,6 @@
 # To-do — AZ-305 (16 août → 15 oct. 2027)
 
-> 9 semaines, ~55 h : fin août allégée (~3 h/sem., S1 et S2, vacances), puis ~7 h/sem. (1 h en semaine + un bloc de 3 h le week-end). Ici, on apprend surtout à **choisir**.
+> 9 semaines, ~61 h au [calendrier](../calendrier.md) : fin août allégée (~3 h/sem., S1 et S2, vacances), puis ~7 h/sem. (1 h en semaine + un bloc de 3 h le week-end). Ici, on apprend surtout à **choisir**.
 > Ce que tu sais déjà : l'**administration Azure** (AZ-104, avril : RBAC, Policy, réseau, stockage, sauvegarde ; relis seulement ta fiche d'erreurs AZ-104) et **Databricks sur Azure** (DE Pro en juillet, DP-750 le 13 août). Le volet analytique de la fiche 02 est ton terrain.
 > Chaque [fiche topic](README.md#fiches-par-topic) se travaille dans cet ordre : **Le principe et son arbre de décision → Ce qu'il faut maîtriser (tableaux de décision) → Exercice d'architecture → Questions d'entraînement → Auto-test**.
 > Ensuite, les **fiches détaillées** du topic (sous-dossier du même nom) et leurs **questions flash** : commencer par « L'essentiel en 5 lignes », sauter les sections « (approfondissement) ».
