@@ -14,10 +14,11 @@
 | SQL Server, MySQL, PostgreSQL, « toutes les modifications, deletes compris » | **Connecteur managé CDC** (gateway + staging) |
 | Base sans CDC, colonne `updated_at`, sync planifiée | **Connecteur query-based** (colonne curseur, dernier état) |
 | Fichiers dans S3/ADLS/GCS, **millions**, schéma qui évolue, Python | **Auto Loader** (`cloudFiles`, exactly-once) |
-| Même besoin, équipe **SQL only** | **Streaming table + `STREAM read_files`** (Auto Loader dessous) |
-| **Milliers** de fichiers, SQL, recharger un fichier précis | **`COPY INTO`** (`FILES` + `force`) |
+| Ingestion de fichiers en **SQL** (équipe SQL only, milliers ou millions de fichiers) | **Streaming table + `STREAM read_files`** (Auto Loader dessous ; choix SQL recommandé par la doc) |
+| `COPY INTO` **déjà en place**, ou recharger un fichier précis | **`COPY INTO`** (`FILES` + `force`) ; sinon, en SQL, la streaming table |
 | Explorer un dossier, snapshot ponctuel | **`read_files` sans `STREAM`** ou CTAS (relit tout) |
-| Kafka, Kinesis, faible latence, transformations sur mesure | **Structured Streaming / Lakeflow pipelines** (API standard) |
+| Kafka, Kinesis, faible latence, transformations sur mesure | **Structured Streaming / Lakeflow pipelines** (API standard : tu écris le code) |
+| Kafka vers des streaming tables, « zéro code », aucune transformation sur mesure | **Connecteur managé Kafka** Lakeflow Connect (Beta) |
 | Base sans connecteur, lecture en parallèle | **JDBC Spark** (4 options) ou **connexion JDBC UC** (gouvernée) |
 | API HTTP maison | **Notebook REST → volume → Auto Loader**, planifié par Lakeflow Jobs |
 | Source non couverte, outil déjà en place (Fivetran…) | **Partner Connect** / partenaire d'ingestion |
@@ -44,6 +45,8 @@ La doc actuelle a renommé la page « *Standard connectors in Lakeflow Connect* 
 |---|---|---|
 | **Connecteurs standard** | *SQL and Spark APIs* : Auto Loader, `read_files`, `COPY INTO`, SFTP, Kafka, Kinesis, Pub/Sub… | **Toi** (tu écris le pipeline) |
 | **Connecteurs managés** | *Managed connectors* : SaaS, bases CDC, SharePoint, Google Drive, Kafka, RabbitMQ | **Databricks** (auth, CDC, retries, schéma, API) |
+
+> **Kafka est dans les deux lignes, et ce n'est pas une erreur.** En **standard** (`readStream.format("kafka")`), tu écris le code : c'est le choix pour des transformations sur mesure ou une faible latence maîtrisée. En **managé** (connecteur Lakeflow Connect, Beta), Databricks fait tout jusqu'aux streaming tables : c'est le choix « zéro code ». Même logique pour une question : « sur mesure » → standard, « minimum de code » → managé.
 | Connecteurs partenaires | *Ingestion partners* (Fivetran…, certains via Partner Connect) | Le partenaire |
 | — | *Community* / *Custom connectors* | Communauté (sans SLA) ou toi |
 
@@ -182,7 +185,7 @@ mindmap
 - **« Add grandit, Rescue range, Fail bloque, None ignore ».**
   Les 4 modes d'évolution d'Auto Loader dans l'ordre de la doc. Défaut sans schéma : Add ; avec schéma : None.
 - **« availableNow = un batch déguisé en stream ».**
-  Il traite tout le nouveau puis s'arrête : c'est le batch Auto Loader, et le seul trigger utile en serverless.
+  Il traite tout le nouveau puis s'arrête : c'est le batch Auto Loader, et le trigger recommandé en serverless (`once` déprécié, les autres refusés).
 - **« Pas de STREAM, pas de stream ».**
   Sans le mot-clé `STREAM`, `read_files` relit tout à chaque exécution.
 - **« Kafka parle binaire ».**
@@ -549,13 +552,13 @@ Un connecteur **managé** Lakeflow Connect : une connection UC (`CREATE CONNECTI
 4. Quel mode de détection Auto Loader est recommandé pour la production à grande échelle ?
 <details><summary>Réponse</summary>
 
-La **file notification avec file events** (`cloudFiles.useManagedFileEvents = true`), activée sur l'external location, sur DBR 14.3 LTS+. Le directory listing reste le défaut, et `useNotifications` est le mode classique (une file par stream).
+Les **file events gérés** (`cloudFiles.useManagedFileEvents = true`), activés sur l'external location, sur DBR 14.3 LTS+ : c'est la forme recommandée du mode file notification. À ne pas confondre avec `useNotifications`, le mode classique (une file et des droits cloud par stream). Le directory listing reste le défaut.
 </details>
 
 5. Comment exécuter Auto Loader comme un batch planifié ?
 <details><summary>Réponse</summary>
 
-Avec `.trigger(availableNow=True)` dans une tâche Lakeflow Jobs planifiée ou déclenchée par l'arrivée de fichiers (*file arrival*). C'est aussi le seul trigger « infini » accepté sur serverless.
+Avec `.trigger(availableNow=True)` dans une tâche Lakeflow Jobs planifiée ou déclenchée par l'arrivée de fichiers (*file arrival*). C'est aussi le trigger recommandé sur serverless : `once` y est accepté mais déprécié, `processingTime` et `continuous` y sont refusés (`INFINITE_STREAMING_TRIGGER_NOT_SUPPORTED`).
 </details>
 
 ## Sources

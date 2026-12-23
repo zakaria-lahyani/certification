@@ -384,7 +384,7 @@ Cette fiche est la **référence** du cas (la fiche de topic et l'examen blanc y
 - « La gouvernance FinOps ne concerne que le cloud public » → **faux** : **tous les Scopes** (SaaS, on-prem, IA/ML, hybride).
 - « Le chargeback est le niveau de maturité après le showback » → **faux** : aucun des deux n'est plus mature ; le showback est **toujours** requis.
 - « Attendre la facture définitive avant de clôturer » → **faux** : estimations puis **true-up**.
-- « Les coûts partagés restent au central » → signe de **Crawl** ; la règle se décide **FinOps + Finance**.
+- « Les coûts partagés restent au central **par défaut, sans décision** » → signe de **Crawl** ; la règle se décide **FinOps + Finance**. Un **informed ignore** explicite (financement central décidé et documenté) reste légitime.
 - « La remise d'engagement est imputée au propriétaire du sous-compte acheteur » → **Crawl** ; en Run, à la **consommation** de la remise.
 - « Une BU qui conteste obtient une exception » → **faux** : révision de la règle pour toutes via le modèle de décision.
 - « Le rapprochement se fait au total par fournisseur » → c'est du **Crawl** (macro) ; on contrôle aussi avoirs, remises, taxes, frais ponctuels.

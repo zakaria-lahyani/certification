@@ -118,18 +118,21 @@ ORDER BY start_time DESC;
 ### L'angle « coût » (topic 05)
 Coût de PO, lecture de `system.storage.predictive_optimization_operations_history`, deletion vectors et écritures : voir [05 — Layout](../05-cost-performance/02-layout.md) et [05 — Écritures](../05-cost-performance/03-ecritures.md).
 
-## Taille cible des fichiers : de 256 Mo à 1 Go
-### Autotuning par taille de table
+## Taille cible des fichiers : de 64 Mo à 1 Go
+### Tableau unique des tailles cibles
+Lire de haut en bas : la première ligne qui s'applique l'emporte.
 
-| Taille de la table | Taille cible des fichiers |
+| Cas | Taille cible des fichiers |
 |---|---|
-| < **2,56 To** | **256 Mo** |
+| `delta.targetFileSize` défini | **La valeur fixée**, prioritaire (best effort ; sur une table managée UC, seul `OPTIMIZE` la respecte) |
+| `delta.autoOptimize.autoCompact = true` ou `legacy` | **128 Mo** fixes, sans dimensionnement dynamique (pour l'auto compaction) |
+| Table **managée UC** < **640 Go** | **64 Mo** (cible gérée par Databricks ; seuil du clustering à l'écriture 1 Go) |
+| Autre table < **2,56 To** | **256 Mo** (autotuning) |
 | 2,56 à **10 To** | Croît **linéairement** de 256 Mo à **1 Go** |
-| > 10 To | **1 Go** |
+| ≥ 10 To | **1 Go** |
 
-- S'applique quand `delta.targetFileSize` **n'est pas** défini.
+- Résumé : managée UC **64 Mo → 256 Mo → 1 Go** à mesure que la table grossit ; `true`/`legacy` = 128 Mo ; `delta.targetFileSize` passe avant tout. La doc ne détaille pas la cible d'une table managée entre 640 Go et 2,56 To.
 - Quand la cible augmente (la table grossit), `OPTIMIZE` **ne réécrit pas** les fichiers existants en plus gros.
-- Le tableau du clustering à l'écriture indique une cible de **64 Mo** pour une table **managée UC < 640 Go** (seuil 1 Go) : les tables managées ont une cible gérée par Databricks, plus petite pour les petites tables.
 
 ### `delta.targetFileSize`
 ```sql
@@ -175,7 +178,7 @@ ALTER TABLE prod.silver.events SET TBLPROPERTIES ('delta.targetFileSize' = '128m
 - **Attendre que la cible passe à 1 Go réécrive les fichiers de 256 Mo** : `OPTIMIZE` ne regrossit pas l'existant.
 - **Penser que `delta.targetFileSize` pilote tout sur une table managée** : seul `OPTIMIZE` le respecte.
 - **Garder un job `OPTIMIZE` nocturne avec PO actif** : coût doublé, conflits possibles.
-- **Utiliser `RETAIN 0 HOURS`** pour « nettoyer » : dangereux pour les lecteurs et le time travel ; la rétention se règle par propriété.
+- **Utiliser `RETAIN 0 HOURS`** pour « nettoyer » : dangereux pour les lecteurs et le time travel ; `RETAIN` ne fait plus partie de la syntaxe documentée (`VACUUM t { {FULL | LITE} | DRY RUN }`), la rétention se règle par la propriété `delta.deletedFileRetentionDuration`.
 
 ## Questions flash
 1. Valeur recommandée de `delta.autoOptimize.autoCompact` ?

@@ -4,7 +4,7 @@
 ## Le principe
 - **En une phrase :** les données restent dans ton stockage en Delta, Unity Catalog les gouverne, et tu loues le compute adapté à chaque usage.
 - **L'image à retenir :** une bibliothèque. Les livres (fichiers Delta) restent sur tes étagères, le catalogue et le bibliothécaire (Unity Catalog) décident qui lit quoi, et tu loues une salle de lecture (compute) à la seconde : salle meublée prête tout de suite (serverless) ou salle à aménager toi-même (classique).
-- **La question à se poser à l'examen :** « L'énoncé exige-t-il de toucher à l'infrastructure (R, RDD, init script, instance, réseau privé) ? » Non → serverless (SQL warehouse si c'est du SQL). Oui → classique. Et pour une table : managée, sauf raison explicite.
+- **La question à se poser à l'examen :** « L'énoncé exige-t-il une chose que le serverless refuse : R, RDD ou `sparkContext`, init script, type d'instance précis, Spark Submit, accès réseau privé non configuré ? » Non → serverless (SQL warehouse si c'est du SQL). Oui → classique. Et pour une table : managée, sauf raison explicite.
 
 ### Arbre de décision
 
@@ -19,7 +19,7 @@
 | Plusieurs développeurs Python/SQL ensemble | **Serverless notebooks** ou all-purpose **Standard** |
 | Job de production sur un all-purpose | **À éviter** (DBU plus cher, idle, non isolé) |
 | Annuler un mauvais ingest en gardant une trace | **`RESTORE TABLE … TO VERSION AS OF n`** (nouveau commit visible) |
-| Time travel impossible après un nettoyage | **`VACUUM`** a supprimé les fichiers de plus de 7 jours |
+| Time travel impossible après un nettoyage | **`VACUUM`** a supprimé les fichiers retirés de la table depuis plus de 7 jours |
 | La source a ajouté une colonne, pour cette écriture seulement | **`.option("mergeSchema", "true")`** |
 | Supprimer la table sans perdre les fichiers, ou un outil tiers lit les fichiers | **Table external** (`DROP` = métadonnées seules) |
 | Stocker des CSV, images, PDF de façon gouvernée | **Volume UC** (pas DBFS root ni mounts) |
@@ -105,7 +105,7 @@ RESTORE TABLE main.silver.orders TO VERSION AS OF 12;   -- nouveau commit, exige
 | **Pro** | Ton compte cloud | ~4 min | Oui | 45 min / 10 min |
 | **Classic** | Ton compte cloud | ~4 min | Non | 45 min / 10 min |
 
-- **Limites du serverless** → si l'énoncé en exige une, la réponse est **classique** : pas de Scala ni R dans les notebooks, pas d'API RDD, pas de Spark UI (→ query profile), pas d'init scripts, de pools, de compute policies ni de choix d'instance, streaming en `AvailableNow` seulement, run de 7 jours au plus.
+- **Limites du serverless** → si l'énoncé en exige une, la réponse est **classique** : pas de Scala ni R dans les notebooks, pas d'API RDD, pas de Spark UI (→ query profile), pas d'init scripts, de pools, de compute policies ni de choix d'instance, streaming en `AvailableNow` (recommandé) ou `Once` (déprécié) seulement, run de 7 jours au plus.
 - **Access modes** (classique UC) : **Standard** (ex-*Shared*, multi-utilisateurs isolés par Lakeguard, recommandé) ; **Dedicated** (ex-*Single user*, un utilisateur ou un groupe, pour R, RDD, GPU, ML runtime). *No isolation shared* = legacy, incompatible UC.
 - **Photon** : moteur vectorisé C++, activé partout par défaut ; accélère scans, joins, agrégations, écritures Delta ; **pas** les UDF, RDD ni requêtes de moins de 2 s.
 - **Pools** : VMs pré-allouées, démarrage plus rapide ; **pas de DBU en idle mais VMs facturées** par le cloud. **Runtime LTS** pour la production.
@@ -124,7 +124,7 @@ L'examen dit *Databricks Intelligence Platform* ; la doc dit désormais **Data +
 |---|---|
 | Interactive cluster / Automated cluster | **All-purpose compute** / **Job compute** |
 | SQL endpoint | **SQL warehouse** |
-| Delta Live Tables (DLT), Lakeflow Declarative Pipelines | **Lakeflow pipeline** |
+| Delta Live Tables (DLT), Lakeflow Declarative Pipelines (nom encore utilisé par l'examen) | **Lakeflow pipeline** |
 | Workflows | **Lakeflow Jobs** |
 | Shared / Single user (access modes) | **Standard** / **Dedicated** |
 | Serverless budget policy | **Serverless usage policy** |
@@ -429,7 +429,7 @@ The metastore has a managed storage location at `s3://corp-root`, catalog `finan
 </details>
 
 **Q6** — *Objectif : compute services (coût)*
-A nightly batch notebook must finish before 6 AM; it usually completes in 20 minutes and starts at 1 AM. The team wants no infrastructure to manage and the lowest cost. Which option fits best?
+A nightly batch Python notebook must finish before 6 AM; it usually completes in 20 minutes and starts at 1 AM. The team wants no infrastructure to manage and the lowest cost. Which option fits best?
 - A. Serverless compute for jobs with performance-optimized mode
 - B. Serverless compute for jobs with standard performance mode
 - C. A long-running all-purpose cluster shared with the development team

@@ -44,7 +44,7 @@
 | **Run** | Assessments **trimestriels** de l'équipe centrale (environnements complexes ou distribués) ; **plus de capabilities** évaluées ; **plusieurs assesseurs formés** ; **dépôt central** des assessments passés et questions standard par capability |
 | **Run** (suite) | BU évaluées **régulièrement** par des **FinOps Champions** dédiés ; résultats partagés avec les équipes partenaires ; formation à l'évaluation partagée avec Engineering et les autres personas |
 
-Moyen mnémotechnique **« 1-2-4 »** : 1 assessment par an (Crawl), 2 à 4 (Walk), 4 (Run).
+Moyen mnémotechnique **« 1 · 2-4 · 4 »** : 1 assessment par an (Crawl), 2 à 4 (Walk), 4 (Run).
 
 ### KPIs du programme d'assessment (page capability)
 

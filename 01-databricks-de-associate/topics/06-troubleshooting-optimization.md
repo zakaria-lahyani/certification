@@ -44,7 +44,7 @@
 - Le statut d'un run se calcule sur les **tâches feuilles** : *Failed* si une feuille échoue ; *Succeeded with failures* si des tâches intermédiaires échouent mais que toutes les feuilles réussissent ; *Skipped* si la concurrence max est atteinte.
 - Dans le **Graph**, la cause est la tâche rouge **la plus en amont**. *Upstream failed* et *Upstream canceled* = victimes, comptées comme échecs. *Excluded* = branche *At least one failed* ou *All failed* non utilisée, comptée comme **succès**.
 - **Repair run** relance les tâches non réussies et leurs dépendantes, avec les réglages **actuels**. Limites : au moins 2 tâches, graphe inchangé, rien d'encore en cours, écritures idempotentes.
-- **Timeout** tue le run (*Timed Out*, appliqué à chaque retry) ; **Duration warning** alerte seulement. Pour être alerté à chaque retry : notifications **sur la tâche**.
+- **Timeout** de la tâche ou du job : dépassé → statut **Timed Out** (le timeout de tâche s'applique à chaque retry) ; **Duration warning** alerte seulement. Pour être alerté à chaque retry : notifications **sur la tâche**.
 - Tableaux complets des statuts et des règles *Run if* : [fiche Lakeflow Jobs UI](06-troubleshooting-optimization/01-lakeflow-jobs-ui.md).
 
 ### 3. Spark UI : où lire chaque symptôme
@@ -130,7 +130,7 @@ mindmap
       CLUSTER BY AUTO
       Ni partition ni ZORDER
     Predictive Optimization
-      OPTIMIZE VACUUM ANALYZE
+      OPTIMIZE VACUUM ANALYZE REFRESH INDEX
       Tables managées UC seulement
       Héritage compte catalog schema
       Jamais de ZORDER
@@ -152,7 +152,7 @@ mindmap
 - **« Feuilles vertes = Succeeded with failures. »**
   Le statut d'un run se lit sur les feuilles du DAG : feuilles vertes malgré un échec au milieu = *Succeeded with failures* ; une feuille rouge = *Failed*.
 - **« Timeout tue, Warning prévient. »**
-  Le timeout arrête le run (*Timed Out*) ; l'expected duration n'envoie qu'une alerte *Duration warning*.
+  Le timeout (de la tâche ou du job) arrête l'exécution (*Timed Out*) ; l'expected duration est le seuil du *Duration warning* : dépassée, elle n'envoie qu'une alerte.
 - **« Le liquide se réordonne sans vider le verre ; FULL remue le fond. »**
   `ALTER TABLE … CLUSTER BY` ne réécrit rien ; `OPTIMIZE … FULL` reclusterise l'historique.
 - **« PO fait le ménage chez les locataires managés : range, jette, compte, réindexe — jamais de ZORDER. »**

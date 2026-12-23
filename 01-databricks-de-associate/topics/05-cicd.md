@@ -15,7 +15,7 @@
 | Catalog ou schéma différent par environnement | `targets.<t>.variables` | Le target surcharge le default |
 | ID de warehouse ou de cluster différent par workspace | `lookup` | Nom résolu en ID au déploiement |
 | Changer une valeur ponctuellement sans toucher au YAML | `--var="x=…"` | Priorité la plus forte |
-| Mot de passe fourni par la CI au déploiement | Variable + `BUNDLE_VAR_<nom>` | Valeur sortie du coffre CI |
+| Mot de passe fourni par la CI au déploiement | Variable + `BUNDLE_VAR_<nom>` | Valeur sortie du coffre CI, mais **résolue au déploiement** (elle peut apparaître dans la définition déployée) : pour un vrai secret, préférer un secret scope |
 | Secret lu par le code pendant le run | Secret scope + `dbutils.secrets.get` | Rien en clair nulle part |
 | Valeur qui change à chaque exécution | Job parameter (`bundle run --params`) | Variables figées au déploiement |
 | Job de prod créé à la main, à reprendre sans doublon | `bundle generate` puis `bundle deployment bind` | Sans bind, deploy crée un doublon |
@@ -50,7 +50,7 @@
 ### 2. Bundles → [fiche détaillée](05-cicd/02-bundles.md)
 - **Infrastructure as code** : jobs, pipelines, schémas, dashboards… et leur code décrits en YAML, versionnés dans Git, déployés par le CLI. Commandes : `databricks bundle …`.
 - **Un seul `databricks.yml`** à la racine (`bundle.name` obligatoire) ; les autres YAML sont chargés par **`include`**. Un chemin relatif est relatif **au fichier YAML** qui le contient.
-- Mappings clés : `variables`, `workspace` (`host`, `root_path`), `resources`, `permissions` (`CAN_VIEW` / `CAN_RUN` / `CAN_MANAGE`), `run_as` (`user_name` ou `service_principal_name`), `targets`.
+- Mappings clés : `variables`, `workspace` (`host`, `root_path`), `resources`, `permissions` (`CAN_VIEW` / `CAN_RUN` / `CAN_MANAGE` ; le `CAN_RUN` du bundle devient `CAN_MANAGE_RUN` sur un job), `run_as` (`user_name` ou `service_principal_name`), `targets`.
 - Référencer une autre ressource du bundle : `${resources.pipelines.<clé>.id}`, jamais d'ID en dur.
 - Ancien vocabulaire : `environments:` → **`targets:`**, `${bundle.environment}` → **`${bundle.target}`**.
 
@@ -92,8 +92,8 @@
 - Flags à distinguer : `--force` (contrôle de branche Git), `--force-lock` (verrou de déploiement), `--auto-approve` (pas de confirmation, indispensable en CI).
 
 ### 6. Sécurité et pipeline CI/CD → [fiche détaillée](05-cicd/06-securite-ci.md)
-- CI = **service principal** en **OAuth M2M** (`DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` lus dans le coffre de la CI), ou **fédération OIDC** sur GitHub Actions (`github-oidc`, aucun secret stocké).
-- Secret au déploiement : variable + **`BUNDLE_VAR_<nom>`**. Secret à l'exécution : **secret scope** (`dbutils.secrets.get`, `{{secrets/<scope>/<key>}}`). `databricks bundle encrypt` n'existe pas.
+- CI = **service principal** en **OAuth M2M** (`DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` lus dans le coffre de la CI), ou **fédération OIDC** (*workload identity federation*) sur GitHub Actions (`github-oidc`, aucun secret stocké).
+- Secret au déploiement : variable + **`BUNDLE_VAR_<nom>`**, résolue au déploiement (la valeur peut se retrouver dans la ressource déployée) ; dès que c'est possible, préférer un secret scope. Secret à l'exécution : **secret scope** (`dbutils.secrets.get`, `{{secrets/<scope>/<key>}}`). `databricks bundle encrypt` n'existe pas.
 - Pipeline type : **PR** → `validate` + `deploy -t test` + `run -t test` ; **merge sur `main`** → `deploy -t prod` avec le SP. Même commit, autre target.
 - Variables `DATABRICKS_*` au niveau du **job** CI : `validate` a aussi besoin d'auth.
 
@@ -165,7 +165,7 @@ mindmap
 | 1 | Target avec `default: true` | Sinon le CLI ne saurait pas lequel prendre |
 | 1 | Utilisateur par Git folder | Chacun son clone, chacun sa branche |
 | 5 | Niveaux de priorité d'une variable | `--var`, ENV, fichier, target, default |
-| 3 | Niveaux du mapping `permissions` top-level | `CAN_VIEW`, `CAN_RUN`, `CAN_MANAGE` |
+| 3 | Niveaux du mapping `permissions` top-level | `CAN_VIEW`, `CAN_RUN` (= `CAN_MANAGE_RUN` sur un job), `CAN_MANAGE` |
 | 10 | Git credentials max par utilisateur (1 par défaut par provider) | |
 | 1 Go | Taille max d'une branche de travail de Git folder (< 20 000 assets recommandé) | |
 | 30 jours | Durée de vie d'une branche locale après suppression de la distante | |

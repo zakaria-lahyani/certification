@@ -212,18 +212,23 @@ mindmap
 |---|---|---|
 | 5 % | Poids du domaine, environ 3 questions | |
 | 50 | Tags par objet (table ou colonne), tags propagés inclus | |
-| 1 000 | Tags de colonnes par table | 50 × 20 colonnes |
 | 256 | Caractères max d'une clé ou d'une valeur de tag | 2⁸ |
-| 1 | Colonne par `ALTER TABLE ... SET TAGS` | Les commentaires, eux, en acceptent plusieurs |
 | 1 000 | Governed tags par compte | |
 | 500 | Valeurs autorisées par governed tag | |
+| DBR 18.1 | `CREATE GOVERNED TAG`, tags sur fonctions | |
+| 395 jours | Rétention de `system.access.table_lineage` / `column_lineage` | ≈ 13 mois |
+
+#### Autres chiffres (approfondissement)
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| 1 000 | Tags de colonnes par table | 50 × 20 colonnes |
+| 1 | Colonne par `ALTER TABLE ... SET TAGS` | Les commentaires, eux, en acceptent plusieurs |
 | ~30 s | Propagation d'un changement de permission sur un governed tag | |
 | DBR 13.3 LTS | `ALTER ... SET TAGS` / `UNSET TAGS` | |
 | DBR 16.1 | `SET TAG ON`, `COMMENT ON COLUMN` | Les deux syntaxes « ON » |
 | DBR 16.3 / 16.4 LTS | `COMMENT ON` d'une MV / forme multi-colonnes `COMMENT ON TABLE t COLUMN (...)` | |
-| DBR 18.1 | `CREATE GOVERNED TAG`, tags sur fonctions | |
 | DBR 15.3 | Compute dedicated ≤ 15.3 : le lecteur d'une vue doit aussi avoir `SELECT` sur les tables sources | |
-| 395 jours | Rétention de `system.access.table_lineage` / `column_lineage` | ≈ 13 mois |
 | 1er sept. 2024 | Début du lineage conservé | |
 | 365 jours | Conservation des demandes d'accès suivies | |
 | 90 jours | Délai pour réintégrer un utilisateur supprimé avec ses permissions | |
@@ -307,7 +312,7 @@ SELECT * FROM lab_gov7.information_schema.column_tags;
 SELECT schema_name, table_name, column_name, tag_value
 FROM lab_gov7.information_schema.column_tags WHERE tag_name = 'pii';
 ```
-✅ Attendu : une ligne par assignation. `finance_metric` a une valeur vide. Note si les tags hérités du schema apparaissent dans `table_tags` ou seulement les tags posés directement.
+✅ Attendu : une ligne par assignation. `finance_metric` a une valeur vide. Position retenue (doc muette) : `table_tags` liste les tags posés directement sur la table ; l'héritage du schema se voit dans la recherche (étape 6). Vérifie-le ici.
 
 **6. Recherche et certification (5 min)**
 Barre de recherche du workspace : tape `layer` ou `gold`.

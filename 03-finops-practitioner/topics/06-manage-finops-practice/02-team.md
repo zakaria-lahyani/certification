@@ -383,7 +383,7 @@ Objectif du module de cours *Motivations & Common Language* : obtenir la collabo
 | Réorganisation ou acquisition | Reprendre les étapes d'adoption en version courte |
 
 ## Pièges d'examen
-- « Il faut une grande équipe centrale dès le départ » → **faux** : en Crawl, soutien **virtuel**, plusieurs formes valides.
+- « Il faut une grande équipe centrale dès le départ » → **faux** : en Crawl de la capability Practice Operations, la grille cite un soutien **virtuel** ; ce n'est pas un modèle d'équipe imposé, plusieurs formes valides.
 - « Virtuel = Crawl, central = Walk, hub-and-spoke = Run » → **faux** : aucune progression officielle ; Centralized convient à **toute** maturité, Hub and Spoke à une maturité **moyenne à élevée**.
 - « Les champions sont des volontaires informels » → **faux** : personnes aux rôles voisins **sélectionnées** dans un **programme formel**, utile à toute maturité.
 - « Distributed = hub-and-spoke » → **faux** : en Distributed, pas de hub ; les practitioners rapportent aux équipes hôtes.

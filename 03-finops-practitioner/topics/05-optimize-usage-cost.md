@@ -120,9 +120,9 @@ Questions auxquelles répond le domaine : *les équipes Engineering et Product p
 | Métrique | Formule | Lecture |
 |---|---|---|
 | **Coverage** | Usage éligible couvert ÷ usage éligible total | « % des workloads éligibles couverts par des engagements actifs » ; trop bas = on paie l'on-demand |
-| **Utilization** (*Commitment Utilization Score*) | (Used Commitment ÷ Total Commitment) × 100 | Proche de 100 % = idéal ; bas = *shelfware* |
+| **Utilization** (*Commitment Utilization Score*) | (Used Commitment ÷ Total Commitment) × 100 | Proche de 100 % = idéal ; bas = engagement payé mais inutilisé : la **vacancy** (la page KPI emploie aussi le mot « shelfware », réservé ailleurs aux licences) |
 | **Commitment discount waste %** | Coût de l'engagement inutilisé ÷ coût total de l'engagement × 100 | Terme officiel de la partie inutilisée : **Vacancy** |
-| **ESR** (*Effective Savings Rate*) | **1 − (dépense réelle avec remises ÷ dépense équivalente à l'on-demand)** ; en colonnes FOCUS : (ContractedCost − EffectiveCost) ÷ ContractedCost | La seule formule à retenir ; presque toujours **inférieure** à la remise affichée |
+| **ESR** (*Effective Savings Rate*) | **1 − (dépense réelle avec remises ÷ dépense équivalente à l'on-demand)** ; en colonnes FOCUS : (ContractedCost − EffectiveCost) ÷ ContractedCost. Base **ContractedCost** = effet des **engagements seuls** (prix déjà négocié) ; base **ListCost** = effet de **toutes les remises** (négociées + engagements) | La seule formule à retenir ; presque toujours **inférieure** à la remise affichée |
 | **Break-even point** | Coût total de l'engagement ÷ valeur on-demand mensuelle consommée ≈ **durée × (1 − remise) ÷ utilisation** | « Temps estimé pour rembourser tout le coût d'un engagement » |
 
 - Les variantes de l'ESR (option 1 avec les coûts d'obtention, modèle mental U × C × D, version FOCUS détaillée) sont en **approfondissement** dans la [fiche détaillée](05-optimize-usage-cost/03-rate-optimization.md#variantes-de-lesr-approfondissement).
@@ -226,13 +226,13 @@ mindmap
 | **~80 %** | Utilisation cible des engagements resource-based sur usage stable (*upper waterline*) | 100 % en permanence n'est pas réaliste |
 | **< 9 mois** | Break-even maximum recommandé pour un engagement | « 80 / 9 / 10 » |
 | **> 10 %** | ROI minimum d'un engagement | « 80 / 9 / 10 » |
-| **≥ 90 %** | Économies par dollar engagé visées pour le spend-based, face à un seuil de pic d'usage variable | Le repère propre au spend-based |
+| **≥ 90 %** | Économies par dollar engagé visées pour le spend-based, face à un seuil de pic d'usage variable (*« purchasing commitments with at least 90% savings per dollar of commitment »*) | Le repère propre au spend-based |
 | **Au jour près** | Résolution de détection des engagements inutilisés | |
 | **Toute l'année** | Étaler les achats pour que certains engagements expirent toujours | L'échelle d'achats (laddering) |
 | **1 ou 3 ans** | Durée habituelle d'un engagement | Plus long = plus remisé |
 | **8 / 8,9 / 10 mois** | Break-even de l'exemple officiel (12 mois, 33 % de remise) à 100 / 90 / 80 % d'utilisation | Durée × (1 − remise) ÷ utilisation |
 | **0 % / 23 % / 46 %** | ESR médian, 75e et 98e percentile du playbook ESR (données AWS d'un éditeur) | Ordre de grandeur, pas une cible |
-| **≥ 50 %** | Avance minimale d'un Partial Upfront AWS | |
+| **≥ 50 %** | Avance minimale d'un Partial Upfront AWS (approfondissement : propre à AWS, peu probable à l'examen) | |
 | **60 à 90 jours** | Données d'usage à analyser avant un renouvellement (revue mensuelle de l'utilisation) | |
 | **0 à 100** | Échelle du COIN (plus haut = mieux) ; exemple officiel ≈ 87,7 | COIN 85 = 15 % de gaspillage |
 | **1,0** | PUE idéal : toute l'énergie du site va aux équipements IT | Plus bas = mieux |

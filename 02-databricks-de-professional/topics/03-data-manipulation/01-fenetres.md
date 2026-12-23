@@ -5,7 +5,7 @@
 - **Principe** : une fenêtre calcule sur des lignes voisines sans les fusionner ; le **cadre** (quelles lignes entrent dans le calcul) décide du résultat.
 - Le **ranking** (`row_number`, `rank`, `dense_rank`, `ntile`…) exige un `ORDER BY` et refuse toute clause de cadre `ROWS` / `RANGE`.
 - Cadre implicite : sans `ORDER BY`, toute la partition ; avec `ORDER BY`, `RANGE … CURRENT ROW`, donc les ex aequo sont cumulés ensemble.
-- `ROWS` compte des lignes physiques, `RANGE` compare des valeurs ; `last_value` sans cadre complet renvoie la ligne courante.
+- `ROWS` compte des lignes physiques, `RANGE` compare des valeurs ; `last_value` sans cadre complet renvoie la ligne courante (ou le dernier ex aequo, cadre `RANGE`).
 - `QUALIFY` filtre après le calcul des fenêtres ; sessionisation = `lag` → flag → somme cumulée en `ROWS`, ou `session_window`.
 
 ## Rappel : anatomie d'une fenêtre
@@ -245,7 +245,7 @@ GROUP BY user_id, grp;
 
 ## Pièges d'examen
 - `sum(x) OVER (PARTITION BY k ORDER BY ts)` sur des `ts` dupliqués : les ex aequo reçoivent le **même** cumul (cadre `RANGE` implicite), pas un cumul ligne à ligne.
-- `last_value` sans cadre explicite pour « la dernière valeur de la partition » : renvoie la ligne courante.
+- `last_value` sans cadre explicite pour « la dernière valeur de la partition » : renvoie la ligne courante (ou le dernier ex aequo sur la clé de tri, cadre `RANGE`).
 - Ajouter `ROWS BETWEEN ...` à `row_number()` / `rank()` : erreur, le ranking refuse le cadre.
 - Mettre `row_number() OVER (...) = 1` dans `WHERE` : interdit → `QUALIFY` ou sous-requête.
 - Dédoublonner avec `rank()` : garde les ex aequo ; avec `row_number()` sans départage : résultat non reproductible.

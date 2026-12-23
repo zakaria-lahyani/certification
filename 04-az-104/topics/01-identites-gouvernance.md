@@ -5,7 +5,7 @@
 
 ## Le principe
 - **En une phrase :** Entra ID dit qui est qui, RBAC qui peut faire quoi et où, Policy et locks ce qui est permis, budgets ce que ça coûte.
-- **L'image à retenir :** un immeuble de bureaux. Entra ID est l'accueil qui délivre les badges ; RBAC, les droits d'accès par étage (ils descendent du bâtiment vers chaque bureau) ; Policy, le règlement intérieur ; le lock, le scellé sur une porte que même le directeur doit retirer avant d'entrer ; le budget, le compteur qui sonne mais ne coupe jamais le courant.
+- **L'image à retenir :** un immeuble de bureaux. Entra ID est l'accueil qui délivre les badges ; RBAC, les droits d'accès par étage (ils descendent du bâtiment vers chaque bureau) ; Policy, le règlement intérieur ; le lock, un scellé posé sur le mobilier (*CanNotDelete* = on peut s'en servir et le modifier, mais pas le jeter ; *ReadOnly* = on ne touche à rien), que même le directeur doit retirer, et le travail fait avec ce mobilier (plan de données) continue ; le budget, le compteur qui sonne mais ne coupe jamais le courant.
 - **La question à se poser à l'examen :** la demande porte-t-elle sur l'annuaire (rôle Entra), sur *qui* agit sur une ressource (RBAC), sur *quelle* configuration est permise (Policy), sur « personne ne supprime » (lock) ou sur l'argent (budget, Advisor) ?
 
 ### Arbre de décision
@@ -13,7 +13,7 @@
 | L'énoncé dit… | Réponse (pourquoi) |
 |---|---|
 | Créer des users, attribuer des licences, réinitialiser des mots de passe, inviter | Rôle **Entra** : User Admin, License Admin, Helpdesk Admin, Guest Inviter (c'est l'annuaire, pas Azure) |
-| Licencier automatiquement tous les users d'un département | Groupe **Security dynamique** (P1) + group-based licensing (l'imbrication est ignorée) |
+| Licencier automatiquement tous les users d'un département | Groupe **dynamique** users (P1), Security en général (un groupe Microsoft 365 est aussi possible), + group-based licensing (l'imbrication est ignorée) |
 | Gérer les ressources sans pouvoir donner d'accès | **Contributor** (pas de `Microsoft.Authorization` en écriture) |
 | Donner des accès sans gérer les ressources, limités à certains rôles | **RBAC Administrator avec condition** (UAA ne restreint rien) |
 | Couvrir aussi les futurs abonnements d'un département | Attribution ou policy au **management group** (l'héritage descend) |
@@ -26,6 +26,9 @@
 | Plus de vCPU dans une région | **Demande d'augmentation de quota** (Contributor, gratuite) |
 | Désallouer des VM quand le coût dépasse un seuil | Budget + **action group** + runbook ou Logic App (le budget seul ne fait que notifier) |
 | Être prévenu avant de dépasser, ou savoir quoi redimensionner | Seuil **Forecasted** ; **Advisor** catégorie Cost |
+| Policy qui ne doit pas s'appliquer à un RG, sans trace ni date de fin | **`notScopes`** (exclusion de l'affectation) ; avec justification et expiration : **exemption** (*Waiver* ou *Mitigated*) |
+| Laisser quelqu'un taguer sans lui donner accès aux ressources | Rôle **Tag Contributor** |
+| Figer la configuration d'une ressource (aucune modification, aucune suppression) | Lock **ReadOnly** (plan de contrôle seulement) |
 
 ## Fiches détaillées par sujet
 
@@ -40,7 +43,7 @@
 Détail : [Microsoft Entra ID](01-identites-gouvernance/01-entra-id.md).
 - **Utilisateurs** : *Member* ou *Guest* (`userType`). Création au portail, `az ad user create` ou `New-MgUser` (MSOnline et AzureAD sont retirés). *Bulk create* (CSV, sans e-mail) crée des membres ; *Bulk invite* invite des externes. Rôle minimum : User Administrator.
 - Supprimé = restaurable **30 jours**, licences comprises, puis perdu. Un user **synchronisé** depuis AD DS se modifie **on-prem**.
-- **Groupes** : Security (users, devices, service principals, groupes imbriqués) ou Microsoft 365 (users seulement). Membership *Assigned*, *Dynamic user* ou *Dynamic device* (Security seulement).
+- **Groupes** : Security (users, devices, service principals, groupes imbriqués) ou Microsoft 365 (users seulement). Membership *Assigned*, *Dynamic user* (Security ou Microsoft 365) ou *Dynamic device* (**Security seulement**).
 - **Dynamique** : Entra ID **P1** par utilisateur membre, rien pour les devices ; pas d'ajout manuel ; syntaxe `user.department -eq "Sales"`.
 - **Role-assignable** : choisi à la création, *Assigned* seulement, sans imbrication, 500 par tenant, créé par un Privileged Role Administrator.
 - **Licences** : Free / **P1** (dynamique, Conditional Access, writeback, rôles Entra custom) / **P2** (PIM, ID Protection) / ID Governance. Attribution dans le **Microsoft 365 admin center** ; usage location obligatoire en direct ; le group-based licensing ignore les groupes imbriqués (**Reprocess** après correction).
@@ -50,7 +53,7 @@ Détail : [Microsoft Entra ID](01-identites-gouvernance/01-entra-id.md).
 ### 2. Accès aux ressources Azure (RBAC)
 Détail : [Azure RBAC](01-identites-gouvernance/02-azure-rbac.md).
 - **Rôle Entra ≠ rôle Azure** : les rôles Entra gèrent l'annuaire, les rôles Azure les ressources. Un Global Administrator n'a rien sur Azure tant qu'il n'a pas activé *Access management for Azure resources* (il reçoit alors UAA à la racine `/`). Les rôles classiques (Co-Admin, Service Admin) sont retirés.
-- **Rôles fondamentaux** : Owner (tout), Contributor (tout sauf rôles et locks), Reader (lecture), User Access Administrator (rôles et locks), RBAC Administrator (rôles, restreignables par conditions). Rôles de données : *Storage Blob Data …* (`DataActions`).
+- **Rôles fondamentaux** : Owner (tout), Contributor (tout sauf rôles, locks et affectations de policy), Reader (lecture), User Access Administrator (rôles, locks et affectations de policy), RBAC Administrator (rôles, restreignables par conditions). Rôles de données : *Storage Blob Data …* (`DataActions`).
 - **Attribution** = principal + rôle + portée (MG, abonnement, RG, ressource). Attribuer à des **groupes** ; héritage **vers le bas** ; droits **additifs**.
 - `NotActions` n'est pas un refus ; seul un **deny assignment** (créé par Azure) bloque, et il est évalué en premier.
 - Outils : *Access control (IAM)* > **Check access**, onglets *Role assignments* (*Inherited*) et *Deny assignments*.
@@ -58,12 +61,15 @@ Détail : [Azure RBAC](01-identites-gouvernance/02-azure-rbac.md).
 
 ### 3. Abonnements et gouvernance
 Détail : [Gouvernance](01-identites-gouvernance/03-gouvernance.md).
-- **Azure Policy** : définition → initiative → affectation (portée, paramètres, `notScopes`) → conformité → remédiation. Les affectations se cumulent, la plus restrictive gagne ; un Owner est bloqué par un `deny`.
-- Effets : `deny` bloque, `audit` journalise, `modify`/`deployIfNotExists` corrigent l'existant via **remediation task** et managed identity. Exclusion = hors périmètre ; exemption = dérogation tracée (*Waiver* ou *Mitigated*). `DoNotEnforce` évalue sans bloquer.
+- **Azure Policy** : définition → initiative → affectation (portée, paramètres, `notScopes`) → conformité → remédiation. Les affectations se cumulent, la plus restrictive gagne ; un Owner est bloqué par un `deny`. Affecter une policy demande `Microsoft.Authorization/policyAssignments/write` : **Owner**, **Resource Policy Contributor** ou **UAA**, pas Contributor.
+- Effets : `deny` bloque, `audit` journalise, `auditIfNotExists` signale une ressource dont une ressource **liée** manque (exemple : VM sans extension de supervision), sans rien bloquer ; `modify`/`deployIfNotExists` corrigent l'existant via **remediation task** et managed identity. Exclusion = hors périmètre ; exemption = dérogation tracée (*Waiver* ou *Mitigated*). `DoNotEnforce` évalue sans bloquer.
 - **Locks** `CanNotDelete` / `ReadOnly` sur abonnement, RG ou ressource (pas MG) : hérités, valables pour tous, plan de contrôle seulement. Posés par Owner ou UAA.
 - **Tags** : 50 max, non hérités (Policy *Inherit a tag…* + remédiation), pas sur un MG ; Tag Contributor tague sans toucher la ressource.
 - **RG et déplacements** : un RG ne se renomme pas et ne change pas d'abonnement ; un *move* (même tenant) change l'ID, garde la région, perd les attributions de la ressource et verrouille les RG jusqu'à 4 h.
-- **Abonnements** : *Change directory* (nouveau tenant, RBAC supprimé, Owner direct requis, transferts bloqués par défaut depuis le 1er mai 2026), *Transfer billing ownership* (qui paie), **quotas** (vCPU par région et par famille, demande gratuite).
+- **Abonnements** :
+  - *Change directory* : nouveau tenant, RBAC supprimé, Owner direct requis, transferts bloqués par défaut depuis le 1er mai 2026.
+  - *Transfer billing ownership* : change qui paie.
+  - **Quotas** : vCPU par région et par famille, demande gratuite.
 - **Management groups** : 10 000 par tenant, 6 niveaux sous la racine, un seul parent ; RBAC et Policy descendent sur tous les abonnements.
 
 ### 4. Coûts
@@ -72,7 +78,7 @@ Détail : [Coûts](01-identites-gouvernance/04-couts.md).
 - Pour **agir** : **action group** (abonnement et RG seulement) → runbook, Function, Logic App, webhook.
 - Délais : données sous 8–24 h, évaluation toutes les 24 h, nouvel abonnement sous 48 h.
 - **Cost alerts** (budget, crédit et quota de département EA, anomalie) ; **Cost analysis** par service, RG, région, tag ; exports planifiés.
-- **Advisor** (gratuit, 5 catégories) : redimensionner ou arrêter les VM sous-utilisées, réservations ; règles de right sizing modifiables par l'Owner de l'abonnement ; **Advisor alerts** (Activity log + action group, pas pour Security).
+- **Advisor** (gratuit, 5 catégories) : redimensionner ou arrêter les VM sous-utilisées, réservations ; règles de right sizing modifiables par l'Owner de l'abonnement ; **Advisor alerts** (Activity log + action group) pour les catégories **Reliability, Performance et Cost** seulement (ni Security, ni Operational excellence).
 
 ### Commandes à reconnaître (récap)
 
@@ -201,7 +207,7 @@ mindmap
 - Confondre *Change directory* (tenant, RBAC supprimé, facturation inchangée) et *Transfer billing ownership* (qui paie) ; oublier que le changement de tenant exige un **Owner direct** (ni groupe, ni PIM).
 - Croire qu'un **budget** arrête les VM tout seul, ou que l'alerte est instantanée.
 - Croire qu'un rôle custom avec `DataActions` peut être attribué à un **MG**.
-- Être prévenu des nouvelles recommandations Advisor : **Advisor alert** (activity log + action group), pas un budget ; et modifier les règles de right sizing exige **Owner** de l'abonnement.
+- Être prévenu des nouvelles recommandations Advisor : **Advisor alert** (activity log + action group, catégories Reliability, Performance et Cost seulement), pas un budget ; et modifier les règles de right sizing exige **Owner** de l'abonnement.
 
 ## Lab guidé
 
@@ -477,7 +483,7 @@ You must automatically license all users whose department is Sales. Group SalesA
 
 <details><summary>Réponse</summary>
 
-**B.** Un groupe dynamique users (P1) suit automatiquement l'attribut `department`, et le group-based licensing licencie ses membres directs.
+**B.** Un groupe dynamique users (P1) suit automatiquement l'attribut `department`, et le group-based licensing licencie ses membres directs. Un groupe Security est le choix habituel ; un groupe Microsoft 365 dynamique *users* fonctionnerait aussi, mais C propose une appartenance *device*, impossible pour un groupe M365 et inutile pour licencier des users.
 - A : le group-based licensing ignore les groupes imbriqués ; les membres de SalesEU/SalesUS ne seraient pas licenciés.
 - C : un groupe Microsoft 365 ne peut pas avoir de règle device, et on licencie des users, pas des devices.
 - D : cette option n'existe pas.

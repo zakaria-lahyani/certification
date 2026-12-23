@@ -6,7 +6,7 @@
 ## Le principe
 - **En une phrase :** chaque outil répond à un verbe (regarder sur place, copier en continu, donner à lire, calculer ensemble) ; la source et la contrainte choisissent le verbe.
 - **L'image à retenir :** les données du partenaire sont une maison. **Federation** regarde par la fenêtre, **Lakeflow Connect** déménage les meubles au fil de l'eau, **OpenSharing** prête une clé en lecture seule, **Clean Room** loue une salle neutre où l'on travaille ensemble sans ouvrir les cartons de l'autre.
-- **La question à se poser à l'examen :** « Faut-il copier la donnée, et qui a le droit de la voir ? » Puis : la source, ce sont des fichiers, un bus, une base ou un autre Databricks ?
+- **La question à se poser à l'examen :** « Faut-il copier la donnée, et qui a le droit de la voir ? » Puis : la source, ce sont des fichiers, un bus, une base ou un autre Databricks ? Et pour partager : le partenaire a-t-il Databricks (D2D) ou non (D2O) ?
 
 ### Arbre de décision
 
@@ -20,7 +20,7 @@
 | SQL Server, MySQL, PostgreSQL, deletes compris, continu, peu de code | **Lakeflow Connect** (connecteur CDC managé) |
 | Flux de changements déjà dans le lakehouse (Debezium, CDF, fichiers CDC) | **AUTO CDC** dans un pipeline (SCD 1 ou 2, `SEQUENCE BY`) |
 | Seulement des snapshots complets périodiques | **AUTO CDC FROM SNAPSHOT** (compare les snapshots) |
-| CDC + lecteurs Iceberg externes (Trino, Snowflake) | AUTO CDC vers **Delta** + Iceberg reads **V3** (jamais `USING ICEBERG`) |
+| CDC + lecteurs Iceberg externes (Trino, Snowflake) | AUTO CDC vers une cible **Delta** + Iceberg reads **V3** (AUTO CDC jamais dans une cible `USING ICEBERG`) |
 | Interroger une base externe **sans copier**, gouverné par UC | **Query federation** (JDBC, pushdown, lecture seule) |
 | Tables Hive metastore ou Glue à gouverner dans UC sans copier | **Catalog federation** (stockage direct, compute Databricks) |
 | Donner des données à un partenaire, zéro copie | **OpenSharing** : D2D s'il est sur Databricks, sinon D2O |
@@ -91,7 +91,7 @@
 | **Streaming table Delta + Iceberg reads V3** (`IcebergCompatV3`, `pipelines.externalMetadata.enabled`) | **Oui** : la cible reste Delta | DBR **17.3+** | **Lecture seule**, clients v3 via Iceberg REST |
 
 - Tables Iceberg de pipeline : **pas de colonnes de partition** (liquid clustering), **v3 par défaut**, format **figé à la création**. Iceberg reads `IcebergCompatV2` : **impossibles** sur streaming tables et MV.
-- **Comment répondre à l'examen** : « CDC + historique SCD » → AUTO CDC dans une streaming table Delta. « Consommateurs Iceberg externes » → catalogue **Iceberg REST d'UC** (table Iceberg managée en append, MV, ou Delta + Iceberg reads V3). « AUTO CDC dans `USING ICEBERG` » ou « `PARTITIONED BY` sur une table Iceberg de pipeline » → **faux**.
+- **Comment répondre à l'examen** : « CDC + historique SCD » → AUTO CDC dans une streaming table Delta. « Consommateurs Iceberg externes » → catalogue **Iceberg REST d'UC** (table Iceberg managée en append, MV, ou Delta + Iceberg reads V3). « AUTO CDC dans `USING ICEBERG` » ou « `PARTITIONED BY` sur une table Iceberg de pipeline » → **faux**. Ne pas confondre avec une table Iceberg managée **hors pipeline** (`CREATE TABLE ... USING ICEBERG`) : la doc liquid clustering indique que ses colonnes `PARTITIONED BY` servent de clés de clustering liquid (les pages `CREATE TABLE` disent encore « utiliser `CLUSTER BY` » : à l'examen, `CLUSTER BY` reste la réponse sûre).
 - L'objectif « *Delta or Iceberg as target* » vise surtout à savoir que **le format est un paramètre de la table** (`USING ICEBERG` / `format="iceberg"`) et à connaître ses limites. Détail : [fiche CDC](02-ingestion-acquisition/03-cdc-pipelines.md).
 
 ### Iceberg dans Unity Catalog : lecture et exposition
@@ -146,6 +146,8 @@
 | Objets | Connexion (host, port, credentials) + foreign catalog | Connexion + foreign catalog + storage credential / external location |
 | Écriture | **Lecture seule** | Lecture seule (sauf Hive metastore interne) |
 | Cas d'usage | Ad hoc, BI, POC, accès live | Migration progressive vers UC, hybride long terme |
+
+- **Snowflake apparaît dans les deux colonnes** : en query federation, la requête part en **JDBC** avec pushdown, calculée par l'entrepôt Snowflake ; en catalog federation, Databricks lit les **tables Iceberg** du catalogue **Horizon** de Snowflake **directement dans le stockage objet**, sans compute Snowflake. Les tables Snowflake non Iceberg et les vues passent toujours par la query federation.
 
 - Chaîne : `CREATE CONNECTION … OPTIONS (host, port, user secret(...), password secret(...))` (metastore admin ou `CREATE CONNECTION`) → `CREATE FOREIGN CATALOG … USING CONNECTION …` (`CREATE CATALOG` + owner ou `CREATE FOREIGN CATALOG` sur la connexion) → grants UC (lab, étape 7).
 - **Identifiants au niveau de la connexion** (via `secret()`), jamais connus des utilisateurs, qui reçoivent des **grants UC** (lineage et audit inclus). `USE CONNECTION` sert à **réutiliser** la connexion, pas à interroger.
@@ -261,7 +263,7 @@ mindmap
 - **Configurer `kafka.sasl.*` en plus d'un service credential**, ou utiliser des classes non shaded (`org.apache.kafka…` au lieu de `kafkashaded.…`).
 - **Oublier de dédupliquer Pub/Sub** : doublons et désordre possibles.
 - **Lire un Delta mis à jour en streaming sans option** : échec. `ignoreChanges` est déprécié → `skipChangeCommits` ou CDF.
-- **AUTO CDC vers une streaming table `USING ICEBERG`**, ou `PARTITIONED BY` sur une table Iceberg de pipeline : non supporté.
+- **AUTO CDC vers une streaming table `USING ICEBERG`**, ou `PARTITIONED BY` sur une table Iceberg **de pipeline** : non supporté (hors pipeline, une table Iceberg managée traduit `PARTITIONED BY` en clés liquid).
 - **Activer Iceberg reads (`IcebergCompatV2`) sur une MV ou streaming table** : refusé, utiliser `IcebergCompatV3` / `pipelines.externalMetadata.enabled`.
 - **Penser qu'un client Iceberg externe peut écrire dans une table de pipeline exposée par Iceberg reads (Delta + `IcebergCompatV3`) ou dans une MV Iceberg** : lecture seule (une streaming table **Iceberg managée** de pipeline, elle, accepte lectures et écritures externes via Iceberg REST).
 - **SQL Server sans PK avec Change Tracking** : CT exige une PK, il faut activer CDC sur ces tables.

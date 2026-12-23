@@ -87,7 +87,7 @@ ALTER TABLE main.silver.events_part
 - Sur-partitionnement : des milliers de fichiers de quelques Mo → listing, ouverture de fichiers, insight `DATA_FILE_SIZE`.
 - ZORDER ne peut agir **qu'à l'intérieur** d'une partition, et pas sur la colonne de partition.
 - Une table **non partitionnée** bénéficie déjà de l'**ingestion time clustering** (données rangées par ordre d'arrivée) ; beaucoup de `MERGE`/`UPDATE` cassent cet ordre → liquid sur une colonne alignée sur l'ordre d'ingestion.
-- Tables Iceberg managées : seul le liquid existe ; `PARTITIONED BY` y est interprété comme des clés de clustering.
+- Tables Iceberg managées : seul le liquid existe. **Hors pipeline**, `PARTITIONED BY` y est interprété comme des clés de clustering liquid (la conversion `REPLACE PARTITIONED BY WITH CLUSTER BY` y est donc inutile et échoue). **Dans un pipeline** (streaming table ou MV `USING ICEBERG`), `PARTITIONED BY` est **refusé** : utiliser `CLUSTER BY`. Les pages `CREATE TABLE` recommandent `CLUSTER BY` dans tous les cas : c'est la réponse sûre.
 - Le partitionnement Hive n'est pas dans le protocole Delta : ne pas construire de logique qui en dépend.
 
 Détails (grain, `replaceWhere`, dynamic partition overwrite) : [../09-data-modeling/01-partitionnement.md](../09-data-modeling/01-partitionnement.md).

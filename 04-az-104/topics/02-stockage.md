@@ -16,6 +16,11 @@
 | Survivre à la perte de toute la région | **GRS**, ou **GZRS** s'il faut aussi survivre à une zone |
 | Lire la région secondaire sans attendre un failover | **RA-GRS / RA-GZRS** (RA = Read Access) |
 | Blobs en Archive **et** copie géo | **GRS / RA-GRS** (Archive refusé en ZRS, GZRS, RA-GZRS) |
+| Compte LRS qui contient déjà de l'Archive, à passer en GRS | **Réhydrater tous les blobs archivés** (Hot ou Cool) d'abord, ou migration manuelle |
+| Passer un compte LRS en ZRS | **Conversion** (démarre sous 72 h, sans SLA, sans coupure) ; Archive à déplacer avant |
+| Un seul jeton pour plusieurs services (Blob + Queue) ou des opérations de niveau service | **Account SAS** (signé par la clé ; `ss`, `srt`) |
+| Double chiffrement des données au repos | **Infrastructure encryption** (à la création du compte seulement) |
+| Copier automatiquement les blobs d'un compte vers un autre (autre région) | **Object replication** (versioning des deux côtés, change feed sur la source) |
 | Accès délégué sans exposer la clé du compte | **User delegation SAS** (signé par Entra) |
 | Révoquer un SAS sans tourner la clé | **Service SAS + stored access policy** |
 | VM Azure bloquée malgré une IP rule | **VNet rule + service endpoint**, ou private endpoint |
@@ -58,12 +63,12 @@ Détail, commandes et URL SAS commentées : [Accès au stockage](02-stockage/01-
 - **Stored access policy** : sur un conteneur, partage, file d'attente ou table ; **5 max** ; effet sous **30 s** ; un paramètre est dans le SAS **ou** dans la policy, jamais les deux.
 - **SAS expiration policy** : durée maximale recommandée, action **Log** (défaut) ou **Block**. La création d'un SAS n'est ni auditée ni comptée.
 - Reconnaître un SAS à son URL : `ss` + `srt` = account SAS ; `si` = policy ; `skoid`, `sktid`, `ske`… = user delegation.
-- SAS obligatoire sur la **source** d'une copie entre comptes, et pour une copie blob ↔ fichier même dans un seul compte.
+- Copie entre comptes (AzCopy) : **Entra ID des deux côtés** (les deux comptes dans le **même tenant**) **ou** SAS. Une copie blob ↔ fichier exige un **SAS**, même dans un seul compte.
 
 **Clés et Shared Key**
 - Deux clés (`key1`, `key2`) = accès **total**. *Owner*, *Contributor* et *Storage Account Contributor* ont `listkeys`, donc accès à toutes les données par la clé.
 - Rotation sans coupure : apps sur `key2` → régénérer `key1` → apps sur `key1` → régénérer `key2`. Régénérer une clé tue les service SAS et account SAS signés avec elle.
-- *Allow storage account key access* = **Disabled** : clé, service SAS et account SAS → 403 ; seuls Entra et le user delegation SAS restent. **Obligatoire** pour l'accès conditionnel Entra. Le portail perd par défaut l'accès aux partages de fichiers.
+- *Allow storage account key access* = **Disabled** (propriété `allowSharedKeyAccess = false` : c'est le même réglage) : clé, service SAS et account SAS → 403 ; seuls Entra et le user delegation SAS restent. **Obligatoire** pour l'accès conditionnel Entra. Le portail perd par défaut l'accès aux partages de fichiers.
 
 **Azure Files : accès par identité (SMB seulement, pas NFS)**
 
@@ -73,6 +78,7 @@ Détail, commandes et URL SAS commentées : [Accès au stockage](02-stockage/01-
 | **Entra Domain Services** | Cloud-only ou hybrides | Windows, Linux joints au domaine managé |
 | **Entra Kerberos** | Hybrides **ou cloud-only** | Windows joints à Entra ou hybrides, macOS (preview), **pas Linux** |
 
+- Identités **cloud-only** (Entra Kerberos) : RBAC par utilisateur ou groupe possible dans les régions publiques ; sinon (région non supportée, identités non synchronisées) **permission par défaut au niveau du partage**, appliquée à tous les utilisateurs authentifiés.
 - **Une seule** source par compte. Deux couches cumulées : **RBAC au niveau partage** (*Storage File Data SMB Share Reader / Contributor / Elevated Contributor*) puis **ACL NTFS** ; la plus restrictive gagne.
 - Monter avec la **clé** = droits admin complets, ACL ignorées. Un **SAS ne monte pas** un partage. Port **TCP 445** ; hors de la région Azure, **SMB 3.x** obligatoire.
 
@@ -146,7 +152,7 @@ Détail, calculs et JSON lifecycle : [Données](02-stockage/03-donnees.md).
 
 **Cycle de vie (lifecycle)**
 - Une politique JSON par compte, **100 règles**. Filtres : `blobTypes` (**obligatoire**), `prefixMatch` (**commence par le nom du conteneur**), `blobIndexMatch`.
-- Actions : `tierToCool`, `tierToCold`, `tierToArchive`, `enableAutoTierToHotFromCool`, `delete` ; plusieurs éligibles → la **moins chère** gagne (delete < archive < cool).
+- Actions : `tierToCool`, `tierToCold`, `tierToArchive`, `enableAutoTierToHotFromCool`, `delete` ; plusieurs éligibles → la **moins chère** gagne : `delete` l'emporte sur `tierToArchive`, qui l'emporte sur `tierToCool`.
 - Jusqu'à **24 h** avant la première exécution. `daysAfterLastAccessTimeGreaterThan` exige l'**access time tracking** ; `daysAfterLastTierChangeGreaterThan` évite de ré-archiver un blob réhydraté.
 
 ## Mind map

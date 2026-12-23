@@ -2,7 +2,7 @@
 > Databricks DE Associate · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-03)
 
 ## Le principe
-- **En une phrase :** transformer bronze en silver puis gold en choisissant la bonne opération (nettoyer, joindre, dédoublonner, agréger) et le bon objet de stockage.
+- **En une phrase :** silver = typer, nettoyer et dédoublonner par clé (`row_number`) ; gold = choisir quand le calcul a lieu (view, MV, ST ou table) ; toujours vérifier la sémantique par défaut de l'opération.
 - **L'image à retenir :** une cuisine de restaurant. On lave et on calibre les légumes (silver), on assemble les plats (jointures, agrégats), puis on sert à la minute (view), préparé d'avance (MV) ou au tapis roulant (ST).
 - **La question à se poser à l'examen :** « Quelle est la sémantique **par défaut** de cette opération (position ou nom, ALL ou DISTINCT, base 0 ou 1, NULL ignoré ou non) et **quand** le calcul a-t-il lieu ? »
 
@@ -14,6 +14,8 @@
 | Empiler des DataFrames aux colonnes dans un autre ordre ou manquantes | `unionByName(allowMissingColumns=True)` (union aligne par position) |
 | Lignes de A sans correspondance dans B | `left_anti` (orphelins, colonnes de A seulement) |
 | Petite dimension jointe à une énorme table de faits | `F.broadcast(dim)` / `/*+ BROADCAST */` (pas de shuffle du gros côté) |
+| Découper une chaîne sur un point ou une barre verticale | `split(col, "\\.")`, idem pour la barre : le séparateur est une **regex**, à échapper avec `\\` |
+| Exploser un tableau sans perdre les lignes au tableau vide ou NULL | `explode_outer` (`explode` les supprime) |
 | Convertir une colonne sale sans faire planter la requête | `try_cast` (ANSI actif → `cast` échoue) |
 | Appliquer inserts, updates et deletes d'un lot | `MERGE INTO` avec une source dédoublonnée |
 | Des centaines de tâches minuscules après un `groupBy` | ↓ `spark.sql.shuffle.partitions` ou `auto` / AQE |
@@ -63,7 +65,7 @@
 ### 4. Dédoublonnage et agrégations
 - `distinct()` = `SELECT DISTINCT *` (lignes entièrement identiques). Dernière version par clé : `row_number()` + `rn = 1` (SQL `QUALIFY`) ; `dropDuplicates(["k"])` ne garantit pas la ligne gardée.
 - `count(*)` compte tout, `count(col)` et `avg(col)` ignorent les NULL, `count(DISTINCT c)` ne compte pas NULL. `approx_count_distinct` : HyperLogLog++, `rsd` 5 %.
-- `describe()` : count, mean, stddev, min, max ; `summary()` ajoute 25 %, 50 %, 75 % ; colonnes string. `groupBy("k").count()` = transformation, `df.count()` = action.
+- `describe()` : count, mean, stddev, min, max ; `summary()` ajoute 25 %, 50 %, 75 % ; résultats renvoyés en **STRING** (caster avant de calculer). `groupBy("k").count()` = transformation, `df.count()` = action.
 - Streaming : `dropDuplicates` sans `withWatermark` garde un état illimité.
 - Détail : [fiche 04](03-transformation-modeling/04-dedup-et-agregats.md).
 
@@ -82,10 +84,11 @@
 - Détail et symptômes : [fiche 05](03-transformation-modeling/05-tuning-spark.md).
 
 ### 6. Objets Gold dans Unity Catalog
+- **Choisir quand le calcul a lieu** : à chaque lecture (view), au refresh (MV), à l'arrivée de chaque nouvelle ligne (ST), ou quand ton job écrit (table Delta).
 - **View** : texte seul, calcul à chaque lecture. **Temp view** : hors UC, portée session (une requête en DBSQL) ; global temp views non supportées en serverless.
 - **MV** : résultat stocké, refresh manuel, `SCHEDULE` ou `TRIGGER ON UPDATE`, incrémental si possible ; créée sur SQL warehouse **Pro/Serverless**, pipeline, ou notebook serverless DBR 18.1+ ; privilège `CREATE MATERIALIZED VIEW`.
 - **ST** : append, chaque ligne une fois ; créable depuis **tout** warehouse UC (même Classic) ; privilège `CREATE TABLE`. Changer sa requête ne retraite pas l'existant → `REFRESH STREAMING TABLE t FULL`.
-- Refresh : MV → propriétaire ou `SELECT` + `REFRESH` ; ST → propriétaire ou `SELECT` + `MANAGE` ; il tourne avec les droits du propriétaire.
+- Refresh : MV → propriétaire ou `SELECT` + `REFRESH` ; ST → propriétaire ou `SELECT` + `MANAGE` (il n'existe pas de privilège `REFRESH` sur une ST) ; il tourne avec les droits du propriétaire.
 - MV : pas de time travel, pas d'`OPTIMIZE` / `VACUUM` manuels, pas d'identity. ST : time travel possible.
 - Pipeline : `@dp.table` (DataFrame streaming → ST), `@dp.materialized_view`, `@dp.temporary_view` ; CDC / SCD via **AUTO CDC** (ex-`APPLY CHANGES INTO`).
 - Détail et arbre de décision : [fiche 06](03-transformation-modeling/06-couche-gold.md).

@@ -5,7 +5,7 @@ Environ 9 questions. C'est la section où les examens blancs d'avant oct. 2026 i
 
 ## Le principe
 - **En une phrase :** payer moins, c'est lire moins, réécrire moins et éteindre plus tôt ; sur les tables managées, Databricks fait la maintenance, toi tu choisis la technique.
-- **L'image à retenir :** une bibliothèque. Le liquid clustering range les livres par rayon (on ouvre peu d'étagères), les deletion vectors collent un post-it « retiré » au lieu de réimprimer le livre, le Change Data Feed est le registre des prêts, le disk cache la pile de livres posée sur ton bureau, et Predictive Optimization le bibliothécaire de nuit.
+- **L'image à retenir :** une bibliothèque. Le liquid clustering range les livres par rayon (on ouvre peu d'étagères), les deletion vectors collent un post-it « retiré » au lieu de réimprimer le livre, le Change Data Feed est le journal des modifications (chaque ajout, retrait ou correction de fiche, avec sa date), le disk cache la pile de livres posée sur ton bureau, et Predictive Optimization le bibliothécaire de nuit.
 - **La question à se poser à l'examen :** qu'est-ce qui coûte ici : lire trop de fichiers, réécrire trop de fichiers, une mauvaise jointure, ou du compute allumé pour rien ? Puis choisir la réponse la plus automatique et la plus récente (table managée + PO + liquid), jamais ZORDER ni partition par réflexe.
 
 ### Arbre de décision
@@ -16,6 +16,7 @@ Environ 9 questions. C'est la section où les examens blancs d'avant oct. 2026 i
 | Filtres connus et stables sur 1 à 4 colonnes | **`CLUSTER BY (cols)`** (liquid, clés modifiables) |
 | Filtres changeants ou mal connus, table managée, PO active | **`CLUSTER BY AUTO`** (clés tirées de l'historique) |
 | Table < 1 To partitionnée, ou `ZORDER` lancé chaque nuit | **Liquid** sans partition ni ZORDER |
+| Table partitionnée par date, mais les requêtes filtrent surtout sur `customer_id` | **Liquid** (`CLUSTER BY (date, customer_id)` ou `AUTO`) : la partition n'élague rien sur `customer_id` |
 | Tables externes et jobs `OPTIMIZE` / `VACUUM` maison | **`SET MANAGED`** + PO, supprimer les jobs |
 | Effacement RGPD garanti sur une table à DV | `REORG ... APPLY (PURGE)`, puis `VACUUM` après rétention |
 | L'aval doit refléter updates et deletes | **Change Data Feed** (`readChangeFeed`, `table_changes`) |
@@ -89,7 +90,7 @@ Environ 9 questions. C'est la section où les examens blancs d'avant oct. 2026 i
 - Détail et table symptôme → remède : [06 — Query profile](05-cost-performance/06-query-profile.md).
 
 ### 9. Photon, serverless et leviers de coût
-- Serverless jobs et pipelines : **performance optimized** (défaut, < 1 min) ou **standard** (4 à 6 min, moins de DBU, même prix par DBU).
+- Serverless jobs et pipelines : **performance optimized** (défaut, < 1 min) ou **standard** (4 à 6 min, moins de DBU, même prix par DBU). Exception : le **refresh planifié** d'une MV ou d'une streaming table (planning posé dans sa définition) tourne en **standard** par défaut.
 - Classique : job compute, auto-termination (10 à 43 200 min), spot pour les workers, pools, policies. Photon : peu de gain sous 2 s.
 - SQL warehouse : taille = vitesse, max clusters = concurrence.
 - Facture : `system.billing.usage` × `pricing.default` de `system.billing.list_prices`. Détail : [07 — Coûts](05-cost-performance/07-couts.md).
@@ -188,7 +189,7 @@ mindmap
 - **`ZORDER BY` comme réponse par défaut** : courant dans les anciens examens blancs. Le liquid est la réponse attendue, et il est incompatible avec ZORDER.
 - **Partitionner par clé primaire** ou par colonne à forte cardinalité : des millions de petits fichiers.
 - **Partitionner une table de 300 Go** : moins de 1 To, on ne partitionne pas.
-- **`VACUUM ... RETAIN 0 HOURS` après chaque MERGE** : casse le time travel et les lecteurs en cours, et ne réduit pas la write amplification.
+- **Rétention à 0 h après chaque MERGE** (désactiver `spark.databricks.delta.retentionDurationCheck.enabled`, `delta.deletedFileRetentionDuration` à 0, puis `VACUUM`) : casse le time travel et les lecteurs en cours, et ne réduit pas la write amplification. La syntaxe actuelle de `VACUUM` n'a d'ailleurs plus de clause `RETAIN n HOURS` : la durée vient de la propriété.
 - **Désactiver Predictive Optimization pour « éviter des réécritures »** : elle réduit justement la maintenance.
 - **Predictive Optimization sur une table externe** : tables managées UC uniquement. Convertir avec `SET MANAGED`.
 - **Attendre de PO qu'elle fasse du ZORDER** ou qu'elle raccourcisse la rétention : jamais.
@@ -440,13 +441,13 @@ WHERE schema_name = 'lab05' ORDER BY start_time DESC;
 
 **Q4.** *(Objective: choose Delta optimization technique — deletion vectors)* A table has deletion vectors enabled. To honor a GDPR erasure request, an engineer runs `DELETE FROM customers WHERE customer_id = 42`. An auditor shows the row's values are still present in the table's Parquet files in cloud storage. What sequence physically removes them while respecting table retention?
 - A. Run `REORG TABLE customers APPLY (PURGE)`, then run `VACUUM` after the retention period has passed
-- B. Run `VACUUM customers RETAIN 0 HOURS` immediately after the `DELETE`
+- B. Disable the retention duration check, set `delta.deletedFileRetentionDuration` to `'interval 0 hours'` and run `VACUUM customers` immediately after the `DELETE`
 - C. Disable deletion vectors; existing soft-deleted rows are then rewritten automatically
 - D. Run `OPTIMIZE customers ZORDER BY (customer_id)`; Z-ordering rewrites every file
 <details><summary>Réponse</summary>
 
 **A.** Avec les DV, un `DELETE` est un *soft delete* : la ligne reste dans le fichier, marquée dans un DV. `REORG ... APPLY (PURGE)` réécrit les fichiers qui portent des DV. Les anciens fichiers restent référencés par l'historique : un `VACUUM` après la rétention les supprime.
-- B : sans `PURGE`, le fichier qui contient la ligne est toujours actif, donc `VACUUM` ne le supprime pas. Et une rétention à 0 h casse le time travel et les lecteurs en cours.
+- B : sans `PURGE`, le fichier qui contient la ligne est toujours actif, donc `VACUUM` ne le supprime pas. Et une rétention à 0 h exige de désactiver le garde-fou `retentionDurationCheck` et casse le time travel et les lecteurs en cours.
 - C : désactiver la fonctionnalité ne réécrit pas les fichiers existants.
 - D : ZORDER n'a pas pour but de purger et ne garantit pas d'appliquer tous les DV ; c'est aussi une maintenance manuelle dépassée.
 </details>

@@ -107,7 +107,7 @@ SET TBLPROPERTIES ('delta.deletedFileRetentionDuration' = '7 days',
 | `LITE` (DBR 16.1+) | Utilise le log au lieu de lister le répertoire ; `DELTA_CANNOT_VACUUM_LITE` si le log a été élagué |
 | `DRY RUN` | Aperçu, ne supprime rien |
 
-- Syntaxe documentée : `VACUUM t [FULL | LITE] [DRY RUN]`, **sans clause de durée** : la rétention se règle par la **propriété de table** `delta.deletedFileRetentionDuration` (7 jours par défaut).
+- Syntaxe documentée : `VACUUM t { {FULL | LITE} | DRY RUN }`, **sans clause de durée** : la rétention se règle par la **propriété de table** `delta.deletedFileRetentionDuration` (7 jours par défaut).
 - La rétention se compte depuis le **retrait logique** du fichier dans le log, pas depuis sa date de modification.
 - `VACUUM` ignore les répertoires commençant par `_` (dont `_delta_log`).
 - Délai d'effacement physique ≈ **date du DELETE (+ REORG) + rétention** + prochain `VACUUM`.

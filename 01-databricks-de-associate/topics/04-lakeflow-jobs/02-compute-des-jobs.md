@@ -39,7 +39,7 @@ Compute **recommandé / supporté** par type (doc *Configure compute for jobs*) 
 - Autoscaling et **Photon** activés automatiquement ; version du runtime **mise à jour automatiquement**.
 - Pas besoin du droit de création de cluster : tous les utilisateurs ont accès au compute serverless automatisé par défaut (un admin peut restreindre).
 - **Spark conf** : seule une liste blanche de paramètres est modifiable, et seulement **au niveau session** (dans un notebook du job). Pas de choix de type de VM, pas d'init scripts.
-- **Streaming** : seulement des triggers **bornés** (`Trigger.AvailableNow`) ; `Trigger.ProcessingTime` et `Trigger.Continuous` ne sont **pas** supportés. Pour du streaming basse latence en serverless : pipeline + job continu.
+- **Streaming** : seulement des triggers **bornés** (`Trigger.AvailableNow`, recommandé ; `Trigger.Once`, accepté mais déprécié) ; `Trigger.ProcessingTime` et `Trigger.Continuous` ne sont **pas** supportés. Pour du streaming basse latence en serverless : pipeline + job continu.
 - Démarrage plus long possible pour les jobs à gros besoins mémoire ou avec beaucoup de tâches.
 
 ### Auto-optimisation et retries

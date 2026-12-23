@@ -63,7 +63,7 @@
 - **Définition** : remise en échange d'un engagement sur un **montant de dépense** ; exemples : AWS Savings Plans, Azure Savings Plans, GCP Flexible CUDs.
 - **Avantages** : plus **flexibles** (plusieurs familles, régions, parfois services), moins de surveillance et de cycles d'achat.
 - **Risque** : **sur-engagement** si l'usage baisse (le playbook ESR suggère alors des instruments plus flexibles ou de laisser expirer).
-- Repère de la page Rate Optimization pour le spend-based : acheter des engagements offrant **au moins 90 % d'économies par dollar d'engagement**, face à un **seuil établi du pic d'usage variable**. La page fixe ce repère sans donner de méthode de calcul : à l'examen, retenir le chiffre **90 %** et son lien avec le spend-based.
+- Repère de la page Rate Optimization pour le spend-based : acheter des engagements offrant **au moins 90 % d'économies par dollar d'engagement** (*« purchasing commitments with at least 90% savings per dollar of commitment »*), face à un **seuil établi du pic d'usage variable**. La page fixe ce repère sans donner de méthode de calcul : à l'examen, retenir le chiffre **90 %** et son lien avec le spend-based.
 
 ### Paramètres communs aux deux familles
 
@@ -112,7 +112,7 @@ Réservation 3 ans payée **36 000 €** d'avance (AURI).
 | **Commitment Utilization** | Part des engagements actifs **utilisée** sur la période | Engagement utilisé ÷ engagement total | Basse = on paie du **vide** |
 | **Vacancy** | Portion d'un engagement **inutilisée** sur une période | 1 − utilization | Coût perdu |
 
-- **Commitment Utilization Score** (KPI officiel) = **(Used Commitment ÷ Total Commitment) × 100** ; proche de 100 % = bonne prévision ; bien plus bas = engagements inutilisés (*shelfware*) ; la page ajoute que des valeurs **au-delà de 100 %** révèlent une **exposition aux tarifs on-demand** (besoin supérieur à l'engagement).
+- **Commitment Utilization Score** (KPI officiel) = **(Used Commitment ÷ Total Commitment) × 100** ; proche de 100 % = bonne prévision ; bien plus bas = engagements inutilisés : la **vacancy** (la page KPI dit « shelfware », mot réservé ailleurs aux licences) ; la page ajoute que des valeurs **au-delà de 100 %** révèlent une **exposition aux tarifs on-demand** (besoin supérieur à l'engagement).
 - **Percentage of Commitment Discount Waste** = **(coût de l'engagement inutilisé ÷ coût total de l'engagement) × 100**.
 - **Consumption versus Commitment** (SaaS) = unités consommées ÷ unités engagées ; > 1 = **risque de dépassement** (overage) ; nettement < 1 = sous-usage, ajuster les engagements.
 
@@ -134,7 +134,7 @@ Usage de compute éligible : **50 000 €/mois** en équivalent on-demand (ODE).
 **Formule d'examen** (FinOps Foundation, page Rate Optimization, « option 2 » ; même logique dans le cas d'usage FOCUS) :
 
 > **ESR = 1 − (dépense réelle avec remises ÷ dépense équivalente à l'on-demand)**
-> En colonnes FOCUS : **(ContractedCost − EffectiveCost) ÷ ContractedCost** (ContractedCost = la dépense sans l'effet des engagements, EffectiveCost = la dépense réelle amortie).
+> En colonnes FOCUS : **(ContractedCost − EffectiveCost) ÷ ContractedCost** (ContractedCost = la dépense sans l'effet des engagements, EffectiveCost = la dépense réelle amortie). Base **ContractedCost** = effet des **engagements seuls** ; base **ListCost**, (ListCost − EffectiveCost) ÷ ListCost = effet de **toutes les remises** (négociées + engagements).
 
 - Lecture : la part de la dépense « sans engagement » que l'on n'a **pas** payée grâce aux remises d'engagement.
 - Exemple : on-demand équivalent 100 000 $, payé 78 000 $ → ESR = 1 − 0,78 = **22 %**.

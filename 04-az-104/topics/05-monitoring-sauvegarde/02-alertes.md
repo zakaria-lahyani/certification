@@ -5,7 +5,7 @@
 ## L'essentiel en 5 lignes
 
 - **Principe :** trois briques. La **règle** dit QUAND alerter, l'**action group** dit QUI prévenir et QUOI lancer, la **processing rule** dit SAUF ou EN PLUS.
-- **Metric alert** : seuil numérique, rapide, **stateful** (se résout seule) ; **log search alert** : requête **KQL** exécutée à fréquence fixe.
+- **Metric alert** : seuil numérique, rapide, **stateful** (se résout seule) ; **log search alert** : requête **KQL** exécutée à fréquence fixe, stateless ou **stateful** (option *Automatically resolve alerts*).
 - **Activity log alert** : un événement du plan de contrôle (suppression, Service Health, Resource Health) ; toujours **stateless**, on la ferme à la main.
 - L'**alert processing rule** agit **après** le déclenchement : elle **supprime** les notifications (maintenance) ou **ajoute** des action groups ; l'alerte reste visible.
 - Sévérités **Sev0** (critique) à **Sev4** ; **5 action groups** maximum par règle ; alertes conservées **30 jours**.

@@ -88,7 +88,7 @@ Les termes officiels du FinOps Framework (finops.org, version 2026) et de FOCUS.
 | **Coverage** | Usage couvert ÷ usage éligible | 05 |
 | **Utilization** | Engagement utilisé ÷ engagement acheté ; repère ~80 % pour le resource-based stable | 05 |
 | **Vacancy / commitment waste** | Part de l'engagement payée mais non utilisée | 05 |
-| **ESR** (Effective Savings Rate) | Formule d'examen : 1 − (dépense réelle ÷ équivalent on-demand) ; presque toujours inférieur à la remise affichée. Forme FOCUS : (ContractedCost − EffectiveCost) ÷ ContractedCost | 05 ([03-rate-optimization](topics/05-optimize-usage-cost/03-rate-optimization.md)) |
+| **ESR** (Effective Savings Rate) | Formule d'examen : 1 − (dépense réelle ÷ équivalent on-demand) ; presque toujours inférieur à la remise affichée. Forme FOCUS : (ContractedCost − EffectiveCost) ÷ ContractedCost (effet des engagements seuls ; sur base ListCost : toutes remises) | 05 ([03-rate-optimization](topics/05-optimize-usage-cost/03-rate-optimization.md)) |
 | **Break-even** | Mois au bout duquel l'engagement devient rentable : durée × (1 − remise) ÷ utilisation ; repère < 9 mois | 05 |
 | **Spot / preemptible** | Capacité très remisée, récupérable à tout moment ; pour les workloads sans état et tolérants aux interruptions | 05 |
 | **Negotiated discount / EDP** | Remise contractuelle sur un volume engagé, négociée par Procurement | 05 |
@@ -114,7 +114,7 @@ Les termes officiels du FinOps Framework (finops.org, version 2026) et de FOCUS.
 | **Governance, Policy & Risk** | Politiques, contrôles et mécanismes de gouvernance pour aligner l'usage sur les objectifs, respecter la réglementation et réduire les risques (ex-*Cloud Policy & Governance*, puis *Policy & Governance* en 2025) | 06 |
 | **Guideline / Guardrail** | Conseil adapté au contexte / règle obligatoire pour les décisions à faible valeur | 06 |
 | **Invoicing & Chargeback** | Rapprochement des factures, écritures comptables, chargeback | 06 |
-| **FinOps Assessment** | Évaluation de la maturité sur un sous-ensemble de capabilities et un target group ; cadence « 1-2-4 » : 1 fois par an en Crawl, 2 à 4 en Walk, 4 en Run | 02 ([07-assessment](topics/02-phases-maturite/07-assessment.md)), 06 |
+| **FinOps Assessment** | Évaluation de la maturité sur un sous-ensemble de capabilities et un target group ; cadence « 1 · 2-4 · 4 » : 1 fois par an en Crawl, 2 à 4 en Walk, 4 en Run | 02 ([07-assessment](topics/02-phases-maturite/07-assessment.md)), 06 |
 | **FinOps Tool** | Outil logiciel qui soutient une ou plusieurs capabilities ; build, buy ou natif selon des critères documentés | 06 |
 | **Intersecting Disciplines** | Coordination avec ITAM, ITSM, ITFM, Security, Sustainability là où ces disciplines existent | 06 |
 | **TBM** | Technology Business Management : modèle d'ITFM avec une taxonomie standard des coûts IT | 06 |

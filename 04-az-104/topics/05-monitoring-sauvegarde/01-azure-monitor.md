@@ -194,7 +194,7 @@ Une DCR décrit **quoi** collecter, **comment** le transformer et **où** l'envo
 
 | Source (data source) | Windows | Linux | Table de destination typique |
 |---|---|---|---|
-| Compteurs de performance | Oui | Oui | `Perf` ou Azure Monitor Metrics (`InsightsMetrics`) |
+| Compteurs de performance | Oui | Oui | Tables Log Analytics `Perf` ou `InsightsMetrics`, ou Azure Monitor Metrics |
 | Événements | Windows Event Logs (filtre XPath) | Syslog (facility + niveau) | `Event` / `Syslog` |
 | Fichiers texte / JSON | Oui | Oui | Table personnalisée `_CL` |
 | Logs IIS | Oui | — | `W3CIISLog` |

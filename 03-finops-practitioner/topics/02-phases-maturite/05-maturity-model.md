@@ -148,7 +148,7 @@ Scope : Public Cloud + Data Platform.
 
 | Capability | Constat | Niveau | Justification |
 |---|---|---|---|
-| Allocation | 62 % des coûts attribués ; tags inégaux ; coûts partagés payés par l'IT central | **Crawl (incomplet)** | 62 % < repère de 70 % ; marqueurs Crawl de la page Allocation |
+| Allocation | 62 % des coûts attribués ; tags inégaux ; coûts partagés payés par l'IT central | **Crawl débutant** | 62 % < repère Crawl de 70 % ; marqueurs Crawl de la page Allocation |
 | Anomaly Management | Alertes budget seulement ; pics découverts 10 jours après | **Crawl** | Alertes budget et réaction > 1 semaine = marqueurs Crawl |
 | Rate Optimization | Couverture 78 % ; achats trimestriels Finance + FinOps ; pas d'automatisation | **Walk** | > 75 % ; achats centralisés à cadence régulière |
 | Forecasting | Écart 8 % ; modèle rolling sur la tendance, mis à jour à la main | **Walk** | < 10 % ; rolling + tendance, non automatisé |

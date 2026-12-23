@@ -33,7 +33,7 @@
 | Frontend | IP publique Standard | IP privée d'un sous-réseau |
 | Clients | Internet | VNet, VNets appairés (régional et global), on-prem via VPN/ER |
 | Cas typique | Site web, SNAT sortant via outbound rules | Tier applicatif ou base, NVA (HA ports) |
-| Sortie Internet | Outbound rules | **Aucune** sortie implicite (méthode explicite requise) |
+| Sortie Internet | Outbound rules | L'ILB ne fournit **aucune** sortie : la VM sort par une méthode explicite (NAT gateway de préférence) ou, si son sous-réseau n'est pas privé, par l'accès sortant par défaut |
 
 ### Créer un ILB Standard
 ```bash
@@ -105,7 +105,7 @@ az network lb rule update -g rg-app --lb-name ilb-web -n r80 --load-distribution
 | Source | **`168.63.129.16`** (tag **`AzureLoadBalancer`**) ; IPv6 `fe80::1234:5678:9abc` |
 | Ports HTTP interdits | 19, 21, 25, 70, 110, 119, 143, 220, 993 |
 
-- Instance en échec : plus de **nouvelles** connexions ; les connexions TCP **établies** continuent (Standard) même si **toutes** les sondes tombent. Les flux **UDP** basculent vers une instance saine ; si toutes sont en échec, l'UDP s'arrête.
+- Instance en échec : plus de **nouvelles** connexions ; les connexions TCP **établies** continuent (Standard) même si **toutes** les sondes tombent, à condition que le pool compte **plus d'une instance**. Les flux **UDP** basculent vers une instance saine ; si toutes sont en échec, l'UDP s'arrête.
 - La règle NSG par défaut **AllowAzureLoadBalancerInBound (65001)** laisse passer la sonde ; une règle custom Deny plus prioritaire la bloque ([04 — NSG et ASG](04-nsg-asg.md)). Bloquer la sonde est « non supporté ».
 - Une **VM arrêtée** n'est pas sondée.
 
@@ -126,7 +126,7 @@ az network lb rule create -g rg-hub --lb-name ilb-nva -n ha-ports --protocol All
 - **Idle timeout** de 4 à 120 min (défaut 4) ; `enableTcpReset`.
 - Sur la règle de répartition, `disableOutboundSnat` pour éviter le SNAT implicite.
 - **NAT gateway** recommandée pour la sortie à grande échelle (prend le pas sur le LB pour la sortie).
-- **ILB Standard** : aucune sortie Internet sans méthode explicite ; sous-réseaux privés depuis 2026 ([01 — VNet et sous-réseaux](01-vnet-sous-reseaux.md)).
+- **ILB Standard** : il ne fournit **aucune** sortie Internet. Les VM du pool sortent par une méthode explicite (NAT gateway sur le sous-réseau, recommandée) ou, si leur sous-réseau n'est pas privé, par l'**accès sortant par défaut** ; dans un sous-réseau privé (nouveaux VNets, API après le 31/03/2026), sans méthode explicite, pas de sortie ([01 — VNet et sous-réseaux](01-vnet-sous-reseaux.md)).
 ```bash
 az network lb outbound-rule create -g rg-app --lb-name lb-pub -n out --frontend-ip-configs fe \
   --protocol All --idle-timeout 15 --outbound-ports 10000 --address-pool bepool

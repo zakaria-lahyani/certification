@@ -134,6 +134,31 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
 | **IP publique Standard** sur la NIC | VM isolée qui doit être joignable | Ouvre aussi l'entrée (à filtrer par NSG) |
 | **Azure Firewall / NVA** via UDR `0.0.0.0/0` | Inspection centralisée | [03 — Routage UDR](03-routage-udr.md) |
 
+### NAT gateway : la méthode sortante recommandée
+- **Ressource** autonome (`Microsoft.Network/natGateways`), créée dans la région du VNet, à laquelle on attache des **IP publiques statiques** ou un **public IP prefix** : jusqu'à **16 IPv4** (Standard ; StandardV2 : 16 IPv4 + 16 IPv6). Chaque IP publique apporte **64 512 ports SNAT**, partagés à la demande par toutes les instances des sous-réseaux associés.
+- **Association au sous-réseau**, pas à la VM : la NAT gateway devient le next hop Internet du sous-réseau, **sans route à créer**. Toutes les VM du sous-réseau sortent avec ses IP publiques.
+  - Plusieurs sous-réseaux du **même VNet** peuvent partager une NAT gateway ; **une seule** NAT gateway par sous-réseau ; **jamais** de sous-réseaux de VNets différents.
+  - Interdite dans `GatewaySubnet` et dans un sous-réseau de SQL Managed Instance ; incompatible avec les ressources **Basic** (LB Basic, IP Basic).
+- **Sortant seulement** : aucune connexion entrante non sollicitée ; seules les réponses à un flux sortant reviennent.
+- **SKU** : **Standard** = zonale (une zone ou *No zone*, zone figée après création), IP Standard ; **StandardV2** = redondante interzone, IPv6, 100 Gbps, IP **StandardV2** obligatoires, pas de mise à niveau depuis Standard (il faut recréer).
+- **Délai d'inactivité TCP** : 4 min par défaut, réglable jusqu'à 120 min (UDP : 4 min, fixe).
+
+```bash
+az network public-ip create -g rg-net -n pip-natgw --sku Standard --allocation-method Static
+az network nat gateway create -g rg-net -n natgw-hub --public-ip-addresses pip-natgw --idle-timeout 4
+az network vnet subnet update -g rg-net --vnet-name vnet-hub -n snet-app --nat-gateway natgw-hub
+```
+```powershell
+$pip = Get-AzPublicIpAddress -ResourceGroupName rg-net -Name pip-natgw
+$nat = New-AzNatGateway -ResourceGroupName rg-net -Name natgw-hub -Location francecentral `
+  -Sku Standard -PublicIpAddress $pip -IdleTimeoutInMinutes 4
+$vnet = Get-AzVirtualNetwork -ResourceGroupName rg-net -Name vnet-hub
+Set-AzVirtualNetworkSubnetConfig -VirtualNetwork $vnet -Name snet-app -AddressPrefix 10.0.1.0/24 -NatGateway $nat
+$vnet | Set-AzVirtualNetwork
+```
+
+**Priorité des méthodes sortantes** (de la plus forte à la plus faible) : UDR `0.0.0.0/0` vers une **NVA ou une passerelle** (VPN, ExpressRoute) > **NAT gateway** > **IP publique de la NIC** > **outbound rules** du Load Balancer > route système Internet (accès par défaut). La NAT gateway l'emporte donc sur l'IP de NIC et sur les outbound rules pour **toute nouvelle connexion** ; les connexions déjà ouvertes par une autre méthode ne sont pas coupées. Une IP publique sur la NIC continue de servir à l'**entrée**.
+
 ### Rendre un sous-réseau privé
 ```bash
 az network vnet subnet update -g rg-net --vnet-name vnet-hub -n snet-app --default-outbound false
@@ -208,7 +233,7 @@ az network nic ip-config update -g rg-net --nic-name nic-vm1 -n ipconfig1 --publ
 
 | Besoin | Réponse |
 |---|---|
-| VM d'un VNet créé en 2026 sans IP publique doit sortir sur Internet | **NAT gateway** sur le sous-réseau |
+| VM d'un VNet créé avec une version d'API postérieure au 31/03/2026 (sous-réseau privé), sans IP publique, doit sortir sur Internet | **NAT gateway** sur le sous-réseau |
 | Adresse privée fixe pour un serveur DNS ou un DC | NIC en **Static** (pas dans l'OS) |
 | Adresse publique stable pour une allowlist partenaire | IP publique **Standard** (statique) ou public IP prefix |
 | Réseau dans deux régions | Deux VNets + **peering global** |
@@ -296,10 +321,24 @@ Un **stop/deallocate** de la VM.
 Non : redimensionnement possible seulement si **aucune VM ni service** n'y est déployé. On peut en revanche ajouter un bloc au VNet et créer un nouveau sous-réseau.
 </details>
 
+11. Une VM a une IP publique sur sa NIC et son sous-réseau reçoit une NAT gateway. Par quelle IP sortent ses nouvelles connexions ? Et l'entrée ?
+<details><summary>Réponse</summary>
+
+Par l'IP de la **NAT gateway** : elle a priorité sur l'IP publique de la NIC et sur les outbound rules d'un Load Balancer. L'IP de la NIC sert toujours à l'**entrée**.
+</details>
+
+12. Deux sous-réseaux de deux VNets différents doivent sortir avec la même IP publique. Une seule NAT gateway suffit-elle ?
+<details><summary>Réponse</summary>
+
+Non : une NAT gateway ne s'associe qu'à des sous-réseaux d'**un seul VNet**. Solutions : une NAT gateway par VNet avec des IP d'un même public IP prefix, ou centraliser la sortie dans un hub (NAT gateway sur le sous-réseau d'Azure Firewall, spokes routés vers le pare-feu).
+</details>
+
 ## Sources
 - https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-104 — compétences au 17/04/2026, intitulés du domaine
 - https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq — plages autorisées et interdites, 5 IP réservées, /29–/2, /64, une région, multicast, modification de sous-réseau, déplacement de VNet appairé
 - https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access — sous-réseaux privés, API après le 31/03/2026, méthodes explicites, stop/deallocate, limites
+- https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview — NAT gateway : SKU Standard et StandardV2, association aux sous-réseaux d'un seul VNet, sortant seulement, priorité sur IP de NIC et outbound rules
+- https://learn.microsoft.com/en-us/azure/nat-gateway/nat-gateway-resource — 16 IP publiques, 64 512 ports SNAT par IP, limites de sous-réseau, idle timeout 4 à 120 min
 - https://learn.microsoft.com/en-us/azure/virtual-network/subnet-delegation-overview — délégation, Network Intent Policies, pas de private endpoint
 - https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/private-ip-addresses — Dynamic/Static, libération des IP
 - https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses — SKU Standard v1/v2, Basic retiré, zones, DNS label, ressources associables

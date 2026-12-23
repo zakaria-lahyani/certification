@@ -5,7 +5,7 @@
 - **Principe :** aucun secret dans Git ; la CI s'authentifie avec une identité non humaine, et le code lit ses secrets à l'exécution.
 - CI = **service principal** en **OAuth M2M** : `DATABRICKS_HOST` + `DATABRICKS_CLIENT_ID` + `DATABRICKS_CLIENT_SECRET`, lus dans le coffre de la CI.
 - Sur GitHub Actions, Databricks recommande la **workload identity federation** (`github-oidc`, `id-token: write`) : aucun secret Databricks stocké.
-- Secret requis au déploiement : variable + **`BUNDLE_VAR_<nom>`** injectée par la CI ; secret lu au run : **secret scope** (`dbutils.secrets.get`).
+- Secret requis au déploiement : variable + **`BUNDLE_VAR_<nom>`** injectée par la CI, résolue au déploiement (la valeur peut se retrouver dans la ressource déployée) ; secret lu au run : **secret scope** (`dbutils.secrets.get`).
 - Pipeline type : **PR** → `validate` + `deploy -t test` + `run -t test` ; **merge sur `main`** → `deploy -t prod`.
 
 ## Service principal et OAuth M2M

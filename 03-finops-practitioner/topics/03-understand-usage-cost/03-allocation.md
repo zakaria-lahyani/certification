@@ -86,7 +86,7 @@
 | **Proportional** | Au prorata de la dépense directe (ou d'une métrique) de chaque équipe ; terminologie proche : *cost-weighted allocation* | Défaut « juste » : la grosse équipe paie plus | Exige une allocation directe fiable |
 | **Even split** | Total ÷ nombre d'unités ; terminologie : *even-spread allocation* (*« divides the total cost by the total number of units being charged »*) | Équipes comparables, montants faibles | Injuste si les tailles diffèrent |
 | **Fixed** | Pourcentages convenus (clé fixe, ex. trafic, tickets) | Clé stable et négociée, revue périodiquement | Vieillit si l'usage évolue |
-| **Proxy-based** (variable) | Part variable via une métrique proxy (requêtes, Go, vCPU) | Plateformes partagées (Kubernetes, logs) | Plus complexe à mesurer |
+| **Proxy-based (variable)** | Part variable via une métrique proxy (requêtes, Go, vCPU) | Plateformes partagées (Kubernetes, logs) | Plus complexe à mesurer |
 | **Informed ignore** | Budget central, pas de répartition, décision **explicite** | Crawl, montants faibles | Pas d'accountability des équipes |
 
 - La page Allocation cite *« fixed, proportional, or proxy-based »* méthodes ; la maturité Walk cite *« proportional, fixed, or even-split »* modèles. Retenir les **4** + informed ignore.
@@ -184,7 +184,7 @@ Pool partagé de **200 000 $** réparti en 37 500 + 37 500 + 50 000 + 75 000 = *
 |---|---|
 | Début de pratique, support entreprise faible | **Informed ignore** (central, explicite) |
 | Équipes de tailles très différentes | **Proportional**, pas even split |
-| Plateforme partagée mesurable (requêtes, vCPU) | **Proxy-based** |
+| Plateforme partagée mesurable (requêtes, vCPU) | **Proxy-based (variable)** |
 | Clé négociée et stable | **Fixed**, revue périodiquement |
 | Beaucoup de ressources sans tag chaque mois | **Shift left** (champs obligatoires, puis blocage) |
 | Service non taggable | Hiérarchie ou **coût partagé** avec règle explicite |

@@ -5,7 +5,7 @@
 
 ## Le principe
 - **En une phrase :** chaque paquet suit trois décisions : le **DNS** choisit l'IP, la **route** choisit le chemin, le **NSG** autorise ou refuse le passage.
-- **L'image à retenir :** le VNet est une ville privée. Les sous-réseaux sont ses quartiers, les UDR des panneaux de déviation, les NSG des vigiles (porte du quartier puis porte de l'appartement), le peering un pont entre deux villes qui ne mène pas plus loin.
+- **L'image à retenir :** le VNet est une ville privée. Les sous-réseaux sont ses quartiers, les UDR des déviations, les NSG des vigiles : en entrant, celui du quartier (sous-réseau) puis celui de l'appartement (NIC) ; en sortant, l'inverse. Le peering est un pont vers la ville d'en face, jamais plus loin (pas de transit).
 - **La question à se poser à l'examen :** la panne ou le besoin porte-t-il sur le **nom** (DNS, zone liée), le **chemin** (route, peering non transitif) ou le **filtrage** (NSG, sonde) ? Ensuite, choisir l'option la plus simple et la moins chère qui répond exactement à l'énoncé.
 
 ### Arbre de décision
@@ -19,12 +19,14 @@
 | « RDP/SSH sans IP publique sur les VM » | Bastion : Developer (gratuit, 1 VM), Basic (peering), Standard (client natif), Premium (enregistrement) |
 | « Quelle règle NSG bloque ce flux ? » | **IP flow verify** ; pour un VMSS ou de l'ICMP : NSG diagnostics |
 | « Où part ce paquet ? » | **Next hop** + routes effectives de la NIC (routage, pas filtrage) |
-| « Nouvelle VM d'un VNet créé en 2026 sans accès Internet » | **NAT gateway** sur le sous-réseau (sous-réseau privé par défaut) |
+| « Nouvelle VM d'un VNet déployé avec une version d'API postérieure au 31/03/2026, sans accès Internet » | **NAT gateway** sur le sous-réseau (sous-réseau privé par défaut ; c'est la version d'API qui compte, pas l'année du VNet) |
 | « Routage par URL, TLS, WAF » | Application Gateway ; TCP/UDP régional : Load Balancer Standard |
 | « Deux NVA en haute dispo, tous les ports » | ILB Standard + règle **HA ports**, UDR vers l'IP frontale |
 | « `contoso.com` (apex) vers Front Door ou une IP publique » | **Alias record** (un CNAME est interdit à l'apex) |
 | « Les VM de deux VNets doivent se résoudre par nom » | Zone DNS privée **liée aux deux VNets** (le DNS Azure ne traverse pas le peering) |
 | « Tous les backends du LB sont unhealthy » | Port et chemin de la sonde, puis NSG qui doit laisser passer `AzureLoadBalancer` |
+| « Sondes du LB saines, mais les clients n'arrivent pas jusqu'aux VM » | **NSG** : autoriser le port applicatif depuis la source des clients (`Internet` ou plage on-prem) ; la règle 65001 ne laisse passer que la sonde |
+| « L'on-prem doit résoudre une zone DNS privée Azure » | **Azure DNS Private Resolver** (inbound endpoint) + **conditional forwarder** sur le DNS on-prem vers son IP |
 
 ## Fiches détaillées par sujet
 - [VNet et sous-réseaux](04-reseau/01-vnet-sous-reseaux.md) — IP réservées, calcul CIDR, sous-réseaux imposés, délégation, sous-réseaux privés 2026, IP privées et publiques

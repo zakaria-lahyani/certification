@@ -17,7 +17,7 @@ L'examen (guide d'août 2026) parle de *Databricks Intelligence Platform* ; la d
 | Interactive cluster | **All-purpose compute** |
 | Automated cluster / job cluster | **Job compute** |
 | SQL endpoint | **SQL warehouse** |
-| Delta Live Tables (DLT) / Lakeflow Declarative Pipelines | **Lakeflow pipeline** |
+| Delta Live Tables (DLT) / Lakeflow Declarative Pipelines (nom encore utilisé par l'examen) | **Lakeflow pipeline** |
 | Workflows / Jobs | **Lakeflow Jobs** |
 | Serverless budget policy | **Serverless usage policy** |
 | Delta Sharing | **OpenSharing** |

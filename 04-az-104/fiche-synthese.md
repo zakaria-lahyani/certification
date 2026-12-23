@@ -8,10 +8,10 @@
 
 | Topic | Le principe | L'image à retenir |
 |---|---|---|
-| [1. Identités et gouvernance](topics/01-identites-gouvernance.md) | Entra ID dit qui est qui, RBAC qui peut faire quoi et où, Policy et locks ce qui est permis, budgets ce que ça coûte. | Un immeuble de bureaux : Entra ID est l'accueil qui délivre les badges, RBAC les droits par étage (ils descendent), Policy le règlement intérieur, le lock un scellé que même le directeur doit retirer, le budget un compteur qui sonne mais ne coupe jamais le courant. |
+| [1. Identités et gouvernance](topics/01-identites-gouvernance.md) | Entra ID dit qui est qui, RBAC qui peut faire quoi et où, Policy et locks ce qui est permis, budgets ce que ça coûte. | Un immeuble de bureaux : Entra ID est l'accueil qui délivre les badges, RBAC les droits par étage (ils descendent), Policy le règlement intérieur, le lock un scellé sur le mobilier (CanNotDelete = modifier mais pas jeter, ReadOnly = ne rien toucher) que même le directeur doit retirer, le plan de données continuant, le budget un compteur qui sonne mais ne coupe jamais le courant. |
 | [2. Stockage](topics/02-stockage.md) | Un compte de stockage se règle sur trois axes : qui entre (réseau, identité, SAS), combien de copies (redondance), combien de temps garder (niveaux, protection). | Un immeuble de coffres : le pare-feu est le portier (il regarde l'adresse, pas le badge), la clé du compte le passe-partout, le SAS un badge visiteur daté ; les copies sont rangées dans la même pièce (LRS), dans trois bâtiments du quartier (ZRS) ou dans une autre ville (GRS). |
-| [3. Compute](topics/03-compute.md) | Prendre le service le moins cher qui coche toutes les exigences, et savoir ce qui se modifie après création ou impose de recréer. | Un hôtel : ARM/Bicep est le bon de réservation, la VM une maison qu'on entretient soi-même, ACI une chambre louée pour une nuit, Container Apps des chambres qui ouvrent selon l'affluence, App Service une suite dont la gamme fixe les services inclus. |
-| [4. Réseau virtuel](topics/04-reseau.md) | Chaque paquet suit trois décisions : le **DNS** choisit l'IP, la **route** choisit le chemin, le **NSG** autorise ou refuse le passage. | Le VNet est une ville privée : les sous-réseaux sont ses quartiers, les UDR des panneaux de déviation, les NSG des vigiles (porte du quartier puis de l'appartement), le peering un pont qui ne mène pas plus loin. |
+| [3. Compute](topics/03-compute.md) | Prendre le service le moins cher qui coche toutes les exigences, et savoir ce qui se modifie après création ou impose de recréer. | Un hôtel : ARM/Bicep est le bon de réservation, la VM une maison qu'on entretient soi-même, le VMSS un lotissement, ACI une chambre louée telle quelle à la seconde, Container Apps des chambres qui ouvrent quand des clients arrivent, App Service une suite dont la gamme fixe les services inclus, ACR la bagagerie. |
+| [4. Réseau virtuel](topics/04-reseau.md) | Chaque paquet suit trois décisions : le **DNS** choisit l'IP, la **route** choisit le chemin, le **NSG** autorise ou refuse le passage. | Le VNet est une ville privée : les sous-réseaux sont ses quartiers, les UDR des déviations, les NSG des vigiles (en entrant, quartier puis appartement ; en sortant, l'inverse), le peering un pont jamais plus loin que la ville d'en face. |
 | [5. Monitoring et sauvegarde](topics/05-monitoring-sauvegarde.md) | Surveiller, c'est savoir et être prévenu (métriques, logs, alertes) ; protéger, c'est revenir en arrière (Backup) ou continuer ailleurs (Site Recovery). | Azure Monitor est le tableau de bord et l'alarme de la voiture, Azure Backup l'assurance qui la répare, Site Recovery la voiture de remplacement garée dans une autre ville. |
 
 ## Les réflexes « si la question dit X → réponds Y »
@@ -38,7 +38,8 @@
 | Signaler une ressource liée manquante | **AuditIfNotExists** (Audit = propriété de la ressource elle-même) |
 | Ordre d'évaluation des effets | **D-AM-D-A** : Disabled → Append/Modify → Deny → Audit, puis AINE/DINE après la réponse du resource provider |
 | Empêcher la suppression d'une ressource critique | Lock **CanNotDelete** (bloque aussi la suppression du RG) |
-| ReadOnly sur un compte de stockage | Bloque **listKeys**, start/restart VM, scale, move (les POST du plan de contrôle) ; **pas** l'écriture de blobs avec Entra |
+| ReadOnly sur un compte de stockage | Bloque **listKeys** (donc l'accès par clé) et toute modification du compte ; **pas** l'écriture de blobs avec Entra |
+| ReadOnly sur un RG | S'applique à toutes ses ressources : bloque aussi start/restart des VM, scale, move (les POST du plan de contrôle) |
 | Déplacer une ressource vers un autre RG ou abonnement | Nouvel **ID**, même **région**, attributions de rôle **perdues** ; même tenant uniquement |
 | Être prévenu d'un dépassement de coût | **Budget** + alertes, avec un action group pour automatiser ; un budget n'arrête rien seul |
 | Lock ou tag sur un management group | **Impossible** |
@@ -85,10 +86,10 @@
 | Microservices qui scalent à zéro sur événements | **Container Apps** (règles KEDA ; les règles CPU et mémoire ne descendent pas à 0) |
 | Geo-replication ou private endpoint ACR | ACR **Premium** ; en production, **AcrPull** via managed identity, pas le compte admin |
 | Slots ou autoscale App Service | **Standard** minimum |
-| TLS, VNet integration, backup App Service | **Basic** suffit (sauvegarde custom : 2 h minimum entre deux, 12 par jour, tous niveaux) |
+| TLS, VNet integration, private endpoint, backup App Service | **Basic** suffit (sauvegarde custom : 2 h minimum entre deux, 12 par jour, tous niveaux) |
 | App joignable en privé | **Private endpoint** (la VNet integration est **sortante**) |
 | Domaine personnalisé | CNAME pour `www`, **A** pour l'apex, TXT `asuid` pour prouver ; pas en Free |
-| Swap de slots | Le code et les settings non cochés partent ; domaine, liaisons TLS, scale, VNet integration et settings *sticky* restent |
+| Swap de slots | Le code et les settings non cochés partent ; domaine, liaisons TLS, scale, identités managées, VNet integration et settings *sticky* restent |
 
 ### Réseau (15–20 %)
 | La question dit… | Réponse attendue |
@@ -101,7 +102,7 @@
 | Grouper des VM dans une règle NSG | **ASG** (toutes les NIC dans le même VNet) ; jusqu'à **10 ASG** en source ou en destination d'une règle |
 | Choix de la route | **Préfixe le plus long**, puis UDR > BGP > système |
 | Route table | Associée au **sous-réseau**, jamais à la NIC ; une seule par sous-réseau |
-| Forcer le trafic vers une NVA | UDR, next hop **Virtual appliance** + IP forwarding sur la NIC de la NVA |
+| Forcer le trafic vers une NVA | UDR, next hop **Virtual appliance** + IP forwarding sur la NIC de la NVA **et** dans son OS |
 | Accès depuis on-prem ou un VNet appairé vers un PaaS | **Private endpoint** + zone `privatelink.*` liée au VNet qui résout |
 | Le nom résout encore vers l'IP publique | Zone DNS privée **non liée** au VNet |
 | Serveurs DNS du VNet changés, VM pas à jour | **Renouveler le bail DHCP** (ou redémarrer) ; DNS Azure par défaut = un seul VNet |
@@ -122,7 +123,7 @@
 | Qui a supprimé la ressource ? | **Activity log** (alerte activity log ou table `AzureActivity`) |
 | Logs de lecture des blobs | **Diagnostic setting** obligatoire : rien n'est collecté d'office |
 | Destination Storage ou Event Hubs | Dans la **même région** que la ressource |
-| Alerte qui se résout seule | **Metric alert** (stateful) ; l'activity log alert est stateless |
+| Alerte qui se résout seule | **Metric alert** (stateful), ou log search alert avec *Automatically resolve alerts* ; l'activity log alert est stateless |
 | VM muette (plus de heartbeat) | Seuil de silence **15 min** ; dans une log search alert, une **fenêtre d'évaluation plus longue que le seuil** (sinon la VM sort des résultats et rien ne se déclenche) ; Microsoft recommande une metric alert sur Heartbeat |
 | Faire taire les alertes pendant une maintenance | **Alert processing rule** (suppression) ; l'alerte reste visible |
 | Envoyer les alertes intégrées de sauvegarde vers un action group | **Alert processing rule** *Apply action groups* |
@@ -342,7 +343,7 @@
 **KQL** : `Heartbeat | summarize LastSeen = max(TimeGenerated) by Computer | where LastSeen < ago(15m)` (VM silencieuses depuis 15 min) · `Perf | where CounterName == "% Processor Time" | summarize avg(CounterValue) by bin(TimeGenerated, 5m), Computer` · `AzureActivity | where OperationNameValue endswith "DELETE"`.
 
 ## Les pièges qui reviennent
-- **Contributor pour attribuer des rôles ou poser un lock** : non, c'est Owner ou UAA.
+- **Contributor pour attribuer des rôles, poser un lock ou affecter une policy** : non, c'est Owner ou UAA (ou Resource Policy Contributor pour les policies).
 - **Rôle Azure pour une tâche Entra** (mots de passe, licences, groupes), ou l'inverse.
 - **Policy Deny pour corriger l'existant** : non, Modify ou DINE + remediation.
 - **GRS quand on veut lire le secondaire** : non, RA-GRS.

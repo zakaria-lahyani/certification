@@ -4,7 +4,7 @@
 ## L'essentiel en 5 lignes
 - **Principe** : chaque dev travaille sur **sa branche** dans **son** Git folder ; la prod est un Git folder que **seule l'automatisation** met à jour.
 - Trois flux : **User** (clone perso, branche de feature, push), **Merge** (**PR chez le provider Git**), **Admin** (Git folder de prod, SP).
-- Git folder de prod : **Can Run** pour les utilisateurs, mis à jour par `databricks repos update <chemin> --branch main` (ou `--tag`) depuis la CI.
+- Git folder de prod : **Can Run** pour les utilisateurs, mis à jour par `databricks repos update <chemin> --branch main` (ou `--tag`) depuis la CI, dont le SP a **Can Manage** (pull et changement de branche = CAN MANAGE).
 - Databricks **recommande les bundles** : le Git folder de prod ne pousse que du **code**, pas les jobs ni les pipelines.
 - Job à **source Git** : snapshot du commit au début du run, **même commit pour toutes les tâches**. Protocole **HTTPS** seulement.
 
@@ -58,7 +58,8 @@
 | Qui | Droit |
 |---|---|
 | Utilisateurs du projet qui lancent les workflows | **Can Run** |
-| SP qui exécute l'automatisation sur le dossier | **Can Run** (et droits de mise à jour) |
+| SP qui exécute seulement des jobs depuis le dossier | **Can Run** |
+| SP de la CI qui met à jour le dossier (pull, changement de branche ou de tag) | **Can Manage** (pull/push et changement de branche exigent CAN MANAGE) |
 | Tous les utilisateurs du workspace (découverte) | **Can View** (optionnel) |
 | Édition | **Admins et SP seulement** |
 

@@ -106,7 +106,7 @@ mindmap
 <a id="topic-03"></a>
 ## 03 · Data Transformation and Modeling
 
-> **Le principe** : transformer bronze en silver puis gold en choisissant la bonne opération (nettoyer, joindre, dédoublonner, agréger) et le bon objet de stockage.
+> **Le principe** : silver = typer, nettoyer et dédoublonner par clé (`row_number`) ; gold = choisir quand le calcul a lieu (view, MV, ST ou table) ; toujours vérifier la sémantique par défaut de l'opération.
 
 ```mermaid
 mindmap
@@ -285,7 +285,7 @@ mindmap
 <a id="topic-07"></a>
 ## 07 · Governance and Security
 
-> **Le principe** : Unity Catalog range chaque donnée sous `catalog.schema.objet` ; on y accède par des droits accordés de haut en bas, puis filtrés ou masqués, jamais refusés.
+> **Le principe** : Unity Catalog range chaque donnée sous `catalog.schema.objet` ; les GRANT sont additifs et hérités vers le bas, il n'existe pas de DENY : ce qui n'est pas accordé est refusé ; filtres et masques réduisent ensuite ce qu'on voit.
 
 ```mermaid
 mindmap

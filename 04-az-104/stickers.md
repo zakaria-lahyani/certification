@@ -41,7 +41,7 @@ mindmap
 ```
 
 **À ne pas oublier**
-- **Contributor** ne peut ni attribuer de rôles ni poser de lock : il faut **Owner** ou **UAA** (RBAC Administrator pour les rôles seulement).
+- Rôles, locks et policies : **Owner** ou **UAA**, jamais **Contributor** (RBAC Administrator : rôles ; Resource Policy Contributor : policies).
 - Group-based licensing **ignore les groupes imbriqués** ; une attribution directe sans **usage location** échoue.
 - SSPR : **un seul groupe** dans le portail ; admins en **two-gate** : 2 méthodes, **pas de questions de sécurité**.
 - Un **CanNotDelete** sur une ressource bloque la suppression de **tout son RG** ; ReadOnly bloque `listKeys`, pas les données.

@@ -205,6 +205,8 @@ Exemple Usage : 50 000 vCPU-heures prévues, 46 000 consommées → (50 000 − 
 | Page **Maturity Model** (exemples illustratifs) | < 20 % | < 10 % | < 5 % |
 | Page **Budgeting** actuelle : écart **budget** vs réel | 20 % | 15 % | 12 % |
 
+> **Règle unique** : Maturity Model ou 10 % dans les options → **20 / 10 / 5** ; ancienne page Forecasting ou Budgeting → **20 / 15 / 12**.
+
 ## Tableaux de comparaison / de décision
 
 | | Forecast | Budget |
@@ -223,7 +225,7 @@ Exemple Usage : 50 000 vCPU-heures prévues, 46 000 consommées → (50 000 − 
 | Donnée à privilégier | **Amortie et ajustée des remises** |
 
 ## Pièges d'examen
-- « Le Forecasting impose 20/15/12 % » → **piège de version** : chiffres de l'**ancienne** page ; aujourd'hui 20/15/12 est sur la page **Budgeting** (budget vs réel). Si une question les attribue au forecasting, la réponse attendue reste 20/15/12.
+- « Le Forecasting impose 20/15/12 % » → **piège de version** : chiffres de l'**ancienne** page ; aujourd'hui 20/15/12 est sur la page **Budgeting** (budget vs réel). Règle : Maturity Model ou 10 % dans les options → 20/10/5 ; ancienne page Forecasting ou Budgeting → 20/15/12.
 - Diviser l'écart par le **réel** → faux : on divise par la **prévision**.
 - « Prévoir sur le coût facturé brut » → à éviter : données **amorties et ajustées des remises**.
 - « Une prévision trend-based capte une campagne marketing » → **faux** : il faut un **driver-based**.

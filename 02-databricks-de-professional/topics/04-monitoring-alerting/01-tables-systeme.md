@@ -4,7 +4,7 @@
 ## L'essentiel en 5 lignes
 - Les tables système sont la mémoire gouvernée du compte : du SQL sur coûts, audit, runs et requêtes, mais jamais du temps réel.
 - Par défaut, seuls les **account admins** les lisent ; un metastore admin seul, non. On partage avec `USE CATALOG`, `USE SCHEMA` et `SELECT`.
-- Latence typique : billing sous **12 h**, `lakeflow.*`, `query.history` et `warehouse_events` sous **1 h**, `pipeline_events` sous **5 min**.
+- Latence typique : billing sous **12 h**, `lakeflow.*`, `query.history`, `compute.*`, `warehouse_events` et `alert_evaluation_history` sous **1 h**, `pipeline_events` sous **5 min**.
 - Rétention **395 jours** pour la plupart ; **indéfinie** pour billing, `list_prices`, `compute.clusters`, `node_types` et `lakeflow.pipelines`.
 - Trois réflexes de requête : toujours **`SUM`**, prendre la **dernière version** des tables SCD2, filtrer sur la **colonne date** (`usage_date`, `event_date`).
 

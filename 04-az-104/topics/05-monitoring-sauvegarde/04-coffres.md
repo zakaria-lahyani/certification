@@ -8,7 +8,7 @@
 - Le coffre de sauvegarde vit **dans la région des données** ; sa redondance (**GRS** par défaut, LRS, ZRS) se fige dès la première sauvegarde.
 - La stratégie fixe fréquence et rétention : **Standard** = une sauvegarde par jour ; **Enhanced** = jusqu'à toutes les 4 h, snapshots jusqu'à 30 jours.
 - **Enhanced obligatoire** pour Premium SSD v2 et Ultra Disk ; Trusted Launch : Enhanced, ou Standard uniquement via CLI, PowerShell ou API récents.
-- **Soft delete** toujours actif (14 jours gratuits, jusqu'à 180) ; **immutable vault** et **MUA** bloquent les suppressions malveillantes.
+- **Soft delete** imposé, non désactivable (14 jours gratuits, jusqu'à 180), sur les données vaultées et les snapshots (VM, disques) ; absent des operational backups de blobs et d'Azure Files ; **immutable vault** et **MUA** bloquent les suppressions malveillantes.
 
 ## Recovery Services vault
 
@@ -128,7 +128,7 @@ az dataprotection backup-vault create -g rg-bkp -v bv-prod \
 |---|---|---|
 | Fréquence | 1 par jour (ou hebdomadaire) | **Hourly** (toutes les 4, 6, 8, 12 ou 24 h), daily, weekly |
 | Instant restore (snapshots locaux) | 1 à 5 jours, **2 par défaut** ; 5 fixes en hebdomadaire | 1 à **30 jours**, **7 par défaut** |
-| Première sauvegarde | Incrémentielle | Complète |
+| Première sauvegarde | Incrémentielle : les snapshots instant restore (blob snapshots) ne stockent que les pages modifiées, donc pas de point complet si le disque d'origine est perdu | Complète : le premier snapshot (snapshot de disque managé) copie tout le disque, les suivants sont incrémentiels ; d'où un coût de snapshot plus élevé |
 | Premium SSD v2, Ultra Disk | **Non** | **Oui** (obligatoire) |
 | Trusted Launch | Seulement via CLI ≥ 2.73, PowerShell Az ≥ 14 ou API REST ≥ 2025-01-01 (pas le portail) | **Oui** (portail compris) |
 | Snapshots ZRS, crash-consistent multidisque | Non | Oui |
@@ -200,9 +200,9 @@ az backup vault backup-properties set -g rg-bkp -n rsv-prod --soft-delete-durati
 
 | État | Signification | Réversible ? |
 |---|---|---|
-| **Disabled** | Pas d'immutabilité | — |
-| **Enabled** | Opérations destructrices bloquées | Oui |
-| **Enabled and locked** | WORM : opérations bloquées définitivement | **Non** |
+| **Disabled** (CLI `Disabled`) | Pas d'immutabilité | — |
+| **Enabled** (CLI `Unlocked`) | Opérations destructrices bloquées | Oui |
+| **Enabled and locked** (CLI `Locked`) | WORM : opérations bloquées définitivement | **Non** |
 
 - Opérations bloquées : **stop protection with delete data**, réduction de la rétention, passage à une stratégie de rétention plus courte.
 - Disponible sur **RSV et Backup vault** ; ne couvre pas les operational backups (blobs, files snapshot, disques).

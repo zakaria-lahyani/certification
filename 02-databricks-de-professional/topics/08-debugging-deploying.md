@@ -20,6 +20,7 @@
 | Cluster qui ne démarre pas, init script suspect | **Event log** + logs d'init livrés (log delivery configurée **avant**) |
 | OOM du driver après `collect()` / `toPandas()` | Rester distribué (pas plus de workers) |
 | `PERMISSION_DENIED` en job, pas en interactif | `GRANT` à l'identité **`run_as`** (souvent un SP) |
+| `ModuleNotFoundError` en job, pas en interactif | Déclarer et épingler la librairie de la **tâche** (`libraries`) ou dans l'**environment** serverless (`environment_key` + `dependencies`) |
 | Clés de `groupBy` d'un stream modifiées | **Nouveau checkpoint** + backfill |
 | `ConcurrentAppendException` sur deux `MERGE` | Prédicat de partition **disjoint** |
 | Dernière tâche en échec à cause d'un paramètre | **Repair run** + surcharge du job parameter |
@@ -28,6 +29,7 @@
 | Job créé dans l'UI, à passer en bundle | `generate` → `bind` → `plan` → `deploy` |
 | Seulement pousser des notebooks en prod | Git folder de prod en **Can Run**, `repos update` par la CI |
 | Jobs + pipelines + code sur dev / staging / prod | **Bundle** avec un target par workspace |
+| Job déployé par bundle qui ne se déclenche jamais à l'heure | Target en `mode: development` (schedules en pause) : déployer en **`mode: production`** |
 
 ## Fiches détaillées par sujet
 - [Diagnostic](08-debugging-deploying/01-diagnostic.md) — quel outil pour quel symptôme : Spark UI (skew, spill, executors), driver logs, event log du compute, log delivery, query profile, tables système, event log du pipeline
@@ -150,7 +152,7 @@ Rappels (fiche Associate) : `bundle` / `include` / `variables` / `resources` / `
 | **Merge** | Dev + relecteurs | PR **chez le provider Git**, merge dans la branche de déploiement |
 | **Admin** | Admin | **Git folder de prod** hors des dossiers utilisateurs (ex. `/Workspace/Production/sales_etl`), avec un **SP** qui a un Git credential |
 
-- Git folder de prod : **Can Run** pour les utilisateurs et le SP, *Can View* optionnel. Seuls admins et SP le modifient.
+- Git folder de prod : **Can Run** pour les utilisateurs (et un SP qui ne fait qu'exécuter), *Can View* optionnel. Le **SP de la CI** qui lance `repos update` a **Can Manage** (pull et changement de branche = CAN MANAGE). Seuls admins et SP le modifient.
 - Mise à jour **par automatisation** : `databricks repos update /Workspace/Production/sales_etl --branch main` (ou `--tag v1.4.0`) depuis la CI, ou job SDK `w.repos.update(repo_id, branch="main")`.
 - **Job à source Git** (`git_source` + **un seul** de branche / tag / commit) : snapshot au début du run, **même commit pour toutes les tâches**.
 - **Recommandation Databricks** : **bundles** pour la CI/CD. Le Git folder de prod suffit pour **seulement pousser du code**.
@@ -225,16 +227,21 @@ mindmap
 | Chiffre | Ce que c'est | Pour s'en souvenir |
 |---|---|---|
 | 60 jours | Rétention de l'event log du compute et de l'UI des runs | Deux mois de mémoire courte |
+| 395 jours | Rétention de `system.lakeflow.*` | Un an et un mois |
+| < 1 heure | Latence typique des tables système ; une ligne de timeline couvre au plus 1 h | |
+| Max ≥ 1,5 × p75 | Seuil de skew dans *Summary Metrics* | Max dépasse le 75e percentile de 50 % |
+| 2 tâches | Minimum pour un repair | Sinon Run now |
+| 2e réparation | `latest_repair_id` devient obligatoire | « Re: Re: » |
+
+#### Autres chiffres (approfondissement)
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
 | 10 000 lignes | Export CSV / Excel de l'event log | |
 | 30 jours | Compute terminé supprimé après sa terminaison (sauf épinglé, **100** max) | |
 | 5 minutes | Fréquence de la cluster log delivery (archivage horaire) | |
 | 1 minute | Collecte des Metrics du compute | |
-| 395 jours | Rétention de `system.lakeflow.*` | Un an et un mois |
-| < 1 heure | Latence typique des tables système ; une ligne de timeline couvre au plus 1 h | |
-| Max ≥ 1,5 × p75 | Seuil de skew dans *Summary Metrics* | Max dépasse le 75e percentile de 50 % |
 | DBR 14.3 LTS | Minimum pour la row-level concurrency | |
-| 2 tâches | Minimum pour un repair | Sinon Run now |
-| 2e réparation | `latest_repair_id` devient obligatoire | « Re: Re: » |
 | 20 min | Timeout par défaut de `jobs repair-run` / `run-now` | |
 | CLI 1.20.0 | Moteur Terraform des bundles retiré (épingler 1.19 pour le garder) | |
 | 1 GB / 2 GB / 4 GB | Branche de travail Git folder / mémoire / écritures disque par opération Git | |
@@ -445,7 +452,7 @@ databricks bundle run sales_job --params run_date=15/01/2027
    databricks repos get /Workspace/Shared/prod/sales_etl      # head_commit_id mis à jour
    databricks repos update /Workspace/Shared/prod/sales_etl --tag v1.0.0
    ```
-   👉 Attendu : le Git folder suit la branche puis le tag (HEAD détachée). Dans la vraie vie, c'est le SP de la CI qui lance `repos update` après le merge, et les utilisateurs ont **Can Run**.
+   👉 Attendu : le Git folder suit la branche puis le tag (HEAD détachée). Dans la vraie vie, c'est le SP de la CI (**Can Manage** sur le dossier) qui lance `repos update` après le merge, et les utilisateurs ont **Can Run**.
 
 **Étape 13 — Nettoyage (2 min)**
 ```powershell
@@ -615,7 +622,7 @@ resources:
 
 <details><summary>Réponse</summary>
 
-**B.** Le Git folder de prod est mis à jour **uniquement par l'automatisation** (CI ou job SDK `w.repos.update`) avec un SP qui a un Git credential. Les utilisateurs ont Can Run.
+**B.** Le Git folder de prod est mis à jour **uniquement par l'automatisation** (CI ou job SDK `w.repos.update`) avec un SP qui a un Git credential et **Can Manage** sur le dossier (pull = CAN MANAGE). Les utilisateurs ont Can Run.
 - A : une mise à jour manuelle par les utilisateurs est justement ce qu'il faut éviter.
 - C : Can Manage permet des modifications manuelles en prod.
 - D : un import depuis des postes perso n'est pas reproductible et contourne Git.

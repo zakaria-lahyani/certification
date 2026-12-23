@@ -3,8 +3,8 @@
 
 ## Le principe
 - **En une phrase :** montrer que chaque euro technologique produit la valeur attendue : on estime, prévoit et budgète la dépense, puis on la rapporte à la valeur.
-- **L'image à retenir :** un voyage en voiture. L'estimation compare les itinéraires, la prévision calcule l'essence du trajet choisi, le budget est l'argent confié au conducteur avec une roue de secours (le holdback), et la consommation aux 100 km (le coût unitaire) dit si l'on conduit bien, même quand le plein coûte plus cher parce qu'on roule plus loin.
-- **La question à se poser à l'examen :** « L'énoncé parle-t-il d'options pas encore choisies, du travail déjà prévu, d'un engagement de financement ou de la valeur obtenue par euro ? » Puis, pour un calcul : « Est-ce que je divise bien par la référence (prévision, budget, unité) ? »
+- **L'image à retenir :** un voyage en voiture. Comparer les itinéraires = **estimer** ; calculer l'essence du trajet choisi = **prévoir** ; l'argent confié au conducteur + la roue de secours = **budget + holdback** ; les litres aux 100 km = **coût unitaire** (le plein peut coûter plus cher si l'on roule plus loin, sans que l'on conduise mal).
+- **La question à se poser à l'examen :** « De quoi parle l'énoncé ? » Options pas encore choisies → **Planning & Estimating** ; travail déjà décidé → **Forecasting** ; enveloppe de financement → **Budgeting** ; valeur par unité → **Unit Economics**. Puis, pour un calcul : « Est-ce que je divise bien par la référence (prévision, budget, unité) ? »
 
 ### Arbre de décision
 
@@ -48,8 +48,8 @@
 | Forecasting | **Forecasting** (inchangé) | 2024 | Confirmé |
 | Budget Management | **Budgeting** | 2024 | Confirmé (lien « former Budget Management page ») |
 | Measuring Unit Costs | **Unit Economics** | 2024 | Confirmé (lien « measure-unit-costs ») |
-| *(pas d'ancien nom)* | **Planning & Estimating** | — | Absente des listes d'avant 2024, présente en 2025 et 2026, non renommée en 2026 |
-| Benchmarking | **KPIs & Benchmarking** (« KPI & Benchmarking ») | 2026 | Confirmé (changements 2026) |
+| *(pas d'ancien nom)* | **Planning & Estimating** | 2024 (à vérifier) | Apparue avec le framework 2024, qui annonce 7 nouvelles capabilities (liste en image seulement) ; absente des listes d'avant 2024, présente en 2025 et 2026, non renommée en 2026 |
+| Benchmarking | **KPIs & Benchmarking** (nom officiel ; on lit parfois « KPI & Benchmarking ») | 2026 | Confirmé (changements 2026) |
 
 > Les anciennes pages donnaient des **seuils chiffrés différents** (voir « Chiffres à connaître »). Si une question cite un ancien nom, réponds avec la logique de la capability correspondante.
 
@@ -101,7 +101,7 @@ Règle officielle : le **budget** = l'engagement de l'organisation à financer l
 - Maturité : Crawl = une catégorie, coûts techniques → Walk = **fully loaded costs et TCO** → Run = chaque scope a ses unit metrics gouvernées. Succès = de **meilleures décisions**. Détail : [fiche](04-quantify-business-value/05-unit-economics.md).
 
 ### Savings vs Avoidance
-- **Savings / run rate reduction** : la dépense existante baisse après une action directe (rightsizing, arrêt, remises). **Cost avoidance** : dépense future évitée, *not a reduction from the existing run rate*.
+- **Savings** au sens strict du glossaire = dépense **sous le budget**. Pour **classer une action**, l'examen oppose **run rate reduction** (la dépense existante baisse après une action directe : rightsizing, arrêt, remises) et **cost avoidance** : dépense future évitée, *not a reduction from the existing run rate*.
 - Avoidance crédible : **baseline contrefactuelle documentée**, hypothèses de demande stables, preuve de l'intervention, **horizon de temps**, **validation après coup**. Détail : [fiche](04-quantify-business-value/06-savings-vs-avoidance.md).
 
 ### Termes finance et coûts (terminologie officielle)
@@ -187,10 +187,7 @@ mindmap
 |---|---|---|
 | 20 / 15 / 12 % | Écart max **budget vs réel** en Crawl / Walk / Run (page Budgeting actuelle) | On resserre de 5 points, puis de 3 |
 | Aucun | Seuil d'écart de la page **Forecasting actuelle** : chaque organisation fixe le sien (Product et Leadership) | |
-| 20 / 15 / 12 % | **Ancienne** page Forecasting : écart max prévision vs réel. Si une question les attribue au forecasting, la réponse attendue reste 20/15/12 | Mêmes chiffres, ancienne page |
 | < 20 / < 10 / < 5 % | Page **Maturity Model** : exemple illustratif d'écart prévision vs réel | On divise par deux à chaque niveau |
-| 5 % | **Ancienne** page Budget Management : en Run, on reste dans les 5 % du budget | |
-| ≥ 80 % / ≥ 90 % | **Ancienne** page Forecasting : part de coût alloué visée en Crawl / Run | |
 | 5 | Capabilities du domaine, chacune avec **3** blocs d'activités | |
 | 5 | Étapes de l'escalade d'un dépassement (alerte → optimisation → holdback → niveau supérieur ou Finance → Leadership) | |
 | 5 | Exigences d'une avoidance crédible (baseline, demande, preuve, horizon, validation) | |
@@ -201,6 +198,16 @@ mindmap
 | 150 % | AI Initiative ROI officiel : (50 000 − 20 000) ÷ 20 000 × 100 | |
 | 2024 / 2026 | 2024 : fusion de deux domaines en Quantify Business Value ; 2026 : Benchmarking → KPIs & Benchmarking | |
 
+> **Règle unique pour un écart de prévision** : si la question cite le **Maturity Model** ou si **10 %** figure dans les options → **20 / 10 / 5**. Si elle cite l'**ancienne page Forecasting** ou la page **Budgeting** → **20 / 15 / 12**.
+
+#### Anciennes séries (approfondissement)
+
+| Chiffre | Ce que c'était |
+|---|---|
+| 20 / 15 / 12 % | **Ancienne** page Forecasting : écart max prévision vs réel (mêmes chiffres que l'actuelle page Budgeting) |
+| 5 % | **Ancienne** page Budget Management : en Run, on reste dans les 5 % du budget |
+| ≥ 80 % / ≥ 90 % | **Ancienne** page Forecasting : part de coût alloué visée en Crawl / Run |
+
 ## Pièges d'examen
 - « Le budget et la prévision, c'est pareil » → **faux** : la prévision est la promesse des propriétaires ; le budget est l'engagement de financement, construit à partir des prévisions.
 - « Un écart favorable au budget est toujours une bonne nouvelle » → **faux** : un fort favorable signale un budget mal estimé et des fonds immobilisés.
@@ -208,7 +215,7 @@ mindmap
 - « Le budget annuel fixe est la cible » → **faux** : Run = **trimestriel glissant** ; Walk = hybride.
 - « En Run, on rapproche budget et réel en fin de mois » → **faux** : on agit **avant** le dépassement avec des seuils temps réel.
 - « Compter l'évitement comme des économies » → **faux** : avoidance ≠ réduction du run rate ; exige une baseline documentée.
-- « Le Forecasting impose 20/15/12 % » → **piège de version** : c'était l'**ancienne** page Forecasting ; aujourd'hui, 20/15/12 est sur la page **Budgeting** (budget vs réel) et Forecasting laisse chaque organisation fixer son seuil. Si la question cite ces chiffres pour la prévision, c'est l'ancienne version : la réponse attendue reste 20/15/12.
+- « Le Forecasting impose 20/15/12 % » → **piège de version** : c'était l'**ancienne** page Forecasting ; aujourd'hui, 20/15/12 est sur la page **Budgeting** (budget vs réel) et Forecasting laisse chaque organisation fixer son seuil. Règle : Maturity Model ou 10 % dans les options → 20/10/5 ; ancienne page Forecasting ou Budgeting → 20/15/12.
 - « Le benchmarking externe suffit pour juger la valeur » → **faux** : un input parmi d'autres, avec données sensibles protégées.
 - « Attendre des données parfaites avant de définir des KPIs » → **faux** : affiner en continu.
 - « Prévoir sur le coût facturé brut » → à éviter : données **amorties et ajustées des remises**.

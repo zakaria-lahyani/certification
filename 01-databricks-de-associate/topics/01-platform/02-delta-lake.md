@@ -276,7 +276,7 @@ CREATE TABLE main.dev.orders_test SHALLOW CLONE main.silver.orders VERSION AS OF
 
 ## Pièges d'examen
 - `VACUUM` supprime le **log** → faux, il supprime des **fichiers de données**.
-- `VACUUM` sans conséquence → faux : time travel impossible vers les versions dont les fichiers ont plus de 7 jours.
+- `VACUUM` sans conséquence → faux : time travel impossible vers les versions dont les fichiers ont été retirés de la table depuis plus de 7 jours.
 - Le log est conservé 7 jours → faux : **30 jours** ; c'est la rétention des fichiers supprimés qui est de 7 jours.
 - `RESTORE` efface les versions postérieures → faux, il **ajoute** un commit.
 - `RESTORE` est transparent pour un stream aval → faux : `dataChange = true`, retraitement/doublons possibles.

@@ -5,7 +5,7 @@
 
 ## Le principe
 - **En une phrase :** prendre le service le moins cher qui coche toutes les exigences, et savoir ce qui se modifie après création ou impose de recréer.
-- **L'image à retenir :** un hôtel. ARM/Bicep est le bon de réservation ; la VM, une maison qu'on entretient soi-même ; ACI, une chambre louée pour une nuit ; Container Apps, des chambres qui ouvrent selon l'affluence et ferment toutes la nuit ; App Service, une suite dont la gamme (Basic, Standard, Premium) fixe les services inclus.
+- **L'image à retenir :** un hôtel. ARM/Bicep est le bon de réservation ; la VM, une maison qu'on entretient soi-même ; le VMSS, un lotissement de maisons identiques qui grandit ou rétrécit selon la demande ; ACI, une chambre louée telle quelle, facturée à la seconde ; Container Apps, des chambres qui ouvrent quand des clients arrivent et ferment toutes quand il n'y a personne ; App Service, une suite dont la gamme (Basic, Standard, Premium) fixe les services inclus ; ACR, la bagagerie où l'on dépose les images.
 - **La question à se poser à l'examen :** quel est le niveau ou le service **minimal** qui coche **toutes** les exigences, et l'action demandée impose-t-elle de recréer, de désallouer ou de redémarrer ?
 
 ### Arbre de décision
@@ -19,13 +19,18 @@
 | Survivre à la perte d'un datacenter | **zones** ou VMSS réparti sur zones (99,99 %) |
 | Changer la région d'une VM | **Azure Resource Mover** (Move ne change pas la région) |
 | Taille absente de la liste de resize | **désallouer** puis redimensionner (autre cluster possible) |
-| Plus de 80 000 IOPS / jusqu'à 80 000 réglables à chaud | **Ultra** / **Premium SSD v2** (jamais en disque OS) |
+| Plus de 80 000 IOPS | **Ultra** (jamais en disque OS) |
+| Jusqu'à 80 000 IOPS réglables à chaud | **Premium SSD v2** (jamais en disque OS) |
 | Autoscale, tailles mélangées, Spot, VM existante | **VMSS Flexible** (VM standard, mode figé) |
 | Job batch relancé seulement en cas d'erreur | ACI `--restart-policy OnFailure` (défaut : Always) |
 | Zéro instance quand la file est vide | **Container Apps**, min 0 + règle KEDA (ACI sans autoscale) |
 | Registre dans plusieurs régions ou derrière un private endpoint | ACR **Premium** (seule SKU qui le permet) |
-| Slots ou autoscale / TLS, VNet integration, backup | **Standard** / **Basic** (moins cher qui suffit) |
+| Slots de déploiement ou autoscale | **Standard** (le moins cher qui suffit) |
+| Certificat TLS, VNet integration, private endpoint ou backup | **Basic** (le moins cher qui suffit) |
 | Joindre l'app web par une IP privée | **private endpoint** (VNet integration = sortant) |
+| Survivre à une panne de rack ou à une maintenance, sans zones | **availability set** (fault et update domains, 99,95 %, à la création) |
+| Changer une VM de RG ou d'abonnement | **Move** (même région, même tenant, nouvel ID) |
+| Domaine racine `contoso.com` sur App Service | Enregistrement **A** vers l'IP de l'app + **TXT `asuid`** (pas de CNAME à l'apex) |
 
 ## Fiches détaillées par sujet
 - [ARM et Bicep](03-compute/01-arm-bicep.md) — lire et modifier un template ou un fichier Bicep, exercices « qu'est-ce qu'il faut changer ? », modes Incremental/Complete, what-if, deployment stacks, export du groupe ou de l'historique, decompile
@@ -39,19 +44,19 @@
 Exemples complets (Bicep et ARM JSON), exercices de modification et limites : [ARM et Bicep](03-compute/01-arm-bicep.md).
 - **Lire** : `parameters` (valeurs fournies), `variables` (valeurs calculées), `resources` (`type`, `apiVersion`, `name`, `location`, `dependsOn`, `copy`, `condition`), `outputs`. En Bicep : `param`, `var`, `resource`, `module`, `output`, `targetScope`, `existing`, `[for ...]`, `if (...)` et les décorateurs `@secure()`, `@allowed`, `@minValue`/`@maxValue`, `@description`.
 - **Modifier** : boucle = `copy` + `copyIndex()` (ARM) ou `[for i in range(0, n): {...}]` (Bicep) ; condition = `"condition"` ou `= if (...)` ; ordre = `dependsOn` en ARM, implicite en Bicep (`plan.id`) ; secret = `securestring` / `@secure()` sans valeur par défaut ; ressource déjà là = `existing`.
-- **Déployer** : `az deployment group|sub|mg|tenant create` ↔ `targetScope` ; `--location` obligatoire hors groupe de ressources ; paramètres par `main.bicepparam` ou JSON ; `what-if` pour prévisualiser (Create, Delete, Modify, NoChange, Ignore).
+- **Déployer** : `az deployment group|sub|mg|tenant create` ↔ `targetScope` ; `--location` obligatoire hors groupe de ressources ; paramètres par `main.bicepparam` ou JSON ; `what-if` pour prévisualiser (Create, Delete, Modify, NoChange, Ignore, NoEffect, Deploy).
 - **Modes** : **Incremental** (défaut) laisse les ressources absentes du template mais réapplique la définition **complète** des ressources présentes. **Complete** supprime les ressources absentes, y compris celles dont la `condition` est fausse ; groupe de ressources seulement, ni portail, ni templates liés ; rien n'est supprimé si le groupe est verrouillé. Microsoft dépréciera Complete au profit des **deployment stacks**.
 - **Exporter** : groupe ou ressources = **état actuel**, JSON ou Bicep, 200 ressources max (`az group export`) ; historique = **template exact** envoyé, JSON seulement (`az deployment group export`).
 - **Convertir** : `az bicep decompile --file main.json` (JSON → Bicep, à relire) ; `az bicep build` (Bicep → JSON).
 
 ### 2. Machines virtuelles
 Options de création, commandes, limites de move et tableaux de disques : [Machines virtuelles](03-compute/02-vm.md).
-- **Créer** : figés à la création : zone ou availability set, image, VNet de la NIC principale, région, **Spot**. Défauts : **Trusted launch** (Gen2), **boot diagnostics** sur compte managé. Spot : 30 s de préavis, aucun SLA, éviction Deallocate par défaut. Custom Script Extension : une exécution, 90 min max.
+- **Créer** : figés à la création : zone ou availability set, image, VNet de la NIC principale, région, **Spot**. Région et zone ne changent ensuite que par **copie** de la VM (Azure Resource Mover), jamais par un *Move*. Défauts : **Trusted launch** (Gen2), **boot diagnostics** sur compte managé. Spot : 30 s de préavis, aucun SLA, éviction Deallocate par défaut. Custom Script Extension : une exécution, 90 min max.
 - **Chiffrer** : SSE est toujours actif (CMK via un *disk encryption set*) mais ne couvre ni disque temporaire ni caches ; **encryption at host** les couvre : enregistrer la feature, désallouer la VM existante, impossible si la VM a eu **ADE**. ADE est retiré le 15/09/2028.
 - **Redimensionner** : la VM **redémarre** ; taille absente de `az vm list-vm-resize-options` → **désallouer**. La désallocation libère l'IP publique dynamique, pas l'IP privée de la NIC.
 - **Déplacer** : *Move* = autre groupe ou abonnement, même tenant, même région, nouvel ID, dépendances déplacées ensemble ; autre région = **Azure Resource Mover** ; autre tenant = impossible.
 - **Disques** : < 6 000 IOPS → Standard SSD ; ≤ 20 000, tailles fixes → Premium SSD ; ≤ 80 000, réglable à chaud → **Premium SSD v2** ; au-delà → **Ultra**. v2 et Ultra : données seulement, pas de cache. Agrandir oui, réduire jamais ; changer de type VM désallouée. Cache : OS **ReadWrite**, données **ReadOnly**, journaux **None**. *Shared disks* (`maxShares`) : cluster, SSD ou Ultra seulement.
-- **Disponibilité** : availability set (fault et update domains, 99,95 %, à la création seulement) ; zones (99,99 %) ; VM seule tout en Premium SSD ou Ultra : 99,9 %. **VMSS Flexible** (recommandé) : VM standard, tailles et Spot mélangés, VM existante attachable, autoscale Azure Monitor avec règles de scale-out **et** de scale-in ; mode d'orchestration figé à la création.
+- **Disponibilité** : availability set (fault et update domains, 99,95 %, à la création seulement) ; zones (99,99 %) ; VM seule tout en Premium SSD ou Ultra : 99,9 %. **VMSS Flexible** (recommandé) : VM standard, tailles et Spot mélangés, VM existante attachable, autoscale Azure Monitor avec règles de scale-out **et** de scale-in ; mode d'orchestration figé à la création ; **pas d'accès sortant par défaut** (prévoir NAT gateway, LB avec outbound rules ou IP publique).
 
 ### 3. Conteneurs
 SKU, rôles, limites, règles de scale et révisions : [Conteneurs](03-compute/03-conteneurs.md).
@@ -80,11 +85,11 @@ Limites par niveau, certificats, sauvegarde, réseau et détail du swap : [App S
 | Isolation réseau complète, 100 instances | **Isolated v2** (ASE v3) |
 
 - **Scale up** = changer de niveau ou de taille ; **scale out** = ajouter des instances ; les deux touchent **toutes les apps du plan**. Descendre de niveau échoue si les apps utilisent une fonction absente du niveau cible (des slots, par exemple).
-- **Domaine** : **CNAME** pour un sous-domaine, **A** pour l'apex, **TXT `asuid`** pour prouver la propriété (pas en Free).
+- **Domaine personnalisé** (impossible en **Free**) : **CNAME** pour un sous-domaine, **A** pour l'apex, **TXT `asuid`** pour prouver la propriété.
 - **Certificats** : managé gratuit (Basic+, renouvelé seul, **pas de wildcard**, non exportable) ; App Service certificate payant ; import Key Vault (rôle *Key Vault Certificate User*, synchronisation sous 24 h) ; PFX. **HTTPS Only**, TLS minimal **1.2** par défaut ; binding SNI ou IP SSL.
 - **Sauvegarde** (Basic+, Basic : slot production seulement) : automatique toutes les heures, 30 jours, 30 Go, non configurable ; custom vers un compte de stockage (SAS) : **2 h minimum, 12 par jour**, **10 Go** dont 4 Go de base liée, quel que soit le niveau. Les bases liées disparaissent le 31/03/2028. Restaurer **arrête** l'app : restaurer dans un slot, puis swap.
 - **Réseau** : *access restrictions* = entrant filtré ; **private endpoint** = entrant privé ; **VNet integration** = **sortant** (sous-réseau dédié délégué, /28 min, /26 recommandé, même région).
-- **Slots** (Standard+) : le swap applique les réglages de la cible, redémarre et préchauffe la source, puis échange le routage. Production toujours en cible ; rollback = re-swap ; *swap with preview* ; *auto swap* (pas sur Linux). Restent sur le slot : domaines, TLS, scale, identités managées, VNet integration et réglages cochés *Deployment slot setting*.
+- **Slots** (Standard+) : le swap applique d'abord **à la source** les réglages collants de la cible (la prod), redémarre et préchauffe la source avec ces réglages, puis échange le routage. Production toujours en cible ; rollback = re-swap ; *swap with preview* ; *auto swap* (pas sur Linux). Restent sur le slot : domaines, TLS, scale, identités managées, VNet integration et réglages cochés *Deployment slot setting*.
 
 ### 5. Commandes à reconnaître
 
@@ -156,7 +161,7 @@ mindmap
 - **« Up = plus gros, Out = plus nombreux »**
   Scale up change le niveau ou la taille ; scale out ajoute des instances.
 - **« Ce qui colle au slot ne voyage pas »**
-  Domaines, TLS, scale, identités, VNet integration et réglages cochés restent ; le code et les réglages non cochés partent au swap.
+  Domaines, TLS, scale, identités managées, VNet integration et réglages cochés restent ; le code et les réglages non cochés partent au swap. Avant l'échange, la source reçoit les réglages collants de la prod et se préchauffe avec.
 - **« CNAME pour www, A pour l'apex, TXT pour prouver »**
   Sous-domaine, domaine racine, puis enregistrement `asuid` de vérification.
 - **« Decompile vers Bicep, build vers JSON »**

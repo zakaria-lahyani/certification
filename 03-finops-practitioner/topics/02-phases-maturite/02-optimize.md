@@ -193,7 +193,7 @@ Règle d'or : **identifier / recommander / prioriser → Optimize**.
 - « Optimize = réduire les coûts au maximum » → faux : on cherche l'**efficacité et la valeur** (résultat acceptable, prix approprié).
 - « Prioriser selon le plus gros gain uniquement » → faux : critères fondés sur les **objectifs de l'organisation** (effort, risque, alignement).
 - « Optimize ne concerne que le cloud » → faux : la page cite le SaaS et les licences (contrats, rationalisation, licences inutilisées).
-- Acheter des engagements avant un rightsizing majeur : risque de **sous-utilisation** de l'engagement.
+- Acheter des engagements avant un rightsizing majeur : risque de **sous-utilisation**, mais seulement pour la part engagée **au-delà de la base qui survivra au rightsizing** (engager cette base reste sûr).
 - Le sous-titre est **Rates & Usage**, pas *Cost & Usage*.
 - « Le backlog est une liste d'options rejetées définitivement » → faux : il sert aux **cycles suivants**.
 - « L'équipe FinOps priorise seule » → faux : la page Phases parle d'un **processus collaboratif**.

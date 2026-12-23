@@ -125,7 +125,7 @@ resource sa 'Microsoft.Storage/storageAccounts@2023-05-01' = {
 
 - La création d'un SAS est **locale** (calcul HMAC) : elle n'est **pas auditée** et Azure ne compte pas les SAS émis. Seule l'utilisation apparaît dans les logs.
 - Toujours en **HTTPS** (`spr=https`) ; mettre `st` **15 minutes dans le passé** (décalage d'horloge). Signature invalide ou expirée = **403**.
-- SAS obligatoire sur la **source** d'une copie entre comptes, et pour une copie blob ↔ fichier **même dans le même compte**.
+- Copie entre comptes (AzCopy) : **Entra ID des deux côtés** (les deux comptes dans le **même tenant**) **ou** SAS. Une copie blob ↔ fichier exige un **SAS**, **même dans le même compte**.
 
 ### User delegation SAS
 - Étape 1 : obtenir une **clé de délégation** (*Get User Delegation Key*), valable **7 jours max**. Étape 2 : signer le SAS avec. Si `se` dépasse l'expiration de la clé, le SAS meurt quand même à l'expiration de la clé.

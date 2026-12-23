@@ -247,7 +247,7 @@ databricks bundle deploy -t prod              # 5. promotion du même code
 | `tags` | Tags sur toutes les ressources qui en supportent (pas `schema`) |
 | `trigger_pause_status` | `PAUSED` / `UNPAUSED` pour tous les triggers ; toujours `PAUSED` en `development` |
 | `jobs_max_concurrent_runs` | Concurrence max de tous les jobs |
-| `pipelines_development` | Pipelines verrouillés en mode développement |
+| `pipelines_development` | Pipelines verrouillés en development mode : cluster réutilisé entre updates, retries désactivés (≠ production mode : restart et retries automatiques, cluster arrêté en fin de run) |
 | `artifacts_dynamic_version` | Version dynamique des wheels |
 | `source_linked_deployment` | **Déprécié** → `workspace.sync_mode` (`in-place` / `overwrite`) |
 - Ordre de priorité : réglage de la ressource > preset > défaut du mode.

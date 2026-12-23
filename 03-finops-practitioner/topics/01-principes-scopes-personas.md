@@ -2,8 +2,8 @@
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-01)
 
 ## Le principe
-- **En une phrase :** le FinOps maximise la valeur de la technologie : chaque équipe possède son usage, une fonction centrale outille et négocie les taux, tous décident ensemble.
-- **L'image à retenir :** une copropriété. Chaque locataire règle son chauffage (l'usage), le syndic négocie le contrat de gaz pour tout l'immeuble (les taux), l'assemblée vote les travaux selon ce qu'ils rapportent (la valeur).
+- **En une phrase :** le FinOps maximise la valeur de la technologie : chaque équipe possède son usage, une fonction centrale outille et pilote l'achat des engagements (Procurement négocie les contrats), tous décident ensemble.
+- **L'image à retenir :** une copropriété. Chaque locataire règle son chauffage (l'usage), le syndic achète le gaz en gros pour tout l'immeuble (les taux), l'assemblée vote les travaux selon ce qu'ils rapportent (la valeur).
 - **La question à se poser à l'examen :** « Qui consomme, qui achète, qui décide ? » puis « Cette réponse vise-t-elle la valeur, ou seulement une facture plus basse ? »
 
 ### Arbre de décision
@@ -23,7 +23,8 @@
 | Négocier un contrat ; auditer des licences | **Procurement** (contrat) ; **ITAM** (inventaire, conformité) |
 | Fournir le côté valeur des unit economics | **Product** |
 | Petite équipe centrale, des dizaines d'équipes réticentes | Programme **FinOps Champions** (spokes informels) |
-| Démarrage avec besoin de gouvernance ; standards + vitesse locale | **Centralized** (toute taille, toute maturité) ; **Hub and spoke** (maturité *medium to high*) |
+| Démarrage avec besoin de gouvernance forte | **Centralized** (toute taille, toute maturité) |
+| Standards communs + vitesse locale des équipes | **Hub and spoke** (maturité *medium to high*) |
 
 ## Fiches détaillées par sujet
 - [Définition officielle du FinOps](01-principes-scopes-personas/01-definition.md) — texte actuel (2026), ce que le cloud a changé dans l'IT, valeur plutôt qu'économies, historique 2021 → 2026
@@ -59,7 +60,7 @@ Les principes ne sont **pas classés** (*in no particular order*) : le numéro s
 ### FinOps Scopes et Technology Categories
 - **Scope** : *"a defined segment of spending across technology categories, aligned to business constructs"* (produit, cost center, environnement). Il fixe le **contexte de décision** : quelles **personas**, quelles **capabilities**, quels **domains** définissent le succès.
 - Un scope naît d'une **question de Leadership** creusée avec les ***Five whys***. Il reste ***few, simple, and purposeful***, il est **situationnel** (il s'éteint quand l'objectif est atteint) et **pas forcément exclusif** : un usage partagé est exclu d'un scope, ou gardé en documentant son effet sur la variance du forecast. Détail : [Scopes](01-principes-scopes-personas/03-scopes.md).
-- **Technology categories** : *"types of technology through which organizations consume and spend on IT resources"*. La page d'accueil en affiche **7** (liste ouverte) : Public Cloud, Private Cloud, Data Center, SaaS, Licenses, Data Platform, AI ; **5** ont une page dédiée (pas Private Cloud ni Licenses). Détail : [Technology Categories](01-principes-scopes-personas/04-technology-categories.md).
+- **Technology categories** : *"types of technology through which organizations consume and spend on IT resources"*. La page d'accueil en affiche **7** (liste ouverte) : Public Cloud, Private Cloud, Data Center, SaaS, Licenses, Data Platform (page dédiée : *Data Cloud Platforms*), AI ; **5** ont une page dédiée (pas Private Cloud ni Licenses). Détail : [Technology Categories](01-principes-scopes-personas/04-technology-categories.md).
 - **Scope ≠ catégorie** : la catégorie est le *what* (la technologie), le scope le *why* (la décision business). Public Cloud, SaaS et Data Center étaient les premiers « scopes » en 2025 ; ce sont aujourd'hui des catégories.
 
 ### Personas
@@ -93,7 +94,7 @@ Les principes ne sont **pas classés** (*in no particular order*) : le numéro s
 | Arbitrer SLA vs coût d'un service IT | **ITSM** | Engineering, Product |
 | Mesurer les émissions carbone du cloud | **Sustainability** | FinOps, Engineering |
 
-> Réflexe : **« qui consomme ? » → Engineering** · **« qui achète ? » → Procurement** (contrat) ou **le FinOps central, avec Procurement et Leadership** (engagements) · **« qui prévoit et compte ? » → Finance** · **« qui définit la valeur ? » → Product** · **« qui décide et finance ? » → Leadership** · **« qui fait le lien et éduque ? » → Practitioner**.
+> Réflexe : **« qui consomme ? » → Engineering** · **« qui achète ? »** → un **contrat** à négocier → **Procurement** ; des **engagements** (réservations, savings plans) → **le FinOps central**, avec Procurement et Leadership · **« qui prévoit et compte ? » → Finance** · **« qui définit la valeur ? » → Product** · **« qui décide et finance ? » → Leadership** · **« qui fait le lien et éduque ? » → Practitioner**.
 
 ### Équipe FinOps : modèles, champions, culture
 - « FinOps team » est un terme **inclusif** : équipe centrale unique, équipe **entièrement virtuelle** (comité souvent Finance + Engineering), **hub and spoke**, ou équipe nommée *Cloud Center of Excellence*, *Technology Business Office*, *Platform Engineering*.
@@ -185,7 +186,7 @@ mindmap
   Les 6 core personas.
 - **« 3 IT + 2 S »** → ITAM, ITFM, ITSM + Security, Sustainability.
   Les 5 allied personas : tout ce qui commence par « IT » ou « S » est *allied*.
-- **« Le syndic négocie le gaz, chaque locataire règle son chauffage »** → central = taux, local = usage.
+- **« Le syndic achète le gaz en gros, chaque locataire règle son chauffage »** → central = taux (achat des engagements), local = usage ; Procurement négocie les contrats.
   Réconcilie les principes 3 (ownership) et 5 (enabled centrally).
 - **« La catégorie dit quoi, le scope dit pourquoi »** → si la réponse découpe par fournisseur, compte ou abonnement, ce n'est pas un scope.
   Un scope suit une décision business et peut traverser plusieurs catégories.

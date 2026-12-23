@@ -141,7 +141,7 @@ Niveaux actuels établis dans [05 — Maturity Model](05-maturity-model.md).
 
 | Capability | Actuel | Cible | Pourquoi / roadmap |
 |---|---|---|---|
-| Allocation | **Crawl (incomplet)** : 62 % < repère de 70 % | **Walk** (≥ 85 %) | Base de tout le reste (unit economics, showback). Roadmap : standard de tags obligatoire et policy « deny » à la création ; règle de répartition des coûts partagés ; showback mensuel |
+| Allocation | **Crawl débutant** : 62 % < repère Crawl de 70 % | **Walk** (≥ 85 %) | Base de tout le reste (unit economics, showback). Roadmap : standard de tags obligatoire et policy « deny » à la création ; règle de répartition des coûts partagés ; showback mensuel |
 | Anomaly Management | **Crawl** (alertes budget, réaction > 1 semaine) | **Walk** | Risque financier réel sur des clusters qui partent en vrille. Roadmap : détection d'anomalies au niveau des tags et des workspaces ; routage vers les propriétaires |
 | Rate Optimization | **Walk** (> 75 %, processus coordonné, non automatisé) | **Rester en Walk** | Atteint ses mesures de succès ; passer en Run n'apporterait qu'un faible gain. Roadmap : simple revue trimestrielle |
 | Forecasting | **Walk** (< 10 %, rolling, non automatisé) | **Walk** pour l'instant | Suffisant pour le besoin actuel ; à réévaluer au prochain assessment |
@@ -186,7 +186,7 @@ Niveaux actuels établis dans [05 — Maturity Model](05-maturity-model.md).
 - « On fixe la cible après la notation » → faux : la cible se fixe **avant** (étape Define).
 - « Une seule cible pour toute l'organisation » → faux : **par capability et par target group**.
 - « Faire mûrir une capability qui atteint ses objectifs est toujours utile » → faux : sans bénéfice supplémentaire, c'est un **effort gaspillé**.
-- « Prioriser la capability la moins mature » → faux : prioriser celle qui apporte **la plus forte valeur business**.
+- « Prioriser la capability la moins mature » → faux : prioriser le **plus grand écart** entre le score actuel et une **cible fixée par la valeur business**.
 - « Run est requis avant tout chargeback » → aucun lien de ce type dans le framework.
 
 ## Questions flash

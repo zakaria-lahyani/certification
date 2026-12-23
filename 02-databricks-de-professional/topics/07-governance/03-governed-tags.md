@@ -142,7 +142,7 @@ UNSET TAG ON TABLE main.sales.old_summary `system.certification_status`;
 | `sap.PersonalData.*` | Synchro SAP Business Data Cloud | Données personnelles côté SAP |
 
 - Préfixes réservés : **`system.`**, **`class.`**, **`sap.`**, **`ai.`**.
-- Data Classification : activée par **catalog** (propriétaire ou `MANAGE`), auto-tagging avec `USE CATALOG` + `APPLY TAG` + `ASSIGN` ; tags appliqués au scan suivant (sous 24 h) ; résultats dans `system.data_classification.results` (account admins par défaut). Détails : [06/04 — Anonymisation](../06-security-compliance/04-anonymisation.md).
+- Data Classification : activée par **catalog** (propriétaire ou `MANAGE`), auto-tagging avec `USE CATALOG` + `APPLY TAG` + `ASSIGN` ; tags appliqués au scan suivant (sous 24 h) ; résultats dans `system.data_classification.results` (account admins par défaut). Détails : [06/05 — Pipeline PII](../06-security-compliance/05-pipeline-pii.md) (classification, auto-tagging, masquage) et [06/04 — Anonymisation](../06-security-compliance/04-anonymisation.md).
 
 ### Domaines : un usage des governed tags
 - « Domains are an organization layer that groups data products and assets **by governed tags** » : pour ajouter un actif au domaine *Marketing*, on lui pose le governed tag `Marketing` ; sous-domaine = `Finance/Tax`.

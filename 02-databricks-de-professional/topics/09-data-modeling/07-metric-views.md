@@ -201,7 +201,7 @@ materialization:
 - **Serverless** activé (pipeline Lakeflow géré), compute DBR **17.3+**.
 - **Interdit** si la metric view ou une source a un **row filter**, un **masque de colonne** ou une **policy ABAC** ; si la metric view a des **paramètres** ; avec des expressions dépendant de l'appelant comme `current_user()` et `is_member()` (`METRIC_VIEW_MATERIALIZATION_WITH_INVOKER_DEPENDENT_EXPRESSIONS_NOT_SUPPORTED`). Rappel : `current_user()` est un **alias déprécié de `session_user()`**.
 - Fonctions non déterministes (`rand()`, `uuid()`) interdites dans les filtres de rollup.
-- Gestion : `MANAGE` ou propriétaire ; le pipeline tourne **sous l'identité du propriétaire** ; changement de propriétaire en SQL (`ALTER VIEW ... SET OWNER TO`) en DBR 19.13+ ; transfert à un **groupe** non supporté pour une metric view matérialisée.
+- Gestion : `MANAGE` ou propriétaire ; le pipeline tourne **sous l'identité du propriétaire** ; changement de propriétaire en SQL (`ALTER VIEW ... SET OWNER TO`) sur un SQL warehouse **DBR 19.13+** (par Catalog Explorer, aucun minimum de version) ; transfert possible à un **groupe de compte** dont on est membre ou sur lequel on a *Assume* (pas `users`, `admins`, `account users`) : le pipeline tourne alors sous l'identité du groupe. Voir [07 — Propriété](../07-governance/06-propriete.md).
 - Coûts : charges de pipeline Lakeflow ; tags personnalisés hérités du warehouse qui a exécuté la commande.
 - Pipeline visible dans Catalog Explorer (*Refresh Schedule*), *Jobs & Pipelines* (onglet *System Managed*, Beta), `DESCRIBE EXTENDED`.
 - ABAC côté sécurité : voir [06 — ABAC](../06-security-compliance/03-abac.md).

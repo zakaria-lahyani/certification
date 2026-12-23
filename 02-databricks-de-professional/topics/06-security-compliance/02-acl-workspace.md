@@ -46,7 +46,7 @@
 
 ### Notebooks, dossiers, Git folders, tokens
 - **Dossiers** : les objets d'un dossier héritent de ses droits ; ranger les notebooks de prod dans un dossier en CAN VIEW / CAN RUN pour les équipes. Un utilisateur qui a accès à un objet voit le nom du dossier parent.
-- **Git folders** : CAN EDIT = modifier les fichiers ; opérations Git (branche, pull, push) = **CAN MANAGE**. Détails dans [08 — Git folders](../08-debugging-deploying/05-git-folders.md).
+- **Git folders** : CAN EDIT = modifier les fichiers ; opérations Git (branche, pull, push) = **CAN MANAGE**. Git folder de prod : le SP de la CI qui le met à jour a CAN MANAGE, les utilisateurs CAN RUN. Détails dans [08 — Git folders](../08-debugging-deploying/05-git-folders.md).
 - **Tokens** : NO PERMISSIONS empêche de créer/utiliser un PAT ; CAN USE l'autorise ; CAN MANAGE (admins seulement, non retirable du groupe `admins`) gère les tokens de tous. Révoquer CAN USE rend les tokens existants inutilisables. Pour l'automatisation, préférer un **service principal** avec OAuth machine-to-machine.
 
 ## Jobs et pipelines : qui lance, qui modifie

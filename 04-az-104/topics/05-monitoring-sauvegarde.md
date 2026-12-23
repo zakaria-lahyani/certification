@@ -25,6 +25,8 @@
 | Sauvegarde toutes les 4 h, Premium SSD v2, Ultra Disk | Politique **Enhanced** (Standard = une fois par jour) |
 | Quelques fichiers effacés sur une VM sauvegardée | **File Recovery** (inutile de restaurer la VM) |
 | Restaurer dans la région appairée sans attendre Microsoft | **GRS + Cross Region Restore** |
+| Restaurer une VM managée dans une autre zone de la même région | **Cross Zonal Restore** (coffre en **ZRS**) |
+| Valider le plan de reprise sans toucher la production | **Test failover** ASR vers un VNet isolé, puis *Cleanup test failover* |
 | Panne régionale, reprise en minutes | **Site Recovery** : failover vers la région cible |
 
 ## Fiches détaillées par sujet
@@ -57,7 +59,7 @@
 ### Alertes
 
 - Une **alert rule** (portée + signal + condition + sévérité Sev0 à Sev4) déclenche jusqu'à **5 action groups** ; l'**action group** dit qui prévenir (email validé par code OTP, SMS, voix, push, rôle ARM) et quoi lancer (runbook, Function, Logic App, webhook, ITSM, Event Hubs).
-- **Metric** = stateful (résolue après 3 évaluations OK) ; **log search** = KQL à fréquence fixe ; **activity log** (dont Service Health, Resource Health) = **stateless**.
+- **Metric** = stateful (résolue après 3 évaluations OK) ; **log search** = KQL à fréquence fixe, stateless ou **stateful** (option *Automatically resolve alerts*) ; **activity log** (dont Service Health, Resource Health) = **stateless**.
 - L'**alert processing rule** agit après le déclenchement : **suppression** (l'alerte reste visible) ou **ajout** d'action groups ; portée dans un seul abonnement ; sans effet sur Service Health ; effective sous 30 minutes.
 - Détail, seuil Heartbeat et commandes : [Alertes](05-monitoring-sauvegarde/02-alertes.md).
 
@@ -73,7 +75,7 @@
 - **Recovery Services vault** : VM, SQL et SAP HANA dans une VM, Azure Files, MARS, MABS/DPM, Site Recovery. **Backup vault** : disques managés, blobs, PostgreSQL flexible, AKS.
 - Coffre de sauvegarde dans la **même région** que la source ; coffre ASR dans **n'importe quelle région sauf la source**.
 - Redondance **GRS** par défaut, **figée à la première sauvegarde** ; **Cross Region Restore** = GRS + option activée, restauration dans la région appairée à tout moment.
-- **Soft delete** toujours actif (14 jours gratuits, jusqu'à 180) ; **immutable vault** (verrouillage irréversible), **MUA** via Resource Guard.
+- **Soft delete** imposé (non désactivable, 14 jours gratuits, jusqu'à 180) sur les données vaultées, les snapshots de VM (instant restore) et les operational backups de disques, **pas** sur les operational backups de blobs ni d'Azure Files ; **immutable vault** (verrouillage irréversible), **MUA** via Resource Guard.
 
 | Politique de VM | Standard | Enhanced |
 |---|---|---|
@@ -81,7 +83,7 @@
 | Snapshots instant restore | 1 à 5 jours (2 par défaut) | 1 à 30 jours (7 par défaut) |
 | Premium SSD v2, Ultra Disk | Non | **Oui** (obligatoire) |
 | Trusted Launch | Seulement en CLI, PowerShell ou API récents | Oui, portail compris |
-| Retour arrière | Migration vers Enhanced possible | **Impossible** de repasser en Standard |
+| Retour arrière | Migration vers Enhanced possible (préversion) | **Impossible** de repasser en Standard |
 
 - **Azure Files** (RSV de la même région) : tier **snapshot** (snapshots dans le compte, restauration de fichiers) ou **vaulted** (copie dans le coffre, survit à la perte du compte, partage complet seulement).
 - **MARS** : fichiers, dossiers et system state Windows ; choisir *On-premises* même pour une VM Azure ; garder la **passphrase**.

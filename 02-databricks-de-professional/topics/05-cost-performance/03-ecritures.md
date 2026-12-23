@@ -85,7 +85,7 @@ VACUUM main.silver.customers;                                   -- supprime les 
 
 - Syntaxe : `REORG [TABLE] t [WHERE <prédicat de partition>] APPLY (PURGE)` ; `TABLE` optionnel en DBR 15.4+ ; commande dispo depuis DBR 11.3 LTS ; le `WHERE` n'accepte que des colonnes de partition.
 - `spark.databricks.delta.reorg.purgeMode` : `all` par défaut, `rows` pour accélérer la purge des grosses tables.
-- Syntaxe documentée : `VACUUM t [FULL | LITE] [DRY RUN]`, sans clause `RETAIN n HOURS` ; la durée vient de la propriété `delta.deletedFileRetentionDuration` (7 jours par défaut). Raccourcir sous 7 jours exige de désactiver le contrôle `spark.databricks.delta.retentionDurationCheck.enabled`, déconseillé (casse le time travel et les lecteurs longs).
+- Syntaxe documentée : `VACUUM t { {FULL | LITE} | DRY RUN }`, sans clause `RETAIN n HOURS` ; la durée vient de la propriété `delta.deletedFileRetentionDuration` (7 jours par défaut). Raccourcir sous 7 jours exige de désactiver le contrôle `spark.databricks.delta.retentionDurationCheck.enabled`, déconseillé (casse le time travel et les lecteurs longs).
 - Avec PO : `VACUUM` automatique, mais le `REORG ... APPLY (PURGE)` reste à lancer pour un effacement garanti.
 
 ### Coût en lecture et entretien des DV
@@ -179,7 +179,7 @@ Une table `orders` de 2 To, partitionnée par `region` (8 valeurs), reçoit 300 
 
 ## Pièges d'examen
 - Croire qu'un `DELETE` avec DV efface physiquement la donnée.
-- `VACUUM ... RETAIN 0 HOURS` après chaque `MERGE` : casse le time travel et les lecteurs, ne réduit pas la write amplification (réponse fausse de la question d'exemple n° 6).
+- Rétention à 0 h (`retentionDurationCheck` désactivé, `deletedFileRetentionDuration` à 0) puis `VACUUM` après chaque `MERGE` : casse le time travel et les lecteurs, ne réduit pas la write amplification (réponse fausse de la question d'exemple n° 6).
 - `VACUUM` sans `REORG ... APPLY (PURGE)` : le fichier qui contient la ligne est encore actif, il n'est pas supprimé.
 - Croire que les DV exigent Photon.
 - Partitionner par clé primaire pour « isoler » les `MERGE` : millions de petits fichiers.

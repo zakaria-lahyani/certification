@@ -227,7 +227,7 @@ az containerapp create -g rg-cont -n api --environment env-app \
 
 | Type de règle | Déclencheur | Particularités |
 |---|---|---|
-| **HTTP** | requêtes simultanées (calculées toutes les 15 s) | règle par défaut si aucune règle : HTTP, 0 à 10 |
+| **HTTP** | requêtes simultanées (calculées toutes les 15 s) | règle par défaut si l'**ingress est activé** et qu'aucune règle n'est définie : HTTP, 0 à 10 |
 | **TCP** | connexions simultanées | configurable par CLI/ARM/Bicep seulement |
 | **Custom (KEDA)** | CPU, mémoire, Service Bus, Event Hubs, Kafka, Redis, file Azure… | authentification par **secret** ou **identité managée** (identité : pas dans le portail) |
 

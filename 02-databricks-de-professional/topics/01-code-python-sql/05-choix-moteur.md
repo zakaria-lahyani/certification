@@ -205,7 +205,7 @@ def apply_cdc(batch_df, batch_id):
 - Croire qu'un pipeline donne le choix du chemin de checkpoint : non, géré.
 - `processingTime` dans un job serverless : refusé.
 - `mapGroupsWithState` comme réponse « moderne » : remplacé par `transformWithState`.
-- Mode complete pour « garder tout l'état » : l'état n'est jamais purgé ; préférer une MV.
+- Mode complete pour « garder tout l'état » : l'état n'est jamais purgé (même avec un watermark). Bonne réponse : watermark + `append` (ou `foreachBatch` + `MERGE` pour des mises à jour) en Structured Streaming, ou une **materialized view** si on passe au déclaratif.
 - Pipeline continu pour un besoin horaire : triggered + job planifié.
 
 ## Questions flash

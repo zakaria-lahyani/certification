@@ -136,7 +136,7 @@ az storage account update -g rg -n monsa --enable-blob-geo-priority-replication 
 | Changer de région, compte premium block blob, archive à ne pas réhydrater | **Migration manuelle** (AzCopy vers un nouveau compte) | Date maîtrisée, coupure possible |
 
 - Conversion **non supportée** : NFSv3 activé, Azure Files NFS 4.1 avec endpoint public, compte **LRS issu d'un failover non planifié**, *boot diagnostics* activé (bloque la conversion de zone), premium page blobs. Les **premium file shares** acceptent la conversion LRS ↔ ZRS.
-- Blobs en **Archive** : réhydrater ou déplacer avant une conversion de zone ; LRS → GRS possible si rien n'a été archivé pendant que le compte était LRS.
+- Blobs en **Archive** : réhydrater ou déplacer avant une conversion de zone. Un compte **LRS qui contient des blobs archivés** ne passe en GRS / RA-GRS qu'**après réhydratation complète** de tous ces blobs vers Hot ou Cool (sinon : migration manuelle).
 - Retirer le géo supprime les données du secondaire.
 
 ```bash

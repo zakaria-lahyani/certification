@@ -4,7 +4,7 @@
 ~3 questions. Deux thèmes : **organisation physique des tables** (layout) et **modèle dimensionnel** avec materialized views et **Metric Views**. Vérifié sur docs.databricks.com en décembre 2026 ; les rares points que la doc ne tranche pas sont regroupés dans « Points non confirmés » en fin de fiche détaillée. Le détail de Liquid Clustering et de Predictive Optimization est dans les fiches [02 — Liquid Clustering](09-data-modeling/02-liquid-clustering.md) et [03 — Compaction](09-data-modeling/03-compaction.md) de ce topic ; l'angle coût et performance (data skipping, deletion vectors) est dans [05 — Layout](05-cost-performance/02-layout.md) et [05 — Écritures](05-cost-performance/03-ecritures.md).
 
 ## Le principe
-- **En une phrase :** ranger chaque grosse table selon ses filtres, puis servir l'analyse par une étoile gold, des agrégats pré-calculés et des métriques définies une seule fois.
+- **En une phrase :** ranger chaque table selon son accès (clustering ; partition seulement au grain grossier sur une très grosse table) et la compacter, puis servir l'analyse par une étoile gold, des materialized views pour le pré-calcul et des metric views pour définir chaque métrique une seule fois.
 - **L'image à retenir :** une cuisine de restaurant. Le garde-manger rangé par usage (clustering) évite de fouiller, le plat préparé d'avance (materialized view) part vite, la recette officielle (metric view) donne le même plat à toutes les tables.
 - **La question à se poser à l'examen :** « Le besoin est-il d'aller **plus vite** (layout, MV) ou d'avoir **le même chiffre partout** (metric view) ? Et la table dépasse-t-elle vraiment 1 To ? »
 
@@ -13,6 +13,7 @@
 | L'énoncé dit… | Réponse |
 |---|---|
 | Table < 1 To, quelqu'un propose de partitionner | Ne pas partitionner : Liquid Clustering (partition inutile sous 1 To) |
+| Table ≥ 100 To, presque toujours filtrée sur une date | Partition par date (grain grossier, ≥ 1 Go par partition) envisageable, après avoir testé Liquid Clustering |
 | Filtre sur un ID ou un timestamp à forte cardinalité | Clé de clustering, jamais une partition |
 | Accès mal connus, table managée UC | `CLUSTER BY AUTO` (Predictive Optimization choisit les clés) |
 | Clés changées, l'historique reste lent | `OPTIMIZE ... FULL` (ALTER ne réécrit rien) |
@@ -20,7 +21,8 @@
 | Iceberg managé avec `days()` ou `bucket()` | Liquid Clustering sur la colonne (transformations refusées) |
 | Moteur externe doit écrire, gouverné par UC | Table Iceberg managée (REST Catalog) |
 | Dimension dont il faut l'historique | Streaming table SCD 2 via `AUTO CDC` |
-| Clé de substitution stable après reconstruction | Clé déterministe et ordonnée (ni IDENTITY reconstruite, ni hash) |
+| Clé de substitution stable après reconstruction | Clé **déterministe et ordonnée**, calculée depuis la clé naturelle, ex. `system_id * 1000000000 + customer_id` : même client = même clé à chaque rebuild (ni IDENTITY reconstruite, ni `sha2()` qui disperse) |
+| Dimension en ajout seul, jamais recréée | `GENERATED ALWAYS AS IDENTITY` convient |
 | Supprimer une jointure inutile des dashboards | PK `RELY` + warehouse pro ou serverless |
 | Agrégat gold qui doit refléter les corrections | Materialized view (pas streaming table) |
 | Même métrique calculée différemment partout | Metric view (+ MV si c'est aussi lent) |
@@ -207,8 +209,9 @@ mindmap
 | < 10 To | Taille sous laquelle plus de clés dégrade les filtres mono-colonne (2 clés font mieux que 4) | |
 | 32 | Premières colonnes avec statistiques par défaut | |
 | 16 × la cible | Volume d'une transaction pour clusteriser à l'écriture (ex. 4 Go pour 256 Mo) | |
+| 64 Mo / 256 Mo / 1 Go | Cible des fichiers : managée UC < 640 Go / autre table < 2,56 To / ≥ 10 To (linéaire entre 2,56 et 10 To) | « 64, 256, 1 024 » |
 | 128 Mo | Cible fixe de `autoCompact = true` / `legacy` | |
-| 256 Mo / 1 Go | Cible autotunée : < 2,56 To / > 10 To (linéaire entre les deux) | |
+| `delta.targetFileSize` | Prioritaire sur l'autotuning (table managée UC : seul `OPTIMIZE` la respecte) | |
 | 7 jours | Rétention par défaut de `VACUUM` (`delta.deletedFileRetentionDuration`) | |
 | DBR 15.4 LTS | Liquid Clustering GA sur Delta | |
 | DBR 16.0 | `OPTIMIZE ... FULL` | |

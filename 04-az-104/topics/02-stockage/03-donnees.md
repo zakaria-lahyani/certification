@@ -245,7 +245,7 @@ az storage blob restore -g rg --account-name monsa --time-to-restore 2027-07-01T
 | `daysAfterLastAccessTimeGreaterThan` | Exige l'**access time tracking** (sinon date d'activation du suivi) |
 | `daysAfterLastTierChangeGreaterThan` | `tierToArchive` seulement (évite de ré-archiver un blob réhydraté) |
 
-- Plusieurs actions éligibles : la **moins chère** gagne (exemple de la doc : delete < tierToArchive < tierToCool). La version courante n'est pas supprimée tant que ses versions et snapshots existent.
+- Plusieurs actions éligibles : la **moins chère** gagne (exemple de la doc : `delete` l'emporte sur `tierToArchive`, qui l'emporte sur `tierToCool`). La version courante n'est pas supprimée tant que ses versions et snapshots existent.
 - Exécution : jusqu'à **24 h** après une modification, puis périodique. Pour retirer une politique : la désactiver, attendre 24 h, la supprimer. Gratuit (on paie les Set Blob Tier) ; mise à jour du dernier accès facturée au plus une fois par 24 h. Événement `LifecyclePolicyCompleted`.
 - À grande échelle multi-comptes : **Azure Storage Actions**.
 

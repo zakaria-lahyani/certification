@@ -5,7 +5,7 @@ Complète le [glossaire Associate](../01-databricks-de-associate/glossaire.md) (
 | Terme | Définition courte | Fiche |
 |---|---|---|
 | **ABAC policy** | Politique UC (`CREATE POLICY`) qui applique un row filter ou un column mask selon des governed tags. GA le 28 avril 2026 (notes de version ; annonce blog le 13 mai), DBR 16.4+ ou serverless | 06 |
-| **ai_classify / ai_extract / ai_mask** | Fonctions IA spécialisées. `ai_classify` / `ai_extract` GA (11 juin 2026), version déduite des types d'entrée avec repli sur 1.0, 2.1 recommandée ; `ai_mask` Public Preview, v1.0 sans option, v2.0 Beta ; DBR 15.4 LTS+ (17.3 LTS annoncé comme futur minimum) ; pas sur SQL warehouse Classic | 03 |
+| **ai_classify / ai_extract / ai_mask** | Fonctions IA spécialisées. `ai_classify` / `ai_extract` GA (11 juin 2026), version déduite des types d'entrée avec repli sur 1.0, 2.1 recommandée ; `ai_mask` Public Preview, v1.0 sans option, v2.0 Beta ; minimum actuel DBR 15.4 LTS, qui passera à 17.3 LTS ; pas sur SQL warehouse Classic | 03 |
 | **ai_query** | Fonction SQL qui appelle un endpoint de model serving ligne à ligne (`failOnError`, `responseFormat`, `modelParameters`) | 03 |
 | **Alerte Databricks SQL** | Requête + condition + planning + destination ; états OK, TRIGGERED, ERROR. Le guide d'examen dit « Lakehouse alerts » (objectif S4.4, qui couvre aussi la qualité d'un agent IA) | 04 |
 | **Anomaly detection** | Surveillance de la fraîcheur et de la complétude des tables d'un schéma (data quality monitoring) | 04 |

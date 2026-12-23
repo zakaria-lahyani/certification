@@ -8,7 +8,7 @@
 - Seuils en % du coût **réel** (*Actual*) ou **prévu** (*Forecasted*) : **5 seuils et 5 e-mails** max ; action group seulement sur abonnement ou RG.
 - Rien n'est temps réel : données sous **8 à 24 h**, budgets évalués **toutes les 24 h**, nouvel abonnement visible sous **48 h**.
 - Cost alerts : budget, crédit et quota de département (EA), **anomalie** (abonnement) ; **Cost analysis** découpe le coût réel ou amorti, notamment par **tag**.
-- **Azure Advisor** (gratuit) : **5 catégories**, dont Cost ; ses alertes passent par l'Activity log et un action group, sauf pour Security.
+- **Azure Advisor** (gratuit) : **5 catégories**, dont Cost ; ses alertes passent par l'Activity log et un action group, pour les catégories Reliability, Performance et Cost seulement.
 
 ## Budgets : surveiller sans arrêter
 
@@ -230,7 +230,7 @@ az advisor configuration update --low-cpu-threshold 10
 
 - Chaque nouvelle recommandation écrit un événement dans l'**Activity log** (catégorie *Recommendation*, opération `Microsoft.Advisor/recommendations/available/action`).
 - Une **Advisor alert** filtre ces événements par **catégorie et niveau d'impact**, ou par **type de recommandation**, sur un abonnement (et un RG optionnel), et déclenche un **action group**.
-- Disponible pour les catégories **High Availability (Reliability), Performance et Cost** seulement, pas Security.
+- Disponible pour les catégories **High Availability (Reliability), Performance et Cost** seulement : ni Security, ni Operational excellence.
 
 ## Tableaux de comparaison / de décision
 
@@ -256,7 +256,7 @@ az advisor configuration update --low-cpu-threshold 10
 | Créer un budget | Oui | Oui (les siens) | Oui (les siens) | Non |
 | Créer une alerte d'anomalie | Oui | Oui | Oui | Non |
 | Modifier les règles Advisor de right sizing | Oui (Owner d'abonnement) | Non | Non | Non |
-| Voir les recommandations Advisor | Oui | Oui | Lecture Advisor | Reader : oui |
+| Voir les recommandations Advisor | Oui | Oui | Oui (lecture) | Reader : oui |
 
 **Budget ou spending limit ?**
 
@@ -273,7 +273,7 @@ az advisor configuration update --low-cpu-threshold 10
 - Relier un **action group** à un budget de **management group** ou de compte de facturation : seulement abonnement et RG.
 - Prévoir plus de **5 seuils** ou plus de **5 e-mails** sur un même budget.
 - Donner **Reader** à quelqu'un qui doit créer des budgets : il faut Cost Management Contributor (ou Contributor/Owner).
-- Utiliser un budget pour être prévenu des **nouvelles recommandations Advisor** : c'est une Advisor alert (Activity log + action group), et elle n'existe pas pour Security.
+- Utiliser un budget pour être prévenu des **nouvelles recommandations Advisor** : c'est une Advisor alert (Activity log + action group), qui n'existe que pour Reliability, Performance et Cost.
 - Croire qu'un Contributor peut changer le seuil CPU du right sizing Advisor : il faut être **Owner de l'abonnement**.
 - Chercher les alertes **Credit** ou **Department spending quota** hors Enterprise Agreement : elles sont propres à l'EA.
 - Penser qu'une alerte d'anomalie se crée sur un RG ou un MG : abonnement seulement.

@@ -6,7 +6,7 @@
 
 - **Principe :** les alertes de sauvegarde naissent seules ; à vous de les **router** (processing rule + action group) et d'alimenter le workspace des rapports.
 - **Resiliency** (ex Backup center, puis Business Continuity Center) est la vue unique : éléments protégés, jobs, alertes, rapports, gouvernance.
-- Alertes intégrées : **sécurité Sev0** (toujours actives) et **échec de job Sev1** (actives par défaut) ; les alertes classiques sont mortes depuis **mars 2026**.
+- Alertes intégrées : **sécurité Sev0** (toujours actives) et **échec de job Sev1** (actives par défaut) ; les alertes classiques sont **dépréciées depuis le 31/03/2026**.
 - Ces alertes n'ont **pas de règle** : pour recevoir un email, une **alert processing rule** *Apply action groups* y attache un action group.
 - **Backup Reports** : diagnostic setting de chaque coffre vers Log Analytics en mode **resource-specific** ; premières données sous 24 h, jour en cours exclu.
 
@@ -77,11 +77,11 @@ Les alertes intégrées n'ont pas d'*alert rule* : on attache les destinataires 
 3. Optionnel : une règle de **suppression** pendant une maintenance prévue.
 
 ```bash
-# Ajouter un action group à toutes les alertes des Recovery Services vaults de l'abonnement
+# Ajouter un action group à toutes les alertes des coffres de l'abonnement (Recovery Services vaults et Backup vaults)
 az monitor alert-processing-rule create -n backup-to-ops -g rg-mon \
   --scopes /subscriptions/<sub-id> \
   --rule-type AddActionGroups --action-groups $AGID \
-  --filter-resource-type Equals "Microsoft.RecoveryServices/vaults"
+  --filter-resource-type Equals "Microsoft.RecoveryServices/vaults" "Microsoft.DataProtection/backupVaults"
 ```
 
 Détails des alert processing rules et action groups : [Alertes](02-alertes.md).
@@ -219,7 +219,7 @@ Oui : jusqu'à 24 h pour la première remontée, et le jour en cours est exclu ;
 3. Comment recevoir un SMS à chaque échec de sauvegarde, sur tous les coffres de l'abonnement ?
 <details><summary>Réponse</summary>
 
-Créer un action group SMS et une alert processing rule Apply action group, portée abonnement, filtrée sur le service Azure Backup.
+Créer un action group SMS et une alert processing rule Apply action group, portée abonnement, filtrée sur le service Azure Backup (ou sur les types de ressources `Microsoft.RecoveryServices/vaults` **et** `Microsoft.DataProtection/backupVaults`, pour couvrir aussi les Backup vaults).
 </details>
 
 4. Peut-on désactiver l'alerte générée lors de la suppression des données de sauvegarde ?

@@ -5,7 +5,7 @@
 - **Principe** : une fonction IA appelle un modèle ligne par ligne depuis SQL ; chaque ligne coûte une inférence, à ne payer qu'une fois.
 - Fonction spécialisée d'abord (`ai_classify`, `ai_extract`, `ai_mask`, `ai_analyze_sentiment`…) ; `ai_query` pour un prompt libre, un modèle précis ou custom.
 - `ai_query(endpoint, request, …)` : `failOnError` vaut `true` par défaut ; à `false`, retour `STRUCT<response, errorMessage>` et la requête continue.
-- Prérequis : pas de SQL warehouse Classic ; DBR 15.4 LTS+ (17.3 LTS annoncé, 18.2+ recommandé) ; `ai_classify` / `ai_extract` GA, `ai_mask` en Public Preview.
+- Prérequis : pas de SQL warehouse Classic ; minimum actuel DBR 15.4 LTS, qui passera à 17.3 LTS (18.2+ recommandé) ; `ai_classify` / `ai_extract` GA, `ai_mask` en Public Preview.
 - Enrichir dans une **streaming table**, tout le dataset en une requête ; coûts dans `system.billing.usage` (`MODEL_SERVING` ou `AI_FUNCTIONS`).
 
 ## ai_query : la fonction généraliste
@@ -161,7 +161,7 @@ FROM parsed;
 | SQL warehouse **Classic** | **Non disponible** |
 | SQL warehouse **Pro** / **Serverless** | Oui |
 | Serverless compute (notebooks, jobs, pipelines) | Oui |
-| Cluster classique | DBR **15.4 LTS+** (17.3 LTS annoncé, 18.2+ recommandé) |
+| Cluster classique | Minimum actuel DBR **15.4 LTS**, qui passera à **17.3 LTS** (18.2+ recommandé) |
 | Workspace | Région supportant Model Serving / l'inférence batch des AI Functions ; ESC : vérifier la conformité régionale |
 | Endpoint | `CAN QUERY` pour celui qui définit la requête |
 

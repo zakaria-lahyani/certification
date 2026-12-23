@@ -194,7 +194,7 @@ def append_idem(batch_df, batch_id):
 | Stream en serverless | `availableNow` |
 
 ## Pièges d'examen
-- Complete « pour être correct » : état jamais purgé, ne passe pas à l'échelle.
+- Complete « pour être correct » : état jamais purgé (même avec un watermark), ne passe pas à l'échelle. Bonne réponse : watermark + `append` (ou `foreachBatch` + `MERGE`), ou une materialized view en déclaratif.
 - `outputMode("update")` + `toTable` Delta : échec ; upsert = `foreachBatch` + `MERGE`.
 - Retirer le watermark pour « faire passer » l'update : le problème est le sink.
 - `foreachBatch` exactly-once par défaut : non, at-least-once.

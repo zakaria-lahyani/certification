@@ -18,7 +18,7 @@
 | Imputer la dépense aux budgets P&L | **Chargeback**, capability *Invoicing & Chargeback*, si la compta l'exige |
 | Coût partagé gardé au central, par décision explicite | **Informed ignore** |
 | Équipes de tailles très différentes | **Proportional** (pas even split) |
-| Plateforme partagée mesurable (vCPU, requêtes, Go) | **Proxy-based** |
+| Plateforme partagée mesurable (vCPU, requêtes, Go) | **Proxy-based (variable)** |
 | Des ressources sans tag chaque mois | **Shift left** (Run : création bloquée sans tags) |
 | Ligne qui corrige une période déjà close | **ChargeClass = Correction** |
 | Pic de coût dû à un lancement prévu | **Documenter et ajuster le coût attendu** ; Engineering prévient |
@@ -112,7 +112,7 @@ Ses sorties **alimentent les autres domaines** et doivent être **adaptées à l
 | **EffectiveCost** | Coût après engagements : l'usage couvert porte **sa part de l'achat** ; la ligne d'achat porte **0** | Vision **amortie** : allocation, showback, unit economics, prévisions *(synthèse, voir plus bas)* |
 
 - Règles FOCUS clés : usage couvert → **BilledCost = 0**, EffectiveCost = sa part de l'achat. Ligne *Purchase* d'un engagement → **EffectiveCost = 0**. Pour *Tax* et *Credit* → EffectiveCost = BilledCost. Sur la période, la somme des EffectiveCost (achat et usage couvert) = la somme des BilledCost.
-- **ChargeCategory** (5 valeurs) : **Usage** (consommation, remboursements inclus) · **Purchase** (achat initial ou récurrent) · **Tax** · **Credit** (accordé par le fournisseur, ex. promo) · **Adjustment** (le reste).
+- **ChargeCategory** (5 valeurs) : **Usage** (consommation) · **Purchase** (achat initial ou récurrent) · **Tax** · **Credit** (accordé par le fournisseur, ex. promo) · **Adjustment** (le reste). Un **remboursement** n'est pas une catégorie : c'est un montant **négatif** dans sa catégorie d'origine (Usage, Purchase ou Tax).
 - **ChargeClass** : vide, ou **Correction** quand la ligne corrige une période **déjà close** (refund, modification de crédit).
 - Autres colonnes à reconnaître : `CommitmentDiscountId/Type/Category/Status` · `PricingCategory`, `PricingUnit`, `ListUnitPrice`, `ContractedUnitPrice` · `ServiceCategory`, `ServiceName` · **ServiceProviderName** (qui vend le service ; remplace **ProviderName** depuis la v1.3) · **HostProviderName** (qui fournit l'infra sous-jacente) · **InvoiceIssuerName** (qui émet la facture, ex. une marketplace ou un revendeur).
 
@@ -164,7 +164,7 @@ Ses sorties **alimentent les autres domaines** et doivent être **adaptées à l
 | **Proportional** | Au prorata de la dépense directe (ou d'une métrique) de chaque équipe | Le défaut le plus « juste » ; la grosse équipe paie plus | Nécessite une allocation directe fiable |
 | **Even split** | Total ÷ nombre d'équipes | Petites équipes comparables, coûts faibles | Injuste si les tailles diffèrent beaucoup |
 | **Fixed** | Pourcentages convenus (clé fixe, ex. trafic, tickets) | Clé stable et négociée, revue périodiquement | Vieillit si l'usage évolue |
-| **Proxy metric** (variable) | Part variable via une métrique proxy (requêtes, Go, vCPU) | Plateformes partagées (Kubernetes, logs) | Plus complexe à mesurer |
+| **Proxy-based (variable)** | Part variable via une métrique proxy (requêtes, Go, vCPU) | Plateformes partagées (Kubernetes, logs) | Plus complexe à mesurer |
 | **Central / informed ignore** | Budget central, pas de répartition | Crawl, montants faibles | Pas d'accountability des équipes |
 
 #### Décision : hiérarchie vs tags
@@ -197,6 +197,8 @@ Ses sorties **alimentent les autres domaines** et doivent être **adaptées à l
 | Rapports standards, filtres basiques | Vues sur mesure, showback granulaire, enrichissement (tags synthétiques), forecasts, détection d'anomalies | Données combinées (FOCUS) ; analyses intégrées aux outils d'Engineering (*data in the path*) |
 | Forte dépendance à l'équipe centrale | Début de self-service | **Self-service** pour la plupart des équipes |
 
+- ***Data in the path*** (titre du module 8 du cours) : les données de coût arrivent **là où les équipes travaillent** (dashboards d'observabilité, backlog, tickets d'Engineering) au lieu d'un portail FinOps séparé. Détail : [Reporting & Analytics](03-understand-usage-cost/05-reporting-analytics.md#data-in-the-path).
+
 - **KPIs** :
   - **Overall Tagging Compliance > 90 %** ;
   - données de coût utiles disponibles pour toutes les core personas ;
@@ -208,7 +210,7 @@ Ses sorties **alimentent les autres domaines** et doivent être **adaptées à l
 
 ### Anomaly Management (gestion des anomalies)
 - **Définition** : détecter, identifier, clarifier, alerter et gérer **à temps** les événements de coût **inattendus**.
-- **Anomalie** : niveau de dépense **généralement supérieur** à la dépense historique ou attendue. La terminologie parle de *« unpredicted variations resulting in increases »*.
+- **Anomalie** : niveau de dépense **généralement supérieur** à la dépense historique ou attendue. La terminologie parle de *« unpredicted variations resulting in increases »*. Une **baisse inattendue** peut aussi être une anomalie à investiguer (panne, service arrêté par erreur, données manquantes).
 - La détection compare l'usage actuel au passé : un **lancement prévu** peut donc déclencher une alerte. Il faut le prévoir et le documenter. Analyser les **sous-catégories**, pas seulement le total. Les **métadonnées d'allocation** permettent de trouver le bon propriétaire.
 - **Activités officielles (3 blocs)** :
   1. **Detect** : outils, création, journalisation et **routage** des alertes vers les responsables.
@@ -312,7 +314,7 @@ mindmap
 | 1.3 | Version où ServiceProviderName remplace ProviderName | — |
 | 4 | Niveaux de sévérité d'une anomalie : low, medium, high, critical | — |
 | > 1 semaine | Délai de réaction aux anomalies en Crawl (on attend la facture) | — |
-| < 2 / 2–7 / > 7 % | Anomaly Detection Rate (dépense IA) : vert, jaune, rouge | Voir la fiche Anomaly Management |
+| < 2 / 2–7 / > 7 % | Anomaly Detection Rate (dépense IA) = coût total des pics anormaux ÷ dépense IA totale : vert, jaune, rouge | Voir la fiche Anomaly Management |
 
 ## Pièges d'examen
 - « Le chargeback est plus mature que le showback » → **faux**. Le showback est **toujours requis**, le chargeback dépend de la politique comptable.

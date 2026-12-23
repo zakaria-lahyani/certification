@@ -4,8 +4,8 @@
 ~7 questions sur 60. Les bases (jointures, unions, dédoublonnage `row_number`, `explode`, expectations simples) sont dans la fiche Associate [03 — Transformation & Modeling](../../01-databricks-de-associate/topics/03-transformation-modeling.md) : relis-la si besoin. Ici, on va plus loin : **cadres de fenêtre, stratégies de jointure, agrégations multi-niveaux, VARIANT, fonctions IA, quarantaine**. Les questions Pro sont des **scénarios** : « quelle est la meilleure approche ? » ou « que renvoie ce code ? ».
 
 ## Le principe
-- **En une phrase :** chaque transformation cache un réglage décisif : cadre d'une fenêtre, plan d'une jointure, type du JSON, action sur une ligne invalide, nombre d'inférences IA.
-- **L'image à retenir :** un centre de tri postal. On regarde les lettres voisines (fenêtres), on rapproche les adresses (jointures), on ouvre les colis sans forme fixe (VARIANT), on met de côté les lettres abîmées sans arrêter la tournée (quarantaine).
+- **En une phrase :** la réponse correcte rend explicite ce que le défaut cache : cadre `ROWS`, `NOT EXISTS`, `grouping()`, `cast`, `try_*` / `failOnError => false`, quarantaine, streaming table pour l'inférence par ligne.
+- **L'image à retenir :** l'appareil photo en mode auto, dont les réglages par défaut sont des pièges : le cadre `RANGE` additionne les ex aequo, `NOT IN` ne renvoie rien dès qu'un NULL est dans la liste, le NULL de `ROLLUP` se confond avec un vrai NULL, le JSON reste une chaîne, une erreur fait tomber toute la requête, une MV ré-infère tout. La bonne réponse passe en manuel sur le réglage qui compte.
 - **La question à se poser à l'examen :** « Quelles lignes entrent dans le calcul, et que devient la ligne qui pose problème ? »
 
 ### Arbre de décision
@@ -24,7 +24,7 @@
 | Classer ou extraire du texte avec un LLM | Fonction spécialisée d'abord, sinon `ai_query` |
 | Quelques erreurs de l'endpoint ne doivent pas arrêter le batch | `failOnError => false` → `errorMessage` par ligne, table de rejeu |
 | Historique + flux quotidien à enrichir par IA, coût minimal | Streaming table (une inférence par ligne) |
-| Lignes invalides exclues mais conservées pour analyse | Quarantaine : `expect_all` + flag `is_quarantined` + deux vues |
+| Lignes invalides exclues mais conservées pour analyse | Quarantaine : `expect_all` + flag `is_quarantined` + deux vues filtrées (temporaires, ou MV si on les interroge hors du pipeline) |
 | Il faut connaître le taux de violation d'une règle | Warn ou drop, jamais fail (fail ne mesure rien) |
 
 ## Fiches détaillées par sujet
@@ -48,7 +48,7 @@ Détail, exemples PySpark et moyennes mobiles : [fiche Fenêtres](03-data-manipu
 
 - **Cadre implicite** : sans `ORDER BY`, toute la partition ; avec `ORDER BY`, `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, donc les ex aequo sur la clé de tri sont additionnés ensemble. Cumul ligne à ligne : `ROWS` + tri départagé.
 - `ROWS` compte des lignes (`ROWS 6 PRECEDING` = 7 lignes, pas 7 jours) ; `RANGE` compare des valeurs (une seule clé de tri ; `INTERVAL 7 DAYS PRECEDING` pour du temps).
-- `last_value(x) OVER (… ORDER BY ts)` renvoie la ligne courante ; vraie dernière valeur : `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`. Forward-fill : `last_value(x) IGNORE NULLS` + `ROWS … CURRENT ROW`.
+- `last_value(x) OVER (… ORDER BY ts)` renvoie la valeur de la ligne courante, ou du **dernier ex aequo** sur `ts` (cadre `RANGE` jusqu'à `CURRENT ROW`) ; vraie dernière valeur : `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`. Forward-fill : `last_value(x) IGNORE NULLS` + `ROWS … CURRENT ROW`.
 - `QUALIFY` filtre **après** les fenêtres (le `HAVING` des fenêtres) ; une fenêtre est interdite dans `WHERE`. Dernière version par clé : `QUALIFY row_number() OVER (PARTITION BY k ORDER BY ts DESC, id DESC) = 1`.
 - **Sessionisation** : `lag` (écart) → flag 1 si écart > 30 min → `sum` cumulée en `ROWS` = id de session (étiquette chaque ligne). Version agrégée : `GROUP BY user_id, session_window(ts, '30 minutes')`, avec watermark en streaming.
 - Fenêtre sans `PARTITION BY` : tout sur une tâche. Fenêtre `OVER` sur un flux : non supportée (→ `window` / `session_window`, `foreachBatch` ou MV).
@@ -98,7 +98,7 @@ Détail (paramètres, versions, coûts, évaluation d'un agent) : [fiche Fonctio
 - **Deux familles** : les fonctions spécialisées (`ai_classify`, `ai_extract`, `ai_mask`, `ai_analyze_sentiment`…, modèle géré par Databricks) **à essayer en premier** ; `ai_query` (modèle hébergé, externe ou custom) quand aucune ne convient.
 - `ai_query(endpoint, request [, returnType, failOnError, modelParameters, responseFormat, files])` : `CAN QUERY` sur l'endpoint ; `modelParameters` constants ; `responseFormat` pour les modèles chat. `failOnError => false` → STRUCT `response` + `errorMessage` ; une erreur hors endpoint fait quand même échouer la requête.
 - **Statut au 21/12/2026** : `ai_classify` et `ai_extract` **GA** (11 juin 2026), version déduite des types d'entrée avec repli sur 1.0 ; `ai_mask` en **Public Preview**, v1.0 sans option, v2.0 en Beta. Fixe `version` en production. Tableau complet : [fiche Fonctions IA](03-data-manipulation/05-fonctions-ia.md).
-- **Prérequis** : pas sur SQL warehouse **Classic** ; DBR 15.4 LTS+ (17.3 LTS annoncé, 18.2+ recommandé) ; région supportant Model Serving.
+- **Prérequis** : pas sur SQL warehouse **Classic** ; minimum actuel **DBR 15.4 LTS**, qui passera à **17.3 LTS** (18.2+ recommandé) ; région supportant Model Serving.
 - **Coût** : une ligne = une inférence. Tout le dataset en **une** requête ; enrichir dans une **streaming table** ; une MV avec une fonction non déterministe risque un recalcul complet. Suivi : `system.billing.usage`.
 - **Qualité d'un agent** (objectif léger, section 4) : `mlflow.genai.evaluate` + juges LLM (`Correctness`, `Safety`, `RetrievalGroundedness`, `Guidelines`…), scorers sur le trafic de production, puis alerte SQL.
 - Exemple complet (streaming table enrichie + table de rejeu des `errorMessage`) : [fiche Fonctions IA](03-data-manipulation/05-fonctions-ia.md#gérer-les-erreurs--failonerror-response-et-errormessage).
@@ -110,11 +110,11 @@ Détail (règles autorisées, MV de validation, règles en table, event log) : [
 |---|---|---|---|---|
 | **Warn** (défaut) | `CONSTRAINT c EXPECT (cond)` | `@dp.expect("c", "cond")` | Écrite | Oui |
 | **Drop** | `... ON VIOLATION DROP ROW` | `@dp.expect_or_drop` | Supprimée avant écriture | Oui |
-| **Fail** | `... ON VIOLATION FAIL UPDATE` | `@dp.expect_or_fail` | L'update échoue, rollback atomique | **Non** |
+| **Fail** | `... ON VIOLATION FAIL UPDATE` | `@dp.expect_or_fail` | Le flow fautif échoue, rollback atomique de sa table ; en **triggered** les autres flows continuent, en **continuous** ses dépendants s'arrêtent aussi | **Non** |
 
-- Supporté sur streaming tables, MV et vues temporaires ; **pas** sur les sinks, ni `AUTO CDC FROM SNAPSHOT`, ni une cible de flows `REPLACE WHERE`. `expect_all*` (dict de règles) : Python seulement.
+- Prérequis : pipeline **serverless**, ou édition **Advanced** sur compute classic. Supporté sur streaming tables, MV et vues temporaires ; **pas** sur les sinks, ni `AUTO CDC FROM SNAPSHOT`, ni une cible de flows `REPLACE WHERE`. `expect_all*` (dict de règles) : Python seulement.
 - Expression SQL **par ligne** : pas d'UDF Python, pas d'appel externe, pas de sous-requête. Contrôles inter-lignes → **MV de validation**, qui ne bloque pas les autres tables : pour bloquer l'aval, deux pipelines et une dépendance de tâche dans un job.
-- **Quarantaine** : une table avec `@dp.expect_all(rules)` (warn) + colonne `is_quarantined = NOT(règles)` + vues valide et invalide (lab, étape 11). Règles **NULL-safe** (`amount IS NOT NULL AND amount > 0`).
+- **Quarantaine** : une table avec `@dp.expect_all(rules)` (warn) + colonne `is_quarantined = NOT(règles)` + deux sorties filtrées sur le flag, valide et invalide : des vues temporaires (`@dp.temporary_view`) dans le pattern documenté, des MV dans le lab (étape 11) pour pouvoir les interroger hors du pipeline. Règles **NULL-safe** (`amount IS NOT NULL AND amount > 0`).
 - Métriques : `event_log(pipeline_id)`, événements `flow_progress`, `details:flow_progress.data_quality` (`expectations`, `dropped_records`).
 - Contrainte Delta `CHECK` : toute la transaction échoue. `PRIMARY KEY` / `FOREIGN KEY` : informatives ; `RELY` laisse l'optimiseur supprimer un `DISTINCT` ou une jointure (résultats faux si la donnée viole la clé).
 
@@ -188,14 +188,6 @@ mindmap
 | 5 × médiane et > 256 Mo | Partition considérée comme skewée par l'AQE | Les deux conditions à la fois |
 | p90, p99 / 10, p99,9 / 100 | Bin size sur des intervalles de longueur skewée : le max des trois | — |
 | Base 0 / base 1 | `arr[0]` et `payload:items[0]` / `element_at(arr, 1)` | — |
-| DBR 10.4 LTS | `QUALIFY`, `session_window` | — |
-| DBR 12.2 LTS | `UNPIVOT`, `GROUP BY ALL` | — |
-| DBR 15.3 | Type `VARIANT` et ses fonctions ; `singleVariantColumn` JSON | — |
-| DBR 15.4 LTS | Tables Delta avec `VARIANT` ; minimum des AI Functions | — |
-| DBR 16.4 | `singleVariantColumn` pour CSV et XML | — |
-| DBR 17.3 | Variant shredding ; `ai_parse_document` ; futur minimum des AI Functions | « Shred 17.3 » |
-| DBR 18.1 | Stats et data skipping sur variant ; `max_by(x, ord, n)` | « Skip 18.1 » |
-| DBR 18.2+ | Version recommandée pour les AI Functions | — |
 | 128 Mio | Taille max d'une valeur `VARIANT` (16 Mio en DBR ≤ 17.1) | — |
 | 16 Mo | Au-delà, enregistrement corrompu à l'ingestion `singleVariantColumn` | — |
 | 2 à 20 / 2 à 500 | Labels de `ai_classify` v1.0 / v2.x | — |
@@ -204,6 +196,19 @@ mindmap
 | 0.0 | `temperature` par défaut dans `modelParameters` | — |
 | 11 juin 2026 | GA de `ai_classify` et `ai_extract` | — |
 | 15 min, 20 scorers | Monitoring de production MLflow : fréquence par défaut, scorers max par expérience | — |
+
+#### Versions DBR (approfondissement)
+
+| Chiffre | Ce que c'est | Pour s'en souvenir |
+|---|---|---|
+| DBR 10.4 LTS | `QUALIFY`, `session_window` | — |
+| DBR 12.2 LTS | `UNPIVOT`, `GROUP BY ALL` | — |
+| DBR 15.3 | Type `VARIANT` et ses fonctions ; `singleVariantColumn` JSON | — |
+| DBR 15.4 LTS | Tables Delta avec `VARIANT` ; minimum des AI Functions | — |
+| DBR 16.4 | `singleVariantColumn` pour CSV et XML | — |
+| DBR 17.3 | Variant shredding ; `ai_parse_document` ; futur minimum des AI Functions | « Shred 17.3 » |
+| DBR 18.1 | Stats et data skipping sur variant ; `max_by(x, ord, n)` | « Skip 18.1 » |
+| DBR 18.2+ | Version recommandée pour les AI Functions | — |
 
 ## Pièges d'examen
 **Fenêtres**

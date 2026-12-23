@@ -239,6 +239,7 @@ FROM STREAM prod.bronze_pii.reviews;
 
 ### Règle 3 : la quarantaine garde les lignes suspectes, à l'abri
 - Doc (*expectation patterns*) : le motif **quarantaine** évalue les règles avec `@dp.expect_all` (qui compte sans supprimer), ajoute une colonne `is_quarantined = NOT (règles)`, puis sépare lignes valides et invalides.
+- Le code ci-dessous en est une **variante plus simple**, au même résultat : un **même dictionnaire de règles** sert deux fois. La table silver applique `@dp.expect_all_or_drop(rules)` (lignes valides seulement, compteur dans l'event log) ; la table de quarantaine lit la même source avec le filtre inverse `NOT (règles)` (`quarantine_rule`). Pas de colonne `is_quarantined` ici.
 - Pour de la PII, la table de quarantaine **contient la donnée brute** : elle va dans le **schéma restreint** (`bronze_pii`), jamais en silver, et entre dans le périmètre de la purge RGPD.
 - Les lignes valides vont en silver ; une équipe privacy traite la quarantaine (correction, `ai_mask`, suppression).
 

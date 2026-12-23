@@ -10,7 +10,7 @@
 
 | L'énoncé dit… | Réponse |
 |---|---|
-| allocate, report, forecast, benchmark, unit metrics, validate the savings | **Inform** (on voit, on mesure) |
+| allocate, report, forecast, benchmark, unit metrics, validate the savings | **Inform** (on voit, on mesure). Une capability n'est pas liée à une phase : Forecasting ou Allocation peuvent aussi être optimisées et opérées |
 | identify, recommend, prioritize, backlog of options | **Optimize** (on choisit, sans exécuter) |
 | implement, deploy, enforce, automate, train, roll out Champions | **Operate** (on fait, on institutionnalise) |
 | détecter une anomalie / y répondre | **Inform** / **Operate** (voir, puis agir) |
@@ -96,7 +96,7 @@ Règle d'or : **comprendre / mesurer → Inform** · **identifier / recommander 
 | Allocation 80 % (Crawl) → 90 % (Run) (ancienne page Forecasting) | 70 / 85 / > 90 % (page Maturity Model) | pages previous-capabilities/forecasting, maturity-model |
 | Lens d'assessment *Adoption* | Lens *Outcomes* | blog GlobalDots 2024 vs guide actuel du working group |
 
-👉 Si une question cite un chiffre « ancien », raisonne par **ordre** : Crawl < Walk < Run pour l'allocation et la couverture, et un écart qui **diminue** quand on monte de niveau. Les libellés anciens non confirmés sont listés en fin des fiches [03-operate](02-phases-maturite/03-operate.md) et [05-maturity-model](02-phases-maturite/05-maturity-model.md).
+👉 Si une question cite un chiffre « ancien », raisonne par **ordre** : Crawl < Walk < Run pour l'allocation et la couverture, et un écart qui **diminue** quand on monte de niveau. Pour l'écart de **prévision**, règle unique : Maturity Model ou 10 % dans les options → **20/10/5** ; ancienne page Forecasting ou Budgeting → **20/15/12**. Les libellés anciens non confirmés sont listés en fin des fiches [03-operate](02-phases-maturite/03-operate.md) et [05-maturity-model](02-phases-maturite/05-maturity-model.md).
 
 ## Mind map
 ```mermaid
@@ -173,7 +173,7 @@ mindmap
 | 3 | Activités de FinOps Assessment : Goals, Baseline, Continuous | définir, mesurer une fois, recommencer |
 | 4 | Étapes du guide : Define, Measure, Analyze, Act | |
 | 5 lenses × 0 à 4 = 20 | Score max d'une capability dans un assessment | |
-| 1 / 2 à 4 / 4 par an | Cadence d'assessment : annuelle (Crawl), semestrielle ou trimestrielle (Walk), trimestrielle (Run) | « 1-2-4 » |
+| 1 / 2 à 4 / 4 par an | Cadence d'assessment : annuelle (Crawl), semestrielle ou trimestrielle (Walk), trimestrielle (Run) | « 1 · 2-4 · 4 » |
 | > 1 semaine | Délai de réaction aux anomalies, marqueur Crawl d'Anomaly Management | |
 
 ## Pièges d'examen
@@ -231,7 +231,7 @@ Pour chaque capability : niveau actuel, niveau cible justifié, 1–2 actions de
 
 | Capability | Actuel | Cible | Pourquoi / roadmap |
 |---|---|---|---|
-| Allocation | **Crawl (incomplet)** : 62 % < repère de 70 % | **Walk** (≥ 85 %) | C'est la base de tout le reste (unit economics, showback). Roadmap : standard de tags obligatoire et policy « deny » à la création ; règle de répartition des coûts partagés ; showback mensuel |
+| Allocation | **Crawl débutant** : 62 % < repère Crawl de 70 % (pratiques Crawl présentes, seuil pas encore atteint) | **Walk** (≥ 85 %) | C'est la base de tout le reste (unit economics, showback). Roadmap : standard de tags obligatoire et policy « deny » à la création ; règle de répartition des coûts partagés ; showback mensuel |
 | Anomaly Management | **Crawl** (alertes budget, réaction > 1 semaine) | **Walk** | Risque financier réel sur des clusters qui partent en vrille. Roadmap : service de détection d'anomalies au niveau des tags et des workspaces ; routage vers les propriétaires |
 | Rate Optimization | **Walk** (> 75 %, processus coordonné, non automatisé) | **Rester en Walk** | Elle atteint ses mesures de succès : passer en Run n'apporterait qu'un faible gain (informed ignoring possible). Roadmap : simple revue trimestrielle |
 | Forecasting | **Walk** (< 10 %, rolling, pas automatisé) | **Walk** pour l'instant | Suffisant pour le besoin actuel ; à réévaluer au prochain assessment |

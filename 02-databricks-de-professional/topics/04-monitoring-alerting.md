@@ -25,7 +25,7 @@
 | Fraîcheur de centaines de tables | **Anomaly detection** au niveau du schéma |
 | La suite du DAG dépend des données | Tâche d'alerte SQL + **If/else** |
 | Prévenir si le run est trop long ou le backlog trop haut, sans arrêter | **Health rule** (le timeout, lui, arrête) |
-| Relancer seulement les tâches en échec | **Repair run** |
+| Relancer seulement les tâches en échec (et leurs dépendantes) | **Repair run** |
 
 ## Fiches détaillées par sujet
 - [Tables système](04-monitoring-alerting/01-tables-systeme.md) — accès, latence, billing × list_prices et usage policies, compute, audit et lineage, timelines Lakeflow, query history, streaming
@@ -62,7 +62,7 @@
 Détail complet (catalogue, colonnes, requêtes, audit, streaming) : [fiche Tables système](04-monitoring-alerting/01-tables-systeme.md).
 - **Accès** : Unity Catalog requis. Par défaut, **seuls les account admins** lisent les tables (un metastore admin seul, non). Un account admin qui est aussi metastore admin, ou qui a `MANAGE` sur `system` ou le schéma, accorde `USE CATALOG` + `USE SCHEMA` + `SELECT`. Les vues `*_by_principal` montrent à chacun les lignes de ses objets (DBR 19+).
 - **Périmètre** : tous les workspaces du compte dans la région ; `billing.usage` et `list_prices` sont globales.
-- **Pas de temps réel** : billing en général sous **12 h** (lignes `ORIGINAL`), `lakeflow.*`, `query.history`, `warehouse_events` et évaluations d'alertes sous **1 h**, `pipeline_events` sous **5 min**.
+- **Pas de temps réel** : billing en général sous **12 h** (lignes `ORIGINAL`), `lakeflow.*`, `query.history`, `compute.*`, `warehouse_events` et `alert_evaluation_history` sous **1 h**, `pipeline_events` sous **5 min**.
 - **Statuts** : tout est GA sauf `access.audit` (**Public Preview**) et `billing.cost` (**Beta**). Rétention 395 jours, indéfinie pour billing, `list_prices`, `cost`, `compute.clusters`, `node_types`, `lakeflow.pipelines`.
 - `compute.clusters` et `node_timeline` ne couvrent **ni le serverless ni les SQL warehouses**.
 - `billing.usage` : `usage_quantity` en DBU, ids dans `usage_metadata`, `identity_metadata.run_as`, `custom_tags`. `record_type` = `ORIGINAL`, `RETRACTION`, `RESTATEMENT` : toujours **sommer**. Serverless : les tags de l'**usage policy** arrivent dans `custom_tags`, son id dans `usage_metadata.usage_policy_id` (`budget_policy_id` est déprécié).
@@ -100,8 +100,8 @@ Détail (paramètres, champs, scripts) : [fiche REST API, CLI et SDK](04-monitor
 
 ### 3. Event log des pipelines
 Détail (16 `event_type`, requêtes, event hooks) : [fiche Event log](04-monitoring-alerting/03-event-log.md).
-- Par défaut, table Delta **cachée** `event_log_{pipeline_id}`, lisible par le **run-as** du pipeline. Livraison *best effort*.
-- Trois accès : TVF `event_log('<pipeline-id>')` ou `event_log(TABLE(st))` (**propriétaire** seulement, une vue dessus n'est pas partageable) ; event log **publié dans UC** (*Advanced settings*), puis vue + `GRANT SELECT` ; `system.lakeflow.pipeline_events` (tous les pipelines, `details` en VARIANT, horodatage `event_time`).
+- Par défaut, table Delta **cachée** `event_log_{pipeline_id}`, lisible par le **run-as** du pipeline, c'est-à-dire l'identité sous laquelle il s'exécute (par défaut son **propriétaire**, sinon l'utilisateur ou le service principal choisi). Livraison *best effort*.
+- Trois accès : TVF `event_log('<pipeline-id>')` ou `event_log(TABLE(st))` (réservée au **propriétaire** du pipeline ou de la ST/MV ; une vue dessus n'est pas partageable) ; event log **publié dans UC** (*Advanced settings*), puis vue + `GRANT SELECT` ; `system.lakeflow.pipeline_events` (tous les pipelines, `details` en VARIANT, horodatage `event_time`).
 - Ne **jamais supprimer** l'event log publié, ni son catalogue ou son schéma : les updates suivants risquent d'échouer.
 - `details` est une chaîne JSON dans `event_log()` : `details:flow_progress.metrics.backlog_bytes::bigint`, `from_json` + `explode` pour un tableau.
 - Événements clés : `flow_progress` (`metrics.backlog_*`, `data_quality.dropped_records`, `data_quality.expectations[]`), `update_progress` (`COMPLETED`, `FAILED`…), `user_action`, `flow_definition` (lineage), `planning_information` (MV en refresh complet ou incrémental), `cluster_resources` / `autoscale` (classique seulement).
@@ -112,7 +112,7 @@ Détail (champs, modèles, run-as, 7 signaux, data quality monitoring) : [fiche 
 - Le guide d'examen dit « Lakehouse alerts » ; la documentation dit **Databricks SQL alerts** (anciennes : *legacy alerts*). C'est le même produit.
 - Une **requête propre à l'alerte** (pas de requête sauvegardée), exécutée selon un **planning** (Quartz cron) sur un **SQL warehouse**, puis une **condition** (première valeur ou agrégat, comparé à un seuil ; plusieurs critères = `CASE WHEN ... THEN 1 ELSE 0 END`), puis des **notifications** (email, Slack, Teams, PagerDuty, webhook).
 - États `OK`, `TRIGGERED`, `ERROR` ; résultat vide = `ERROR` par défaut ; *notify on OK* pour le retour à la normale. Run-as : créateur ou **service principal**. Historique : `system.alert.alerts`, `alert_evaluation_history`.
-- Les 7 signaux du guide : KPI gouverné (**metric view**, `MEASURE()`), qualité et anomalies, usage et coût, santé des warehouses et requêtes, audit et sécurité, qualité des agents IA, branchement de job.
+- Les 7 signaux du guide : KPI gouverné (**metric view**, `MEASURE()`), qualité et anomalies, usage et coût, santé des warehouses et requêtes, audit et sécurité, qualité des agents IA (S4.4 : `mlflow.genai.evaluate`, juges LLM, scorers de production, détail dans [Fonctions IA](03-data-manipulation/05-fonctions-ia.md#évaluer-la-qualité-dun-agent-ia-objectif-léger-de-la-section-4)), branchement de job.
 - **Tâche d'alerte SQL** : alerte nouvelle version, CAN RUN, warehouse serverless ou pro. Elle **réussit dès que l'évaluation réussit**, condition déclenchée ou non : on branche avec **If/else** sur `{{tasks.<t>.output.alert_state}}`. Le planning de l'alerte n'est pas modifié.
 - **Data quality monitoring** : *anomaly detection* activée sur un **schéma** (`MANAGE`), fraîcheur et complétude de chaque table, résultats dans `system.data_quality_monitoring.table_results` ; *data profiling* (ex-Lakehouse Monitoring) produit `_profile_metrics` et `_drift_metrics`, sur lesquels on pose une alerte SQL.
 

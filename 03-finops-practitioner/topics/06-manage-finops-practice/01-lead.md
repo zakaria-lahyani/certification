@@ -246,7 +246,7 @@ Lecture maturité : si FinOps n'est appelé qu'après la signature du contrat, o
 - **« Sponsor d'abord, outil après »** : la première étape d'une pratique est un sponsor exécutif.
 - **« Tard → cadence → obligatoire »** : place du FinOps dans les décisions, de Crawl à Run.
 - **« Assessment : moi d'abord, peu de capabilities, puis les autres »**.
-- **« 1-2-4 »** : évaluations par an en Crawl, Walk, Run.
+- **« 1 · 2-4 · 4 »** : évaluations par an en Crawl, Walk, Run.
 - **« K-P-M-A-O, 0 à 4, 20 max, l'écart compte »** : lenses et priorisation.
 
 ## Pièges d'examen

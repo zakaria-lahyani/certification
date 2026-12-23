@@ -21,6 +21,21 @@ Choisir le déclencheur, dans cet ordre :
 
 Détail et tableaux de comparaison : [Les déclencheurs](04-lakeflow-jobs/05-declencheurs.md#tableaux-de-comparaison--de-décision).
 
+Choisir le contrôle de flux, une fois le job lancé :
+
+| L'énoncé dit… | Réponse |
+|---|---|
+| Échec transitoire (réseau, API), relancer quelques fois en espaçant | **Retries** : `max_retries` (défaut 0, `-1` infini) + `min_retry_interval_millis` (en **ms**) |
+| Une tâche bloquée ne doit pas tourner indéfiniment | **`timeout_seconds`** (défaut 0 = aucun) → *Timed Out* ; relancé seulement avec **`retry_on_timeout: true`** |
+| Être prévenu d'une lenteur **sans arrêter** la tâche | **Duration warning** (seuil de durée attendue + notification) |
+| Choisir une branche selon un résultat calculé en amont | **If/else** sur une **task value** (`{{tasks.<tâche>.values.<clé>}}`) |
+| Répéter la même tâche sur une liste (pays, fichiers, tables) | **For each** + **`concurrency`** (défaut 1, 100 max) pour les itérations en parallèle |
+| Ménage qui doit tourner quelle que soit l'issue | Run if **All done** |
+| Alerte ou rollback seulement en cas d'échec | Run if **At least one failed** |
+| Relancer seulement ce qui a échoué, sans refaire ce qui a réussi | **Repair run** (tâches non réussies et leurs dépendantes) |
+
+Détail : [Le contrôle de flux](04-lakeflow-jobs/04-controle-de-flux.md) et [Le DAG et les dépendances](04-lakeflow-jobs/03-dag-et-dependances.md).
+
 ## Fiches détaillées par sujet
 - [Les tâches](04-lakeflow-jobs/01-taches.md) — chaque type de tâche, ses champs, son compute, les paramètres et toutes les références dynamiques
 - [Le compute des jobs](04-lakeflow-jobs/02-compute-des-jobs.md) — serverless (modes, environnements), job cluster partagé, all-purpose, warehouses, librairies

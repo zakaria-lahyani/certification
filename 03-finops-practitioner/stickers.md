@@ -16,7 +16,7 @@
 <a id="topic-01"></a>
 ## 01 · Définition, principes, scopes et personas
 
-> **Le principe** : le FinOps maximise la valeur de la technologie : chaque équipe possède son usage, une fonction centrale outille et négocie les taux, tous décident ensemble.
+> **Le principe** : le FinOps maximise la valeur de la technologie : chaque équipe possède son usage, une fonction centrale outille et pilote l'achat des engagements (Procurement négocie les contrats), tous décident ensemble.
 
 ```mermaid
 mindmap
@@ -49,7 +49,7 @@ mindmap
 - **Aucune progression officielle** entre modèles d'équipe : Centralized = **toute maturité**, Hub and spoke = **medium to high**.
 - Champions **sélectionnés** dans un **programme formel** ; rattachement surtout **CTO/CIO (78 %)**, aucune règle imposant le CFO.
 
-**Phrase-clé** : « Le syndic négocie le gaz, chaque locataire règle son chauffage »
+**Phrase-clé** : « Le syndic achète le gaz en gros, chaque locataire règle son chauffage »
 
 → [Topic complet](topics/01-principes-scopes-personas.md)
 
@@ -174,7 +174,7 @@ mindmap
 
 **À ne pas oublier**
 - On divise par **la référence** : (Forecast − Actual) ÷ **Forecast**, (Budget − Actual) ÷ **Budget** ; négatif = dépassement.
-- **20/15/12 %** = écart budget vs réel (page **Budgeting**) ; la page Forecasting actuelle ne fixe **aucun** seuil.
+- **20/15/12 %** = budget vs réel (**Budgeting**, ancienne page Forecasting) ; Maturity Model ou 10 % dans les options → **20/10/5**.
 - Run = **rolling + trend + driver combinés**, budget **trimestriel glissant**, **seuils temps réel avant** le dépassement.
 - Écart budget **fortement favorable** = pas idéal : fonds immobilisés, budget mal estimé.
 - Facture en hausse et coût unitaire en baisse = **croissance saine** ; coût par vCPU = **resource efficiency**, pas business metric.
@@ -233,7 +233,7 @@ mindmap
 <a id="topic-06"></a>
 ## 06 · Manage the FinOps Practice
 
-> **Le principe** : organiser personnes, règles, outils et argent pour que chaque équipe assume son usage, sous un sponsor exécutif et avec la Finance.
+> **Le principe** : le domaine organise la pratique : un sponsor fixe le cap, une petite équipe forme et outille, des règles proportionnées au risque guident, la Finance impute, et chaque équipe reste propriétaire de son usage.
 
 ```mermaid
 mindmap

@@ -150,7 +150,7 @@ Ressources créées par le mode classique :
 
 | Trigger | Comportement | Usage |
 |---|---|---|
-| `availableNow=True` | Traite les fichiers arrivés **avant** le démarrage, en batches (`maxFilesPerTrigger` / `maxBytesPerTrigger`), puis s'arrête | Job planifié ou trigger *file arrival* ; le moins cher ; seul trigger infini-safe en serverless |
+| `availableNow=True` | Traite les fichiers arrivés **avant** le démarrage, en batches (`maxFilesPerTrigger` / `maxBytesPerTrigger`), puis s'arrête | Job planifié ou trigger *file arrival* ; le moins cher ; trigger recommandé en serverless (`once` accepté mais déprécié, `processingTime` et `continuous` refusés) |
 | `processingTime` / défaut | Tourne en continu | Faible latence sur compute classique. « *especially expensive in directory listing mode* » |
 | `once=True` | Un batch | Déprécié |
 

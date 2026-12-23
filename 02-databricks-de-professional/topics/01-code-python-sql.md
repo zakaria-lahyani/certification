@@ -4,8 +4,8 @@
 Section la plus lourde : ~14 questions sur 60. Priorité absolue. Fiche validée contre la doc Databricks / Spark de déc. 2026.
 
 ## Le principe
-- **En une phrase :** écrire la logique une fois dans un package testé, la déployer par bundle, et laisser la plateforme gérer tout ce qu'elle sait gérer.
-- **L'image à retenir :** une cuisine de restaurant. Les recettes sont écrites et goûtées avant le service (package et tests), le chef de rang enchaîne les plats (Job), la brigade cuit en série (pipeline déclaratif). On ne cuisine à la main (Structured Streaming) que le plat sur mesure.
+- **En une phrase :** la réponse la plus gérée gagne : natif > UDF, pipeline déclaratif > Structured Streaming, environnement serverless > libraries/init scripts, bundle > copie manuelle ; on ne prend la main que si l'énoncé l'exige.
+- **L'image à retenir :** une usine automatisée. Les machines (fonction native, pipeline déclaratif, environnement serverless, bundle) produisent en série, réglées et contrôlées d'avance (package testé). L'opérateur ne passe en manuel (UDF, Structured Streaming, init script, copie à la main) que pour la pièce sur mesure que le cahier des charges impose.
 - **La question à se poser à l'examen :** « Qu'est-ce que la plateforme peut gérer à ma place ? » La réponse la plus gérée et la moins codée gagne, sauf si l'énoncé exige un contrôle explicite (checkpoint, trigger, sink, état custom).
 
 ### Arbre de décision
@@ -18,6 +18,8 @@ Section la plus lourde : ~14 questions sur 60. Priorité absolue. Fiche validée
 | Fonction Python gouvernée, appelée depuis un SQL warehouse | UC Python UDF + `ENVIRONMENT` + `GRANT EXECUTE` |
 | Source append-only, faible latence | Streaming table |
 | Agrégat ou jointure qui doit refléter des corrections passées | Materialized view (incrémentale en serverless) |
+| Agrégat fenêtré en Structured Streaming, état qui grossit sans fin | **Watermark** + output mode **`append`** (jamais `complete`) ; upsert → `foreachBatch` + `MERGE` |
+| Tester une transformation PySpark en CI | Fonction `DataFrame → DataFrame` appelée par **`df.transform(f)`**, vérifiée par **`assertDataFrameEqual`** (pytest) |
 | Flux CDC à historiser / snapshots complets sans CDC | AUTO CDC SCD 2 / AUTO CDC FROM SNAPSHOT |
 | Nouveaux champs : jamais d'arrêt, rien de perdu, schéma figé | `cloudFiles.schemaEvolutionMode = rescue` |
 | Timers, TTL, checkpoint et cycle de vie maîtrisés | Structured Streaming + `transformWithState` dans un Job |
@@ -72,7 +74,11 @@ Résumé par sujet : la règle à retenir. Tableaux complets, paramètres et exe
 ### 4. Lakeflow Pipelines (Spark Declarative Pipelines, ex-DLT) et Auto Loader
 - API `from pyspark import pipelines as dp` : `@dp.table` (lecture streaming → ST), `@dp.materialized_view`, `@dp.temporary_view`, `dp.create_streaming_table` + `@dp.append_flow`, `dp.create_auto_cdc_flow`, `dp.create_sink`. `import dlt` = ancienne API.
 - Auto Loader : `rescue` (jamais d'arrêt, `_rescued_data`), `addNewColumns` (échec puis restart), `none` (colonnes ignorées), `failOnNewColumns` (arrêt). Dans un pipeline, schemaLocation et checkpoints sont gérés.
-- Production : pipeline **triggered** (défaut) lancé par un job → retries, restart, cluster arrêté à la fin. *Run now* manuel : cluster gardé 2 h, sans retry.
+- Deux comportements d'exécution d'un pipeline (anciennement **development mode** et **production mode**) :
+  - **Development mode** (la doc dit aujourd'hui *fast-start, debugging-focused*) : le cluster est **réutilisé** entre les updates (gardé **2 h** par défaut, `pipelines.clusterShutdown.delay`) et les **retries sont désactivés** pour voir l'erreur tout de suite. C'est le comportement des updates d'un pipeline triggered lancées depuis l'éditeur ou l'UI de monitoring (*Run now*).
+  - **Production mode** (*automatic retry and restart*) : **restart** du cluster sur erreur récupérable (fuite mémoire, credentials expirés), **retries** sur erreurs spécifiques (échec de démarrage du cluster), cluster **arrêté** dès la fin du run. C'est le comportement des updates lancées par un **job**, par l'**API**, et de **tout pipeline continuous**.
+  - Le comportement suit le déclencheur ; *Run now with different settings* le change pour un run. À ne pas confondre avec `mode: development` d'un bundle (préfixe, schedules en pause), qui verrouille toutefois les pipelines en development mode (preset `pipelines_development`).
+- Production : pipeline **triggered** (défaut) lancé par un job → production mode.
 - Full refresh d'une ST : données **et** checkpoints vidés. `pipelines.reset.allowed = false` protège une source à rétention courte.
 - Détail : [Pipelines](01-code-python-sql/04-pipelines.md) (paramètres `@dp.table`, réglages de production, types d'update) ; Auto Loader avancé (file events, `cleanSource`) : [fiche 02](02-ingestion-acquisition.md#auto-loader-au-niveau-pro--détection-débit-nettoyage).
 
@@ -120,12 +126,12 @@ TRACK HISTORY ON (city, segment);
 - Task values : `dbutils.jobs.taskValues.set/get` ; références `{{tasks.<t>.values.<k>}}`, `{{job.parameters.<p>}}`.
 - Canaux : UI, CLI `databricks jobs …`, REST `/api/2.2/jobs/...` (`reset` remplace tout, `update` est partiel), SDK, bundle (recommandé en CI/CD). `runs/submit` = run ponctuel sans retry.
 - Triggers : scheduled, file arrival, table update, continuous (seul, sans override) ; 5 par job. Pattern recommandé : file arrival + Auto Loader en `availableNow`.
-- Réglages : `max_concurrent_runs` 1 (au-delà, run sauté sans queue), queue jusqu'à 48 h, aucun timeout, `max_retries` 0.
+- Réglages : `max_concurrent_runs` 1 par défaut. Au-delà : si la **queue** est activée (défaut des jobs créés dans l'UI depuis le 15/04/2024), le run est **mis en file** jusqu'à **48 h** ; sinon il est **sauté** (`MAXIMUM_CONCURRENT_RUNS_REACHED`). Aucun timeout, `max_retries` 0.
 - Détail : [Jobs](01-code-python-sql/06-jobs.md) (YAML If/else et For each, limites des triggers, références dynamiques).
 
 ### 9. Compute
 - Serverless par défaut : ni init scripts, ni Spark UI, ni RDD. Classic jobs compute pour JAR / Maven en notebook, init scripts, confs Spark avancées, Spark UI, `processingTime`.
-- Performance mode (réglage de job) : optimized (défaut) vs **Standard** (démarrage 4 à 6 min, moins de DBU).
+- Performance mode (réglage de job) : optimized (défaut) vs **Standard** (démarrage 4 à 6 min, moins de DBU). Exception : refresh planifié d'une MV / ST, standard par défaut.
 - High memory : 32 Go de REPL, tâches notebook seulement. Auto-optimisation : peut rejouer une tâche → la décocher si non idempotente (`disable_auto_optimization`).
 - Usage policy : tags d'attribution des coûts, pas de plafond ; un pipeline lancé par un job n'hérite pas de la policy du job.
 - Classic : `data_security_mode` = `DATA_SECURITY_MODE_STANDARD`, `_DEDICATED` ou `_AUTO` (`USER_ISOLATION` et `SINGLE_USER` = alias legacy).
@@ -254,7 +260,7 @@ mindmap
 - **Streaming table pour un agrégat ou une jointure qui doit refléter des corrections passées** : faux, c'est une **materialized view**.
 - **« MV = toujours incrémentale »** : seulement en serverless. Sur classic, recalcul complet.
 - **« `REFRESH POLICY INCREMENTAL` échoue si un refresh ne peut pas être incrémental »** : non, il se replie sur un full refresh. C'est `INCREMENTAL STRICT` qui échoue.
-- **Mode complete pour « garder tout l'état pour être correct »** : l'état n'est jamais borné. La bonne réponse combine watermark et checkpoint.
+- **Mode complete pour « garder tout l'état pour être correct »** : l'état n'est jamais purgé (même avec un watermark). Bonne réponse : watermark + `append` (ou `foreachBatch` + `MERGE` pour des mises à jour) en Structured Streaming, ou une **materialized view** si on passe au déclaratif.
 - **`outputMode("update")` vers une table Delta** : non supporté. Upsert = `foreachBatch` + `MERGE`.
 - **Partager un checkpoint entre deux requêtes**, le supprimer pour « accélérer la reprise » ou le garder après avoir changé les clés d'agrégation : casse l'exactly-once / la reprise.
 - **`foreachBatch` « exactly-once » par défaut** : non, at-least-once. Il faut `txnAppId` / `txnVersion` ou un MERGE idempotent.
@@ -671,7 +677,7 @@ A Lakeflow pipeline refreshes gold materialized views. The business needs data r
 
 **C.** En mode **triggered** (le défaut), le pipeline traite les données disponibles puis s'arrête : le compute n'est payé que pendant l'update. Un job planifié toutes les heures le lance (et apporte retries et restart automatiques). Le mode continuous garde un cluster toujours allumé.
 - A : réduire l'intervalle augmente la fréquence de calcul, donc le coût.
-- B : le comportement « debug » (réutilisation du cluster, retries désactivés) concerne les runs manuels, pas la production, et ne coupe pas le compute continu.
+- B : le development mode (cluster réutilisé, retries désactivés) sert au débogage des runs manuels, pas à la production ; un pipeline continuous reste de toute façon en production mode (retry et restart), et rien ne coupe le compute continu.
 - D : une MV gold reflète les corrections amont ; la remplacer par une ST change la sémantique sans résoudre le coût du compute continu.
 </details>
 

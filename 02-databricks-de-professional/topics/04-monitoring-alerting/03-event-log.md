@@ -3,8 +3,8 @@
 
 ## L'essentiel en 5 lignes
 - L'event log est le journal de bord du pipeline : qualité des données, santé des updates, lineage et actions des utilisateurs, requêtables en SQL.
-- Par défaut : table Delta **cachée** `event_log_{pipeline_id}`, absente de Catalog Explorer, lisible par le **run-as** du pipeline ; livraison *best effort*.
-- Trois accès : TVF `event_log()` (**propriétaire** seulement), event log **publié dans UC** (vue + `GRANT`), `system.lakeflow.pipeline_events` (tous les pipelines).
+- Par défaut : table Delta **cachée** `event_log_{pipeline_id}`, absente de Catalog Explorer, lisible par le **run-as** du pipeline (l'identité sous laquelle il s'exécute : par défaut son **propriétaire**) ; livraison *best effort*.
+- Trois accès : TVF `event_log()` (réservée au **propriétaire** du pipeline ou de la ST/MV), event log **publié dans UC** (vue + `GRANT`), `system.lakeflow.pipeline_events` (tous les pipelines).
 - Qualité : `flow_progress` → `details:flow_progress.data_quality` (`dropped_records`, `expectations[]` passed / failed) ; backlog : `flow_progress.metrics.backlog_*`.
 - Santé : `update_progress` ; qui a fait quoi : `user_action` ; lineage : `flow_definition` ; MV recalculée en complet : `planning_information`.
 

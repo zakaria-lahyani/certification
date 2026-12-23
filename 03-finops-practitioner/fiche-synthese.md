@@ -8,12 +8,12 @@
 
 | Topic | Le principe | L'image |
 |---|---|---|
-| [01 · Principes, scopes, personas](topics/01-principes-scopes-personas.md) | Le FinOps maximise la valeur de la technologie : chaque équipe possède son usage, une fonction centrale outille et négocie les taux, tous décident ensemble. | Une **copropriété** : chaque locataire règle son chauffage (usage), le syndic négocie le gaz pour l'immeuble (taux), l'assemblée vote les travaux selon ce qu'ils rapportent (valeur). |
+| [01 · Principes, scopes, personas](topics/01-principes-scopes-personas.md) | Le FinOps maximise la valeur de la technologie : chaque équipe possède son usage, une fonction centrale outille et pilote l'achat des engagements (Procurement négocie les contrats), tous décident ensemble. | Une **copropriété** : chaque locataire règle son chauffage (usage), le syndic achète le gaz en gros pour l'immeuble (taux), l'assemblée vote les travaux selon ce qu'ils rapportent (valeur). |
 | [02 · Phases et maturité](topics/02-phases-maturite.md) | On boucle Inform (voir), Optimize (choisir), Operate (faire) sur chaque capability, et on ne la fait mûrir que si la valeur business le justifie. | Un **potager** : on regarde, on choisit quoi tailler, on taille, on regarde à nouveau ; pas d'arrosage automatique (Run) là où tout pousse déjà. |
 | [03 · Understand Usage & Cost](topics/03-understand-usage-cost.md) | Avant d'optimiser, il faut voir : collecter et normaliser les coûts, les rattacher à un propriétaire, les rendre lisibles, repérer l'inattendu. | Les **comptes d'une colocation** : relevés de toutes les banques (ingestion), même format (FOCUS), chaque dépense à un colocataire (allocation), tableau sur le frigo (reporting), alarme si l'électricité triple (anomalie). |
 | [04 · Quantify Business Value](topics/04-quantify-business-value.md) | Montrer que chaque euro technologique produit la valeur attendue : on estime, prévoit et budgète la dépense, puis on la rapporte à la valeur. | Un **voyage en voiture** : comparer les itinéraires (estimation), calculer l'essence (prévision), l'argent confié avec une roue de secours (budget, holdback), la consommation aux 100 km (coût unitaire). |
 | [05 · Optimize Usage & Cost](topics/05-optimize-usage-cost.md) | Coût = quantité × taux : Engineering réduit la quantité, l'équipe FinOps centrale baisse le taux, sans engager ce qui va disparaître. | Une **flotte de voitures de société** : rendre celles qui dorment au garage (usage), forfait annuel pour celles qui roulent tous les jours (rate) ; le forfait se paie même si la voiture reste au garage. |
-| [06 · Manage the FinOps Practice](topics/06-manage-finops-practice.md) | Organiser personnes, règles, outils et argent pour que chaque équipe assume son usage, sous un sponsor exécutif et avec la Finance. | Un **club sportif** : la direction fixe l'ambition, l'entraîneur forme sans jouer à la place des joueurs, le règlement protège le jeu, le trésorier répartit les cotisations, le bilan de saison = l'assessment. |
+| [06 · Manage the FinOps Practice](topics/06-manage-finops-practice.md) | Le domaine organise la pratique : un sponsor fixe le cap, une petite équipe forme et outille, des règles proportionnées au risque guident, la Finance impute, et chaque équipe reste propriétaire de son usage. | Un **club sportif** : la direction fixe l'ambition, l'entraîneur forme sans jouer à la place des joueurs, le règlement protège le jeu, le trésorier répartit les cotisations, le bilan de saison = l'assessment. |
 
 Les questions à se poser : « Qui consomme, qui achète, qui décide ? » · « Le verbe, c'est voir, choisir ou faire ? » · « Payer la facture (BilledCost) ou responsabiliser une équipe (EffectiveCost) ? » · « Options pas encore choisies, travail prévu, financement ou valeur par euro ? » · « Quantité ou prix unitaire ? » · « Cette réponse aide-t-elle chaque équipe à décider elle-même, progressivement ? »
 
@@ -85,7 +85,7 @@ Les seuils chiffrés (allocation, couverture, écarts) sont dans la [carte des c
 
 - La maturité s'évalue **par capability**, pour un target group. **La valeur décide du niveau** : Run partout n'est pas un objectif.
 - Lenses de l'assessment : **K-P-M-A-O** = Knowledge, Process, Metrics, Automation, Outcomes (l'ancienne liste avait Adoption). Référence : [07-assessment](topics/02-phases-maturite/07-assessment.md).
-- Fréquence de l'assessment **« 1-2-4 »** : 1 fois par an en Crawl, 2 à 4 en Walk, 4 en Run.
+- Fréquence de l'assessment **« 1 · 2-4 · 4 »** : 1 fois par an en Crawl, 2 à 4 en Walk, 4 en Run.
 
 ## 3. Les réflexes « si la question dit X → réponds Y »
 
@@ -209,13 +209,13 @@ Les seuils chiffrés (allocation, couverture, écarts) sont dans la [carte des c
 | ≥ 70 / ≥ 85 / > 90 % | Coûts alloués à un propriétaire, Crawl / Walk / Run (Maturity Model) | 02 |
 | ≈ 60 / > 75 / > 80 % | Couverture des engagements, Crawl / Walk / Run | 02 |
 | < 20 / < 10 / < 5 % | Écart **prévision**/réel, Crawl / Walk / Run (page Maturity Model, exemple illustratif) | 02, 04 |
-| 20 / 15 / 12 % | Écart **budget**/réel, Crawl / Walk / Run (page Budgeting) ; l'ancienne page Forecasting les donnait pour la prévision | 02, 04 |
+| 20 / 15 / 12 % | Écart **budget**/réel, Crawl / Walk / Run (page Budgeting) ; l'ancienne page Forecasting les donnait pour la prévision. Règle : Maturity Model ou 10 % dans les options → 20/10/5 ; ancienne page Forecasting ou Budgeting → 20/15/12 | 02, 04 |
 | Aucun | Seuil d'écart sur la page Forecasting actuelle : chaque organisation fixe le sien | 04 |
 | ≥ 80 % → ≥ 90 % | Ancien repère d'allocation Crawl → Run (ancienne page Forecasting) | 02, 04 |
 | 5 % | Ancienne page Budget Management : en Run, on reste dans les 5 % du budget | 04 |
 | 3 · 4 | Activités de FinOps Assessment (Goals, Baseline, Continuous) · étapes du guide (Define, Measure, Analyze, Act) | 02 |
 | 5 × 0-4 = 20 | Lenses K-P-M-A-O et score max d'une capability ; on priorise l'écart à la cible | 02, 06 |
-| 1 / 2 à 4 / 4 par an | Cadence d'assessment Crawl / Walk / Run (« 1-2-4 ») | 02, 06 |
+| 1 / 2 à 4 / 4 par an | Cadence d'assessment Crawl / Walk / Run (« 1 · 2-4 · 4 ») | 02, 06 |
 | **Données, allocation, anomalies** | | |
 | 4 | Capabilities de Understand Usage & Cost | 03 |
 | 3 + 1 | Stratégies d'Allocation (allocation, tagging, coûts partagés) + *Validate allocation compliance* | 03 |
@@ -233,7 +233,7 @@ Les seuils chiffrés (allocation, couverture, écarts) sont dans la [carte des c
 | 1.3 | ServiceProviderName remplace ProviderName | 03 |
 | 4 | Niveaux de sévérité d'une anomalie : low, medium, high, critical | 03 |
 | > 1 semaine | Délai de réaction aux anomalies, marqueur Crawl | 02, 03 |
-| < 2 / 2–7 / > 7 % | Anomaly Detection Rate (dépense IA) : vert, jaune, rouge | 03 |
+| < 2 / 2–7 / > 7 % | Anomaly Detection Rate (dépense IA) = coût des pics anormaux ÷ dépense IA totale : vert, jaune, rouge | 03 |
 | **Valeur business** | | |
 | 5 × 3 | Capabilities de Quantify Business Value, chacune avec 3 blocs d'activités | 04 |
 | 5 | Étapes de l'escalade d'un dépassement (alerte → optimisation → holdback → niveau supérieur ou Finance → Leadership) | 04 |
@@ -314,11 +314,11 @@ Les seuils chiffrés (allocation, couverture, écarts) sont dans la [carte des c
 - **« Il faut être Run partout »** : faux. La cible se fixe sur le **besoin business**, pas sur « score actuel + 1 ».
 - **« Optimize = appliquer les optimisations »** : faux. Optimize identifie les options, Operate exécute.
 - **« Commencer par acheter l'outil le plus complet »** : faux. Il faut d'abord un sponsor, des objectifs et de la visibilité.
-- **« Grande équipe centrale dès le départ »** : faux. En Crawl de FinOps Practice Operations, un appui virtuel suffit.
+- **« Grande équipe centrale dès le départ »** : faux. En Crawl de FinOps Practice Operations, la grille cite un soutien virtuel ; ce n'est pas un modèle d'équipe imposé.
 - **« Virtuel = Crawl, central = Walk, hub = Run »** : faux. Aucune progression officielle ; Centralized convient à toute maturité.
 - **« Onboarding Workloads est une capability actuelle »** : faux, elle est retirée (le domaine Manage compte 8 capabilities).
 - **Confondre coverage et utilization**, ou ESR et taux de remise.
-- **Confondre 20/10/5** (écart de prévision) et **20/15/12** (écart budget ; ancienne page Forecasting).
+- **Confondre 20/10/5** (écart de prévision) et **20/15/12** (écart budget ; ancienne page Forecasting). Règle : Maturity Model ou 10 % dans les options → 20/10/5 ; ancienne page Forecasting ou Budgeting → 20/15/12.
 - **« Les scopes sont des comptes ou des fournisseurs »** : faux. Un scope suit une décision business.
 - **« Security et ITAM sont core »** : faux, ce sont des allied personas. Procurement et Product sont core.
 

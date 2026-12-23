@@ -5,8 +5,8 @@
 Les bases (privilèges UC, row filters, column masks, syntaxe ABAC, absence de `DENY` dans UC) sont dans la fiche Associate : [07 — Governance & Security](../../01-databricks-de-associate/topics/07-governance-security.md). Ici, on va plus loin : scénarios, ressources du workspace, anonymisation, pipelines conformes, purge RGPD.
 
 ## Le principe
-- **En une phrase :** donner le strict nécessaire à des groupes, protéger par des règles centrales (tags et policies), et transformer ou purger la donnée plutôt que la cacher.
-- **L'image à retenir :** un immeuble de bureaux. Les badges vont aux équipes, pas aux personnes (groupes et grants) ; une étiquette rouge sur un dossier déclenche le rideau partout, même dans les salles construites demain (governed tag + ABAC) ; la broyeuse ne passe qu'une fois par semaine (`VACUUM` après 7 jours).
+- **En une phrase :** accès : des groupes et le strict nécessaire ; à l'échelle : governed tags + ABAC ; conformité : savoir si la donnée est cachée (masque), pseudonymisée, anonymisée ou effacée (`DELETE` → `REORG ... APPLY (PURGE)` → `VACUUM`).
+- **L'image à retenir :** un immeuble de bureaux. Les badges vont aux équipes, pas aux personnes (groupes et grants) ; une étiquette rouge sur un dossier déclenche le rideau partout, même dans les salles construites demain (governed tag + ABAC) ; la broyeuse ne détruit que les papiers jetés depuis plus de 7 jours (`VACUUM` et sa rétention par défaut).
 - **La question à se poser à l'examen :** « Qui s'exécute vraiment (run-as, pipeline), combien de tables sont concernées, et la donnée est-elle seulement cachée ou réellement transformée, voire effacée ? »
 
 ### Arbre de décision
@@ -15,7 +15,9 @@ Les bases (privilèges UC, row filters, column masks, syntaxe ABAC, absence de `
 |---|---|
 | Des centaines de tables, tables futures, le propriétaire ne doit pas pouvoir retirer la règle | **Policy ABAC** sur un governed tag (pas `ALTER ... SET MASK`) |
 | Une ou deux tables, logique propre à l'équipe | Filtre ou masque **manuel** (`SET ROW FILTER`, `SET MASK`) |
-| Cacher des lignes / transformer une valeur | **Row filter** / **column mask** |
+| Écrire la logique d'un filtre ou d'un masque | Une **UDF SQL** (booléen pour le row filter, valeur de remplacement pour le column mask), posée par `SET ROW FILTER` / `SET MASK` ou par une policy ABAC |
+| Restreindre lignes ou colonnes selon le groupe via une vue | **Vue dynamique** avec `is_account_group_member('groupe')` |
+| Lire un mot de passe ou un sel dans un job ou un notebook | **Secret scope** + `dbutils.secrets.get(scope, key)` (SQL : `secret()`), jamais en dur |
 | La MV ou streaming table du pipeline contient des `***` | Run-as du pipeline dans **`EXCEPT`**, puis refresh |
 | Un job en DBR 15.4 échoue sur une table protégée par ABAC | **DBR 16.4+** ou serverless |
 | L'astreinte relance les jobs sans les modifier | **CAN MANAGE RUN** (pipeline : **CAN RUN**) |
@@ -137,7 +139,7 @@ Masques sur MV/ST (`CREATE OR REFRESH`), code de quarantaine, requêtes d'audit 
 - **Runbook** : table de demandes + job planifié sous SP → supprimer **d'abord en bronze** (un seul `MERGE ... WHEN MATCHED THEN DELETE` pour beaucoup de demandes) → propager à silver/gold et au vault → `REORG ... APPLY (PURGE)` si deletion vectors → `VACUUM` après la rétention (ou **Predictive Optimization**) → prouver (`DESCRIBE HISTORY`).
 - **Aval** : MV → suppression gérée au **refresh** ; streaming table → `DELETE` dans la ST + `skipChangeCommits` sur la lecture (le full refresh perd ce qui n'est plus dans la source).
 - **Rétention métier** : *Auto time-to-live* (DBR 17.3+, tables managées, Predictive Optimization) : `ALTER TABLE t DELETE ROWS 365 DAYS AFTER event_ts;` ; poser `skipChangeCommits` sur les lecteurs streaming **avant** de l'activer.
-- Syntaxe documentée : `VACUUM t [FULL | LITE] [DRY RUN]`, sans clause de durée ; la rétention se règle par `delta.deletedFileRetentionDuration` (Databricks recommande **≥ 7 jours**). Ne **jamais** désactiver `spark.databricks.delta.retentionDurationCheck.enabled`.
+- Syntaxe documentée : `VACUUM t { {FULL | LITE} | DRY RUN }`, sans clause de durée ; la rétention se règle par `delta.deletedFileRetentionDuration` (Databricks recommande **≥ 7 jours**). Ne **jamais** désactiver `spark.databricks.delta.retentionDurationCheck.enabled`.
 
 Runbook SQL complet, CDF, options de lecture streaming, Auto-TTL : [fiche détaillée](06-security-compliance/06-purge-rgpd.md).
 
@@ -202,7 +204,7 @@ mindmap
 
 | Chiffre | Ce que c'est | Pour s'en souvenir |
 |---|---|---|
-| 7 jours | `delta.deletedFileRetentionDuration` par défaut (fenêtre avant `VACUUM`) | La broyeuse hebdomadaire |
+| 7 jours | `delta.deletedFileRetentionDuration` par défaut (fenêtre avant `VACUUM`) | La broyeuse ne prend que les papiers jetés depuis plus de 7 jours |
 | 30 jours | `delta.logRetentionDuration` par défaut | Un mois d'historique |
 | 7 jours | Fenêtre `UNDROP` d'une table managée | |
 | DBR 16.4 | Minimum (standard/dedicated) pour lire ou créer une policy ABAC | Sinon serverless |
@@ -215,7 +217,7 @@ mindmap
 | 100 / 100 / 50 | Policies max par catalogue / schéma / table | |
 | 1 000 / 500 | Governed tags par compte / valeurs par tag | |
 | 5 | Policies empilées max par requête sur une vue | |
-| 6 jours + rétention | Délai max d'effacement physique par l'Auto-TTL | 3 j `DELETE` + 3 j `VACUUM` |
+| ~6 jours + rétention | Délai **typique, non garanti** d'effacement physique par l'Auto-TTL | En général moins de 3 j `DELETE` + 3 j `VACUUM` |
 | 2 avr. / 28 avr. / 13 mai 2026 | GA governed tags / GA ABAC (notes de version) / annonce blog commune | |
 
 ## Pièges d'examen
@@ -504,7 +506,7 @@ A customer's rows were deleted with `DELETE` from a Unity Catalog managed table 
 <details><summary>Réponse</summary>
 
 **B.** `REORG ... APPLY (PURGE)` réécrit les fichiers pour retirer les lignes soft-deleted ; `VACUUM` supprime ensuite les anciens fichiers (et ceux du CDF) une fois la rétention écoulée (7 jours par défaut).
-- A : désactiver le contrôle de rétention et vacuumer à 0 h est déconseillé (casse lecteurs et jobs longs).
+- A : désactiver le contrôle de rétention et vacuumer à 0 h est déconseillé (casse lecteurs et jobs longs) ; de plus, `RETAIN` ne fait plus partie de la syntaxe documentée de `VACUUM` (la durée vient de `delta.deletedFileRetentionDuration`).
 - C : `RESTORE` ramène la donnée, sans rien purger.
 - D : désactiver le CDF n'efface ni l'historique ni les fichiers existants.
 </details>

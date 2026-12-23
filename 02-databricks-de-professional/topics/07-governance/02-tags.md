@@ -25,6 +25,7 @@
 - Clé et valeur : **256 caractères** max chacune.
 - Pas d'espace au **début** ni à la **fin** de la clé ou de la valeur.
 - Caractères interdits dans une **clé** (page des tags UC) : `.` `,` `-` `=` `/` `:` . La page des governed tags liste pour les clés et valeurs gouvernées : `*` `.` `/` `<` `>` `%` `&` `?` `\` `=` et les caractères de contrôle (ASCII 0-31). Retenir : **pas de point, pas de `=`, pas de `/`** dans une clé.
+- **Préfixes réservés** aux system tags gérés par Databricks : **`system.`** et **`class.`** (aussi `sap.` et `ai.`) ; impossible de créer ou modifier un tag sous ces préfixes. Voir [03 — Governed tags](03-governed-tags.md).
 - La **recherche par tag** exige le terme **exact** (clé ou valeur).
 
 ### Tags UC, tags d'usage, propriétés : ne pas confondre
@@ -226,7 +227,7 @@ resources:
 | Clé / valeur | Littéraux `'k' = 'v'` | Identifiants `k = v` (backticks) |
 | Clé seule | Non : la syntaxe exige `tag_name = tag_value` | Oui (`SET TAG ON ... k`) |
 
-- Clé déjà présente : `SET TAG ON` lève une **exception** ; le comportement d'`ALTER ... SET TAGS` n'est pas documenté (voir Points non confirmés).
+- Clé déjà présente : `SET TAG ON` lève une **exception** (documenté). Pour `ALTER ... SET TAGS`, la doc n'est pas explicite : pour changer une valeur sans ambiguïté, `UNSET TAGS` puis `SET TAGS`.
 
 ## Pièges d'examen
 - **`MODIFY` pour taguer** : non, c'est **`APPLY TAG`** (+ `USE CATALOG` + `USE SCHEMA`).
@@ -302,8 +303,8 @@ Non : c'est une propriété Delta, pas un tag UC. Poser le tag par `ALTER ... SE
 </details>
 
 ## Points non confirmés
-- `information_schema.table_tags` liste-t-il aussi les tags hérités d'un catalog ou d'un schema, ou seulement les assignations directes ? La doc ne le dit pas (à observer à l'étape 5 du lab du topic).
-- `ALTER ... SET TAGS` sur une clé déjà présente : remplace-t-il la valeur ou lève-t-il une erreur ? La page `ALTER TABLE` dit seulement que « the `tag_name` must be unique within the table or column ».
+- `information_schema.table_tags` et les tags hérités : la doc ne mentionne aucun héritage dans les vues `*_TAGS` (« table tagging metadata within the table ») ; elle ne le cite que pour la recherche. **Position retenue** : chaque vue `*_TAGS` liste les assignations posées sur son niveau d'objet ; pour voir l'héritage, utiliser la recherche ou Catalog Explorer (à confirmer à l'étape 5 du lab du topic).
+- `ALTER ... SET TAGS` sur une clé déjà présente : la page `ALTER TABLE` dit seulement que « the `tag_name` must be unique within the table or column » ; `SET TAG ON`, lui, lève une exception (documenté). **Position retenue** : ne pas compter sur un écrasement, faire `UNSET TAGS` puis `SET TAGS`.
 
 ## Sources
 - https://docs.databricks.com/aws/en/database-objects/tags — objets supportés, permissions, héritage (pas aux colonnes, le plus spécifique gagne), limites 50 / 1 000 / 256, caractères interdits, drop column, information_schema, avertissement données sensibles

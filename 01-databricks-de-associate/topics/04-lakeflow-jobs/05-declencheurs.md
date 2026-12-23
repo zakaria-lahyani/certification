@@ -152,7 +152,7 @@ Références : `{{job.trigger.table_update.updated_tables}}` (liste JSON), ``{{j
 - Remplace l'ancien bricolage « retries infinis + 1 run concurrent ». Recommandé pour le **streaming permanent**.
 - **Pas de dépendances de tâches** (Run if) ni de **retry policy** classique dans un job continu : en cas d'échec, tout le job est relancé avec un **backoff exponentiel** (délai croissant jusqu'à un plafond système, nombre de relances illimité ; la séquence se remet à zéro après un run réussi ou assez long).
 - **Task retry mode** : *On failure*, le défaut dans l'UI (retries de tâche à délais croissants ; job mono-tâche : 3 retries, puis le run est annulé et un nouveau run démarre) ou *Never* (retry au niveau job seulement).
-- **Serverless** : uniquement des triggers Structured Streaming bornés (`AvailableNow`), relancés par le scheduler, le checkpoint évitant le retraitement. Basse latence : **pipeline** dans un job continu.
+- **Serverless** : uniquement des triggers Structured Streaming bornés (`AvailableNow`, ou `Once` déprécié), relancés par le scheduler, le checkpoint évitant le retraitement. Basse latence : **pipeline** dans un job continu.
 - Pipelines : fenêtre de **maintenance** optionnelle (*Advanced*) pour les mises à jour qui redémarrent le pipeline.
 - **Pause** = arrêt ; *Resume* = reprise ; *Run now* sur un job continu en pause lance un run ; **Restart run** applique une nouvelle config (annule le run actif, remet le backoff à zéro).
 - Pas d'override de paramètres par trigger.

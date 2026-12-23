@@ -2,9 +2,9 @@
 > FinOps Certified Practitioner · [Programme](../README.md) · [Suivi](../suivi.md) · [Sticker](../stickers.md#topic-06)
 
 ## Le principe
-- **En une phrase :** organiser personnes, règles, outils et argent pour que chaque équipe assume son usage, sous un sponsor exécutif et avec la Finance.
+- **En une phrase :** le domaine organise la pratique : un sponsor fixe le cap, une petite équipe forme et outille, des règles proportionnées au risque guident, la Finance impute, et chaque équipe reste propriétaire de son usage.
 - **L'image à retenir :** un club sportif. La direction (sponsor) fixe l'ambition et finance ; l'entraîneur (équipe FinOps) forme et outille sans jouer à la place des joueurs ; le règlement (guidelines, guardrails) protège le jeu ; le trésorier (Finance) répartit les cotisations entre les sections ; le bilan de fin de saison, c'est l'assessment.
-- **La question à se poser à l'examen :** « Cette réponse aide-t-elle chaque équipe à décider elle-même, de façon progressive et documentée ? » Les réponses qui centralisent tout, imposent d'emblée, achètent trop tôt ou créent une exception sont fausses.
+- **La question à se poser à l'examen :** « Cette réponse aide-t-elle chaque équipe à décider elle-même, de façon progressive et documentée ? » Les réponses qui centralisent les décisions d'usage, imposent d'emblée, achètent trop tôt ou créent une exception sont fausses.
 
 ### Arbre de décision
 
@@ -22,6 +22,7 @@
 | Structure d'équipe, culture, qui décide d'un prépaiement | **FinOps Practice Operations** |
 | Formation, certification, glossaire, onboarding RH | **FinOps Education & Enablement** |
 | Équipe centrale + relais intégrés dans chaque équipe | **Hub-and-spoke** (maturité moyenne à élevée) |
+| Grande organisation, practitioners rattachés aux équipes hôtes, sans hub central | **Distributed** (grande taille, organisation complexe, toute maturité) |
 | ITAM, licences, TBM, CMDB | **Intersecting Disciplines** : coordonner, pas commander |
 | Ancien nom de capability | Traduire avec le tableau des anciens noms, puis répondre sur le fond |
 
@@ -163,18 +164,18 @@ mindmap
 | 4 | Principes soutenus par le domaine | Collaborer, posséder son usage, données à temps, enabled centrally |
 | 4 | Volets d'ESA | Priorités, investissement pluriannuel, priorisation produit, aide à la décision |
 | 3 | Étapes d'adoption avant d'ancrer la culture : Plan, Socialize, Prepare | Comme un lancement : préparer, en parler, s'organiser |
-| 4 | Étapes du working group Adopting FinOps : Research, Propose, Prepare, Launch | — |
+| 4 | Étapes du working group Adopting FinOps : Research, Propose, Prepare, Launch | Règle : la question cite Plan/Socialize ou la capability Practice Operations → les 3 étapes ; elle cite Research/Propose/Launch ou le working group → les 4. Même fond |
 | 3 | Décisions types du modèle de décision : prépaiement, dépassement de budget, anomalie | — |
 | 3 | Mécanismes de gouvernance : guidelines, guardrails, automation | « Guide, Garde-fou, Code » |
 | 11 | Catégories de risque (financier, prévision, contrôle, conformité…) | — |
 | 3 à 12 jours | Arrivée de la facture après la fin du mois | D'où estimation puis true-up |
-| 1, 2 à 4, 4 | Évaluations par an en Crawl, Walk, Run | « 1-2-4 » |
+| 1, 2 à 4, 4 | Évaluations par an en Crawl, Walk, Run | « 1 · 2-4 · 4 » |
 | 5 × 0-4 = 20 | Lenses du guide d'évaluation (K-P-M-A-O) et score max par capability | On priorise l'écart à la cible |
 | Any / Medium to high | Maturité du tableau officiel : Centralized / Hub and Spoke | Aucune progression imposée |
 | 2 | Certifications par persona : Engineer pour Engineering, Practitioner pour les autres | — |
 
 ## Pièges d'examen
-- « Il faut une grande équipe FinOps centrale dès le départ » → **faux** : en Crawl, soutien **virtuel** ; plusieurs formes d'équipe sont valides.
+- « Il faut une grande équipe FinOps centrale dès le départ » → **faux** : en Crawl de la capability Practice Operations, la grille cite un soutien **virtuel** ; ce n'est pas un modèle d'équipe imposé, plusieurs formes d'équipe sont valides.
 - « Virtuel = Crawl, central = Walk, hub-and-spoke = Run » → **faux** : aucune progression officielle ; Centralized convient à **toute** maturité, Hub and Spoke à une maturité **moyenne à élevée**.
 - « Les champions sont des volontaires informels » → **faux** : ils sont **sélectionnés** dans un **programme formel**, utile à toute maturité.
 - « Commencer par acheter l'outil FinOps le plus complet » → **faux** : sponsor, objectifs et cartographie des besoins d'abord ; l'outil sert les capabilities.
@@ -186,7 +187,7 @@ mindmap
 - « Attendre la facture définitive pour faire le chargeback » → **faux** : estimations puis **true-up** une fois les données finales.
 - « La formation FinOps concerne seulement l'équipe FinOps » → **faux** : en Run, elle est requise pour **toutes les personas**, avec les RH.
 - « Tout doit être un guardrail bloquant » → **faux** : guidelines quand le contexte varie ; guardrails pour les décisions à faible valeur ; trop de blocages freinent l'innovation.
-- « Les coûts partagés sont toujours gardés au central » → c'est un signe de **Crawl** ; la répartition est décidée **FinOps + Finance**.
+- « Les coûts partagés sont gardés au central **par défaut, sans décision** » → signe de **Crawl** ; la répartition est décidée **FinOps + Finance**. Un **informed ignore** explicite (financement central décidé et documenté) reste légitime.
 - « Une BU qui conteste obtient une exception » → **faux** : on révise la règle pour toutes les BU via le modèle de décision.
 - « Onboarding Workloads est une capability actuelle du domaine » → **faux** : elle a été **retirée** ; le domaine compte 8 capabilities.
 - Ancien nom dans la question (*Establishing FinOps Culture*, *Chargeback & Finance Integration*…) → traduis avec le tableau, ne te laisse pas dérouter.

@@ -93,11 +93,11 @@ resource peer 'Microsoft.Network/virtualNetworks/virtualNetworkPeerings@2024-05-
 
 - Désactiver *Allow access* sans supprimer le peering : coupe le trafic tout en gardant la configuration (utile en incident).
 ```bash
-az network vnet peering update -g rg-net --vnet-name vnet-hub -n hub-to-spoke1 --set allowForwardedTraffic=false
+az network vnet peering update -g rg-net --vnet-name vnet-hub -n hub-to-spoke1 --set allowVirtualNetworkAccess=false
 ```
 ```powershell
 $p = Get-AzVirtualNetworkPeering -VirtualNetworkName vnet-hub -ResourceGroupName rg-net -Name hub-to-spoke1
-$p.AllowForwardedTraffic = $true
+$p.AllowVirtualNetworkAccess = $false
 Set-AzVirtualNetworkPeering -VirtualNetworkPeering $p
 ```
 

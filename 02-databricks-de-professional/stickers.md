@@ -19,7 +19,7 @@
 <a id="topic-01"></a>
 ## 01 · Developing Code for Data Processing (Python & SQL)
 
-> **Le principe** : écrire la logique une fois dans un package testé, la déployer par bundle, et laisser la plateforme gérer tout ce qu'elle sait gérer.
+> **Le principe** : la réponse la plus gérée gagne : natif > UDF, pipeline déclaratif > Structured Streaming, environnement serverless > libraries/init scripts, bundle > copie manuelle ; on ne prend la main que si l'énoncé l'exige.
 
 ```mermaid
 mindmap
@@ -114,7 +114,7 @@ mindmap
 <a id="topic-03"></a>
 ## 03 · Data Manipulation
 
-> **Le principe** : chaque transformation cache un réglage décisif : cadre d'une fenêtre, plan d'une jointure, type du JSON, action sur une ligne invalide, nombre d'inférences IA.
+> **Le principe** : la réponse correcte rend explicite ce que le défaut cache : cadre `ROWS`, `NOT EXISTS`, `grouping()`, `cast`, `try_*` / `failOnError => false`, quarantaine, streaming table pour l'inférence par ligne.
 
 ```mermaid
 mindmap
@@ -183,7 +183,7 @@ mindmap
       Activer anomaly detection par schéma
     Jobs UI
       Distinguer health rule et timeout
-      Réparer seulement les tâches échouées
+      Réparer les échouées et leurs dépendantes
       Choisir notification de job ou tâche
 ```
 
@@ -237,7 +237,7 @@ mindmap
 - PO : tables **managées UC seulement**, **jamais de ZORDER** ni de changement de rétention. `INHERIT` reprend le **parent le plus proche**.
 - Partition : **jamais sous 1 To**, **≥ 1 Go** par partition. Liquid : **4 clés max**, incompatible avec ZORDER et partition.
 - Nouvelles clés de clustering : **nouvelles écritures seulement**, sinon **`OPTIMIZE FULL`**. `CREATE OR REPLACE` sans `CLUSTER BY AUTO` le perd.
-- `DELETE` avec DV ne détruit rien : **`REORG ... APPLY (PURGE)` puis `VACUUM`** après **7 jours**. Jamais **`RETAIN 0 HOURS`**.
+- `DELETE` avec DV ne détruit rien : **`REORG ... APPLY (PURGE)` puis `VACUUM`** après **7 jours**. Jamais de rétention à **0 h** (garde-fou **`retentionDurationCheck`**).
 - CDF : un `UPDATE` = **preimage + postimage**, ne garder que `update_postimage`. Rien de lisible **avant l'activation**.
 - AQE ne coupe **rien en `FULL OUTER`** ni en broadcast. Seuils broadcast : **10 Mo** statique, **30 Mo** AQE.
 - Spill → **taille** du warehouse ; file d'attente → **max clusters**. Serverless Standard : **même prix par DBU**, moins de DBU.
@@ -251,7 +251,7 @@ mindmap
 <a id="topic-06"></a>
 ## 06 · Ensuring Data Security and Compliance
 
-> **Le principe** : donner le strict nécessaire à des groupes, protéger par des règles centrales (tags et policies), et transformer ou purger la donnée plutôt que la cacher.
+> **Le principe** : accès : des groupes et le strict nécessaire ; à l'échelle : governed tags + ABAC ; conformité : savoir si la donnée est cachée (masque), pseudonymisée, anonymisée ou effacée (`DELETE` → `REORG ... APPLY (PURGE)` → `VACUUM`).
 
 ```mermaid
 mindmap
@@ -385,7 +385,7 @@ mindmap
 <a id="topic-09"></a>
 ## 09 · Data Modeling
 
-> **Le principe** : ranger chaque grosse table selon ses filtres, puis servir l'analyse par une étoile gold, des agrégats pré-calculés et des métriques définies une seule fois.
+> **Le principe** : ranger chaque table selon son accès (clustering ; partition seulement au grain grossier sur une très grosse table) et la compacter, puis servir l'analyse par une étoile gold, des materialized views pour le pré-calcul et des metric views pour définir chaque métrique une seule fois.
 
 ```mermaid
 mindmap

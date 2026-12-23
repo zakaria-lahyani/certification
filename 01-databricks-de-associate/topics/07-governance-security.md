@@ -4,8 +4,8 @@
 ≈ 7 questions sur 45. Faits contrôlés sur docs.databricks.com en décembre 2026 ; les rares détails que la doc ne tranche pas sont isolés dans la section « Points non confirmés » des fiches détaillées (aucun n'est utile pour répondre à l'examen).
 
 ## Le principe
-- **En une phrase :** Unity Catalog range chaque donnée sous `catalog.schema.objet` ; on y accède par des droits accordés de haut en bas, puis filtrés ou masqués, jamais refusés.
-- **L'image à retenir :** un immeuble de bureaux. Le badge doit ouvrir la porte du bâtiment (`USE CATALOG`), celle de l'étage (`USE SCHEMA`) et celle du bureau (`SELECT`). Une clé d'étage ouvre tous les bureaux, même ceux construits demain. Il n'existe pas de « badge interdit » : on ne donne pas la clé, on la reprend (`REVOKE`), ou on arrache des pages du dossier (row filter) ou on floute des mots (column mask). Table managée = l'immeuble range tes meubles et les jette quand tu pars ; table externe = tes meubles restent dans ton garage.
+- **En une phrase :** Unity Catalog range chaque donnée sous `catalog.schema.objet` ; les GRANT sont additifs et hérités vers le bas, il n'existe pas de DENY : ce qui n'est pas accordé est refusé ; filtres et masques réduisent ensuite ce qu'on voit.
+- **L'image à retenir :** un immeuble de bureaux où chaque porte est fermée par défaut. Ton badge doit ouvrir le bâtiment (`USE CATALOG`), puis l'étage (`USE SCHEMA`), puis le bureau (`SELECT`) ; une clé d'étage ouvre tous ses bureaux, même ceux construits demain (héritage). Il n'existe pas de badge « interdit » : pour retirer un accès, on reprend la clé (`REVOKE`). Une fois dans le bureau, certains dossiers ont des pages retirées (row filter) ou des mots floutés (column mask).
 - **La question à se poser à l'examen :** l'énoncé parle-t-il de **fichiers** (managée ou externe), d'**accès à un objet** (quel GRANT, à quel niveau), de **lignes ou valeurs à cacher** (filtre, masque) ou d'**échelle par tags** (ABAC) ?
 
 ### Arbre de décision
@@ -238,7 +238,7 @@ mindmap
 | 1 | Metastore par région et par compte | Une région, un registre |
 | 7 jours | Récupération `UNDROP` par défaut (réglable : 0 h ou 7 à 30 jours, au niveau catalog ou schema) | Une semaine pour regretter |
 | 14 jours | Fenêtre du rollback `UNSET MANAGED` (fichiers externes gardés) | Deux semaines pour revenir |
-| 7 jours | Délai de suppression des données managées après un `UNSET MANAGED` | |
+| 7 jours | Après un `UNSET MANAGED`, la copie managée est supprimée 7 jours plus tard (la table repart sur ses fichiers externes) | |
 | DBR 17.3 LTS+ | `SET MANAGED` / `UNSET MANAGED` (ou serverless) ; `RETAIN DROPPED` | |
 | DBR 12.2 LTS+ | `UNDROP TABLE` ; filtres et masques au niveau table | |
 | DBR 15.4 LTS+ / 16.3+ | Filtres et masques sur compute dedicated : lecture / écriture | |
@@ -247,7 +247,7 @@ mindmap
 | 20 | Principals au plus par policy ABAC (`TO` + `EXCEPT`) | |
 | 6 / 3 | Conditions `MATCH COLUMNS` au plus : row filter / column mask | |
 | 395 jours | Rétention gratuite de l'audit et du lineage dans les tables système | Un an et un mois |
-| Mai 2026 | GA des policies ABAC row filter / column mask et des governed tags | |
+| Avril 2026 | GA des policies ABAC row filter / column mask (28 avril) et des governed tags (2 avril) ; annonce sur le blog le 13 mai | |
 | Juin 2026 | Delta Sharing renommé OpenSharing | |
 
 ## Pièges d'examen
@@ -457,7 +457,7 @@ The group `analysts` was granted `SELECT` on `main.sales.orders`. Queries fail w
 </details>
 
 **Q5.** *(Objectif : access controls — principals and level)*
-A production Lakeflow job runs as a service principal. It must insert into all current **and future** tables in schema `prod.silver`, and nothing else. Which grants are correct?
+A production Lakeflow job runs as a service principal. It must insert into all current **and future** tables in schema `prod.silver` (the job also reads the tables), and nothing else. Which grants are correct?
 - A. `GRANT MODIFY` on each existing table of `prod.silver` to the service principal's display name
 - B. `GRANT USE CATALOG ON CATALOG prod` and `GRANT USE SCHEMA, SELECT, MODIFY ON SCHEMA prod.silver` to the service principal's application ID
 - C. `GRANT ALL PRIVILEGES ON CATALOG prod` to the workspace group `users`

@@ -9,11 +9,11 @@
 |---|---|---|
 | [01 — Plateforme (6 %)](topics/01-platform.md#le-principe) | Les données restent dans ton stockage en Delta, Unity Catalog les gouverne, et tu loues le compute adapté à chaque usage. | Une bibliothèque : les livres (fichiers Delta) restent sur tes étagères, le bibliothécaire (UC) décide qui lit quoi, et tu loues une salle de lecture (compute) meublée (serverless) ou à aménager (classique). |
 | [02 — Ingestion (21 %)](topics/02-ingestion-loading.md#le-principe) | Ingérer, c'est copier une source dans des tables Delta UC en ne traitant que le nouveau, avec l'outil le plus managé qui couvre la source. | Un carnet de livraison (checkpoint, liste des fichiers chargés, curseur) : avec le carnet, on ne livre que le nouveau ; sans carnet, on relit tout. |
-| [03 — Transformation (22 %)](topics/03-transformation-modeling.md#le-principe) | Transformer bronze en silver puis gold en choisissant la bonne opération (nettoyer, joindre, dédoublonner, agréger) et le bon objet de stockage. | Une cuisine de restaurant : on lave les légumes (silver), on assemble les plats, puis on sert à la minute (view), préparé d'avance (MV) ou au tapis roulant (ST). |
+| [03 — Transformation (22 %)](topics/03-transformation-modeling.md#le-principe) | Silver = typer, nettoyer et dédoublonner par clé (`row_number`) ; gold = choisir quand le calcul a lieu (view, MV, ST ou table) ; toujours vérifier la sémantique par défaut de l'opération. | Une cuisine de restaurant : on lave les légumes (silver), on assemble les plats, puis on sert à la minute (view), préparé d'avance (MV) ou au tapis roulant (ST). |
 | [04 — Lakeflow Jobs (16 %)](topics/04-lakeflow-jobs.md#le-principe) | Un job est un DAG de tâches : la tâche dit quoi exécuter et où, le DAG dans quel ordre, le trigger quand démarrer. | Une chaîne de montage : les postes (tâches), le tapis (DAG, Run if), la sonnette (trigger) et le chef d'atelier qui gère les pannes (retries, timeout, alertes). |
 | [05 — CI/CD (10 %)](topics/05-cicd.md#le-principe) | Le code vit dans Git ; un bundle YAML décrit jobs et pipelines ; le CLI redéploie le même commit vers chaque environnement. | Une seule recette (le bundle) cuisinée dans trois cuisines (dev, test, prod) : seuls les ingrédients locaux (variables, targets) changent. |
 | [06 — Troubleshooting (10 %)](topics/06-troubleshooting-optimization.md#le-principe) | Comparer à la baseline, ouvrir le bon outil, trouver la première cause, puis corriger données, code ou config plutôt qu'ajouter des workers. | Un convoi avance à la vitesse du camion le plus lent : un stage dure autant que sa tâche la plus lente, et ajouter des camions ne répare pas celui qui est en panne. |
-| [07 — Gouvernance (15 %)](topics/07-governance-security.md#le-principe) | Unity Catalog range chaque donnée sous `catalog.schema.objet` ; on y accède par des droits accordés de haut en bas, puis filtrés ou masqués, jamais refusés. | Un immeuble de bureaux : le badge ouvre le bâtiment (`USE CATALOG`), l'étage (`USE SCHEMA`) et le bureau (`SELECT`) ; pas de « badge interdit », on reprend la clé (`REVOKE`), on arrache des pages (row filter) ou on floute (column mask). |
+| [07 — Gouvernance (15 %)](topics/07-governance-security.md#le-principe) | Unity Catalog range chaque donnée sous `catalog.schema.objet` ; les GRANT sont additifs et hérités vers le bas, il n'existe pas de DENY : ce qui n'est pas accordé est refusé ; filtres et masques réduisent ensuite ce qu'on voit. | Un immeuble aux portes fermées par défaut : le badge ouvre le bâtiment (`USE CATALOG`), l'étage (`USE SCHEMA`) puis le bureau (`SELECT`) ; pas de badge « interdit », on reprend la clé (`REVOKE`) ; dans le bureau, pages retirées (row filter) ou mots floutés (column mask). |
 
 ## 1. Les réflexes « si la question dit X → réponds Y »
 
@@ -24,7 +24,7 @@
 | Analystes, SQL ad hoc, beaucoup d'utilisateurs simultanés, démarrage rapide | **Serverless SQL warehouse** | [01](topics/01-platform.md) |
 | Job planifié qui a besoin d'un init script, d'un type d'instance, de GPU ou de Spark Submit | **Classic job compute** (sinon serverless jobs par défaut) | [01](topics/01-platform.md) |
 | Coût catalogue d'un job ou d'un produit | `system.billing.usage` joint à `system.billing.list_prices`, `usage_quantity × pricing.default` (toujours sommer `usage_quantity`) | [01](topics/01-platform/05-couts.md) |
-| Des milliers de fichiers dans le temps | `COPY INTO` (idempotent) | [02](topics/02-ingestion-loading.md) |
+| Des milliers de fichiers dans le temps, `COPY INTO` déjà en place ou fichier précis à recharger | `COPY INTO` (idempotent) ; nouveau besoin en SQL → **streaming table** + `STREAM read_files` (recommandé) | [02](topics/02-ingestion-loading.md) |
 | Des millions de fichiers, un schéma qui évolue, exactly-once | **Auto Loader** (`cloudFiles`) | [02](topics/02-ingestion-loading.md) |
 | Fichier déjà chargé à recharger avec `COPY INTO` | `COPY_OPTIONS ('force' = 'true')` | [02](topics/02-ingestion-loading.md) |
 | Salesforce, Workday, SQL Server CDC « avec un minimum de code » | **Lakeflow Connect, connecteur managé** | [02](topics/02-ingestion-loading.md) |
@@ -43,7 +43,7 @@
 | Relancer seulement ce qui a échoué | **Repair run** | [04](topics/04-lakeflow-jobs.md) |
 | Équipe qui doit seulement lancer et annuler les runs d'un job | Permission **CAN MANAGE RUN** ; *Run as* = service principal en prod | [04](topics/04-lakeflow-jobs.md) |
 | Déployer le même code en dev / test / prod, versionné, en CI/CD | **Declarative Automation Bundles** (`databricks.yml` + targets) | [05](topics/05-cicd.md) |
-| Secret dans un déploiement automatisé | Variable de bundle + `BUNDLE_VAR_<nom>` injecté par la CI | [05](topics/05-cicd.md) |
+| Secret dans un déploiement automatisé | Variable de bundle + `BUNDLE_VAR_<nom>` injecté par la CI (résolu au déploiement) ; secret lu au run → secret scope, à préférer | [05](topics/05-cicd.md) |
 | Ordre des commandes en CI | `bundle validate` → `deploy -t` → `run` | [05](topics/05-cicd.md) |
 | Créer la pull request | Chez le fournisseur Git (GitHub, Azure DevOps), après Commit & Push | [05](topics/05-cicd.md) |
 | Une tâche dure bien plus que les autres | **Skew** (examen : Max ≫ Médiane ; doc : Max ≥ 1,5 × P75) : salting (pour un `groupBy`), AQE (pour une jointure) | [06](topics/06-troubleshooting-optimization.md) |
@@ -73,7 +73,7 @@ Tous les « Chiffres à connaître » des 7 topics, sans doublon, regroupés par
 | 7 jours | `delta.deletedFileRetentionDuration` : seuil de `VACUUM` et du safety check | 01, 06 |
 | 7 jours (0 h ou 7 à 30 j) | `UNDROP` d'une table managée supprimée ; réglable au niveau catalog ou schema | 01, 07 |
 | 14 jours | Fenêtre du rollback `UNSET MANAGED` (fichiers externes gardés) | 07 |
-| 7 jours | Délai de suppression des données managées après un `UNSET MANAGED` | 07 |
+| 7 jours | Après un `UNSET MANAGED`, la copie managée est supprimée 7 jours plus tard (la table repart sur ses fichiers externes) | 07 |
 | ~1 Go | Taille cible des fichiers après `OPTIMIZE` | 01 |
 | DBR 12.2 LTS+ | `UNDROP TABLE` ; filtres et masques au niveau table | 07 |
 | DBR 17.3 LTS+ | `SET MANAGED` / `UNSET MANAGED` (ou serverless) ; `RETAIN DROPPED` | 07 |
@@ -166,7 +166,7 @@ Tous les « Chiffres à connaître » des 7 topics, sans doublon, regroupés par
 | 1 | Target avec `default: true` | 05 |
 | 1 | Utilisateur par Git folder | 05 |
 | 5 | Niveaux de priorité d'une variable (`--var`, ENV, fichier, target, default) | 05 |
-| 3 | Niveaux du mapping `permissions` top-level (`CAN_VIEW`, `CAN_RUN`, `CAN_MANAGE`) | 05 |
+| 3 | Niveaux du mapping `permissions` top-level (`CAN_VIEW`, `CAN_RUN` = `CAN_MANAGE_RUN` sur un job, `CAN_MANAGE`) | 05 |
 | 10 | Git credentials max par utilisateur (1 par défaut par provider) | 05 |
 | 1 Go | Taille max d'une branche de travail de Git folder (< 20 000 assets recommandé) | 05 |
 | 30 jours | Durée de vie d'une branche locale après suppression de la distante | 05 |
@@ -190,7 +190,7 @@ Tous les « Chiffres à connaître » des 7 topics, sans doublon, regroupés par
 | 1 et 1 | Un row filter par table, un masque par colonne | 07 |
 | 20 | Principals au plus par policy ABAC (`TO` + `EXCEPT`) | 07 |
 | 6 / 3 | Conditions `MATCH COLUMNS` au plus : row filter / column mask | 07 |
-| Mai 2026 | GA des policies ABAC row filter / column mask et des governed tags | 07 |
+| Avril 2026 | GA des policies ABAC row filter / column mask (28 avril) et des governed tags (2 avril) ; annonce le 13 mai | 07 |
 
 ## 3. Retraits et renommages
 
